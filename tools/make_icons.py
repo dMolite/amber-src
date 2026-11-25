@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
 """
-Amber Render - icon builder
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    make_icons.py
+ * Purpose: Builds the application icons of the game binary from images/logo.svg.
+ *          Not used for developer or analysis tools.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
 
-Builds every icon the game binary needs from one SVG:
+Output (default folder resources/icons, base name "amber"):
 
-  windows/amber-render.ico           16, 24, 32, 48, 64 (BMP) + 256 (PNG) in one file
-  linux/hicolor/<N>x<N>/apps/*.png     16, 24, 32, 48, 64, 128, 256, 512
-  linux/hicolor/scalable/apps/*.svg    the SVG itself
-  macos/amber-render.icns            16-512 plus @2x up to 1024
-  macos/amber-render.iconset/        same images for Apple's iconutil
-  runtime/amber-render-256.png       window icon for SDL_SetWindowIcon
-  runtime/amber_render_icon_256.h           the same 256 image as raw RGBA for C/C++
+  amber.ico          Windows: 16, 24, 32, 48, 64 (BMP) + 256 (PNG) in one file
+  amber.icns         macOS: 16-512 plus @2x up to 1024
+  png/amber_<N>.png  Linux and window icon: 16, 24, 32, 48, 64, 128, 256, 512
+  amber_icon_256.h   optional (--header): the 256 image as raw RGBA for C/C++
 
-Usage:
+Usage (from the repository root):
   pip install skia-python pillow
-  python make_icons.py                         (uses amber-render.svg next to this script)
-  python make_icons.py --svg my.svg --out build/icons --name trespasser
+  python tools/make_icons.py
+  python tools/make_icons.py --svg other.svg --out build/icons --name test --header
 
 The SVG is rendered once at high resolution and scaled down with Lanczos,
 which keeps the small sizes clean. Rasterizer: skia-python (wheels for
@@ -168,12 +173,6 @@ def write_icns(path, master):
         f.write(b"icns" + struct.pack(">I", len(chunks) + 8) + chunks)
 
 
-def write_iconset(folder, master):
-    os.makedirs(folder, exist_ok=True)
-    for _, size, name in ICNS_TYPES:
-        if name:
-            resized(master, size).save(os.path.join(folder, name), optimize=True)
-
 
 # ---------------------------------------------------------------- runtime header
 
@@ -204,12 +203,12 @@ def write_c_header(path, img, name):
 # ---------------------------------------------------------------- main
 
 def main():
-    here = os.path.dirname(os.path.abspath(__file__))
-    ap = argparse.ArgumentParser(description="Build Windows, Linux, macOS and runtime icons from an SVG.")
-    ap.add_argument("--svg", default=os.path.join(here, "amber-render.svg"), help="source SVG")
-    ap.add_argument("--out", default=os.path.join(here, "out"), help="output folder")
-    ap.add_argument("--name", default="amber-render", help="base file name of the icons")
-    ap.add_argument("--no-header", action="store_true", help="skip the C header for SDL")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    ap = argparse.ArgumentParser(description="Build Windows, macOS and PNG icons from an SVG.")
+    ap.add_argument("--svg", default=os.path.join(root, "images", "logo.svg"), help="source SVG")
+    ap.add_argument("--out", default=os.path.join(root, "resources", "icons"), help="output folder")
+    ap.add_argument("--name", default="amber", help="base file name of the icons")
+    ap.add_argument("--header", action="store_true", help="also write a C header with the 256 icon for SDL")
     a = ap.parse_args()
 
     if not os.path.isfile(a.svg):
@@ -220,41 +219,30 @@ def main():
     if master.getchannel("A").getbbox() is None:
         sys.exit("The SVG rendered as fully transparent. Check the file.")
 
+    os.makedirs(a.out, exist_ok=True)
+
     # Windows
-    win = os.path.join(a.out, "windows")
-    os.makedirs(win, exist_ok=True)
-    ico = os.path.join(win, a.name + ".ico")
+    ico = os.path.join(a.out, a.name + ".ico")
     write_ico(ico, [resized(master, s) for s in WINDOWS_SIZES])
     print("  " + ico)
 
-    # Linux (freedesktop hicolor layout)
-    lin = os.path.join(a.out, "linux", "hicolor")
-    for s in LINUX_SIZES:
-        d = os.path.join(lin, "%dx%d" % (s, s), "apps")
-        os.makedirs(d, exist_ok=True)
-        resized(master, s).save(os.path.join(d, a.name + ".png"), optimize=True)
-    d = os.path.join(lin, "scalable", "apps")
-    os.makedirs(d, exist_ok=True)
-    shutil.copyfile(a.svg, os.path.join(d, a.name + ".svg"))
-    print("  " + lin + os.sep + "  (%d PNG + SVG)" % len(LINUX_SIZES))
-
     # macOS
-    mac = os.path.join(a.out, "macos")
-    os.makedirs(mac, exist_ok=True)
-    icns = os.path.join(mac, a.name + ".icns")
+    icns = os.path.join(a.out, a.name + ".icns")
     write_icns(icns, master)
-    write_iconset(os.path.join(mac, a.name + ".iconset"), master)
     print("  " + icns)
 
-    # Runtime window icon
-    rt = os.path.join(a.out, "runtime")
-    os.makedirs(rt, exist_ok=True)
-    icon = resized(master, RUNTIME_SIZE)
-    icon.save(os.path.join(rt, "%s-%d.png" % (a.name, RUNTIME_SIZE)), optimize=True)
-    if not a.no_header:
-        write_c_header(os.path.join(rt, "%s_icon_%d.h" % (a.name.replace("-", "_"), RUNTIME_SIZE)),
-                       icon, a.name)
-    print("  " + rt + os.sep)
+    # PNG sizes (Linux icons, window icon at runtime)
+    png_dir = os.path.join(a.out, "png")
+    os.makedirs(png_dir, exist_ok=True)
+    for s in LINUX_SIZES:
+        resized(master, s).save(os.path.join(png_dir, "%s_%d.png" % (a.name, s)), optimize=True)
+    print("  " + png_dir + os.sep + "  (%d PNG)" % len(LINUX_SIZES))
+
+    # Optional C header with the runtime window icon
+    if a.header:
+        header = os.path.join(a.out, "%s_icon_%d.h" % (a.name, RUNTIME_SIZE))
+        write_c_header(header, resized(master, RUNTIME_SIZE), a.name)
+        print("  " + header)
     print("Done.")
 
 
