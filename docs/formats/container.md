@@ -60,6 +60,8 @@ Blocks refer to each other by block ID:
   of the first value is unknown.
 - A mapping block starts with the ID of a material block.
 - A material block has a size of `24 * (first value + 1)` bytes.
+- Geometry blocks are described in [geometry.md](geometry.md). The first value of
+  a polygon model is the ID of a material block or 0.
 
 ## Name table
 
@@ -73,8 +75,11 @@ Reaches to the end of the file.
 | name    | `length` bytes, zero terminated            |
 
 Every key of the directory has a name. A name does not need to have an entry.
+Among the names without an entry are file names starting with `Map\`, which
+material blocks refer to by key. Such a key never has a data block.
 
 ## Open questions
 
 - Meaning of the unknown fields.
-- Content of the data blocks.
+- Content of the data blocks other than those described above.
+- Where the pixel data of the textures is stored.
