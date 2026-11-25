@@ -29,16 +29,15 @@ constexpr float STICK_DEAD_ZONE = 0.15F;
 
 // One line per action, in the order of EAction. Keys are scancodes, so the
 // layout of the keyboard does not matter. Will move to the config later.
-class CBinding
+struct SBinding
 {
-public:
-    const char* m_szName;
-    SDL_Scancode m_eKey;
-    std::uint8_t m_uMouseButton; // 0 = none
-    SDL_GamepadButton m_eGamepadButton;
+    const char* szName;
+    SDL_Scancode eKey;
+    std::uint8_t uMouseButton; // 0 = none
+    SDL_GamepadButton eGamepadButton;
 };
 
-constexpr CBinding BINDINGS[] = {
+constexpr SBinding BINDINGS[] = {
     {"MoveForward", SDL_SCANCODE_W, 0, SDL_GAMEPAD_BUTTON_INVALID},
     {"MoveBack", SDL_SCANCODE_S, 0, SDL_GAMEPAD_BUTTON_INVALID},
     {"MoveLeft", SDL_SCANCODE_A, 0, SDL_GAMEPAD_BUTTON_INVALID},
@@ -64,7 +63,7 @@ float NormalizeAxis(Sint16 iValue)
 
 const char* GetActionName(EAction eAction)
 {
-    return BINDINGS[ToIndex(eAction)].m_szName;
+    return BINDINGS[ToIndex(eAction)].szName;
 }
 
 CInput::~CInput()
@@ -84,7 +83,7 @@ void CInput::HandleEvent(const SDL_Event& event)
             }
             for (std::size_t i = 0; i < ACTION_COUNT; ++i)
             {
-                if (BINDINGS[i].m_eKey != SDL_SCANCODE_UNKNOWN && BINDINGS[i].m_eKey == event.key.scancode)
+                if (BINDINGS[i].eKey != SDL_SCANCODE_UNKNOWN && BINDINGS[i].eKey == event.key.scancode)
                 {
                     SetSource(static_cast<EAction>(i), SOURCE_KEYBOARD, event.key.down);
                 }
@@ -95,7 +94,7 @@ void CInput::HandleEvent(const SDL_Event& event)
         case SDL_EVENT_MOUSE_BUTTON_UP:
             for (std::size_t i = 0; i < ACTION_COUNT; ++i)
             {
-                if (BINDINGS[i].m_uMouseButton != 0 && BINDINGS[i].m_uMouseButton == event.button.button)
+                if (BINDINGS[i].uMouseButton != 0 && BINDINGS[i].uMouseButton == event.button.button)
                 {
                     SetSource(static_cast<EAction>(i), SOURCE_MOUSE, event.button.down);
                 }
@@ -111,8 +110,8 @@ void CInput::HandleEvent(const SDL_Event& event)
         case SDL_EVENT_GAMEPAD_BUTTON_UP:
             for (std::size_t i = 0; i < ACTION_COUNT; ++i)
             {
-                if (BINDINGS[i].m_eGamepadButton != SDL_GAMEPAD_BUTTON_INVALID &&
-                    BINDINGS[i].m_eGamepadButton == event.gbutton.button)
+                if (BINDINGS[i].eGamepadButton != SDL_GAMEPAD_BUTTON_INVALID &&
+                    BINDINGS[i].eGamepadButton == event.gbutton.button)
                 {
                     SetSource(static_cast<EAction>(i), SOURCE_GAMEPAD, event.gbutton.down);
                 }

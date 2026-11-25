@@ -16,6 +16,8 @@ CheckOptions:
   readability-identifier-naming.NamespaceCase: lower_case
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.ClassPrefix: C
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.StructPrefix: S
   readability-identifier-naming.AbstractClassCase: CamelCase
   readability-identifier-naming.AbstractClassPrefix: I
   readability-identifier-naming.EnumCase: CamelCase
