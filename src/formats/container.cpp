@@ -68,13 +68,14 @@ std::optional<CContainer> CContainer::Parse(std::vector<std::uint8_t> vecData, s
     for (std::size_t i = 0; i < uEntryCount; ++i)
     {
         const std::size_t uBase = HEADER_SIZE + i * ENTRY_SIZE;
-        const SContainerEntry entry = {ReadU32(data, uBase),      ReadU32(data, uBase + 8),  ReadU32(data, uBase + 12),
-                                       ReadU32(data, uBase + 20), ReadU32(data, uBase + 24), ReadU32(data, uBase + 28)};
+        const SContainerEntry entry = {ReadU32(data, uBase), ReadU32(data, uBase + 8), ReadU32(data, uBase + 12),
+                                       ReadU32(data, uBase + 24), ReadU32(data, uBase + 28)};
         if (entry.uOffset < uDataStart || entry.uOffset > uNameTableOffset ||
             entry.uSize > uNameTableOffset - entry.uOffset)
         {
             return Fail("entry points outside the data area");
         }
+        container.m_idIndex.emplace(entry.uId, container.m_vecEntries.size());
         container.m_vecEntries.push_back(entry);
     }
 
@@ -112,6 +113,12 @@ std::optional<CContainer> CContainer::Parse(std::vector<std::uint8_t> vecData, s
 std::span<const std::uint8_t> CContainer::GetData(const SContainerEntry& entry) const
 {
     return std::span<const std::uint8_t>(m_vecData).subspan(entry.uOffset, entry.uSize);
+}
+
+const SContainerEntry* CContainer::FindById(std::uint32_t uId) const
+{
+    const auto it = m_idIndex.find(uId);
+    return it != m_idIndex.end() ? &m_vecEntries[it->second] : nullptr;
 }
 
 const std::string* CContainer::FindName(std::uint32_t uKey) const

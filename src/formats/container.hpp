@@ -28,10 +28,23 @@ struct SContainerEntry
     std::uint32_t uKey;
     std::uint32_t uOffset;
     std::uint32_t uSize;
-    // Fields whose meaning is not known yet, at byte 20, 24 and 28.
-    std::uint32_t uUnknown20;
-    std::uint32_t uUnknown24;
-    std::uint32_t uUnknown28;
+    // Kind of the block, a single bit in .grf files and always 0x80000000 in
+    // .scn files. See EBlockType.
+    std::uint32_t uType;
+    // Unique within the container. Blocks refer to each other with it.
+    std::uint32_t uId;
+};
+
+// Block types observed in .grf files.
+enum class EBlockType : std::uint32_t
+{
+    HEADER = 0x0001,
+    REGION = 0x0002,
+    OBJECT = 0x0004,
+    GEOMETRY = 0x0008,
+    MAPPING = 0x0010,
+    MATERIAL = 0x0020,
+    VALUE_TABLE = 0x2000,
 };
 
 // One record of the name table. A name does not need to have any entry.
@@ -63,6 +76,9 @@ public:
     // Data of an entry of this container, valid as long as the container.
     std::span<const std::uint8_t> GetData(const SContainerEntry& entry) const;
 
+    // Returns the entry with this block ID, or nullptr.
+    const SContainerEntry* FindById(std::uint32_t uId) const;
+
     // Returns nullptr if the key has no name.
     const std::string* FindName(std::uint32_t uKey) const;
 
@@ -74,6 +90,8 @@ private:
     std::vector<SContainerName> m_vecNames;
     // Key to position in m_vecNames.
     std::unordered_map<std::uint32_t, std::size_t> m_nameIndex;
+    // Block ID to position in m_vecEntries.
+    std::unordered_map<std::uint32_t, std::size_t> m_idIndex;
 };
 
 } // namespace amber::formats

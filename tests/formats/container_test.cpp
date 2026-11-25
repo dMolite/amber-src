@@ -40,13 +40,16 @@ std::vector<std::uint8_t> MakeContainer()
 
     const std::uint32_t uSizes[] = {3, 2};
     std::uint32_t uOffset = DATA_START;
+    std::uint32_t uId = 0x80000000;
     for (const std::uint32_t uSize : uSizes)
     {
-        for (const std::uint32_t uValue : {7U, 0U, uOffset, uSize, 0U, 20U, 24U, 28U})
+        // key, 0, offset, size, 0, 0, type, ID
+        for (const std::uint32_t uValue : {7U, 0U, uOffset, uSize, 0U, 0U, 8U, uId})
         {
             AppendU32(vecData, uValue);
         }
         uOffset += uSize;
+        ++uId;
     }
     AppendText(vecData, "abcde");
 
@@ -91,8 +94,10 @@ TEST_CASE("container delivers entries, data and names")
 
     const auto& first = container->GetEntries()[0];
     CHECK(first.uKey == 7);
-    CHECK(first.uUnknown20 == 20);
-    CHECK(first.uUnknown28 == 28);
+    CHECK(first.uType == static_cast<std::uint32_t>(amber::formats::EBlockType::GEOMETRY));
+    CHECK(first.uId == 0x80000000);
+    CHECK(container->FindById(0x80000001) == &container->GetEntries()[1]);
+    CHECK(container->FindById(0x80000002) == nullptr);
     const auto data = container->GetData(container->GetEntries()[1]);
     CHECK(std::string(data.begin(), data.end()) == "de");
 

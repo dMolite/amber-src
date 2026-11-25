@@ -71,12 +71,12 @@ static int ListContainer(const char* szPath, bool bShowEntries)
 
     if (bShowEntries)
     {
-        std::printf("%8s %10s %10s  %8s %8s %8s  %s\n", "key", "offset", "size", "unk20", "unk24", "unk28", "name");
+        std::printf("%8s %8s %8s %10s %10s  %s\n", "id", "type", "key", "offset", "size", "name");
         for (const formats::SContainerEntry& entry : container->GetEntries())
         {
             const std::string* pName = container->FindName(entry.uKey);
-            std::printf("%08x %10u %10u  %08x %08x %08x  %s\n", entry.uKey, entry.uOffset, entry.uSize,
-                        entry.uUnknown20, entry.uUnknown24, entry.uUnknown28, pName != nullptr ? pName->c_str() : "?");
+            std::printf("%08x %08x %08x %10u %10u  %s\n", entry.uId, entry.uType, entry.uKey, entry.uOffset,
+                        entry.uSize, pName != nullptr ? pName->c_str() : "?");
         }
     }
     return 0;
