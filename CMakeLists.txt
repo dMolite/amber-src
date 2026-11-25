@@ -19,34 +19,51 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+option(AMBER_BUILD_TESTS "Build the test suite" ON)
+
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(Dependencies)
 
-add_executable(amber_render
+# Warning level for our own targets, not for the dependencies.
+function(amber_set_warnings target)
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8)
+  else()
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+  endif()
+endfunction()
+
+# Everything except the entry point, shared by the game, the tools and the tests.
+add_library(amber_engine STATIC
   src/core/config.cpp
   src/core/engine.cpp
   src/core/frame_timer.cpp
   src/core/log.cpp
   src/input/input.cpp
-  src/main.cpp
   src/platform/window.cpp
   src/render/gl/gl_loader.cpp)
 
-target_include_directories(amber_render PRIVATE src)
+target_include_directories(amber_engine PUBLIC src)
+target_link_libraries(amber_engine
+  PUBLIC
+    SDL3::SDL3
+  PRIVATE
+    Jolt
+    tomlplusplus::tomlplusplus
+    stb)
+amber_set_warnings(amber_engine)
 
-target_link_libraries(amber_render PRIVATE
-  SDL3::SDL3
-  Jolt
-  tomlplusplus::tomlplusplus
-  stb)
+add_executable(amber_render
+  src/main.cpp)
+target_link_libraries(amber_render PRIVATE amber_engine)
+amber_set_warnings(amber_render)
 
-# Place SDL3 next to the executable so it starts without PATH changes.
+# Place SDL3 next to the executables so they start without PATH changes.
 add_custom_command(TARGET amber_render POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:amber_render>)
 
-if(MSVC)
-  target_compile_options(amber_render PRIVATE /W4 /permissive-)
-else()
-  target_compile_options(amber_render PRIVATE -Wall -Wextra -Wpedantic)
+if(AMBER_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(tests)
 endif()

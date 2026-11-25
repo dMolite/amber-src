@@ -40,6 +40,18 @@ cmake --build build --config Release
 Supported platforms are Windows and Linux. Windows with MSVC is tested; Linux is
 not tested yet. macOS is not supported, as it lacks OpenGL 4.6.
 
+## Tests
+
+The tests use [doctest](https://github.com/doctest/doctest) and run with:
+
+```sh
+ctest --test-dir build --output-on-failure
+```
+
+- New logic and fixed bugs come with a test.
+- Tests create their own data. Never commit original game files or parts of them.
+- Format descriptions of the original files belong in `docs/formats/`.
+
 ## Coding standard
 
 - C++20. Code, comments and commit messages are written in English.
@@ -110,7 +122,7 @@ There is no CI. Run the local checks before you open the merge request, and
 state the platform you built on:
 
 ```sh
-python tools/check.py --build    # headers, repository content, format, build
+python tools/check.py --build    # headers, content, format, build, tests
 python tools/check.py --tidy     # additionally clang-tidy
 python tools/check.py --fix      # apply clang-format
 ```

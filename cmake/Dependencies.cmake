@@ -53,5 +53,18 @@ FetchContent_Declare(stb
 
 FetchContent_MakeAvailable(SDL3 JoltPhysics tomlplusplus stb)
 
+# --- doctest (only for the test suite) --------------------------------------
+if(AMBER_BUILD_TESTS)
+  set(DOCTEST_WITH_TESTS OFF CACHE BOOL "" FORCE)
+
+  FetchContent_Declare(doctest
+    GIT_REPOSITORY https://github.com/doctest/doctest.git
+    GIT_TAG        v2.5.3
+    GIT_SHALLOW    TRUE
+    FIND_PACKAGE_ARGS 2.4 CONFIG)
+
+  FetchContent_MakeAvailable(doctest)
+endif()
+
 add_library(stb INTERFACE)
 target_include_directories(stb INTERFACE "${stb_SOURCE_DIR}")

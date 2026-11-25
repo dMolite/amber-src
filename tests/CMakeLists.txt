@@ -1,0 +1,23 @@
+#*****************************************************************************
+# Copyright (c) 2026 Isla Sorna Preservation
+#
+# File:    CMakeLists.txt
+# Purpose: The test suite. Tests create their own data, they never need files
+#          of the original game.
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#*****************************************************************************
+
+add_executable(amber_tests
+  core/frame_timer_test.cpp
+  main.cpp)
+
+target_include_directories(amber_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(amber_tests PRIVATE amber_engine doctest::doctest)
+amber_set_warnings(amber_tests)
+
+# Next to SDL3.dll.
+set_target_properties(amber_tests PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+
+add_test(NAME amber_tests COMMAND amber_tests)

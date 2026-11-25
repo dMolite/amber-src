@@ -11,7 +11,7 @@
 
 Usage (from the repository root):
   python tools/check.py            file headers, formatting, repository content
-  python tools/check.py --build    also build and report warnings from src/
+  python tools/check.py --build    also build, report own warnings, run tests
   python tools/check.py --tidy     also run clang-tidy (slow, implies --build)
   python tools/check.py --fix      apply clang-format before checking
 
@@ -29,6 +29,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD_DIR = "build-debug"
+# Folders with our own sources.
+SOURCE_FOLDERS = ("src", "tests", "tools")
 
 CPP_EXTENSIONS = {".cpp", ".hpp", ".h", ".inl"}
 HEADER_EXTENSIONS = CPP_EXTENSIONS | {".py", ".cmake"}
@@ -191,20 +193,38 @@ def check_build():
 
     # Recompile our own sources, otherwise an incremental build hides warnings.
     # The dependencies stay built.
-    shutil.rmtree(os.path.join(ROOT, BUILD_DIR, "CMakeFiles", "amber_render.dir", "src"), ignore_errors=True)
+    for pattern in ("CMakeFiles/amber_*.dir", "tests/CMakeFiles/amber_*.dir"):
+        for folder in glob.glob(os.path.join(ROOT, BUILD_DIR, pattern)):
+            shutil.rmtree(folder, ignore_errors=True)
+    # The folders also hold generated build files, so let CMake restore them.
+    code, output = run([cmake, "-S", ".", "-B", BUILD_DIR], env)
+    if code != 0:
+        return FAILED, output.strip().splitlines()[-20:]
     code, output = run([cmake, "--build", BUILD_DIR, "--config", "Debug"], env)
 
-    own = os.path.join(ROOT, "src").replace("\\", "/").lower()
+    own = [os.path.join(ROOT, folder, "").replace("\\", "/").lower() for folder in SOURCE_FOLDERS]
     findings = []
     for line in output.splitlines():
         normalized = line.replace("\\", "/").lower()
-        if own in normalized and re.search(r"(warning|error)( [a-z]+\d+)?:", normalized):
+        if any(p in normalized for p in own) and re.search(r"(warning|error)( [a-z]+\d+)?:", normalized):
             findings.append(line.strip())
     findings = list(dict.fromkeys(findings))
 
     if code != 0:
         return FAILED, findings or output.strip().splitlines()[-20:]
     return (FAILED if findings else PASSED), findings
+
+
+def check_tests():
+    env = build_environment()
+    ctest = shutil.which("ctest", path=env.get("PATH"))
+    if not ctest:
+        return SKIPPED, ["ctest not found"]
+    code, output = run([ctest, "--test-dir", BUILD_DIR, "--build-config", "Debug", "--output-on-failure",
+                        "--no-tests=error"], env)
+    if code != 0:
+        return FAILED, output.strip().splitlines()[-40:]
+    return PASSED, []
 
 
 def check_tidy(files):
@@ -217,7 +237,8 @@ def check_tidy(files):
     env = build_environment()
     findings = []
     for name in files:
-        if not (name.startswith("src/") and name.endswith(".cpp")):
+        # The test macros of doctest produce findings we cannot act on.
+        if not (name.startswith(("src/", "tools/")) and name.endswith(".cpp")):
             continue
         print("  clang-tidy %s" % name, flush=True)
         code, output = run([tool, "-p", BUILD_DIR, "--quiet", name], env)
@@ -234,7 +255,7 @@ def check_tidy(files):
 
 def main():
     parser = argparse.ArgumentParser(description="Local checks for Amber Render.")
-    parser.add_argument("--build", action="store_true", help="build and report warnings from src/")
+    parser.add_argument("--build", action="store_true", help="build, report own warnings and run tests")
     parser.add_argument("--tidy", action="store_true", help="run clang-tidy, implies --build")
     parser.add_argument("--fix", action="store_true", help="apply clang-format")
     arguments = parser.parse_args()
@@ -245,6 +266,7 @@ def main():
               ("Formatting", lambda: check_format(files, arguments.fix))]
     if arguments.build or arguments.tidy:
         checks.append(("Build", check_build))
+        checks.append(("Tests", check_tests))
     if arguments.tidy:
         checks.append(("clang-tidy", lambda: check_tidy(files)))
 
