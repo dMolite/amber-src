@@ -181,8 +181,7 @@ void CInput::GetMoveAxis(float& flX, float& flY) const
         const float flLength = std::hypot(flStickX, flStickY);
         if (flLength > STICK_DEAD_ZONE)
         {
-            const float flScale =
-                (std::min(flLength, 1.0F) - STICK_DEAD_ZONE) / (1.0F - STICK_DEAD_ZONE) / flLength;
+            const float flScale = (std::min(flLength, 1.0F) - STICK_DEAD_ZONE) / (1.0F - STICK_DEAD_ZONE) / flLength;
             flX += flStickX * flScale;
             flY += flStickY * flScale;
         }

@@ -43,9 +43,8 @@ void APIENTRY OnDebugMessage(GLenum /*eSource*/, GLenum /*eType*/, GLuint uId, G
                              const GLchar* szMessage, const void* /*pUserData*/)
 {
     // A negative length means the message is null-terminated.
-    const std::string_view strMessage = iLength >= 0
-                                            ? std::string_view(szMessage, static_cast<size_t>(iLength))
-                                            : std::string_view(szMessage);
+    const std::string_view strMessage =
+        iLength >= 0 ? std::string_view(szMessage, static_cast<size_t>(iLength)) : std::string_view(szMessage);
 
     switch (eSeverity)
     {

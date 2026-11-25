@@ -76,8 +76,7 @@ void ReadSize(const toml::table& table, std::string_view strKey, int iMinimum, i
     }
     else
     {
-        LogWarning("Config: '{}' must be a number from {} to {}, using {}", strKey, iMinimum, MAX_WINDOW_SIZE,
-                   iTarget);
+        LogWarning("Config: '{}' must be a number from {} to {}, using {}", strKey, iMinimum, MAX_WINDOW_SIZE, iTarget);
     }
 }
 

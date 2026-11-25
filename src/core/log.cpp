@@ -61,10 +61,10 @@ void SDLCALL LogOutput(void* /*pUserData*/, int iCategory, SDL_LogPriority ePrio
 {
     if (s_pLogFile != nullptr)
     {
-        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now() - s_startTime);
-        SDL_IOprintf(s_pLogFile, "%8lld ms [%s] %s\n", static_cast<long long>(elapsed.count()),
-                     PriorityName(ePriority), szMessage);
+        const auto elapsed =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - s_startTime);
+        SDL_IOprintf(s_pLogFile, "%8lld ms [%s] %s\n", static_cast<long long>(elapsed.count()), PriorityName(ePriority),
+                     szMessage);
         // Flush every line so the log is complete even after a crash.
         SDL_FlushIO(s_pLogFile);
     }

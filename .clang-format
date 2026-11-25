@@ -7,7 +7,8 @@ UseTab: Never
 ColumnLimit: 120
 BreakBeforeBraces: Allman
 PointerAlignment: Left
-AllowShortFunctionsOnASingleLine: Empty
+AllowShortFunctionsOnASingleLine: None
+AccessModifierOffset: -4
 AllowShortIfStatementsOnASingleLine: Never
 AllowShortLoopsOnASingleLine: false
 IndentCaseLabels: true
