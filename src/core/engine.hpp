@@ -1,0 +1,55 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    engine.hpp
+ * Purpose: Owns the engine subsystems and runs the main loop with a fixed
+ *          simulation step and free rendering.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#pragma once
+
+#include "core/frame_timer.hpp"
+#include "input/input.hpp"
+#include "platform/window.hpp"
+
+namespace amber
+{
+
+class CConfig;
+
+class CEngine
+{
+public:
+    // config must outlive the engine.
+    explicit CEngine(const CConfig& config);
+    ~CEngine();
+
+    CEngine(const CEngine&) = delete;
+    CEngine& operator=(const CEngine&) = delete;
+
+    // Initialises everything and runs until the user quits. Returns the exit
+    // code of the program.
+    int Run();
+
+private:
+    bool Initialize();
+    void Shutdown();
+    void ProcessEvents();
+    void Update();
+    void Render(double dAlpha);
+    void LogStatistics(double dFrameSeconds);
+
+    const CConfig& m_config;
+    CWindow m_window;
+    CInput m_input;
+    CFrameTimer m_frameTimer;
+    bool m_bRunning = false;
+
+    double m_dStatisticsSeconds = 0.0;
+    int m_iFrameCount = 0;
+    int m_iTickCount = 0;
+};
+
+} // namespace amber
