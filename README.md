@@ -44,7 +44,8 @@ Pre-alpha. Nothing is playable yet.
 
 ## Building
 
-Coming soon.
+Windows and Linux are supported. See [CONTRIBUTING.md](CONTRIBUTING.md) for
+build instructions and the project rules.
 
 ## License
 

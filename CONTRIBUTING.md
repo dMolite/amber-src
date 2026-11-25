@@ -1,0 +1,111 @@
+# Contributing to Amber Render
+
+Thanks for your interest. Amber Render is built by Isla Sorna Preservation.
+
+## Clean-room rules
+
+These rules protect the project and are not negotiable.
+
+- Do not contribute if you have read leaked source code of the original game.
+- Do not use third-party documentation, tools or code that describe the
+  original file formats or game internals.
+- Do not use AI tools as a source of knowledge about the original formats or
+  game internals. Using them for other work is allowed, see below.
+- Derive format knowledge from your own analysis of your own copy of the game,
+  and describe how you found it in the merge request.
+- Never commit or attach original game files, extracted assets or parts of them.
+
+### AI tools
+
+AI tools are not banned. You may use them to write or review code, as long as
+they are not where knowledge about the original game comes from: an AI model
+may repeat information from sources this project excludes. If an AI tool helps
+you interpret format data, only use conclusions that you can verify against the
+files yourself. You are responsible for everything you submit.
+
+## Building
+
+You need Git, CMake 3.24 or newer and a C++20 compiler. Dependencies are
+downloaded during the first configure.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+```
+
+Supported platforms are Windows and Linux. Windows with MSVC is tested; Linux is
+not tested yet. macOS is not supported, as it lacks OpenGL 4.6.
+
+## Coding standard
+
+- C++20. Code, comments and commit messages are written in English.
+- Format with the provided `.clang-format`; `.clang-tidy` checks naming.
+- Comment public interfaces and explain *why*, not *what*.
+
+Every source file starts with this header:
+
+```cpp
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    renderer.hpp
+ * Purpose: What this file is and what it is used for.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+```
+
+Files that read original formats add a `Source:` line that points to our own
+format description.
+
+### Naming
+
+| Element                         | Style                          | Example               |
+|---------------------------------|--------------------------------|-----------------------|
+| Functions, methods              | PascalCase                     | `LoadTexture`         |
+| Namespaces                      | lowercase                      | `amber`               |
+| Files                           | snake_case                     | `frame_timer.cpp`     |
+| Class, struct, interface, enum  | prefix `C`, `S`, `I`, `E`      | `CEngine`, `SBinding` |
+| Constants, enum values          | UPPER_CASE                     | `TICK_SECONDS`        |
+
+Variables use Hungarian notation:
+
+| Prefix | Meaning                  | Prefix      | Meaning             |
+|--------|--------------------------|-------------|---------------------|
+| `b`    | bool                     | `p`         | raw pointer         |
+| `i`    | signed integer           | `up` / `sp` | unique / shared ptr |
+| `u`    | unsigned integer         | `vec`       | std::vector         |
+| `fl`   | float                    | `m_`        | class member        |
+| `d`    | double                   | `s_`        | static              |
+| `sz`   | C string                 | `g_`        | global              |
+| `str`  | std::string, string_view |             |                     |
+
+Variables of other types need no type prefix.
+
+Use `struct` for plain data with public fields (without `m_`), and `class` for
+data with behaviour and private members.
+
+## Commits
+
+- Descriptive English titles in the imperative, about 70 characters at most:
+  `Add ...`, `Fix ...`, `Remove ...`, `Refactor ...`, `CConfig: ...`
+- One logical change per commit. Add a body if the title is not enough.
+
+## Merge requests
+
+1. Fork the repository and create a branch.
+2. Make sure the project builds without new warnings.
+3. Describe what changed, why, and how you tested it.
+
+There is no CI, so please state the platform you built on.
+
+## Reporting bugs
+
+Open an issue with your operating system, GPU, driver version, steps to
+reproduce and the `amber.log` file next to the executable. The log contains
+folder paths, so check it before you attach it.
+
+## License
+
+Contributions are licensed under GPL-3.0-or-later. By submitting one you
+confirm that you wrote it yourself or may license it this way.
