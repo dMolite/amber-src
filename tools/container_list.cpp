@@ -10,6 +10,7 @@
 
 #include "formats/container.hpp"
 #include "formats/geometry.hpp"
+#include "formats/material.hpp"
 #include "formats/szdd.hpp"
 
 #include <SDL3/SDL.h>
@@ -90,6 +91,45 @@ static int ListContainer(const char* szPath, bool bShowEntries)
     if (uModels + uOtherGeometry != 0)
     {
         std::printf("  geometry: %zu polygon models, %zu blocks not understood\n", uModels, uOtherGeometry);
+    }
+
+    std::size_t uMaterials = 0;
+    std::size_t uBadMaterials = 0;
+    std::size_t uMissingNames = 0;
+    std::unordered_set<std::string> textures;
+    for (const formats::SContainerEntry& entry : container->GetEntries())
+    {
+        if (entry.uType != static_cast<std::uint32_t>(formats::EBlockType::MATERIAL))
+        {
+            continue;
+        }
+        const auto material = formats::ParseMaterial(container->GetData(entry), strError);
+        if (!material)
+        {
+            ++uBadMaterials;
+            continue;
+        }
+        ++uMaterials;
+        for (const formats::SMaterialSlot& slot : material->vecSlots)
+        {
+            for (const std::uint32_t uKey : slot.uTextureKeys)
+            {
+                const std::string* pName = container->FindName(uKey);
+                if (pName == nullptr)
+                {
+                    ++uMissingNames;
+                }
+                else if (!pName->empty())
+                {
+                    textures.insert(*pName);
+                }
+            }
+        }
+    }
+    if (uMaterials + uBadMaterials != 0)
+    {
+        std::printf("  materials: %zu read, %zu damaged, %zu texture names, %zu keys without name\n", uMaterials,
+                    uBadMaterials, textures.size(), uMissingNames);
     }
 
     if (bShowEntries)

@@ -59,7 +59,7 @@ Blocks refer to each other by block ID:
   the third is the ID of a mapping block or not a reference to one. The meaning
   of the first value is unknown.
 - A mapping block starts with the ID of a material block.
-- A material block has a size of `24 * (first value + 1)` bytes.
+- Material blocks are described in [material.md](material.md).
 - Geometry blocks are described in [geometry.md](geometry.md). The first value of
   a polygon model is the ID of a material block or 0.
 

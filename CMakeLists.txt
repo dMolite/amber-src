@@ -42,6 +42,7 @@ add_library(amber_engine STATIC
   src/core/log.cpp
   src/formats/container.cpp
   src/formats/geometry.cpp
+  src/formats/material.cpp
   src/formats/szdd.cpp
   src/input/input.cpp
   src/platform/window.cpp

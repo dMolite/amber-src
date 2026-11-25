@@ -12,6 +12,7 @@ add_executable(amber_tests
   core/frame_timer_test.cpp
   formats/container_test.cpp
   formats/geometry_test.cpp
+  formats/material_test.cpp
   formats/szdd_test.cpp
   main.cpp)
 
