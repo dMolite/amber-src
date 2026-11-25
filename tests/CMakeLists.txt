@@ -14,7 +14,9 @@ add_executable(amber_tests
   formats/geometry_test.cpp
   formats/material_test.cpp
   formats/szdd_test.cpp
-  main.cpp)
+  main.cpp
+  math/matrix_test.cpp
+  render/mesh_data_test.cpp)
 
 target_include_directories(amber_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(amber_tests PRIVATE amber_engine doctest::doctest)

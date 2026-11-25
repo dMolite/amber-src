@@ -12,6 +12,8 @@
 
 #include <SDL3/SDL.h>
 
+#include <string>
+
 namespace amber
 {
 
@@ -34,6 +36,10 @@ public:
     void Destroy();
 
     void SwapBuffers();
+
+    // Size of the drawable area in pixels.
+    void GetPixelSize(int& iWidth, int& iHeight) const;
+    void SetTitle(const std::string& strTitle);
 
     // A captured mouse is hidden and reports relative movement only.
     void SetMouseCaptured(bool bCaptured);

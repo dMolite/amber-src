@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include "math/vector.hpp"
+
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -19,19 +21,6 @@
 
 namespace amber::formats
 {
-
-struct SVector2
-{
-    float flX;
-    float flY;
-};
-
-struct SVector3
-{
-    float flX;
-    float flY;
-    float flZ;
-};
 
 // A corner as used by the faces: a position with its own normal and texture
 // coordinate.

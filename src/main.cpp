@@ -16,6 +16,7 @@
 #include <SDL3/SDL_main.h>
 
 #include <string>
+#include <string_view>
 
 namespace amber
 {
@@ -48,7 +49,34 @@ static void CheckGameDataPath(const std::string& strPath)
     LogInfo("Game data path: '{}'", strPath);
 }
 
-static int RunApplication()
+// "--view <level.grf> [object]" starts the model viewer. A file that does not
+// exist as given is looked up in the game data folder.
+static SViewOptions ParseViewOptions(int iArgumentCount, char** pArguments, const std::string& strGameDataPath)
+{
+    SViewOptions options;
+    if (iArgumentCount < 2)
+    {
+        return options;
+    }
+    if (std::string_view(pArguments[1]) != "--view" || iArgumentCount < 3 || iArgumentCount > 4)
+    {
+        LogWarning("Usage: amber_render [--view <level.grf> [object]]");
+        return options;
+    }
+
+    options.strFile = pArguments[2];
+    if (!SDL_GetPathInfo(options.strFile.c_str(), nullptr) && !strGameDataPath.empty())
+    {
+        options.strFile = strGameDataPath + "/" + options.strFile;
+    }
+    if (iArgumentCount == 4)
+    {
+        options.strObject = pArguments[3];
+    }
+    return options;
+}
+
+static int RunApplication(int iArgumentCount, char** pArguments)
 {
     const std::string strBaseDirectory = GetBaseDirectory();
     InitLogging(strBaseDirectory + "amber.log");
@@ -64,7 +92,7 @@ static int RunApplication()
     // The engine must be gone before logging shuts down.
     int iResult = 0;
     {
-        CEngine engine(config);
+        CEngine engine(config, ParseViewOptions(iArgumentCount, pArguments, config.GetGameDataPath()));
         iResult = engine.Run();
     }
 
@@ -75,7 +103,7 @@ static int RunApplication()
 
 } // namespace amber
 
-int main(int, char**)
+int main(int iArgumentCount, char** pArguments)
 {
-    return amber::RunApplication();
+    return amber::RunApplication(iArgumentCount, pArguments);
 }

@@ -26,6 +26,7 @@ void RequestGlContext()
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, gl::REQUIRED_MINOR_VERSION);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
 #ifndef NDEBUG
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
 #endif
@@ -98,6 +99,18 @@ void CWindow::Destroy()
 void CWindow::SwapBuffers()
 {
     SDL_GL_SwapWindow(m_pWindow);
+}
+
+void CWindow::GetPixelSize(int& iWidth, int& iHeight) const
+{
+    iWidth = 0;
+    iHeight = 0;
+    SDL_GetWindowSizeInPixels(m_pWindow, &iWidth, &iHeight);
+}
+
+void CWindow::SetTitle(const std::string& strTitle)
+{
+    SDL_SetWindowTitle(m_pWindow, strTitle.c_str());
 }
 
 void CWindow::SetMouseCaptured(bool bCaptured)

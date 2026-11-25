@@ -14,16 +14,27 @@
 #include "input/input.hpp"
 #include "platform/window.hpp"
 
+#include <memory>
+#include <string>
+
 namespace amber
 {
 
 class CConfig;
+class CModelViewer;
+
+// What the model viewer should show. Without a file the viewer stays off.
+struct SViewOptions
+{
+    std::string strFile;
+    std::string strObject;
+};
 
 class CEngine
 {
 public:
     // config must outlive the engine.
-    explicit CEngine(const CConfig& config);
+    explicit CEngine(const CConfig& config, SViewOptions viewOptions = {});
     ~CEngine();
 
     CEngine(const CEngine&) = delete;
@@ -45,6 +56,8 @@ private:
     CWindow m_window;
     CInput m_input;
     CFrameTimer m_frameTimer;
+    SViewOptions m_viewOptions;
+    std::unique_ptr<CModelViewer> m_upViewer;
     bool m_bRunning = false;
 
     double m_dStatisticsSeconds = 0.0;

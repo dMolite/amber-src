@@ -12,8 +12,11 @@
 
 #include "core/log.hpp"
 #include "render/gl/gl_loader.hpp"
+#include "viewer/model_viewer.hpp"
 
 #include <SDL3/SDL.h>
+
+#include <utility>
 
 namespace amber
 {
@@ -27,7 +30,8 @@ constexpr Uint32 MINIMIZED_DELAY_MS = 10;
 
 } // namespace
 
-CEngine::CEngine(const CConfig& config) : m_config(config)
+CEngine::CEngine(const CConfig& config, SViewOptions viewOptions)
+    : m_config(config), m_viewOptions(std::move(viewOptions))
 {
 }
 
@@ -85,13 +89,29 @@ bool CEngine::Initialize()
         return false;
     }
 
-    return m_window.Create(m_config);
+    if (!m_window.Create(m_config))
+    {
+        return false;
+    }
+
+    if (!m_viewOptions.strFile.empty())
+    {
+        m_upViewer = std::make_unique<CModelViewer>();
+        if (!m_upViewer->Load(m_viewOptions.strFile, m_viewOptions.strObject))
+        {
+            return false;
+        }
+        m_window.SetTitle(m_upViewer->GetTitle());
+    }
+    return true;
 }
 
 void CEngine::Shutdown()
 {
     // SDL objects have to go before SDL itself.
     m_input.Shutdown();
+    // The viewer releases OpenGL objects, so it goes before the window.
+    m_upViewer.reset();
     m_window.Destroy();
     SDL_Quit();
 }
@@ -139,14 +159,32 @@ void CEngine::Update()
         m_window.SetMouseCaptured(true);
     }
 
-    // Nothing moves yet. Discard the movement so it cannot pile up.
+    // Always consumed, so that movement cannot pile up.
     float flMouseX = 0.0F;
     float flMouseY = 0.0F;
     m_input.ConsumeMouseDelta(flMouseX, flMouseY);
+
+    if (m_upViewer)
+    {
+        m_upViewer->Update(m_input, m_window.IsMouseCaptured(), flMouseX, flMouseY);
+        if (m_input.WasPressed(EAction::NEXT_ITEM) || m_input.WasPressed(EAction::PREVIOUS_ITEM))
+        {
+            m_window.SetTitle(m_upViewer->GetTitle());
+        }
+    }
 }
 
-void CEngine::Render(double /*dAlpha*/)
+void CEngine::Render(double dAlpha)
 {
+    if (m_upViewer)
+    {
+        int iWidth = 0;
+        int iHeight = 0;
+        m_window.GetPixelSize(iWidth, iHeight);
+        m_upViewer->Render(iWidth, iHeight, dAlpha);
+        return;
+    }
+
     gl::ClearColor(0.95F, 0.62F, 0.15F, 1.0F); // amber
     gl::Clear(GL_COLOR_BUFFER_BIT);
 }

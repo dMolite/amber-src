@@ -45,8 +45,12 @@ add_library(amber_engine STATIC
   src/formats/material.cpp
   src/formats/szdd.cpp
   src/input/input.cpp
+  src/math/matrix.cpp
   src/platform/window.cpp
-  src/render/gl/gl_loader.cpp)
+  src/render/gl/gl_loader.cpp
+  src/render/mesh_data.cpp
+  src/render/mesh_renderer.cpp
+  src/viewer/model_viewer.cpp)
 
 target_include_directories(amber_engine PUBLIC src)
 target_link_libraries(amber_engine

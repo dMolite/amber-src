@@ -30,6 +30,8 @@ enum class EAction
     USE,
     PRIMARY,
     MENU,
+    PREVIOUS_ITEM,
+    NEXT_ITEM,
     COUNT,
 };
 
