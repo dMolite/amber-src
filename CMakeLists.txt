@@ -22,18 +22,16 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(Dependencies)
 
-find_package(OpenGL REQUIRED)
-
 add_executable(amber_render
   src/core/config.cpp
   src/core/log.cpp
-  src/main.cpp)
+  src/main.cpp
+  src/render/gl/gl_loader.cpp)
 
 target_include_directories(amber_render PRIVATE src)
 
 target_link_libraries(amber_render PRIVATE
   SDL3::SDL3
-  OpenGL::GL
   Jolt
   tomlplusplus::tomlplusplus
   stb)

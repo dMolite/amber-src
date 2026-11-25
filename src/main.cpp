@@ -11,10 +11,10 @@
 
 #include "core/config.hpp"
 #include "core/log.hpp"
+#include "render/gl/gl_loader.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
-#include <SDL3/SDL_opengl.h>
 
 #include <string>
 
@@ -52,10 +52,13 @@ static void CheckGameDataPath(const std::string& strPath)
 // Requests the OpenGL version the project targets.
 static void RequestGlContext()
 {
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 6);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, gl::REQUIRED_MAJOR_VERSION);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, gl::REQUIRED_MINOR_VERSION);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+#ifndef NDEBUG
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
+#endif
 }
 
 static int Run(const CConfig& config)
@@ -92,11 +95,22 @@ static int Run(const CConfig& config)
         return 1;
     }
 
+    if (!gl::Load())
+    {
+        SDL_GL_DestroyContext(pGlContext);
+        SDL_DestroyWindow(pWindow);
+        SDL_Quit();
+        return 1;
+    }
+#ifndef NDEBUG
+    gl::EnableDebugOutput();
+#endif
+
     if (!SDL_GL_SetSwapInterval(config.IsVSyncEnabled() ? 1 : 0))
     {
         LogWarning("Cannot set V-Sync: {}", SDL_GetError());
     }
-    LogInfo("OpenGL: {}", reinterpret_cast<const char*>(glGetString(GL_VERSION)));
+    LogInfo("OpenGL: {}", reinterpret_cast<const char*>(gl::GetString(GL_VERSION)));
 
     bool bRunning = true;
     while (bRunning)
@@ -111,8 +125,8 @@ static int Run(const CConfig& config)
             }
         }
 
-        glClearColor(0.95F, 0.62F, 0.15F, 1.0F); // amber
-        glClear(GL_COLOR_BUFFER_BIT);
+        gl::ClearColor(0.95F, 0.62F, 0.15F, 1.0F); // amber
+        gl::Clear(GL_COLOR_BUFFER_BIT);
         SDL_GL_SwapWindow(pWindow);
     }
 
