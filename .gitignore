@@ -1,0 +1,14 @@
+plan
+local/
+
+# Build output
+build/
+out/
+cmake-build-*/
+CMakeUserPresets.json
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
