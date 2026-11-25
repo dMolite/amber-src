@@ -3,6 +3,7 @@ local/
 
 # Build output
 build/
+build-debug/
 out/
 cmake-build-*/
 CMakeUserPresets.json
