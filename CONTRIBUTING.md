@@ -77,10 +77,15 @@ Variables use Hungarian notation:
 | `u`    | unsigned integer         | `vec`       | std::vector         |
 | `fl`   | float                    | `m_`        | class member        |
 | `d`    | double                   | `s_`        | static              |
-| `sz`   | C string                 | `g_`        | global              |
+| `sz`   | C string                 | `g_`        | global / file level |
 | `str`  | std::string, string_view |             |                     |
 
 Variables of other types need no type prefix.
+
+`g_` is used for every variable at file or namespace level, including those in
+anonymous namespaces. `s_` is only for static class members and static local
+variables. Only `constexpr` and global constants are UPPER_CASE; a local `const`
+variable is named like any other variable.
 
 Use `struct` for plain data with public fields (without `m_`), and `class` for
 data with behaviour and private members.

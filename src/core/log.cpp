@@ -19,9 +19,9 @@ namespace amber
 namespace
 {
 
-SDL_IOStream* s_pLogFile = nullptr;
+SDL_IOStream* g_pLogFile = nullptr;
 // Own clock for the timestamps, because SDL_Quit resets SDL_GetTicks.
-std::chrono::steady_clock::time_point s_startTime;
+std::chrono::steady_clock::time_point g_startTime;
 
 SDL_LogPriority ToSdlPriority(ELogLevel eLevel)
 {
@@ -59,14 +59,14 @@ const char* PriorityName(SDL_LogPriority ePriority)
 // SDL serialises calls to the output function, no extra locking needed.
 void SDLCALL LogOutput(void* /*pUserData*/, int iCategory, SDL_LogPriority ePriority, const char* szMessage)
 {
-    if (s_pLogFile != nullptr)
+    if (g_pLogFile != nullptr)
     {
         const auto elapsed =
-            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - s_startTime);
-        SDL_IOprintf(s_pLogFile, "%8lld ms [%s] %s\n", static_cast<long long>(elapsed.count()), PriorityName(ePriority),
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - g_startTime);
+        SDL_IOprintf(g_pLogFile, "%8lld ms [%s] %s\n", static_cast<long long>(elapsed.count()), PriorityName(ePriority),
                      szMessage);
         // Flush every line so the log is complete even after a crash.
-        SDL_FlushIO(s_pLogFile);
+        SDL_FlushIO(g_pLogFile);
     }
     SDL_GetDefaultLogOutputFunction()(nullptr, iCategory, ePriority, szMessage);
 }
@@ -79,9 +79,9 @@ bool InitLogging(const std::string& strPath)
     SDL_SetLogPriority(SDL_LOG_CATEGORY_APPLICATION, SDL_LOG_PRIORITY_DEBUG);
 #endif
 
-    s_startTime = std::chrono::steady_clock::now();
-    s_pLogFile = SDL_IOFromFile(strPath.c_str(), "w");
-    if (s_pLogFile == nullptr)
+    g_startTime = std::chrono::steady_clock::now();
+    g_pLogFile = SDL_IOFromFile(strPath.c_str(), "w");
+    if (g_pLogFile == nullptr)
     {
         LogWarning("Cannot open log file '{}': {}", strPath, SDL_GetError());
         return false;
@@ -94,10 +94,10 @@ bool InitLogging(const std::string& strPath)
 void ShutdownLogging()
 {
     SDL_SetLogOutputFunction(SDL_GetDefaultLogOutputFunction(), nullptr);
-    if (s_pLogFile != nullptr)
+    if (g_pLogFile != nullptr)
     {
-        SDL_CloseIO(s_pLogFile);
-        s_pLogFile = nullptr;
+        SDL_CloseIO(g_pLogFile);
+        g_pLogFile = nullptr;
     }
 }
 
