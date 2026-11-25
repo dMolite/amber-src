@@ -2,24 +2,54 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    main.cpp
- * Purpose: Program entry point. Opens a window with an OpenGL 4.6 core
- *          context and clears it every frame. Placeholder until the real
- *          engine loop exists.
+ * Purpose: Program entry point. Sets up logging and configuration, opens a
+ *          window with an OpenGL 4.6 core context and clears it every frame.
+ *          The loop is a placeholder until the real engine loop exists.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
+
+#include "core/config.hpp"
+#include "core/log.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <SDL3/SDL_opengl.h>
 
+#include <string>
+
 namespace amber
 {
 
-constexpr int WINDOW_WIDTH = 1280;
-constexpr int WINDOW_HEIGHT = 720;
+// Folder of the executable, with trailing separator. Config and log live there,
+// so it has to be writable. Falls back to the working directory if the platform
+// cannot report it.
+static std::string GetBaseDirectory()
+{
+    // The string is owned by SDL and must not be freed.
+    const char* szPath = SDL_GetBasePath();
+    return szPath != nullptr ? std::string(szPath) : std::string();
+}
 
-// Requests the OpenGL version the project targets (see plan/03-entscheidungen).
+static void CheckGameDataPath(const std::string& strPath)
+{
+    if (strPath.empty())
+    {
+        LogWarning("No game data path set (game.data_path in the config)");
+        return;
+    }
+
+    SDL_PathInfo info;
+    if (!SDL_GetPathInfo(strPath.c_str(), &info) || info.type != SDL_PATHTYPE_DIRECTORY)
+    {
+        LogWarning("Game data path '{}' is not a folder", strPath);
+        return;
+    }
+
+    LogInfo("Game data path: '{}'", strPath);
+}
+
+// Requests the OpenGL version the project targets.
 static void RequestGlContext()
 {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
@@ -28,21 +58,27 @@ static void RequestGlContext()
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 }
 
-static int Run()
+static int Run(const CConfig& config)
 {
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
-        SDL_Log("SDL_Init failed: %s", SDL_GetError());
+        LogError("SDL_Init failed: {}", SDL_GetError());
         return 1;
     }
 
     RequestGlContext();
 
-    SDL_Window* pWindow = SDL_CreateWindow("Amber Render", WINDOW_WIDTH, WINDOW_HEIGHT,
-                                           SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
+    SDL_WindowFlags uFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
+    if (config.IsFullscreen())
+    {
+        uFlags |= SDL_WINDOW_FULLSCREEN;
+    }
+
+    SDL_Window* pWindow =
+        SDL_CreateWindow("Amber Render", config.GetWindowWidth(), config.GetWindowHeight(), uFlags);
     if (pWindow == nullptr)
     {
-        SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());
+        LogError("SDL_CreateWindow failed: {}", SDL_GetError());
         SDL_Quit();
         return 1;
     }
@@ -50,14 +86,17 @@ static int Run()
     SDL_GLContext pGlContext = SDL_GL_CreateContext(pWindow);
     if (pGlContext == nullptr)
     {
-        SDL_Log("OpenGL 4.6 context creation failed: %s", SDL_GetError());
+        LogError("OpenGL 4.6 context creation failed: {}", SDL_GetError());
         SDL_DestroyWindow(pWindow);
         SDL_Quit();
         return 1;
     }
 
-    SDL_GL_SetSwapInterval(1);
-    SDL_Log("OpenGL: %s", reinterpret_cast<const char*>(glGetString(GL_VERSION)));
+    if (!SDL_GL_SetSwapInterval(config.IsVSyncEnabled() ? 1 : 0))
+    {
+        LogWarning("Cannot set V-Sync: {}", SDL_GetError());
+    }
+    LogInfo("OpenGL: {}", reinterpret_cast<const char*>(glGetString(GL_VERSION)));
 
     bool bRunning = true;
     while (bRunning)
@@ -87,5 +126,20 @@ static int Run()
 
 int main(int, char**)
 {
-    return amber::Run();
+    const std::string strBaseDirectory = amber::GetBaseDirectory();
+    amber::InitLogging(strBaseDirectory + "amber.log");
+    amber::LogInfo("Amber Render starting");
+
+    amber::CConfig config;
+    if (!config.Load(strBaseDirectory + "amber.toml"))
+    {
+        amber::LogWarning("Continuing with default settings");
+    }
+    amber::CheckGameDataPath(config.GetGameDataPath());
+
+    const int iResult = amber::Run(config);
+
+    amber::LogInfo("Amber Render exiting with code {}", iResult);
+    amber::ShutdownLogging();
+    return iResult;
 }

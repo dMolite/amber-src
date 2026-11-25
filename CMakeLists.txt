@@ -25,7 +25,11 @@ include(Dependencies)
 find_package(OpenGL REQUIRED)
 
 add_executable(amber_render
+  src/core/config.cpp
+  src/core/log.cpp
   src/main.cpp)
+
+target_include_directories(amber_render PRIVATE src)
 
 target_link_libraries(amber_render PRIVATE
   SDL3::SDL3

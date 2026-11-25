@@ -1,0 +1,110 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    log.cpp
+ * Purpose: Implementation of the logging functions on top of the SDL log.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#include "core/log.hpp"
+
+#include <SDL3/SDL.h>
+
+#include <chrono>
+
+namespace amber
+{
+
+namespace
+{
+
+SDL_IOStream* s_pLogFile = nullptr;
+// Own clock for the timestamps, because SDL_Quit resets SDL_GetTicks.
+std::chrono::steady_clock::time_point s_startTime;
+
+SDL_LogPriority ToSdlPriority(ELogLevel eLevel)
+{
+    switch (eLevel)
+    {
+        case ELogLevel::LEVEL_DEBUG:
+            return SDL_LOG_PRIORITY_DEBUG;
+        case ELogLevel::LEVEL_INFO:
+            return SDL_LOG_PRIORITY_INFO;
+        case ELogLevel::LEVEL_WARNING:
+            return SDL_LOG_PRIORITY_WARN;
+        case ELogLevel::LEVEL_ERROR:
+            return SDL_LOG_PRIORITY_ERROR;
+    }
+    return SDL_LOG_PRIORITY_INFO;
+}
+
+const char* PriorityName(SDL_LogPriority ePriority)
+{
+    switch (ePriority)
+    {
+        case SDL_LOG_PRIORITY_WARN:
+            return "WARNING";
+        case SDL_LOG_PRIORITY_ERROR:
+        case SDL_LOG_PRIORITY_CRITICAL:
+            return "ERROR";
+        case SDL_LOG_PRIORITY_INFO:
+            return "INFO";
+        default:
+            return "DEBUG";
+    }
+}
+
+// Also receives messages from SDL itself, so they end up in the file too.
+// SDL serialises calls to the output function, no extra locking needed.
+void SDLCALL LogOutput(void* /*pUserData*/, int iCategory, SDL_LogPriority ePriority, const char* szMessage)
+{
+    if (s_pLogFile != nullptr)
+    {
+        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - s_startTime);
+        SDL_IOprintf(s_pLogFile, "%8lld ms [%s] %s\n", static_cast<long long>(elapsed.count()),
+                     PriorityName(ePriority), szMessage);
+        // Flush every line so the log is complete even after a crash.
+        SDL_FlushIO(s_pLogFile);
+    }
+    SDL_GetDefaultLogOutputFunction()(nullptr, iCategory, ePriority, szMessage);
+}
+
+} // namespace
+
+bool InitLogging(const std::string& strPath)
+{
+#ifndef NDEBUG
+    SDL_SetLogPriority(SDL_LOG_CATEGORY_APPLICATION, SDL_LOG_PRIORITY_DEBUG);
+#endif
+
+    s_startTime = std::chrono::steady_clock::now();
+    s_pLogFile = SDL_IOFromFile(strPath.c_str(), "w");
+    if (s_pLogFile == nullptr)
+    {
+        LogWarning("Cannot open log file '{}': {}", strPath, SDL_GetError());
+        return false;
+    }
+
+    SDL_SetLogOutputFunction(LogOutput, nullptr);
+    return true;
+}
+
+void ShutdownLogging()
+{
+    SDL_SetLogOutputFunction(SDL_GetDefaultLogOutputFunction(), nullptr);
+    if (s_pLogFile != nullptr)
+    {
+        SDL_CloseIO(s_pLogFile);
+        s_pLogFile = nullptr;
+    }
+}
+
+void LogWrite(ELogLevel eLevel, std::string_view strMessage)
+{
+    SDL_LogMessage(SDL_LOG_CATEGORY_APPLICATION, ToSdlPriority(eLevel), "%.*s", static_cast<int>(strMessage.size()),
+                   strMessage.data());
+}
+
+} // namespace amber
