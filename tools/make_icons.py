@@ -13,7 +13,6 @@
 Output (default folder resources/icons, base name "amber"):
 
   amber.ico          Windows: 16, 24, 32, 48, 64 (BMP) + 256 (PNG) in one file
-  amber.icns         macOS: 16-512 plus @2x up to 1024
   png/amber_<N>.png  Linux and window icon: 16, 24, 32, 48, 64, 128, 256, 512
   amber_icon_256.h   optional (--header): the 256 image as raw RGBA for C/C++
 
@@ -24,7 +23,7 @@ Usage (from the repository root):
 
 The SVG is rendered once at high resolution and scaled down with Lanczos,
 which keeps the small sizes clean. Rasterizer: skia-python (wheels for
-Windows, Linux, macOS). Falls back to cairosvg, rsvg-convert or Inkscape.
+Windows and Linux). Falls back to cairosvg, rsvg-convert or Inkscape.
 """
 import argparse
 import io
@@ -45,21 +44,6 @@ MASTER = 2048  # render size before scaling down
 WINDOWS_SIZES = [16, 24, 32, 48, 64, 256]
 LINUX_SIZES = [16, 24, 32, 48, 64, 128, 256, 512]
 RUNTIME_SIZE = 256
-
-# ICNS chunk types, all PNG encoded: (OSType, pixel size, iconset filename)
-ICNS_TYPES = [
-    (b"icp4", 16,   "icon_16x16.png"),
-    (b"ic11", 32,   "icon_16x16@2x.png"),
-    (b"icp5", 32,   "icon_32x32.png"),
-    (b"ic12", 64,   "icon_32x32@2x.png"),
-    (b"icp6", 64,   None),  # 64x64 has no iconset name; 64@2x has no ICNS type
-    (b"ic07", 128,  "icon_128x128.png"),
-    (b"ic13", 256,  "icon_128x128@2x.png"),
-    (b"ic08", 256,  "icon_256x256.png"),
-    (b"ic14", 512,  "icon_256x256@2x.png"),
-    (b"ic09", 512,  "icon_512x512.png"),
-    (b"ic10", 1024, "icon_512x512@2x.png"),
-]
 
 
 # ---------------------------------------------------------------- rendering
@@ -162,17 +146,6 @@ def write_ico(path, images):
         f.write(out + b"".join(blobs))
 
 
-# ---------------------------------------------------------------- macOS ICNS
-
-def write_icns(path, master):
-    chunks = b""
-    for ostype, size, _ in ICNS_TYPES:
-        data = png_bytes(resized(master, size))
-        chunks += ostype + struct.pack(">I", len(data) + 8) + data
-    with open(path, "wb") as f:
-        f.write(b"icns" + struct.pack(">I", len(chunks) + 8) + chunks)
-
-
 
 # ---------------------------------------------------------------- runtime header
 
@@ -204,7 +177,7 @@ def write_c_header(path, img, name):
 
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    ap = argparse.ArgumentParser(description="Build Windows, macOS and PNG icons from an SVG.")
+    ap = argparse.ArgumentParser(description="Build Windows and PNG icons from an SVG.")
     ap.add_argument("--svg", default=os.path.join(root, "images", "logo.svg"), help="source SVG")
     ap.add_argument("--out", default=os.path.join(root, "resources", "icons"), help="output folder")
     ap.add_argument("--name", default="amber", help="base file name of the icons")
@@ -225,11 +198,6 @@ def main():
     ico = os.path.join(a.out, a.name + ".ico")
     write_ico(ico, [resized(master, s) for s in WINDOWS_SIZES])
     print("  " + ico)
-
-    # macOS
-    icns = os.path.join(a.out, a.name + ".icns")
-    write_icns(icns, master)
-    print("  " + icns)
 
     # PNG sizes (Linux icons, window icon at runtime)
     png_dir = os.path.join(a.out, "png")
