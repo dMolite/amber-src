@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    check.py
+ * Purpose: Local checks to run before pushing, as the project has no CI.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+Usage (from the repository root):
+  python tools/check.py            file headers, formatting, repository content
+  python tools/check.py --build    also build and report warnings from src/
+  python tools/check.py --tidy     also run clang-tidy (slow, implies --build)
+  python tools/check.py --fix      apply clang-format before checking
+
+Needs Python 3.8 or newer and Git. A missing optional tool skips its check.
+On Windows the tools shipped with Visual Studio are found automatically.
+"""
+import argparse
+import glob
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BUILD_DIR = "build-debug"
+
+CPP_EXTENSIONS = {".cpp", ".hpp", ".h", ".inl"}
+HEADER_EXTENSIONS = CPP_EXTENSIONS | {".py", ".cmake"}
+HEADER_LINES = 20
+
+# Everything that may be committed. Anything else could be original game data.
+ALLOWED_NAMES = {"CMakeLists.txt", "LICENSE", ".clang-format", ".clang-tidy", ".editorconfig",
+                 ".gitattributes", ".gitignore"}
+ALLOWED_EXTENSIONS = HEADER_EXTENSIONS | {".md"}
+# Binary and image files are only expected in these folders.
+ASSET_EXTENSIONS = {".svg", ".png", ".ico"}
+ASSET_FOLDERS = ("images/", "resources/")
+MAX_FILE_BYTES = 1024 * 1024
+
+PASSED = "passed"
+FAILED = "FAILED"
+SKIPPED = "skipped"
+
+
+# ---------------------------------------------------------------- tools
+
+def visual_studio_paths(pattern):
+    """Paths below any Visual Studio installation, newest version first."""
+    found = []
+    for variable in ("ProgramFiles", "ProgramFiles(x86)"):
+        base = os.environ.get(variable)
+        if base:
+            found += glob.glob(os.path.join(base, "Microsoft Visual Studio", "*", "*", pattern))
+    return sorted(found, reverse=True)
+
+
+def find_tool(name):
+    path = shutil.which(name)
+    if path or os.name != "nt":
+        return path
+    arch = "ARM64" if platform.machine().upper() == "ARM64" else "x64"
+    matches = visual_studio_paths(os.path.join("VC", "Tools", "Llvm", arch, "bin", name + ".exe"))
+    return matches[0] if matches else None
+
+
+def build_environment():
+    """Environment for building. On Windows loads the MSVC variables if needed."""
+    env = dict(os.environ)
+    if os.name != "nt" or (shutil.which("cl") and shutil.which("cmake")):
+        return env
+
+    scripts = visual_studio_paths(os.path.join("VC", "Auxiliary", "Build", "vcvars64.bat"))
+    if not scripts:
+        return env
+    # Run the batch file and take over the variables it leaves behind.
+    result = subprocess.run('"%s" >nul 2>nul && set' % scripts[0], shell=True, capture_output=True)
+    for line in result.stdout.decode("mbcs", errors="replace").splitlines():
+        key, separator, value = line.partition("=")
+        if separator and key:
+            env[key.upper()] = value
+
+    studio = os.path.normpath(os.path.join(scripts[0], "..", "..", "..", ".."))
+    cmake = os.path.join(studio, "Common7", "IDE", "CommonExtensions", "Microsoft", "CMake")
+    extra = [os.path.join(cmake, "CMake", "bin"), os.path.join(cmake, "Ninja")]
+    # Tools already on PATH keep priority, so the user's own versions win.
+    env["PATH"] = os.pathsep.join([env.get("PATH", "")] + extra)
+    return env
+
+
+def run(command, env=None):
+    result = subprocess.run(command, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return result.returncode, result.stdout.decode("utf-8", errors="replace")
+
+
+def repository_files():
+    """Tracked files plus new ones that are not ignored, with forward slashes."""
+    git = shutil.which("git")
+    if not git:
+        sys.exit("Git was not found on PATH.")
+    code, output = run([git, "-c", "core.quotepath=false", "ls-files", "--cached", "--others",
+                        "--exclude-standard"])
+    if code != 0:
+        sys.exit("git ls-files failed:\n" + output)
+    # Files deleted but not yet staged are still listed.
+    return sorted({f for f in output.splitlines() if os.path.isfile(os.path.join(ROOT, f))})
+
+
+# ---------------------------------------------------------------- checks
+
+def check_headers(files):
+    problems = []
+    for name in files:
+        base = os.path.basename(name)
+        if os.path.splitext(base)[1] not in HEADER_EXTENSIONS and base != "CMakeLists.txt":
+            continue
+        with open(os.path.join(ROOT, name), encoding="utf-8", errors="replace") as f:
+            head = "".join(f.readline() for _ in range(HEADER_LINES))
+
+        missing = []
+        if "Copyright (c)" not in head:
+            missing.append("copyright")
+        if "SPDX-License-Identifier: GPL-3.0-or-later" not in head:
+            missing.append("SPDX line")
+        if "Purpose:" not in head:
+            missing.append("Purpose")
+        file_line = re.search(r"File:\s+(\S+)", head)
+        if not file_line:
+            missing.append("File")
+        elif file_line.group(1) != base:
+            missing.append("File says '%s'" % file_line.group(1))
+        if missing:
+            problems.append("%s: %s" % (name, ", ".join(missing)))
+    return (FAILED if problems else PASSED), problems
+
+
+def check_content(files):
+    problems = []
+    for name in files:
+        base = os.path.basename(name)
+        extension = os.path.splitext(base)[1].lower()
+        allowed = (base in ALLOWED_NAMES or extension in ALLOWED_EXTENSIONS
+                   or (extension in ASSET_EXTENSIONS and name.startswith(ASSET_FOLDERS)))
+        if not allowed:
+            problems.append("%s: unexpected file type or location" % name)
+        size = os.path.getsize(os.path.join(ROOT, name))
+        if size > MAX_FILE_BYTES:
+            problems.append("%s: %d KiB is larger than expected" % (name, size // 1024))
+    return (FAILED if problems else PASSED), problems
+
+
+def check_format(files, fix):
+    tool = find_tool("clang-format")
+    if not tool:
+        return SKIPPED, ["clang-format not found"]
+    problems = []
+    for name in files:
+        if os.path.splitext(name)[1] not in CPP_EXTENSIONS:
+            continue
+        if fix:
+            code, output = run([tool, "-i", "--style=file", name])
+        else:
+            code, output = run([tool, "--dry-run", "--Werror", "--style=file", name])
+        if code != 0:
+            lines = re.findall(r":(\d+):\d+: (?:error|warning):", output)
+            detail = "lines " + ", ".join(sorted(set(lines), key=int)) if lines else output.strip()
+            problems.append("%s: %s" % (name, detail))
+    if problems:
+        problems.append("Run 'python tools/check.py --fix' to format.")
+    return (FAILED if problems else PASSED), problems
+
+
+def check_build():
+    env = build_environment()
+    cmake = shutil.which("cmake", path=env.get("PATH"))
+    if not cmake:
+        return SKIPPED, ["cmake not found"]
+
+    if not os.path.isfile(os.path.join(ROOT, BUILD_DIR, "CMakeCache.txt")):
+        command = [cmake, "-S", ".", "-B", BUILD_DIR, "-DCMAKE_BUILD_TYPE=Debug"]
+        if shutil.which("ninja", path=env.get("PATH")):
+            command += ["-G", "Ninja"]
+        code, output = run(command, env)
+        if code != 0:
+            return FAILED, output.strip().splitlines()[-20:]
+
+    # Recompile our own sources, otherwise an incremental build hides warnings.
+    # The dependencies stay built.
+    shutil.rmtree(os.path.join(ROOT, BUILD_DIR, "CMakeFiles", "amber_render.dir", "src"), ignore_errors=True)
+    code, output = run([cmake, "--build", BUILD_DIR, "--config", "Debug"], env)
+
+    own = os.path.join(ROOT, "src").replace("\\", "/").lower()
+    findings = []
+    for line in output.splitlines():
+        normalized = line.replace("\\", "/").lower()
+        if own in normalized and re.search(r"(warning|error)( [a-z]+\d+)?:", normalized):
+            findings.append(line.strip())
+    findings = list(dict.fromkeys(findings))
+
+    if code != 0:
+        return FAILED, findings or output.strip().splitlines()[-20:]
+    return (FAILED if findings else PASSED), findings
+
+
+def check_tidy(files):
+    tool = find_tool("clang-tidy")
+    if not tool:
+        return SKIPPED, ["clang-tidy not found"]
+    if not os.path.isfile(os.path.join(ROOT, BUILD_DIR, "compile_commands.json")):
+        return SKIPPED, ["no compile_commands.json in " + BUILD_DIR]
+
+    env = build_environment()
+    findings = []
+    for name in files:
+        if not (name.startswith("src/") and name.endswith(".cpp")):
+            continue
+        print("  clang-tidy %s" % name, flush=True)
+        code, output = run([tool, "-p", BUILD_DIR, "--quiet", name], env)
+        found = [line.strip() for line in output.splitlines() if re.search(r":\d+:\d+: (warning|error):", line)]
+        if code != 0 and not found:
+            found = ["%s: clang-tidy failed with code %d" % (name, code)]
+        findings += found
+    # Headers are reported once for every source file that includes them.
+    findings = list(dict.fromkeys(findings))
+    return (FAILED if findings else PASSED), findings
+
+
+# ---------------------------------------------------------------- main
+
+def main():
+    parser = argparse.ArgumentParser(description="Local checks for Amber Render.")
+    parser.add_argument("--build", action="store_true", help="build and report warnings from src/")
+    parser.add_argument("--tidy", action="store_true", help="run clang-tidy, implies --build")
+    parser.add_argument("--fix", action="store_true", help="apply clang-format")
+    arguments = parser.parse_args()
+
+    files = repository_files()
+    checks = [("File headers", lambda: check_headers(files)),
+              ("Repository content", lambda: check_content(files)),
+              ("Formatting", lambda: check_format(files, arguments.fix))]
+    if arguments.build or arguments.tidy:
+        checks.append(("Build", check_build))
+    if arguments.tidy:
+        checks.append(("clang-tidy", lambda: check_tidy(files)))
+
+    results = []
+    for title, check in checks:
+        print("== %s" % title, flush=True)
+        status, messages = check()
+        for message in messages:
+            print("  " + message)
+        results.append((title, status))
+
+    print("\nSummary")
+    for title, status in results:
+        print("  %-20s %s" % (title, status))
+    return 1 if any(status == FAILED for _, status in results) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -102,7 +102,16 @@ data with behaviour and private members.
 2. Make sure the project builds without new warnings.
 3. Describe what changed, why, and how you tested it.
 
-There is no CI, so please state the platform you built on.
+There is no CI. Run the local checks before you open the merge request, and
+state the platform you built on:
+
+```sh
+python tools/check.py --build    # headers, repository content, format, build
+python tools/check.py --tidy     # additionally clang-tidy
+python tools/check.py --fix      # apply clang-format
+```
+
+They need Python 3.8 or newer and Git.
 
 ## Reporting bugs
 
