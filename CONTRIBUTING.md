@@ -11,6 +11,10 @@ These rules protect the project and are not negotiable.
   original file formats or game internals.
 - Do not use AI tools as a source of knowledge about the original formats or
   game internals. Using them for other work is allowed, see below.
+- General, publicly documented standard formats that are not specific to the
+  game (for example TGA, BMP, Smacker or Microsoft's SZDD compression) may be
+  looked up and used. Name the source in the merge request. Anything about how
+  the game itself uses or builds on them still comes from your own analysis.
 - Derive format knowledge from your own analysis of your own copy of the game,
   and describe how you found it in the merge request.
 - Never commit or attach original game files, extracted assets or parts of them.
