@@ -20,6 +20,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(AMBER_BUILD_TESTS "Build the test suite" ON)
+option(AMBER_BUILD_TOOLS "Build the developer tools" ON)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(Dependencies)
@@ -64,6 +65,13 @@ amber_set_warnings(amber_render)
 add_custom_command(TARGET amber_render POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:amber_render>)
+
+if(AMBER_BUILD_TOOLS)
+  add_executable(amber_container_list
+    tools/container_list.cpp)
+  target_link_libraries(amber_container_list PRIVATE amber_engine)
+  amber_set_warnings(amber_container_list)
+endif()
 
 if(AMBER_BUILD_TESTS)
   enable_testing()

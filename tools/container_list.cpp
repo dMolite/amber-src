@@ -1,0 +1,96 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    container_list.cpp
+ * Purpose: Developer tool that shows the content of .scn and .grf files. It only
+ *          reads and prints, it never writes game data to disk.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#include "formats/container.hpp"
+#include "formats/szdd.hpp"
+
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+namespace amber
+{
+
+static int ListContainer(const char* szPath, bool bShowEntries)
+{
+    std::size_t uSize = 0;
+    void* pFile = SDL_LoadFile(szPath, &uSize);
+    if (pFile == nullptr)
+    {
+        std::fprintf(stderr, "Cannot read '%s': %s\n", szPath, SDL_GetError());
+        return 1;
+    }
+    const auto* pBytes = static_cast<const std::uint8_t*>(pFile);
+    std::vector<std::uint8_t> vecData(pBytes, pBytes + uSize);
+    SDL_free(pFile);
+
+    std::string strError;
+    const bool bPacked = formats::IsSzdd(vecData);
+    if (bPacked)
+    {
+        auto unpacked = formats::UnpackSzdd(vecData, strError);
+        if (!unpacked)
+        {
+            std::fprintf(stderr, "%s: %s\n", szPath, strError.c_str());
+            return 1;
+        }
+        vecData = std::move(*unpacked);
+    }
+
+    const std::size_t uUnpackedSize = vecData.size();
+    const auto container = formats::CContainer::Parse(std::move(vecData), strError);
+    if (!container)
+    {
+        std::fprintf(stderr, "%s: %s\n", szPath, strError.c_str());
+        return 1;
+    }
+
+    std::unordered_set<std::uint32_t> keys;
+    std::size_t uUnnamed = 0;
+    for (const formats::SContainerEntry& entry : container->GetEntries())
+    {
+        keys.insert(entry.uKey);
+        uUnnamed += container->FindName(entry.uKey) == nullptr ? 1 : 0;
+    }
+    std::printf("%s: %zu bytes%s, %zu entries, %zu keys, %zu names, %zu entries without name\n", szPath, uUnpackedSize,
+                bPacked ? " (unpacked)" : "", container->GetEntries().size(), keys.size(), container->GetNames().size(),
+                uUnnamed);
+
+    if (bShowEntries)
+    {
+        std::printf("%8s %10s %10s  %8s %8s %8s  %s\n", "key", "offset", "size", "unk20", "unk24", "unk28", "name");
+        for (const formats::SContainerEntry& entry : container->GetEntries())
+        {
+            const std::string* pName = container->FindName(entry.uKey);
+            std::printf("%08x %10u %10u  %08x %08x %08x  %s\n", entry.uKey, entry.uOffset, entry.uSize,
+                        entry.uUnknown20, entry.uUnknown24, entry.uUnknown28, pName != nullptr ? pName->c_str() : "?");
+        }
+    }
+    return 0;
+}
+
+} // namespace amber
+
+int main(int iArgumentCount, char** pArguments)
+{
+    const bool bShowEntries = iArgumentCount == 3 && std::strcmp(pArguments[2], "--entries") == 0;
+    if (iArgumentCount != 2 && !bShowEntries)
+    {
+        std::fprintf(stderr, "Usage: amber_container_list <file.scn|file.grf> [--entries]\n");
+        return 2;
+    }
+    return amber::ListContainer(pArguments[1], bShowEntries);
+}
