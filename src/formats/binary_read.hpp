@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -22,6 +23,12 @@ inline std::uint32_t ReadU32(std::span<const std::uint8_t> data, std::size_t uOf
 {
     return static_cast<std::uint32_t>(data[uOffset]) | static_cast<std::uint32_t>(data[uOffset + 1]) << 8U |
            static_cast<std::uint32_t>(data[uOffset + 2]) << 16U | static_cast<std::uint32_t>(data[uOffset + 3]) << 24U;
+}
+
+// 32 bit IEEE float, same preconditions as ReadU32.
+inline float ReadF32(std::span<const std::uint8_t> data, std::size_t uOffset)
+{
+    return std::bit_cast<float>(ReadU32(data, uOffset));
 }
 
 } // namespace amber::formats

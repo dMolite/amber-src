@@ -9,6 +9,7 @@
  *****************************************************************************/
 
 #include "formats/container.hpp"
+#include "formats/geometry.hpp"
 #include "formats/szdd.hpp"
 
 #include <SDL3/SDL.h>
@@ -68,6 +69,28 @@ static int ListContainer(const char* szPath, bool bShowEntries)
     std::printf("%s: %zu bytes%s, %zu entries, %zu keys, %zu names, %zu entries without name\n", szPath, uUnpackedSize,
                 bPacked ? " (unpacked)" : "", container->GetEntries().size(), keys.size(), container->GetNames().size(),
                 uUnnamed);
+
+    std::size_t uModels = 0;
+    std::size_t uOtherGeometry = 0;
+    for (const formats::SContainerEntry& entry : container->GetEntries())
+    {
+        if (entry.uType != static_cast<std::uint32_t>(formats::EBlockType::GEOMETRY))
+        {
+            continue;
+        }
+        if (formats::ParseGeometry(container->GetData(entry), strError))
+        {
+            ++uModels;
+        }
+        else
+        {
+            ++uOtherGeometry;
+        }
+    }
+    if (uModels + uOtherGeometry != 0)
+    {
+        std::printf("  geometry: %zu polygon models, %zu blocks not understood\n", uModels, uOtherGeometry);
+    }
 
     if (bShowEntries)
     {
