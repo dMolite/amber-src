@@ -39,6 +39,8 @@ add_library(amber_engine STATIC
   src/core/engine.cpp
   src/core/frame_timer.cpp
   src/core/log.cpp
+  src/formats/container.cpp
+  src/formats/szdd.cpp
   src/input/input.cpp
   src/platform/window.cpp
   src/render/gl/gl_loader.cpp)

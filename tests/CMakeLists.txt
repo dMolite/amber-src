@@ -10,6 +10,8 @@
 
 add_executable(amber_tests
   core/frame_timer_test.cpp
+  formats/container_test.cpp
+  formats/szdd_test.cpp
   main.cpp)
 
 target_include_directories(amber_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
