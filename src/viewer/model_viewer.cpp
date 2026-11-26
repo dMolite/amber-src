@@ -14,7 +14,9 @@
 #include "core/log.hpp"
 #include "formats/binary_read.hpp"
 #include "formats/container.hpp"
+#include "formats/geometry.hpp"
 #include "formats/szdd.hpp"
+#include "formats/triangle_model.hpp"
 #include "input/input.hpp"
 
 #include <SDL3/SDL.h>
@@ -38,8 +40,22 @@ constexpr float MIN_DISTANCE = 1.2F;
 constexpr float MAX_DISTANCE = 20.0F;
 constexpr float VERTICAL_FOV = 0.8F;
 
-// An object block refers to its geometry with its second value.
+// An object block refers to its geometry with its second value and to its
+// mapping with its third.
 constexpr std::size_t OBJECT_GEOMETRY_OFFSET = 4;
+constexpr std::size_t OBJECT_MAPPING_OFFSET = 8;
+
+// Objects without a mapping have no material, for example trigger volumes.
+bool HasMapping(const formats::CContainer& container, const formats::SContainerEntry& object)
+{
+    if (object.uSize < OBJECT_MAPPING_OFFSET + 4)
+    {
+        return false;
+    }
+    const std::uint32_t uId = formats::ReadU32(container.GetData(object), OBJECT_MAPPING_OFFSET);
+    const formats::SContainerEntry* pMapping = container.FindById(uId);
+    return pMapping != nullptr && pMapping->uType == static_cast<std::uint32_t>(formats::EBlockType::MAPPING);
+}
 
 std::string ToLower(std::string strText)
 {
@@ -105,19 +121,29 @@ bool CModelViewer::Load(const std::string& strPath, const std::string& strObject
             continue;
         }
 
-        // Objects with the other kind of geometry are left out.
+        // A block is exactly one of the two kinds of model.
+        const std::span<const std::uint8_t> data = container->GetData(*pGeometry);
+        std::vector<SMeshVertex> vecTriangles;
         std::string strError;
-        auto geometry = formats::ParseGeometry(container->GetData(*pGeometry), strError);
-        const std::string* pName = container->FindName(entry.uKey);
-        if (geometry && !geometry->vecFaces.empty() && pName != nullptr)
+        if (const auto polygons = formats::ParseGeometry(data, strError))
         {
-            m_vecModels.push_back({*pName, std::move(*geometry)});
+            vecTriangles = BuildTriangles(*polygons);
+        }
+        else if (const auto triangles = formats::ParseTriangleModel(data, strError))
+        {
+            vecTriangles = BuildTriangles(*triangles);
+        }
+
+        const std::string* pName = container->FindName(entry.uKey);
+        if (!vecTriangles.empty() && pName != nullptr)
+        {
+            m_vecModels.push_back({*pName, std::move(vecTriangles), HasMapping(*container, entry)});
         }
     }
 
     if (m_vecModels.empty())
     {
-        LogError("'{}' contains no polygon models", strPath);
+        LogError("'{}' contains no models", strPath);
         return false;
     }
     LogInfo("Model viewer: {} models in '{}'", m_vecModels.size(), strPath);
@@ -131,8 +157,14 @@ bool CModelViewer::Load(const std::string& strPath, const std::string& strObject
     if (!strObject.empty())
     {
         const std::string strWanted = ToLower(strObject);
-        const auto it = std::find_if(m_vecModels.begin(), m_vecModels.end(), [&strWanted](const SModel& model)
-                                     { return ToLower(model.strName).find(strWanted) != std::string::npos; });
+        // A name that matches completely wins over one that only contains it.
+        auto it = std::find_if(m_vecModels.begin(), m_vecModels.end(),
+                               [&strWanted](const SModel& model) { return ToLower(model.strName) == strWanted; });
+        if (it == m_vecModels.end())
+        {
+            it = std::find_if(m_vecModels.begin(), m_vecModels.end(), [&strWanted](const SModel& model)
+                              { return ToLower(model.strName).find(strWanted) != std::string::npos; });
+        }
         if (it != m_vecModels.end())
         {
             uStart = static_cast<std::size_t>(it - m_vecModels.begin());
@@ -210,19 +242,18 @@ void CModelViewer::Render(int iWidth, int iHeight, double dAlpha) const
 
 std::string CModelViewer::GetTitle() const
 {
-    return std::format("Amber Render - {} ({}/{})", m_vecModels[m_uCurrent].strName, m_uCurrent + 1,
-                       m_vecModels.size());
+    const SModel& model = m_vecModels[m_uCurrent];
+    return std::format("Amber Render - {} ({}/{}){}", model.strName, m_uCurrent + 1, m_vecModels.size(),
+                       model.bHasMapping ? "" : " - no material");
 }
 
 void CModelViewer::Select(std::size_t uModel)
 {
     m_uCurrent = uModel;
     const SModel& model = m_vecModels[uModel];
-    const std::vector<SMeshVertex> vecTriangles = BuildTriangles(model.geometry);
-    m_bounds = ComputeBounds(vecTriangles);
-    m_renderer.Upload(vecTriangles);
-    LogInfo("Model {}: '{}', {} faces, {} triangles", uModel + 1, model.strName, model.geometry.vecFaces.size(),
-            vecTriangles.size() / 3);
+    m_bounds = ComputeBounds(model.vecTriangles);
+    m_renderer.Upload(model.vecTriangles);
+    LogInfo("Model {}: '{}', {} triangles", uModel + 1, model.strName, model.vecTriangles.size() / 3);
 }
 
 } // namespace amber

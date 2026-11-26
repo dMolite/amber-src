@@ -1,8 +1,8 @@
 # Level container (`.scn`, `.grf`)
 
-Derived by Isla Sorna Preservation from observing the files of an own copy of the
-game. No third-party documentation of the game was used. All values
-are unsigned 32 bit little-endian integers unless noted otherwise.
+Derived by Isla Sorna Preservation from observing the files of an own copy of the game.\
+No third-party documentation of the game was used.\
+All values are unsigned 32 bit little-endian integers unless noted otherwise.
 
 ## Packing of `.grf`
 
@@ -58,10 +58,10 @@ Blocks refer to each other by block ID:
 - An object block has 28 bytes. Its second value is the ID of a geometry block;
   the third is the ID of a mapping block or not a reference to one. The meaning
   of the first value is unknown.
-- A mapping block starts with the ID of a material block.
+- A mapping block starts with the ID of a material block, see
+  [mapping.md](mapping.md).
 - Material blocks are described in [material.md](material.md).
-- Geometry blocks are described in [geometry.md](geometry.md). The first value of
-  a polygon model is the ID of a material block or 0.
+- Geometry blocks are described in [geometry.md](geometry.md).
 
 ## Name table
 

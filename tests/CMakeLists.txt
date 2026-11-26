@@ -12,8 +12,10 @@ add_executable(amber_tests
   core/frame_timer_test.cpp
   formats/container_test.cpp
   formats/geometry_test.cpp
+  formats/mapping_test.cpp
   formats/material_test.cpp
   formats/szdd_test.cpp
+  formats/triangle_model_test.cpp
   main.cpp
   math/matrix_test.cpp
   render/mesh_data_test.cpp)

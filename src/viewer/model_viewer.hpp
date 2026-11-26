@@ -2,15 +2,14 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    model_viewer.hpp
- * Purpose: Development view that shows the polygon models of one level file
- *          with an orbit camera.
+ * Purpose: Development view that shows the models of one level file with an
+ *          orbit camera.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
 #pragma once
 
-#include "formats/geometry.hpp"
 #include "render/mesh_renderer.hpp"
 
 #include <cstddef>
@@ -26,9 +25,9 @@ class CInput;
 class CModelViewer
 {
 public:
-    // Reads all polygon models of a .grf file (UTF-8 path). If strObject is not
-    // empty, the first object whose name contains it (ignoring case) is shown
-    // first. Returns false and logs the reason.
+    // Reads all models of a .grf file (UTF-8 path). If strObject is not
+    // empty, the object with this name, or else the first one whose name
+    // contains it, is shown first (ignoring case). Returns false and logs the reason.
     bool Load(const std::string& strPath, const std::string& strObject);
 
     // One simulation step. Mouse movement rotates while the mouse is captured,
@@ -44,7 +43,8 @@ private:
     struct SModel
     {
         std::string strName;
-        formats::SGeometry geometry;
+        std::vector<SMeshVertex> vecTriangles;
+        bool bHasMapping;
     };
 
     void Select(std::size_t uModel);

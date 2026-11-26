@@ -10,8 +10,10 @@
 
 #include "formats/container.hpp"
 #include "formats/geometry.hpp"
+#include "formats/mapping.hpp"
 #include "formats/material.hpp"
 #include "formats/szdd.hpp"
+#include "formats/triangle_model.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -71,26 +73,39 @@ static int ListContainer(const char* szPath, bool bShowEntries)
                 bPacked ? " (unpacked)" : "", container->GetEntries().size(), keys.size(), container->GetNames().size(),
                 uUnnamed);
 
-    std::size_t uModels = 0;
+    std::size_t uPolygonModels = 0;
+    std::size_t uTriangleModels = 0;
     std::size_t uOtherGeometry = 0;
+    std::size_t uMappings = 0;
+    std::size_t uBadMappings = 0;
     for (const formats::SContainerEntry& entry : container->GetEntries())
     {
+        if (entry.uType == static_cast<std::uint32_t>(formats::EBlockType::MAPPING))
+        {
+            ++(formats::ParseMapping(container->GetData(entry), strError) ? uMappings : uBadMappings);
+        }
         if (entry.uType != static_cast<std::uint32_t>(formats::EBlockType::GEOMETRY))
         {
             continue;
         }
         if (formats::ParseGeometry(container->GetData(entry), strError))
         {
-            ++uModels;
+            ++uPolygonModels;
+        }
+        else if (formats::ParseTriangleModel(container->GetData(entry), strError))
+        {
+            ++uTriangleModels;
         }
         else
         {
             ++uOtherGeometry;
         }
     }
-    if (uModels + uOtherGeometry != 0)
+    if (uPolygonModels + uTriangleModels + uOtherGeometry != 0)
     {
-        std::printf("  geometry: %zu polygon models, %zu blocks not understood\n", uModels, uOtherGeometry);
+        std::printf("  geometry: %zu polygon models, %zu triangle models, %zu blocks not understood\n", uPolygonModels,
+                    uTriangleModels, uOtherGeometry);
+        std::printf("  mappings: %zu read, %zu damaged\n", uMappings, uBadMappings);
     }
 
     std::size_t uMaterials = 0;

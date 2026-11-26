@@ -10,8 +10,10 @@
 #include "render/mesh_data.hpp"
 
 #include "formats/geometry.hpp"
+#include "formats/triangle_model.hpp"
 
 #include <algorithm>
+#include <cstddef>
 
 namespace amber
 {
@@ -34,6 +36,23 @@ std::vector<SMeshVertex> BuildTriangles(const formats::SGeometry& geometry)
             vecVertices.push_back(Corner(i - 1));
             vecVertices.push_back(Corner(i));
         }
+    }
+    return vecVertices;
+}
+
+std::vector<SMeshVertex> BuildTriangles(const formats::STriangleModel& model)
+{
+    std::vector<SMeshVertex> vecVertices;
+    vecVertices.reserve(model.vecIndices.size());
+    for (std::size_t i = 0; i < model.vecIndices.size(); ++i)
+    {
+        // The parser has validated the indices and matched the list sizes.
+        SVector3 normal = model.vecCornerNormals[i];
+        if (Length(normal) == 0.0F)
+        {
+            normal = model.vecFaceNormals[i / 3];
+        }
+        vecVertices.push_back({model.vecPoints[model.vecIndices[i]], normal});
     }
     return vecVertices;
 }

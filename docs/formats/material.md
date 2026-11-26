@@ -1,8 +1,8 @@
 # Material blocks (`.grf`, block type `0x0020`)
 
-Derived by Isla Sorna Preservation from observing the files of an own copy of the
-game. No third-party documentation of the game was used. All values are
-unsigned 32 bit little-endian integers.
+Derived by Isla Sorna Preservation from observing the files of an own copy of the game.\
+No third-party documentation of the game was used.\
+All values are unsigned 32 bit little-endian integers.
 
 A material has a number of slots, and each slot names up to three textures.
 
