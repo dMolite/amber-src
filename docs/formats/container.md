@@ -52,27 +52,66 @@ the directory without gaps and end where the name table begins.
 | `0x0020` | `.material`            | as many as `.mapping`      |
 | `0x2000` | `.valuetable`          | one                        |
 
-Blocks refer to each other by block ID:
+Blocks refer to each other by block ID.
 
-- `.header` (8 bytes) holds the container magic followed by a block ID.
-- An object block has 28 bytes. Its second value is the ID of a geometry block;
-  the third is the ID of a mapping block or not a reference to one. The meaning
-  of the first value is unknown.
-- A mapping block starts with the ID of a material block, see
-  [mapping.md](mapping.md).
-- Material blocks are described in [material.md](material.md).
-- Geometry blocks are described in [geometry.md](geometry.md).
+## Objects
+
+An object block (`0x0004`) has 28 bytes:
+
+| Offset | Meaning                                     |
+|--------|---------------------------------------------|
+| 0      | key of the object, the same as in its entry |
+| 4      | block ID of its geometry                    |
+| 8      | block ID of its mapping, or 0 if it has none |
+| 12     | four values, always 0                       |
+
+An object and its blocks form a tree:
+
+    object                    block n
+     |- .geometry             block n + 1
+     '- .mapping              block n + 2   (optional)
+          '- .material        block n + 3
+
+- The blocks follow each other directly in this order.
+- Every geometry, mapping and material block belongs to exactly one object.
+  Nothing is shared between objects.
+- A polygon model names its material in the geometry block as well. It is the
+  same block as the one named by the mapping.
+
+The content of the blocks is described in [geometry.md](geometry.md),
+[mapping.md](mapping.md) and [material.md](material.md).
+
+Verified on the 10 level files: 17588 objects, 13271 of them with a mapping.
+
+## Other blocks
+
+These blocks exist once per file and are not understood yet.
+
+| Block         | What is known                                               |
+|---------------|-------------------------------------------------------------|
+| `.header`     | 8 bytes: the container magic followed by a block ID. The ID names a geometry block in 9 files and a material block in one. |
+| `.region`     | nothing certain                                             |
+| `.valuetable` | contains readable text (looked at in one file)              |
 
 ## Name table
 
 Reaches to the end of the file.
 
-| Field   | Meaning                                    |
-|---------|--------------------------------------------|
-| key     | matches the key of directory entries       |
-| length  | length of the name including the zero byte |
-| unknown | 1 in `.scn`, several small values in `.grf` |
-| name    | `length` bytes, zero terminated            |
+| Field     | Meaning                                    |
+|-----------|--------------------------------------------|
+| key       | matches the key of directory entries       |
+| length    | length of the name including the zero byte |
+| use count | how often the key is used, see below       |
+| name      | `length` bytes, zero terminated            |
+
+The use count was confirmed in these cases:
+
+- block names such as `.geometry`: the number of directory entries with the key,
+- texture names and the empty name: the number of references from material
+  blocks,
+- `.scn` files: always 1, and every key has exactly one entry.
+
+For object names the count is not fully explained yet.
 
 Every key of the directory has a name. A name does not need to have an entry.
 Among the names without an entry are file names starting with `Map\`, which
@@ -80,6 +119,8 @@ material blocks refer to by key. Such a key never has a data block.
 
 ## Open questions
 
-- Meaning of the unknown fields.
-- Content of the data blocks other than those described above.
-- Where the pixel data of the textures is stored.
+- Content of `.region` and `.valuetable`, purpose of `.header`.
+- Content of the data blocks in `.scn` files.
+- Meaning of the six constant values in the header.
+- What else is counted in the use count of object names.
+- Which pixel data belongs to which texture name.

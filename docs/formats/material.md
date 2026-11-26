@@ -25,8 +25,8 @@ The sizes are given in values of 4 bytes.
 
 Each texture is a key into the name table of the container, see
 [container.md](container.md). The name is either a file name starting with `Map\`
-or empty, which means that there is no texture. These keys have no data block;
-where the pixel data is stored is not known yet.
+or empty, which means that there is no texture. These keys have no data block.
+Which pixel data belongs to a texture name is not known yet.
 
 Observed endings of the file names (before the extension):
 
@@ -54,4 +54,4 @@ with a `Map\` name or an empty name, and the last five values are 0.
 ## Open questions
 
 - Meaning of the three texture positions and of the unknown values.
-- Location and format of the pixel data.
+- Which pixel data belongs to a texture name.
