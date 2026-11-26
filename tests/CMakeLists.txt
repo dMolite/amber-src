@@ -14,6 +14,7 @@ add_executable(amber_tests
   formats/geometry_test.cpp
   formats/mapping_test.cpp
   formats/material_test.cpp
+  formats/region_test.cpp
   formats/szdd_test.cpp
   formats/triangle_model_test.cpp
   main.cpp

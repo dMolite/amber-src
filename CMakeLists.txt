@@ -44,6 +44,7 @@ add_library(amber_engine STATIC
   src/formats/geometry.cpp
   src/formats/mapping.cpp
   src/formats/material.cpp
+  src/formats/region.cpp
   src/formats/szdd.cpp
   src/formats/triangle_model.cpp
   src/input/input.cpp

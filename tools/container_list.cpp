@@ -12,6 +12,7 @@
 #include "formats/geometry.hpp"
 #include "formats/mapping.hpp"
 #include "formats/material.hpp"
+#include "formats/region.hpp"
 #include "formats/szdd.hpp"
 #include "formats/triangle_model.hpp"
 
@@ -145,6 +146,35 @@ static int ListContainer(const char* szPath, bool bShowEntries)
     {
         std::printf("  materials: %zu read, %zu damaged, %zu texture names, %zu keys without name\n", uMaterials,
                     uBadMaterials, textures.size(), uMissingNames);
+    }
+
+    for (const formats::SContainerEntry& entry : container->GetEntries())
+    {
+        if (entry.uType != static_cast<std::uint32_t>(formats::EBlockType::REGION))
+        {
+            continue;
+        }
+        const auto region = formats::ParseRegion(container->GetData(entry), strError);
+        if (!region)
+        {
+            std::printf("  region: damaged, %s\n", strError.c_str());
+            continue;
+        }
+        std::size_t uWithProperties = 0;
+        std::size_t uBadReferences = 0;
+        for (const formats::SPlacement& placement : region->vecPlacements)
+        {
+            uWithProperties += placement.uPropertySet != 0 ? 1 : 0;
+            const formats::SContainerEntry* pObject = container->FindById(placement.uObjectId);
+            const bool bObject =
+                pObject != nullptr && pObject->uType == static_cast<std::uint32_t>(formats::EBlockType::OBJECT);
+            uBadReferences += bObject && container->FindName(placement.uNameKey) != nullptr ? 0 : 1;
+        }
+        const formats::SContainerEntry* pValues = container->FindById(region->uValueTableId);
+        const bool bValues =
+            pValues != nullptr && pValues->uType == static_cast<std::uint32_t>(formats::EBlockType::VALUE_TABLE);
+        std::printf("  region: %zu placements, %zu with properties, %zu bad references, value table %s\n",
+                    region->vecPlacements.size(), uWithProperties, uBadReferences, bValues ? "found" : "missing");
     }
 
     if (bShowEntries)
