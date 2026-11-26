@@ -85,13 +85,15 @@ Verified on the 10 level files: 17588 objects, 13271 of them with a mapping.
 
 ## Other blocks
 
-These blocks exist once per file and are not understood yet.
+These blocks exist once per file.
 
 | Block         | What is known                                               |
 |---------------|-------------------------------------------------------------|
 | `.header`     | 8 bytes: the container magic followed by a block ID. The ID names a geometry block in 9 files and a material block in one. |
-| `.region`     | nothing certain                                             |
 | `.valuetable` | contains readable text (looked at in one file)              |
+
+The `.region` block, which places the objects in the world, is described in
+[region.md](region.md).
 
 ## Name table
 
@@ -109,9 +111,9 @@ The use count was confirmed in these cases:
 - block names such as `.geometry`: the number of directory entries with the key,
 - texture names and the empty name: the number of references from material
   blocks,
+- names of objects and placements: the number of directory entries plus the
+  number of placement records with the key, see [region.md](region.md),
 - `.scn` files: always 1, and every key has exactly one entry.
-
-For object names the count is not fully explained yet.
 
 Every key of the directory has a name. A name does not need to have an entry.
 Among the names without an entry are file names starting with `Map\`, which
@@ -119,8 +121,6 @@ material blocks refer to by key. Such a key never has a data block.
 
 ## Open questions
 
-- Content of `.region` and `.valuetable`, purpose of `.header`.
-- Content of the data blocks in `.scn` files.
+- Content of `.valuetable`, purpose of `.header`.
+- Content of most data blocks in `.scn` files, see [scene.md](scene.md).
 - Meaning of the six constant values in the header.
-- What else is counted in the use count of object names.
-- Which pixel data belongs to which texture name.

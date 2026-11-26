@@ -29,7 +29,7 @@ The sizes are given in values of 4 bytes.
 Each texture is a key into the name table of the container, see
 [container.md](container.md). The name is either a file name starting with `Map\`
 or empty, which means that there is no texture. These keys have no data block.
-Which pixel data belongs to a texture name is not known yet.
+How the pixel data of a name is found is described in [texture.md](texture.md).
 
 | Position | Most names end with | Interpretation |
 |----------|---------------------|----------------|
@@ -37,8 +37,9 @@ Which pixel data belongs to a texture name is not known yet.
 | second   | `o8`                | opacity map    |
 | third    | `b8`                | bump map       |
 
-The interpretation is well supported but not confirmed by looking at the images
-of a name:
+The interpretation is well supported. Images found by name show colour maps, and
+a third texture goes together with 16 bit images that contain relief. In
+addition:
 
 - A second or third texture only occurs together with a first one, mostly with
   the same name apart from the ending.
@@ -68,6 +69,5 @@ are 0.
 
 ## Open questions
 
-- Confirmation of the meaning of the three texture positions.
+- Confirmation of the meaning of the second texture position.
 - Order of the colour channels.
-- Which pixel data belongs to a texture name.
