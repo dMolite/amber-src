@@ -47,6 +47,7 @@ add_library(amber_engine STATIC
   src/formats/region.cpp
   src/formats/szdd.cpp
   src/formats/triangle_model.cpp
+  src/formats/value_table.cpp
   src/input/input.cpp
   src/math/matrix.cpp
   src/platform/window.cpp

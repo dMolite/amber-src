@@ -17,6 +17,7 @@ add_executable(amber_tests
   formats/region_test.cpp
   formats/szdd_test.cpp
   formats/triangle_model_test.cpp
+  formats/value_table_test.cpp
   main.cpp
   math/matrix_test.cpp
   render/mesh_data_test.cpp)

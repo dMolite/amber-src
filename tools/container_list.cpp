@@ -15,19 +15,67 @@
 #include "formats/region.hpp"
 #include "formats/szdd.hpp"
 #include "formats/triangle_model.hpp"
+#include "formats/value_table.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
 #include <cstdio>
 #include <cstring>
+#include <span>
 #include <string>
 #include <unordered_set>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace amber
 {
+
+// Reads the value table and checks that the placements name groups in it.
+static void ListValueTable(std::span<const std::uint8_t> data, const formats::SRegion& region)
+{
+    std::string strError;
+    const auto table = formats::ParseValueTable(data, strError);
+    if (!table)
+    {
+        std::printf("  value table: damaged, %s\n", strError.c_str());
+        return;
+    }
+    // Values that are part of a group cannot be the property set of a placement.
+    std::vector<bool> vecIsMember(table->vecValues.size());
+    for (const formats::SValue& value : table->vecValues)
+    {
+        if (const auto* pGroup = std::get_if<formats::ValueGroup>(&value.content))
+        {
+            for (const std::uint32_t uMember : *pGroup)
+            {
+                vecIsMember[uMember] = true;
+            }
+        }
+    }
+    std::size_t uBadSets = 0;
+    std::size_t uWithClass = 0;
+    std::size_t uWithDiffuse = 0;
+    for (const formats::SPlacement& placement : region.vecPlacements)
+    {
+        const std::uint32_t uSet = placement.uPropertySet;
+        if (uSet == 0)
+        {
+            continue;
+        }
+        if (uSet >= table->vecValues.size() || vecIsMember[uSet] ||
+            !std::holds_alternative<formats::ValueGroup>(table->vecValues[uSet].content))
+        {
+            ++uBadSets;
+            continue;
+        }
+        uWithClass += formats::FindMember(*table, uSet, "Class") != nullptr ? 1 : 0;
+        uWithDiffuse += formats::FindMember(*table, uSet, "Diffuse") != nullptr ? 1 : 0;
+    }
+    std::printf("  value table: %zu strings, %zu values, %zu bad property sets, %zu with class, %zu with Diffuse\n",
+                table->vecStrings.size(), table->vecValues.size(), uBadSets, uWithClass, uWithDiffuse);
+}
 
 static int ListContainer(const char* szPath, bool bShowEntries)
 {
@@ -175,6 +223,10 @@ static int ListContainer(const char* szPath, bool bShowEntries)
             pValues != nullptr && pValues->uType == static_cast<std::uint32_t>(formats::EBlockType::VALUE_TABLE);
         std::printf("  region: %zu placements, %zu with properties, %zu bad references, value table %s\n",
                     region->vecPlacements.size(), uWithProperties, uBadReferences, bValues ? "found" : "missing");
+        if (bValues)
+        {
+            ListValueTable(container->GetData(*pValues), *region);
+        }
     }
 
     if (bShowEntries)
