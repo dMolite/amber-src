@@ -35,7 +35,7 @@ std::optional<SMaterial> ParseMaterial(std::span<const std::uint8_t> data, std::
     const std::size_t uSlotCount = ReadU32(data, 0);
 
     // The block stores all first textures, then all second ones, then all third
-    // ones, followed by the unknown values.
+    // ones. The colours follow in the same way, one list per channel.
     SMaterial material;
     material.vecSlots.resize(uSlotCount);
     std::size_t uPos = 4;
@@ -47,10 +47,12 @@ std::optional<SMaterial> ParseMaterial(std::span<const std::uint8_t> data, std::
         }
     }
 
-    material.vecUnknownValues.reserve(uSlotCount * TEXTURES_PER_SLOT);
-    for (std::size_t i = 0; i < uSlotCount * TEXTURES_PER_SLOT; ++i, uPos += 4)
+    for (std::size_t uChannel = 0; uChannel < COLOUR_CHANNELS; ++uChannel)
     {
-        material.vecUnknownValues.push_back(ReadU32(data, uPos));
+        for (std::size_t i = 0; i < uSlotCount; ++i, uPos += 4)
+        {
+            material.vecSlots[i].uColour[uChannel] = ReadU32(data, uPos);
+        }
     }
 
     return material;
