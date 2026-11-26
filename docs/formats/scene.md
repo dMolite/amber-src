@@ -13,11 +13,33 @@ hexadecimal number.
 
 | Name               | What is known                                         |
 |--------------------|-------------------------------------------------------|
-| `Header`           | 1348 bytes in every file; contains a file path        |
+| `Header`           | 1348 bytes in every file, see below                   |
 | `Partitions`       | unknown                                               |
 | `Hierarchy`        | tree, see below                                       |
 | `TerrainHierarchy` | tree, see below                                       |
 | `TriggerHierarchy` | tree, see below                                       |
+
+## Header block
+
+| Offset  | Meaning                                                          |
+|---------|------------------------------------------------------------------|
+| `0x000` | unknown: 22 in 9 files, 16 in `TestScnNght.scn`                  |
+| `0x004` | file path of a `.grf` file, zero terminated                      |
+| `0x504` | unknown, always 1                                                |
+| `0x508` | unknown: 0 in 9 files, a float (about 3.13) in `TestScnNght.scn` |
+| `0x50C` | unknown: 10 in 9 files, 9 in `TestScnNght.scn`                   |
+| `0x510` | unknown: 0 in 9 files, a float (about 5.68) in `TestScnNght.scn` |
+| `0x514` | always 0, up to the end of the block                             |
+
+The bytes between the path and offset `0x504` are 0 in 7 files. In 3 files they
+hold other values that differ between the files.
+
+Interpretations, not confirmed:
+
+- The path field has a fixed size of 1280 bytes. The values behind the path look
+  like memory addresses that were left over when the file was written.
+- The value at offset 0 may be a version number. The block has the same layout
+  in all files, so this is not proven.
 
 ## Hierarchy blocks
 
@@ -51,5 +73,6 @@ every parent ID is 0 or the ID of a node of the same block (134412 pairs).
 
 ## Open questions
 
-- Content of `Header`, `Partitions` and the hexadecimal blocks.
+- Meaning of the unknown values of the `Header` block.
+- Content of `Partitions` and the hexadecimal blocks.
 - Meaning of the node IDs without a matching name.
