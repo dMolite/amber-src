@@ -26,8 +26,8 @@ With N placements the block has `8 + 44 * N` bytes.
 | 8      | 3 float | position x, y, z                                     |
 | 20     | 3 float | rotation in radians, between -pi and pi              |
 | 32     | float   | scale, always positive                               |
-| 36     | integer | unknown; smaller than the size of `.valuetable`      |
-| 40     | integer | unknown, 0 or 1                                      |
+| 36     | integer | number of the property set, or 0 for none            |
+| 40     | integer | 1 if there is a property set, else 0                 |
 
 - The first records belong to the objects, in the order of the directory, and
   carry the name key of the object.
@@ -36,16 +36,20 @@ With N placements the block has `8 + 44 * N` bytes.
   `Name-00`. Such names have no data block.
 - Every name key occurs once.
 
+The property set is a group of the value table, see
+[valuetable.md](valuetable.md).
+
 A point of a model appears in the world at `R * (scale * point) + position`,
 with Z as the up axis. The order of the three rotation angles is not known yet.
 
 ## Verification
 
 All 82611 records of the 10 level files match this layout: 17588 belong to
-objects and 65023 are additional placements.
+objects and 65023 are additional placements. In all records offset 40 agrees with
+offset 36, and every number at offset 36 other than 0 is a group which is not a
+member of another group.
 
 ## Open questions
 
 - Order and direction of the rotation angles.
-- Meaning of the last two values.
 - Where the terrain is stored.

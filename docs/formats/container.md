@@ -90,7 +90,7 @@ These blocks exist once per file.
 | Block         | What is known                                               |
 |---------------|-------------------------------------------------------------|
 | `.header`     | 8 bytes: the container magic followed by a block ID. The ID names a geometry block in 9 files and a material block in one. |
-| `.valuetable` | contains readable text (looked at in one file)              |
+| `.valuetable` | properties of the placements, see [valuetable.md](valuetable.md) |
 
 The `.region` block, which places the objects in the world, is described in
 [region.md](region.md).
@@ -121,6 +121,6 @@ material blocks refer to by key. Such a key never has a data block.
 
 ## Open questions
 
-- Content of `.valuetable`, purpose of `.header`.
+- Purpose of `.header`.
 - Content of most data blocks in `.scn` files, see [scene.md](scene.md).
 - Meaning of the six constant values in the header.

@@ -17,9 +17,9 @@ With N slots the block has `24 * (N + 1)` bytes.
 | N       | first texture of every slot      |
 | N       | second texture of every slot     |
 | N       | third texture of every slot      |
-| N       | first colour channel of every slot  |
-| N       | second colour channel of every slot |
-| N       | third colour channel of every slot  |
+| N       | red of every slot                |
+| N       | green of every slot              |
+| N       | blue of every slot               |
 | 5       | always 0                         |
 
 The sizes are given in values of 4 bytes.
@@ -59,7 +59,14 @@ The three channel values of a slot are between 0 and 255.
 - Slots without a texture have other colours, most often `178, 178, 178`, also
   for example `102, 178, 102` or `255, 0, 0`.
 
-Whether the order is red-green-blue or blue-green-red is not known.
+The order is red, green, blue. The evidence is one exact match: in the level `ij`
+a fog trigger has the properties `R`, `G`, `B` = 157, 202, 251 (see
+[valuetable.md](valuetable.md)), and the material without texture of the backdrop
+object stores 157, 202, 251 in this order. It assumes that backdrop and fog are
+meant to have the same colour.
+
+The colours of [textures](texture.md) are stored the other way round, with blue
+first.
 
 ## Verification
 
@@ -70,4 +77,3 @@ are 0.
 ## Open questions
 
 - Confirmation of the meaning of the second texture position.
-- Order of the colour channels.

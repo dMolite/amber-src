@@ -6,7 +6,27 @@ All integers are unsigned 32 bit, all floating point values are 32 bit IEEE, lit
 
 There are two kinds of geometry blocks, the **polygon model** and the **triangle
 model**. A block is told apart by its size: it matches the formula of exactly one
-kind.
+kind. Every object has exactly one geometry block.
+
+## Size of a model
+
+The points of both kinds are normalised: in every model the largest absolute value
+of all point coordinates is 1 (within 0.001). Most models are centred on the
+origin: the centre of the box around the points is at the origin in 8400 of 8540
+polygon models and 8902 of 9048 triangle models (within 1 % of the model size).
+
+The size in the world comes from the scale of the placement, see
+[region.md](region.md).
+
+## Relation to the mapping
+
+The kind of the model decides which form of the mapping block belongs to it, see
+[mapping.md](mapping.md). An object may also have no mapping, with either kind.
+
+| Kind           | Short mapping | Long mapping | No mapping |
+|----------------|---------------|--------------|------------|
+| Polygon model  | 7792          | 0            | 748        |
+| Triangle model | 0             | 5479         | 3569       |
 
 ## Polygon model
 
@@ -19,14 +39,17 @@ The size equals
 | Offset | Meaning                                    |
 |--------|--------------------------------------------|
 | 0      | block ID of a material block, or 0         |
-| 4      | unknown, observed 0 or 1                   |
-| 8      | unknown, observed 0 or `0x808080`          |
+| 4      | 1 without a material, else 0               |
+| 8      | `0x808080` without a material, else 0      |
 | 12     | unknown (3 values, often 0, else floats)   |
 | 24     | P: number of points                        |
 | 28     | V: number of vertices                      |
 | 32     | I: number of indices                       |
 | 36     | E: number of extra points                  |
 | 40     | F: number of faces                         |
+
+The header names no material exactly when the object has no mapping. The value at
+offset 8 is probably a grey used in place of a material.
 
 ### Sections
 
@@ -44,7 +67,29 @@ points, unlike their counts in the header.
 The corners of a face are the vertices named by the indices starting at its first
 index. The points of a face satisfy `normal * point + d = 0`.
 
-Not every index belongs to a face.
+### Triangle list
+
+The indices begin with a list of triangles, three indices each, which covers the
+same surface as the faces. The outlines of larger faces follow behind it.
+
+In the simple case, with `T` as the sum of `corners - 2` over all faces:
+
+    I = 3*T + sum of the corners of all faces with more than 3 corners
+
+- The first `3*T` indices are `T` triangles. Every face finds its `corners - 2`
+  triangles among them, using only its own corners, and no triangle is left over.
+- A face with 3 corners points into the list, a larger face to its outline behind
+  the list.
+
+6406 of 8540 models have exactly this layout. The other models have more indices.
+
+For all models, some number of leading triangles has the same area as all faces
+together (within 0.2 %). In 8480 models each of these triangles lies in the plane
+of a face (within 0.004).
+
+An interpretation, not confirmed: the tool which wrote the files joined
+triangles to larger faces and left old triangles and intermediate outlines in the
+list.
 
 The name "material slot" is an interpretation: in every model whose header names
 a material, the value is smaller than the number of slots of that material, and
@@ -67,6 +112,9 @@ The size equals
 | 20     | I: number of indices, always `3 * F`                 |
 | 24     | E: number of extra points                            |
 | 28     | unknown (3 values, always 128)                       |
+
+The three values 128 occur with and without a mapping. They may be the same grey
+as in the polygon model; as they never differ, this cannot be confirmed.
 
 ### Sections
 
@@ -98,5 +146,9 @@ non-degenerate triangles.
 
 ## Open questions
 
-- Purpose of the unused indices of polygon models.
-- Meaning of the unknown values.
+- Content of the additional indices of the polygon models which do not have the
+  simple layout.
+- Meaning of the three values at offset 12 (polygon model) and offset 0 (triangle
+  model). Models with the same points mostly share them, with or without a
+  mapping.
+- Meaning of the other unknown values.

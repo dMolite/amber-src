@@ -114,18 +114,34 @@ The second texture does not take part.
 
 ### The value f
 
-| f    | Occurrences |
-|------|-------------|
-| 1.0  | 10435       |
-| 1.2  | 1691        |
-| 0.9  | 440         |
-| 0.0  | 167         |
-| 0.5  | 33          |
-| 0.2  | 11          |
-| 0.3  | 3           |
+`f` is the property `Diffuse` of a placement whose object uses the material, see
+[valuetable.md](valuetable.md). Without this property `f` is 1.0. When placements
+with different values use the same names, there is a texture for each value.
 
-Where the game takes the value for a certain texture from is not known. Trying
-the values above finds the textures.
+On all levels, counted as different combinations of names per level:
+
+| Placements using the names       | Combinations | Explained by the rule |
+|----------------------------------|--------------|-----------------------|
+| with `Diffuse`                   | 2308         | 2296                  |
+| without `Diffuse`                | 10507        | 10402                 |
+
+- The 12 combinations with `Diffuse` which the rule does not explain have no
+  texture with any of the tested values.
+- 84 combinations without `Diffuse` have a texture with `f` = 0.0 instead. Their
+  objects are not visible and are named like textures, for example of screens and
+  waterfalls. They may hold the pictures of animations.
+
+The values of `f` which occur:
+
+| f    | Combinations |
+|------|--------------|
+| 1.0  | 10435        |
+| 1.2  | 1691         |
+| 0.9  | 440          |
+| 0.0  | 167          |
+| 0.5  | 33           |
+| 0.2  | 13           |
+| 0.3  | 3            |
 
 ### Start values
 
@@ -146,8 +162,9 @@ On the 10 levels:
 - No texel of an 8 bit texture lies outside its palette.
 - All 89013 records have this layout, all 60202 mipmap records encode their size
   in value 13.
-- The name rules explain 12780 of 12815 different texture name combinations of
-  the materials, including all with a bump map.
+- Textures are found for 12782 of 12815 different texture name combinations of
+  the materials, including all with a bump map. The rule for `f` gives 12698 of
+  them, the other 84 are the cases with 0.0 above.
 
 The decoding of 16 bit textures and the row order were checked by looking at the
 images of one level.
@@ -155,8 +172,9 @@ images of one level.
 ## Open questions
 
 - Encoding of the relief bits.
-- Source of the value f and of the start values.
-- 35 name combinations without a texture.
+- Source of the start values.
+- Why some objects use `f` = 0.0 without having the property.
+- 33 name combinations without a texture.
 - Many textures are not reached by any name. Most of them have sizes that are not
   powers of two.
 - Meaning of the unknown values.
