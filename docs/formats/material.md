@@ -48,7 +48,7 @@ addition:
 - Objects whose names start with `P` (items such as weapons) often have a third
   texture (39 %).
 
-The face records of a polygon model apparently select one of the slots, see
+The face records of a polygon model select one of the slots, see
 [geometry.md](geometry.md).
 
 ## Colour

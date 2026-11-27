@@ -89,7 +89,7 @@ These blocks exist once per file.
 
 | Block         | What is known                                               |
 |---------------|-------------------------------------------------------------|
-| `.header`     | 8 bytes: the container magic followed by a block ID. The ID names a geometry block in 9 files and a material block in one. |
+| `.header`     | 8 bytes: the container magic followed by a block ID, always `0x8000000F`. It names a geometry block in 9 files and a material block in one. |
 | `.valuetable` | properties of the placements, see [valuetable.md](valuetable.md) |
 
 The `.region` block, which places the objects in the world, is described in

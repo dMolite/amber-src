@@ -58,14 +58,21 @@ points, unlike their counts in the header.
 
 1. **Points:** P times three floats.
 2. **Vertices:** V records of 32 bytes: point index, normal (three floats),
-   texture coordinate (two floats), two unknown integers.
+   texture coordinate (two floats), two integers which are always 1 and 0.
 3. **Indices:** I integers, each the number of a vertex.
 4. **Faces:** F records of 40 bytes: number of corners, first index, normal
-   (three floats), plane distance d (float), material slot, 12 unknown bytes.
+   (three floats), plane distance d (float), material slot, three integers (see
+   below).
 5. **Extra points:** E times three floats.
 
 The corners of a face are the vertices named by the indices starting at its first
 index. The points of a face satisfy `normal * point + d = 0`.
+
+The three integers at the end of a face are:
+
+- 0 or 4, each in about half of the faces,
+- always 0,
+- unknown; the same for all faces of a model with the same material slot.
 
 ### Triangle list
 
@@ -91,10 +98,9 @@ An interpretation, not confirmed: the tool which wrote the files joined
 triangles to larger faces and left old triangles and intermediate outlines in the
 list.
 
-The name "material slot" is an interpretation: in every model whose header names
-a material, the value is smaller than the number of slots of that material, and
-it is 0 in the models without one. It still has to be confirmed by drawing the
-textures.
+In every model whose header names a material, the material slot is smaller than
+the number of slots of that material, and it is 0 in the models without one. Its
+meaning was confirmed by drawing textured models.
 
 ## Triangle model
 
@@ -133,8 +139,9 @@ see [mapping.md](mapping.md).
 ## Extra points
 
 When a triangle model has 8 extra points, they are almost always (8389 of 8393
-cases) the corners of the box around its points. The extra points of polygon
-models fit this box in the models checked so far (one level file).
+cases) the corners of the box around its points. For polygon models with 8 extra
+points this holds less often: every extra point is a corner of the box (within
+0.001) in 3589 of 4040 models. What the others hold is not known.
 
 ## Verification
 
