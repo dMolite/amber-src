@@ -39,6 +39,9 @@ With N placements the block has `8 + 44 * N` bytes.
 The property set is a group of the value table, see
 [valuetable.md](valuetable.md).
 
+The terrain is stored in a file of its own. The placement of the class
+`TerrainPlacement` names it, see [terrain.md](terrain.md).
+
 A point of a model appears in the world at `R * (scale * point) + position`,
 with Z as the up axis. The order of the three rotation angles is not known yet.
 
@@ -52,4 +55,3 @@ member of another group.
 ## Open questions
 
 - Order and direction of the rotation angles.
-- Where the terrain is stored.
