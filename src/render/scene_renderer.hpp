@@ -32,6 +32,39 @@ struct SSurface
     std::size_t uTexture = NO_TEXTURE;
 };
 
+// Things fade into the fog colour with their distance from the eye.
+struct SFog
+{
+    SVector3 colour = {0.0F, 0.0F, 0.0F};
+    // Distance at which half of the colour is fog. 0 turns the fog off.
+    float flHalfDistance = 0.0F;
+    SVector3 eye = {0.0F, 0.0F, 0.0F};
+};
+
+// A flat layer of clouds high above the eye.
+struct SSkyView
+{
+    // Number returned by AddTexture, or NO_TEXTURE for a sky of one colour.
+    std::size_t uTexture = NO_TEXTURE;
+    // Direction of the camera, and the directions to the right and upper edge of
+    // the picture seen from there.
+    SVector3 forward;
+    SVector3 right;
+    SVector3 up;
+    // Colour below the horizon and of the haze above it.
+    SVector3 horizonColour;
+    // Height of the layer above the eye.
+    float flHeight;
+    // Distance after which the texture repeats.
+    float flRepeat;
+    // Moves the texture, in the same unit.
+    SVector2 offset;
+    // Height of the view direction (0 horizon, 1 straight up) up to which the
+    // haze covers the sky completely, and from which on there is none.
+    float flHazeFull;
+    float flHazeEnd;
+};
+
 enum class ERenderStyle
 {
     // One colour, every triangle evenly lit.
@@ -68,8 +101,11 @@ public:
 
     // lightDirection points from the surface towards the light. Both sides of a
     // triangle are lit, because the winding of the models is not known.
-    void Draw(const SMatrix4& viewProjection, const SVector3& lightDirection, ERenderStyle eStyle,
-              bool bWireframe) const;
+    void Draw(const SMatrix4& viewProjection, const SVector3& lightDirection, ERenderStyle eStyle, bool bWireframe,
+              const SFog& fog = {}) const;
+
+    // Fills the picture with the sky. Call before Draw.
+    void DrawSky(const SSkyView& sky) const;
 
 private:
     struct SModel
@@ -90,6 +126,13 @@ private:
     GLint m_iColorLocation = -1;
     GLint m_iFlatLocation = -1;
     GLint m_iTexturedLocation = -1;
+    GLint m_iFogColourLocation = -1;
+    GLint m_iFogHalfLocation = -1;
+    GLint m_iEyeLocation = -1;
+
+    GLuint m_uSkyProgram = 0;
+    // The sky needs no vertex data, but OpenGL wants a vertex array.
+    GLuint m_uSkyVertexArray = 0;
 };
 
 } // namespace amber

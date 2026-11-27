@@ -51,6 +51,9 @@ uniform vec3 uLightDirection;
 uniform vec3 uColor;
 uniform bool uFlat;
 uniform bool uTextured;
+uniform vec3 uFogColour;
+uniform float uFogHalf;
+uniform vec3 uEye;
 layout(binding = 0) uniform sampler2D uTexture;
 out vec4 fragmentColor;
 void main()
@@ -68,7 +71,52 @@ void main()
     // The change of the position across the screen gives the plane of the triangle.
     vec3 normal = uFlat ? cross(dFdx(vPosition), dFdy(vPosition)) : vNormal;
     float diffuse = abs(dot(normalize(normal), uLightDirection));
-    fragmentColor = vec4(color * (0.25 + 0.75 * diffuse), 1.0);
+    vec3 lit = color * (0.25 + 0.75 * diffuse);
+    if (uFogHalf > 0.0)
+    {
+        float fog = 1.0 - exp2(-distance(vPosition, uEye) / uFogHalf);
+        lit = mix(lit, uFogColour, fog);
+    }
+    fragmentColor = vec4(lit, 1.0);
+}
+)";
+
+// One triangle that covers the whole picture.
+constexpr const char* SKY_VERTEX_SHADER = R"(#version 460 core
+uniform vec3 uForward;
+uniform vec3 uRight;
+uniform vec3 uUp;
+out vec3 vRay;
+void main()
+{
+    vec2 corner = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
+    vRay = uForward + corner.x * uRight + corner.y * uUp;
+    gl_Position = vec4(corner, 0.0, 1.0);
+}
+)";
+
+constexpr const char* SKY_FRAGMENT_SHADER = R"(#version 460 core
+in vec3 vRay;
+uniform vec3 uHorizonColour;
+uniform float uHeight;
+uniform float uRepeat;
+uniform vec2 uOffset;
+uniform vec2 uHaze;
+uniform bool uTextured;
+layout(binding = 0) uniform sampler2D uTexture;
+out vec4 fragmentColor;
+void main()
+{
+    vec3 ray = normalize(vRay);
+    vec3 color = uHorizonColour;
+    if (uTextured && ray.z > 0.001)
+    {
+        // Where the ray meets the layer of clouds.
+        vec2 position = ray.xy * (uHeight / ray.z) + uOffset;
+        vec3 clouds = texture(uTexture, position / uRepeat).rgb;
+        color = mix(uHorizonColour, clouds, smoothstep(uHaze.x, uHaze.y, ray.z));
+    }
+    fragmentColor = vec4(color, 1.0);
 }
 )";
 
@@ -99,6 +147,45 @@ GLuint CompileShader(GLenum eType, const char* szSource)
     return uShader;
 }
 
+// Returns 0 on failure.
+GLuint BuildProgram(const char* szVertexShader, const char* szFragmentShader)
+{
+    const GLuint uVertexShader = CompileShader(GL_VERTEX_SHADER, szVertexShader);
+    const GLuint uFragmentShader = CompileShader(GL_FRAGMENT_SHADER, szFragmentShader);
+    if (uVertexShader == 0 || uFragmentShader == 0)
+    {
+        // Deleting 0 is allowed and does nothing.
+        gl::DeleteShader(uVertexShader);
+        gl::DeleteShader(uFragmentShader);
+        return 0;
+    }
+
+    const GLuint uProgram = gl::CreateProgram();
+    gl::AttachShader(uProgram, uVertexShader);
+    gl::AttachShader(uProgram, uFragmentShader);
+    gl::LinkProgram(uProgram);
+    // The program keeps what it needs.
+    gl::DeleteShader(uVertexShader);
+    gl::DeleteShader(uFragmentShader);
+
+    GLint iStatus = GL_FALSE;
+    gl::GetProgramiv(uProgram, GL_LINK_STATUS, &iStatus);
+    if (iStatus != GL_TRUE)
+    {
+        std::array<char, LOG_SIZE> szLog{};
+        gl::GetProgramInfoLog(uProgram, LOG_SIZE, nullptr, szLog.data());
+        LogError("Shader linking failed: {}", szLog.data());
+        gl::DeleteProgram(uProgram);
+        return 0;
+    }
+    return uProgram;
+}
+
+void SetVector(GLuint uProgram, const char* szName, const SVector3& value)
+{
+    gl::Uniform3f(gl::GetUniformLocation(uProgram, szName), value.flX, value.flY, value.flZ);
+}
+
 void AddAttribute(GLuint uVertexArray, GLuint uLocation, GLint iComponents, std::size_t uOffset, GLuint uBinding)
 {
     gl::EnableVertexArrayAttrib(uVertexArray, uLocation);
@@ -111,47 +198,36 @@ void AddAttribute(GLuint uVertexArray, GLuint uLocation, GLint iComponents, std:
 CSceneRenderer::~CSceneRenderer()
 {
     Clear();
+    // Deleting 0 does nothing, but the functions are only loaded with a context.
     if (m_uProgram != 0)
     {
         gl::DeleteProgram(m_uProgram);
+    }
+    if (m_uSkyProgram != 0)
+    {
+        gl::DeleteProgram(m_uSkyProgram);
+        gl::DeleteVertexArrays(1, &m_uSkyVertexArray);
     }
 }
 
 bool CSceneRenderer::Create()
 {
-    const GLuint uVertexShader = CompileShader(GL_VERTEX_SHADER, VERTEX_SHADER);
-    const GLuint uFragmentShader = CompileShader(GL_FRAGMENT_SHADER, FRAGMENT_SHADER);
-    if (uVertexShader == 0 || uFragmentShader == 0)
+    m_uProgram = BuildProgram(VERTEX_SHADER, FRAGMENT_SHADER);
+    m_uSkyProgram = BuildProgram(SKY_VERTEX_SHADER, SKY_FRAGMENT_SHADER);
+    if (m_uProgram == 0 || m_uSkyProgram == 0)
     {
-        // Deleting 0 is allowed and does nothing.
-        gl::DeleteShader(uVertexShader);
-        gl::DeleteShader(uFragmentShader);
         return false;
     }
-
-    m_uProgram = gl::CreateProgram();
-    gl::AttachShader(m_uProgram, uVertexShader);
-    gl::AttachShader(m_uProgram, uFragmentShader);
-    gl::LinkProgram(m_uProgram);
-    // The program keeps what it needs.
-    gl::DeleteShader(uVertexShader);
-    gl::DeleteShader(uFragmentShader);
-
-    GLint iStatus = GL_FALSE;
-    gl::GetProgramiv(m_uProgram, GL_LINK_STATUS, &iStatus);
-    if (iStatus != GL_TRUE)
-    {
-        std::array<char, LOG_SIZE> szLog{};
-        gl::GetProgramInfoLog(m_uProgram, LOG_SIZE, nullptr, szLog.data());
-        LogError("Shader linking failed: {}", szLog.data());
-        return false;
-    }
+    gl::CreateVertexArrays(1, &m_uSkyVertexArray);
 
     m_iViewProjectionLocation = gl::GetUniformLocation(m_uProgram, "uViewProjection");
     m_iLightLocation = gl::GetUniformLocation(m_uProgram, "uLightDirection");
     m_iColorLocation = gl::GetUniformLocation(m_uProgram, "uColor");
     m_iFlatLocation = gl::GetUniformLocation(m_uProgram, "uFlat");
     m_iTexturedLocation = gl::GetUniformLocation(m_uProgram, "uTextured");
+    m_iFogColourLocation = gl::GetUniformLocation(m_uProgram, "uFogColour");
+    m_iFogHalfLocation = gl::GetUniformLocation(m_uProgram, "uFogHalf");
+    m_iEyeLocation = gl::GetUniformLocation(m_uProgram, "uEye");
     return true;
 }
 
@@ -242,7 +318,7 @@ void CSceneRenderer::SetInstances(std::size_t uModel, const std::vector<SMatrix4
 }
 
 void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightDirection, ERenderStyle eStyle,
-                          bool bWireframe) const
+                          bool bWireframe, const SFog& fog) const
 {
     gl::Enable(GL_DEPTH_TEST);
     gl::PolygonMode(GL_FRONT_AND_BACK, bWireframe ? GL_LINE : GL_FILL);
@@ -251,6 +327,9 @@ void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightD
     gl::Uniform3f(m_iLightLocation, lightDirection.flX, lightDirection.flY, lightDirection.flZ);
     const bool bFlat = eStyle == ERenderStyle::FLAT;
     gl::Uniform1i(m_iFlatLocation, bFlat ? 1 : 0);
+    gl::Uniform3f(m_iFogColourLocation, fog.colour.flX, fog.colour.flY, fog.colour.flZ);
+    gl::Uniform1f(m_iFogHalfLocation, fog.flHalfDistance);
+    gl::Uniform3f(m_iEyeLocation, fog.eye.flX, fog.eye.flY, fog.eye.flZ);
 
     for (const SModel& model : m_vecModels)
     {
@@ -274,6 +353,30 @@ void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightD
                                     static_cast<GLsizei>(model.vecParts[i].uVertexCount), model.iInstanceCount);
         }
     }
+}
+
+void CSceneRenderer::DrawSky(const SSkyView& sky) const
+{
+    // Without a depth test nothing is written to the depth buffer either.
+    gl::Disable(GL_DEPTH_TEST);
+    gl::PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    gl::UseProgram(m_uSkyProgram);
+    SetVector(m_uSkyProgram, "uForward", sky.forward);
+    SetVector(m_uSkyProgram, "uRight", sky.right);
+    SetVector(m_uSkyProgram, "uUp", sky.up);
+    SetVector(m_uSkyProgram, "uHorizonColour", sky.horizonColour);
+    gl::Uniform1f(gl::GetUniformLocation(m_uSkyProgram, "uHeight"), sky.flHeight);
+    gl::Uniform1f(gl::GetUniformLocation(m_uSkyProgram, "uRepeat"), sky.flRepeat);
+    gl::Uniform2f(gl::GetUniformLocation(m_uSkyProgram, "uOffset"), sky.offset.flX, sky.offset.flY);
+    gl::Uniform2f(gl::GetUniformLocation(m_uSkyProgram, "uHaze"), sky.flHazeFull, sky.flHazeEnd);
+    const bool bTextured = sky.uTexture < m_vecTextures.size();
+    gl::Uniform1i(gl::GetUniformLocation(m_uSkyProgram, "uTextured"), bTextured ? 1 : 0);
+    if (bTextured)
+    {
+        gl::BindTextureUnit(0, m_vecTextures[sky.uTexture]);
+    }
+    gl::BindVertexArray(m_uSkyVertexArray);
+    gl::DrawArrays(GL_TRIANGLES, 0, 3);
 }
 
 } // namespace amber

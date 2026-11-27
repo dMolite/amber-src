@@ -56,15 +56,41 @@ struct SLevelPlacement
     // Angles around X, Y and Z in radians.
     SVector3 rotation;
     float flScale;
-    // True for objects without a material, occluders, triggers and placements
-    // with the property "Visible" set to false.
+    // True for objects without a material, occluders, triggers, the sky object and
+    // placements with the property "Visible" set to false.
     bool bHidden;
+};
+
+// Fog as a start trigger of the level sets it.
+struct SLevelFog
+{
+    // Channels 0 to 1.
+    SVector3 colour;
+    // The property "FogHalf". Its unit is not known.
+    float flHalf;
+};
+
+// Sky as a start trigger of the level sets it. The meaning of the values is our
+// interpretation of the property names.
+struct SLevelSky
+{
+    float flHeight;
+    float flScale;
+    // "FogNear" and "FogFar": where the sky starts to fade into the fog and
+    // where it is covered completely.
+    float flFogNear;
+    float flFogFar;
+    SVector2 wind;
 };
 
 struct SLevel
 {
     std::vector<SLevelModel> vecModels;
     std::vector<SLevelPlacement> vecPlacements;
+    std::optional<SLevelFog> fog;
+    std::optional<SLevelSky> sky;
+    // Texture of the sky object.
+    std::optional<std::uint32_t> uSkyTextureId;
 };
 
 // Reads a .grf file (UTF-8 path). textures has to be loaded for the same level,

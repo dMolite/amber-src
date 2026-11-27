@@ -55,6 +55,10 @@ struct SProperties
     // Values of the property "Diffuse" by the block ID of the object. They take
     // part in the names of the textures.
     std::unordered_map<std::uint32_t, std::vector<float>> diffuse;
+    std::optional<SLevelFog> fog;
+    std::optional<SLevelSky> sky;
+    // Block ID of the first object of the class of the sky.
+    std::optional<std::uint32_t> uSkyObjectId;
 };
 
 const formats::SContainerEntry* FindBlock(const formats::CContainer& container, std::uint32_t uId,
@@ -69,6 +73,50 @@ std::string ToLower(std::string strText)
     std::transform(strText.begin(), strText.end(), strText.begin(),
                    [](unsigned char uCharacter) { return static_cast<char>(std::tolower(uCharacter)); });
     return strText;
+}
+
+// A property holding an integer or a float.
+std::optional<float> FindNumber(const formats::SValueTable& table, std::uint32_t uSet, std::string_view strName)
+{
+    const formats::SValue* pValue = formats::FindMember(table, uSet, strName);
+    if (pValue == nullptr)
+    {
+        return std::nullopt;
+    }
+    if (const auto* pFloat = std::get_if<float>(&pValue->content))
+    {
+        return *pFloat;
+    }
+    if (const auto* pInteger = std::get_if<std::int32_t>(&pValue->content))
+    {
+        return static_cast<float>(*pInteger);
+    }
+    return std::nullopt;
+}
+
+// Takes over fog and sky if the property set describes them. The first one of
+// each wins, which is the one set at the start in the original levels.
+void ReadAtmosphere(const formats::SValueTable& table, std::uint32_t uSet, SProperties& properties)
+{
+    const auto Number = [&](std::string_view strName) { return FindNumber(table, uSet, strName); };
+    const auto half = Number("FogHalf");
+    const auto red = Number("R");
+    const auto green = Number("G");
+    const auto blue = Number("B");
+    if (!properties.fog && half && red && green && blue)
+    {
+        properties.fog = SLevelFog{{*red / 255.0F, *green / 255.0F, *blue / 255.0F}, *half};
+    }
+
+    const auto height = Number("Height");
+    const auto scale = Number("Scale");
+    const auto fogNear = Number("FogNear");
+    const auto fogFar = Number("FogFar");
+    if (!properties.sky && height && scale && fogNear && fogFar)
+    {
+        const SVector2 wind = {Number("WindSpeedX").value_or(0.0F), Number("WindSpeedY").value_or(0.0F)};
+        properties.sky = SLevelSky{*height, *scale, *fogNear, *fogFar, wind};
+    }
 }
 
 void ReadPropertyValues(const formats::SValueTable& table, SProperties& properties)
@@ -87,6 +135,16 @@ void ReadPropertyValues(const formats::SValueTable& table, SProperties& properti
         const std::string* pClassName = pClass != nullptr ? std::get_if<std::string>(&pClass->content) : nullptr;
         properties.vecNotDrawn[i] = (pValue != nullptr && !*pValue) ||
                                     (pClassName != nullptr && pClassName->find("Trigger") != std::string::npos);
+        // The sky object only names the texture of the sky.
+        if (pClassName != nullptr && *pClassName == "CSky")
+        {
+            properties.vecNotDrawn[i] = true;
+            if (!properties.uSkyObjectId)
+            {
+                properties.uSkyObjectId = placement.uObjectId;
+            }
+        }
+        ReadAtmosphere(table, placement.uPropertySet, properties);
 
         const formats::SValue* pDiffuse = formats::FindMember(table, placement.uPropertySet, "Diffuse");
         const float* pNumber = pDiffuse != nullptr ? std::get_if<float>(&pDiffuse->content) : nullptr;
@@ -335,6 +393,16 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, CLevelTextures& text
         const SLevelModel& model = level.vecModels[it->second];
         const bool bHidden = !model.bHasMapping || model.bOccluder || properties.vecNotDrawn[i];
         level.vecPlacements.push_back({it->second, placement.position, placement.rotation, placement.flScale, bHidden});
+    }
+    level.fog = properties.fog;
+    level.sky = properties.sky;
+    if (properties.uSkyObjectId)
+    {
+        const auto it = modelNumbers.find(*properties.uSkyObjectId);
+        if (it != modelNumbers.end() && !level.vecModels[it->second].vecSlots.empty())
+        {
+            level.uSkyTextureId = level.vecModels[it->second].vecSlots.front().uTextureId;
+        }
     }
     LogInfo("Level '{}': {} models, {} placements", strPath, level.vecModels.size(), level.vecPlacements.size());
     return level;

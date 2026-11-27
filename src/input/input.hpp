@@ -36,6 +36,7 @@ enum class EAction
     MOVE_DOWN,
     FAST,
     TOGGLE_HIDDEN,
+    TOGGLE_FOG,
     COUNT,
 };
 

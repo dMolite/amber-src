@@ -48,6 +48,8 @@ private:
     void PlaceCamera(const std::string& strObject);
     // Direction the camera looks in.
     SVector3 GetForward() const;
+    // Draws the background for a camera at eye and returns the matching fog.
+    SFog DrawBackground(const SVector3& eye, float flAspect) const;
 
     CSceneRenderer m_renderer;
     CLevelTextures m_textures;
@@ -59,6 +61,11 @@ private:
     // Position in ROTATION_CONVENTIONS.
     std::size_t m_uConvention = 0;
     bool m_bShowHidden = false;
+    // Fog and sky, as far as the level has them.
+    bool m_bAtmosphere = true;
+    std::size_t m_uSkyTexture = NO_TEXTURE;
+    // Seconds since loading, moves the clouds.
+    float m_flTime = 0.0F;
 
     SVector3 m_position = {0.0F, 0.0F, 0.0F};
     SVector3 m_previousPosition = {0.0F, 0.0F, 0.0F};

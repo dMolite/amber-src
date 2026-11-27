@@ -36,6 +36,18 @@ constexpr float NEAR_PLANE = 0.3F;
 constexpr float FAR_PLANE = 12000.0F;
 // Distance of the camera from an object it starts at, in sizes of that object.
 constexpr float START_DISTANCE = 4.0F;
+// Shown where the level sets no fog.
+constexpr SVector3 PLAIN_BACKGROUND = {0.45F, 0.55F, 0.65F};
+// How the original game turns its values into a picture is not known. These
+// factors are our estimates, chosen by looking at the result.
+// Distance units per unit of "FogHalf".
+constexpr float FOG_DISTANCE_PER_HALF = 2000.0F;
+// The sky texture repeats after this divided by the property "Scale".
+constexpr float SKY_REPEAT_PER_SCALE = 300.0F;
+// Distance units per second and unit of wind speed.
+constexpr float SKY_DRIFT_PER_WIND = 5.0F;
+// Narrows the haze above the horizon.
+constexpr float SKY_HAZE_PER_FOG = 0.45F;
 
 std::string ToLower(std::string strText)
 {
@@ -84,6 +96,14 @@ bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject
     LogInfo("World viewer: {} textures, {} material slots without their texture", uploader.GetTextureCount(),
             uploader.GetMissingCount());
 
+    if (m_level.uSkyTextureId)
+    {
+        if (const auto image = m_textures.Decode(*m_level.uSkyTextureId))
+        {
+            m_uSkyTexture = m_renderer.AddTexture(*image);
+        }
+    }
+
     UpdateInstances();
     PlaceCamera(strObject);
     return true;
@@ -113,7 +133,14 @@ bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
         bTitleChanged = true;
     }
 
+    if (input.WasPressed(EAction::TOGGLE_FOG))
+    {
+        m_bAtmosphere = !m_bAtmosphere;
+        bTitleChanged = true;
+    }
+
     const auto flStep = static_cast<float>(CFrameTimer::TICK_SECONDS);
+    m_flTime += flStep;
     float flLookX = 0.0F;
     float flLookY = 0.0F;
     input.GetLookAxis(flLookX, flLookY);
@@ -142,7 +169,7 @@ bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
 void CWorldViewer::Render(int iWidth, int iHeight, double dAlpha) const
 {
     gl::Viewport(0, 0, iWidth, iHeight);
-    gl::ClearColor(0.45F, 0.55F, 0.65F, 1.0F);
+    gl::ClearColor(PLAIN_BACKGROUND.flX, PLAIN_BACKGROUND.flY, PLAIN_BACKGROUND.flZ, 1.0F);
     gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     if (iWidth <= 0 || iHeight <= 0)
     {
@@ -156,17 +183,60 @@ void CWorldViewer::Render(int iWidth, int iHeight, double dAlpha) const
     const float flAspect = static_cast<float>(iWidth) / static_cast<float>(iHeight);
     const SMatrix4 projection = Perspective(VERTICAL_FOV, flAspect, NEAR_PLANE, FAR_PLANE);
 
+    const SFog fog = DrawBackground(eye, flAspect);
     // A fixed sun.
     const SVector3 light = Normalize({0.4F, 0.3F, 0.85F});
-    m_renderer.Draw(Multiply(projection, view), light, m_eStyle, false);
+    m_renderer.Draw(Multiply(projection, view), light, m_eStyle, false, fog);
+}
+
+SFog CWorldViewer::DrawBackground(const SVector3& eye, float flAspect) const
+{
+    SFog fog;
+    // The flat shaded view shows the shapes only.
+    if (!m_bAtmosphere || m_eStyle == ERenderStyle::FLAT)
+    {
+        return fog;
+    }
+    if (m_level.fog)
+    {
+        fog = {m_level.fog->colour, m_level.fog->flHalf * FOG_DISTANCE_PER_HALF, eye};
+    }
+    if (!m_level.fog && !m_level.sky)
+    {
+        return fog;
+    }
+
+    const SVector3 forward = GetForward();
+    const SVector3 right = Normalize(Cross(forward, {0.0F, 0.0F, 1.0F}));
+    const float flHalfHeight = std::tan(VERTICAL_FOV * 0.5F);
+
+    SSkyView sky{};
+    sky.forward = forward;
+    sky.right = right * (flHalfHeight * flAspect);
+    sky.up = Cross(right, forward) * flHalfHeight;
+    sky.horizonColour = m_level.fog ? m_level.fog->colour : PLAIN_BACKGROUND;
+    if (m_level.sky && m_level.sky->flScale > 0.0F)
+    {
+        const SLevelSky& values = *m_level.sky;
+        sky.uTexture = m_uSkyTexture;
+        sky.flHeight = values.flHeight;
+        sky.flRepeat = SKY_REPEAT_PER_SCALE / values.flScale;
+        const float flDrift = m_flTime * SKY_DRIFT_PER_WIND;
+        sky.offset = {eye.flX + values.wind.flX * flDrift, eye.flY + values.wind.flY * flDrift};
+        // Read as shares of the way from straight up down to the horizon.
+        sky.flHazeFull = (1.0F - values.flFogFar) * SKY_HAZE_PER_FOG;
+        sky.flHazeEnd = (1.0F - values.flFogNear) * SKY_HAZE_PER_FOG;
+    }
+    m_renderer.DrawSky(sky);
+    return fog;
 }
 
 std::string CWorldViewer::GetTitle() const
 {
-    return std::format("Amber Render - {} placements - rotation {} ({}/{}) - {}{}", m_uShownPlacements,
+    return std::format("Amber Render - {} placements - rotation {} ({}/{}) - {}{}{}", m_uShownPlacements,
                        ROTATION_CONVENTIONS[m_uConvention].szName, m_uConvention + 1, ROTATION_CONVENTIONS.size(),
                        m_eStyle == ERenderStyle::FLAT ? "flat shaded" : "textured",
-                       m_bShowHidden ? " - with hidden objects" : "");
+                       m_bShowHidden ? " - with hidden objects" : "", m_bAtmosphere ? "" : " - fog off");
 }
 
 void CWorldViewer::UpdateInstances()
