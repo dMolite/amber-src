@@ -48,6 +48,7 @@ add_library(amber_engine STATIC
   src/formats/material.cpp
   src/formats/region.cpp
   src/formats/szdd.cpp
+  src/formats/terrain.cpp
   src/formats/texture.cpp
   src/formats/texture_directory.cpp
   src/formats/triangle_model.cpp

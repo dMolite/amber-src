@@ -16,6 +16,7 @@ add_executable(amber_tests
   formats/material_test.cpp
   formats/region_test.cpp
   formats/szdd_test.cpp
+  formats/terrain_test.cpp
   formats/texture_test.cpp
   formats/triangle_model_test.cpp
   formats/value_table_test.cpp
