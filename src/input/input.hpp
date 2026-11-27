@@ -37,6 +37,7 @@ enum class EAction
     FAST,
     TOGGLE_HIDDEN,
     TOGGLE_FOG,
+    TOGGLE_TERRAIN,
     COUNT,
 };
 

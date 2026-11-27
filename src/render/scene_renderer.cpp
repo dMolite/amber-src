@@ -120,6 +120,24 @@ void main()
 }
 )";
 
+constexpr const char* LINE_VERTEX_SHADER = R"(#version 460 core
+layout(location = 0) in vec3 aPosition;
+uniform mat4 uViewProjection;
+void main()
+{
+    gl_Position = uViewProjection * vec4(aPosition, 1.0);
+}
+)";
+
+constexpr const char* LINE_FRAGMENT_SHADER = R"(#version 460 core
+uniform vec3 uColor;
+out vec4 fragmentColor;
+void main()
+{
+    fragmentColor = vec4(uColor, 1.0);
+}
+)";
+
 constexpr GLsizei LOG_SIZE = 1024;
 constexpr SVector3 AMBER = {0.95F, 0.68F, 0.28F};
 
@@ -208,17 +226,25 @@ CSceneRenderer::~CSceneRenderer()
         gl::DeleteProgram(m_uSkyProgram);
         gl::DeleteVertexArrays(1, &m_uSkyVertexArray);
     }
+    if (m_uLineProgram != 0)
+    {
+        gl::DeleteProgram(m_uLineProgram);
+        gl::DeleteVertexArrays(1, &m_uLineVertexArray);
+    }
 }
 
 bool CSceneRenderer::Create()
 {
     m_uProgram = BuildProgram(VERTEX_SHADER, FRAGMENT_SHADER);
     m_uSkyProgram = BuildProgram(SKY_VERTEX_SHADER, SKY_FRAGMENT_SHADER);
-    if (m_uProgram == 0 || m_uSkyProgram == 0)
+    m_uLineProgram = BuildProgram(LINE_VERTEX_SHADER, LINE_FRAGMENT_SHADER);
+    if (m_uProgram == 0 || m_uSkyProgram == 0 || m_uLineProgram == 0)
     {
         return false;
     }
     gl::CreateVertexArrays(1, &m_uSkyVertexArray);
+    gl::CreateVertexArrays(1, &m_uLineVertexArray);
+    AddAttribute(m_uLineVertexArray, 0, 3, 0, VERTEX_BINDING);
 
     m_iViewProjectionLocation = gl::GetUniformLocation(m_uProgram, "uViewProjection");
     m_iLightLocation = gl::GetUniformLocation(m_uProgram, "uLightDirection");
@@ -240,6 +266,7 @@ void CSceneRenderer::Clear()
         gl::DeleteBuffers(1, &model.uInstanceBuffer);
     }
     m_vecModels.clear();
+    SetLines({});
     if (!m_vecTextures.empty())
     {
         gl::DeleteTextures(static_cast<GLsizei>(m_vecTextures.size()), m_vecTextures.data());
@@ -377,6 +404,42 @@ void CSceneRenderer::DrawSky(const SSkyView& sky) const
     }
     gl::BindVertexArray(m_uSkyVertexArray);
     gl::DrawArrays(GL_TRIANGLES, 0, 3);
+}
+
+void CSceneRenderer::SetLines(const std::vector<SVector3>& vecPoints)
+{
+    // The functions are only loaded with a context, which exists if there is a
+    // buffer or a program.
+    if (m_uLineBuffer != 0)
+    {
+        gl::DeleteBuffers(1, &m_uLineBuffer);
+        m_uLineBuffer = 0;
+    }
+    m_iLinePointCount = 0;
+    if (m_uLineProgram == 0 || vecPoints.empty())
+    {
+        return;
+    }
+    gl::CreateBuffers(1, &m_uLineBuffer);
+    gl::NamedBufferStorage(m_uLineBuffer, static_cast<GLsizeiptr>(vecPoints.size() * sizeof(SVector3)),
+                           vecPoints.data(), 0);
+    gl::VertexArrayVertexBuffer(m_uLineVertexArray, VERTEX_BINDING, m_uLineBuffer, 0, sizeof(SVector3));
+    m_iLinePointCount = static_cast<GLsizei>(vecPoints.size());
+}
+
+void CSceneRenderer::DrawLines(const SMatrix4& viewProjection, const SVector3& colour) const
+{
+    if (m_iLinePointCount == 0)
+    {
+        return;
+    }
+    gl::Enable(GL_DEPTH_TEST);
+    gl::UseProgram(m_uLineProgram);
+    gl::UniformMatrix4fv(gl::GetUniformLocation(m_uLineProgram, "uViewProjection"), 1, GL_FALSE,
+                         viewProjection.flValues.data());
+    SetVector(m_uLineProgram, "uColor", colour);
+    gl::BindVertexArray(m_uLineVertexArray);
+    gl::DrawArrays(GL_LINES, 0, m_iLinePointCount);
 }
 
 } // namespace amber

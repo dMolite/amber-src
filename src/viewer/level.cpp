@@ -20,6 +20,7 @@
 #include "formats/szdd.hpp"
 #include "formats/triangle_model.hpp"
 #include "formats/value_table.hpp"
+#include "viewer/level_files.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -59,6 +60,8 @@ struct SProperties
     std::optional<SLevelSky> sky;
     // Block ID of the first object of the class of the sky.
     std::optional<std::uint32_t> uSkyObjectId;
+    // Name of the terrain file without ending, empty if the level names none.
+    std::string strTerrainName;
 };
 
 const formats::SContainerEntry* FindBlock(const formats::CContainer& container, std::uint32_t uId,
@@ -145,6 +148,14 @@ void ReadPropertyValues(const formats::SValueTable& table, SProperties& properti
             }
         }
         ReadAtmosphere(table, placement.uPropertySet, properties);
+        if (pClassName != nullptr && *pClassName == "TerrainPlacement")
+        {
+            const formats::SValue* pFile = formats::FindMember(table, placement.uPropertySet, "File");
+            if (const auto* pText = pFile != nullptr ? std::get_if<std::string>(&pFile->content) : nullptr)
+            {
+                properties.strTerrainName = *pText;
+            }
+        }
 
         const formats::SValue* pDiffuse = formats::FindMember(table, placement.uPropertySet, "Diffuse");
         const float* pNumber = pDiffuse != nullptr ? std::get_if<float>(&pDiffuse->content) : nullptr;
@@ -348,6 +359,26 @@ std::optional<formats::CContainer> OpenContainer(const std::string& strPath)
     return container;
 }
 
+// Returns nothing and logs the reason.
+std::optional<formats::STerrain> LoadTerrain(const std::string& strLevelPath, const std::string& strName)
+{
+    const auto file = ReadSibling(GetDirectory(strLevelPath), strName + ".wtd");
+    if (!file)
+    {
+        return std::nullopt;
+    }
+    std::string strError;
+    auto terrain = formats::ParseTerrain(*file, strError);
+    if (!terrain)
+    {
+        LogWarning("Cannot load the terrain '{}': {}", strName, strError);
+        return std::nullopt;
+    }
+    LogInfo("Terrain '{}': grid {}, {} divided nodes, {} cells", strName, terrain->uGridSize, terrain->vecNodes.size(),
+            terrain->vecLeaves.size());
+    return terrain;
+}
+
 } // namespace
 
 std::optional<SLevel> LoadLevel(const std::string& strPath, CLevelTextures& textures)
@@ -403,6 +434,10 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, CLevelTextures& text
         {
             level.uSkyTextureId = level.vecModels[it->second].vecSlots.front().uTextureId;
         }
+    }
+    if (!properties.strTerrainName.empty())
+    {
+        level.terrain = LoadTerrain(strPath, properties.strTerrainName);
     }
     LogInfo("Level '{}': {} models, {} placements", strPath, level.vecModels.size(), level.vecPlacements.size());
     return level;

@@ -11,8 +11,7 @@
 #include "viewer/level_textures.hpp"
 
 #include "core/log.hpp"
-
-#include <SDL3/SDL.h>
+#include "viewer/level_files.hpp"
 
 namespace amber
 {
@@ -23,40 +22,12 @@ namespace
 // The texture files of a level are named after it.
 constexpr std::string_view FILE_SUFFIX = "-130";
 
-// Reads the file with this name in the directory, ignoring the case of the name,
-// which differs between the files of a level.
-std::optional<std::vector<std::uint8_t>> ReadSibling(const std::string& strDirectory, const std::string& strName)
-{
-    int iCount = 0;
-    char** pMatches = SDL_GlobDirectory(strDirectory.c_str(), strName.c_str(), SDL_GLOB_CASEINSENSITIVE, &iCount);
-    if (pMatches == nullptr || iCount == 0)
-    {
-        SDL_free(static_cast<void*>(pMatches));
-        LogWarning("No file '{}' in '{}'", strName, strDirectory);
-        return std::nullopt;
-    }
-    const std::string strPath = strDirectory + "/" + pMatches[0];
-    SDL_free(static_cast<void*>(pMatches));
-
-    std::size_t uSize = 0;
-    void* pFile = SDL_LoadFile(strPath.c_str(), &uSize);
-    if (pFile == nullptr)
-    {
-        LogWarning("Cannot read '{}': {}", strPath, SDL_GetError());
-        return std::nullopt;
-    }
-    const auto* pBytes = static_cast<const std::uint8_t*>(pFile);
-    std::vector<std::uint8_t> vecData(pBytes, pBytes + uSize);
-    SDL_free(pFile);
-    return vecData;
-}
-
 } // namespace
 
 bool CLevelTextures::Load(const std::string& strLevelPath)
 {
     const std::size_t uSeparator = strLevelPath.find_last_of("/\\");
-    const std::string strDirectory = uSeparator == std::string::npos ? "." : strLevelPath.substr(0, uSeparator);
+    const std::string strDirectory = GetDirectory(strLevelPath);
     const std::string strFile = strLevelPath.substr(uSeparator == std::string::npos ? 0 : uSeparator + 1);
     const std::string strLevel = strFile.substr(0, strFile.find_last_of('.'));
 

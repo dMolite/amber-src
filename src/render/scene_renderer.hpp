@@ -107,6 +107,12 @@ public:
     // Fills the picture with the sky. Call before Draw.
     void DrawSky(const SSkyView& sky) const;
 
+    // Replaces the lines, two points per line.
+    void SetLines(const std::vector<SVector3>& vecPoints);
+
+    // Draws the lines in one colour, hidden by whatever lies in front of them.
+    void DrawLines(const SMatrix4& viewProjection, const SVector3& colour) const;
+
 private:
     struct SModel
     {
@@ -133,6 +139,11 @@ private:
     GLuint m_uSkyProgram = 0;
     // The sky needs no vertex data, but OpenGL wants a vertex array.
     GLuint m_uSkyVertexArray = 0;
+
+    GLuint m_uLineProgram = 0;
+    GLuint m_uLineVertexArray = 0;
+    GLuint m_uLineBuffer = 0;
+    GLsizei m_iLinePointCount = 0;
 };
 
 } // namespace amber

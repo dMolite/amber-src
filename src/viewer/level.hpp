@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include "formats/terrain.hpp"
 #include "render/mesh_data.hpp"
 #include "render/scene_renderer.hpp"
 #include "viewer/level_textures.hpp"
@@ -91,6 +92,8 @@ struct SLevel
     std::optional<SLevelSky> sky;
     // Texture of the sky object.
     std::optional<std::uint32_t> uSkyTextureId;
+    // From the file which the level names for its terrain.
+    std::optional<formats::STerrain> terrain;
 };
 
 // Reads a .grf file (UTF-8 path). textures has to be loaded for the same level,

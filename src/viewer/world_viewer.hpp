@@ -45,6 +45,8 @@ public:
 private:
     // Hands the transformations of the shown placements to the renderer.
     void UpdateInstances();
+    // Hands the grid of the terrain to the renderer, if the level has one.
+    void UploadTerrainGrid();
     void PlaceCamera(const std::string& strObject);
     // Direction the camera looks in.
     SVector3 GetForward() const;
@@ -63,6 +65,7 @@ private:
     bool m_bShowHidden = false;
     // Fog and sky, as far as the level has them.
     bool m_bAtmosphere = true;
+    bool m_bShowTerrain = false;
     std::size_t m_uSkyTexture = NO_TEXTURE;
     // Seconds since loading, moves the clouds.
     float m_flTime = 0.0F;

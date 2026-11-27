@@ -61,6 +61,7 @@ add_library(amber_engine STATIC
   src/render/mesh_data.cpp
   src/render/scene_renderer.cpp
   src/viewer/level.cpp
+  src/viewer/level_files.cpp
   src/viewer/level_textures.cpp
   src/viewer/model_viewer.cpp
   src/viewer/world_viewer.cpp)
