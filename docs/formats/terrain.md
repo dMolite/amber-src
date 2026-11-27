@@ -4,8 +4,8 @@ Derived by Isla Sorna Preservation from observing the files of an own copy of th
 No third-party documentation of the game was used.\
 The file is a bit stream, see below; positions and widths are given in bits.
 
-The header and the upper levels of the tree in the data are understood. How the
-heights are stored is not known yet.
+The header and the structure of the tree in the data are understood. What the
+values of the tree mean, and so how the heights are obtained, is not known yet.
 
 ## Which file belongs to a level
 
@@ -25,14 +25,14 @@ their highest bit.
 
 ## Header (720 bits)
 
-| Bit | Width  | Meaning                                  |
-|-----|--------|------------------------------------------|
-| 0   | 16     | always 1001, perhaps a version           |
-| 16  | 32     | first count, see below                   |
-| 48  | 32     | second count, unknown                    |
-| 80  | 32     | third count, unknown                     |
-| 112 | 19 x 32 | the values below                        |
-| 720 |        | packed data, see below                   |
+| Bit | Width   | Meaning                                      |
+|-----|---------|----------------------------------------------|
+| 0   | 16      | always 1001; interpretation: a version       |
+| 16  | 32      | number of nodes of the tree                  |
+| 48  | 32      | number of corner points, see below           |
+| 80  | 32      | unknown, a count                             |
+| 112 | 19 x 32 | the values below                             |
+| 720 |         | the tree, see below                          |
 
 The three counts are integers with their highest bit first.
 
@@ -64,62 +64,71 @@ For example the float 768.0 (`0x44400000`) appears in the stream as
 x and y are world coordinates as used by the placements, see
 [region.md](region.md).
 
-| File          | N    | x0    | y0    | W    |
-|---------------|------|-------|-------|------|
-| `as.wtd`      | 4096 | 768   | -1024 | 2048 |
-| `as4.wtd`     | 8192 | 768   | -1024 | 2048 |
-| `testScene.wtd` | 128 | -64  | -64   | 128  |
+| File            | N    | x0    | y0    | W    |
+|-----------------|------|-------|-------|------|
+| `as.wtd`        | 4096 | 768   | -1024 | 2048 |
+| `as4.wtd`       | 8192 | 768   | -1024 | 2048 |
+| `testScene.wtd` | 128  | -64   | -64   | 128  |
 
 The other files have N = 8192 and W = 2048.
 
-## The first count
+## Tree
 
-In all files the first count is a multiple of 4 plus 1. This is the number of
-nodes of a tree in which every node has either no children or four. The data
-holds such a tree, see below. An interpretation, not confirmed: the first count
-is the number of its nodes.
+The data from bit 720 on is one tree, stored depth first: a node is followed by
+its four children, one after the other, each with everything below it.
 
-## Packed data
+### Node
 
-Positions and lengths in this section are in bits of the stream.
+| Width   | Meaning                                                     |
+|---------|-------------------------------------------------------------|
+| 1       | flag: 0 for a leaf, which ends here; 1 for a divided node   |
+| w       | length of the node with all below it, counted from the flag |
+| z + 1   | z bits 0, then a bit 1                                      |
+| 2       | unknown                                                     |
+| 4 x m   | four values of m bits each                                  |
+|         | four children                                               |
 
-| Bit | Width | Meaning                                   |
-|-----|-------|-------------------------------------------|
-| 720 | 1     | always set                                |
-| 721 | 30    | L: length of the data, counted from 720   |
-| 751 |       | own data of the root, then its 4 children |
+All fields after the flag exist only in divided nodes.
 
-The data ends at bit `720 + L`. The file ends 7 to 27 bits later. These bits are
-0, or the end of the 16 bit pattern `0xF00D`, probably filling without meaning.
+- `w` is 30 for the root. For every other node it is the number of bits needed to
+  write the length of its parent as an integer.
+- `m` is the `m` of the parent minus `z`. The root counts from 30. So the width
+  of the values never grows on the way down. The root has `m` = 16, in `it.wtd`
+  15.
+- The four children end exactly where the length of their parent ends.
 
-### Tree
+The length of the root, at bits 721 to 750, is the length of all data. The file
+ends 7 to 27 bits later. These bits are 0, or the end of the 16 bit pattern
+`0xF00D`, probably filling without meaning.
 
-The data is a tree stored depth first: a node is followed by its own data and
-then by its four children, one after the other. A child starts like this:
+Interpretation: the lengths serve to skip parts of the tree when reading.
 
-| Width | Meaning                                              |
-|-------|------------------------------------------------------|
-| 1     | set                                                  |
-| w     | length of the node, counted from the set bit         |
+### Cells and corner points
 
-`w` is the number of bits needed to write the length of the parent as an integer
-(for the children of the root: the number of bits needed for `L`). The four
-children end exactly where their parent ends.
+The root stands for a square, and the four children of a node for the four
+quarters of its square. The deepest leaves lie `log2(N)` levels below the root,
+so the smallest squares are one grid step wide.
 
-The root differs only in the width of its length field.
+The second count of the header is the number of different corner points of the
+squares of all leaves. A point shared by several squares counts once. This holds
+if the children go **around** the square, for example in the order of the
+quarters (0, 0), (1, 0), (1, 1), (0, 1). The count does not tell where the first
+child lies and in which direction the others follow. Placing the children row by
+row or crosswise gives other counts.
 
-The own data of a node has no fixed size:
+Interpretation: the terrain is a quadtree, and these corner points are the
+vertices of its surface.
 
-| Node                 | Size of the own data |
-|----------------------|----------------------|
-| root                 | 81; 78 in `it.wtd`   |
-| children of the root | 58 to 67             |
+### Values
 
-Further down the own data tends to become smaller. Interpretation: it holds a few
-values whose widths are chosen for every node.
+Meaning and sign of the four values are not known. An observation on all divided
+nodes with `m` > 3, which suggests that the two unknown bits belong to the third
+and fourth value, perhaps as their signs:
 
-Not all nodes can be divided in this way. They probably have children which are
-stored differently, for example without a length.
+| Value  | Compared with      | Highest bit of the value set: bit is 0 | bit is 1 |
+|--------|--------------------|----------------------------------------|----------|
+| third  | second unknown bit | 18 %                                   | 62 %     |
+| fourth | first unknown bit  | 18 %                                   | 45 %     |
 
 ### Other observations
 
@@ -129,23 +138,25 @@ other over many sections.
 
 ## Verification
 
-All 9 files have the value 1001, a first count of the form `4 * k + 1`, and values
-which satisfy the relations in the table (within the accuracy of the floats). The
-placement of the class `Player` lies inside the area on all 10 levels.
+All 9 files have the value 1001 and values which satisfy the relations in the
+table (within the accuracy of the floats). The placement of the class `Player`
+lies inside the area on all 10 levels.
 
-For the tree, the size of the own data was searched for which four children fill a
-node exactly:
+In all 9 files:
 
-| Level                    | Nodes | Divided             |
-|--------------------------|-------|---------------------|
-| root                     | 9     | 9, each in one way  |
-| children of the root     | 36    | 36, each in one way |
-| their children           | 144   | 113, 6 of them in more than one way |
+- the tree is read completely: every length fits, and the root ends where its
+  length says,
+- the number of all nodes is the first count,
+- the number of corner points is the second count,
+- the deepest leaves are `log2(N)` levels below the root.
+
+Together the files hold 262581 nodes, 65643 divided ones and 196938 leaves.
 
 ## Open questions
 
-- Layout of the own data and where the heights are in it.
-- How the nodes are stored which cannot be divided.
-- Meaning of the three counts.
+- Meaning of the four values and the two bits, and how the heights follow from
+  them.
+- Orientation of the children in the world.
+- Meaning of the third count.
 - Origin of the height values, and how they relate to the z coordinate of the
   placements.
