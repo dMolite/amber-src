@@ -49,8 +49,9 @@ static void CheckGameDataPath(const std::string& strPath)
     LogInfo("Game data path: '{}'", strPath);
 }
 
-// "--view <level.grf> [object]" starts the model viewer. A file that does not
-// exist as given is looked up in the game data folder.
+// "--view <level.grf> [object]" starts the model viewer and "--world" with the
+// same arguments the world viewer. A file that does not exist as given is looked
+// up in the game data folder.
 static SViewOptions ParseViewOptions(int iArgumentCount, char** pArguments, const std::string& strGameDataPath)
 {
     SViewOptions options;
@@ -58,12 +59,14 @@ static SViewOptions ParseViewOptions(int iArgumentCount, char** pArguments, cons
     {
         return options;
     }
-    if (std::string_view(pArguments[1]) != "--view" || iArgumentCount < 3 || iArgumentCount > 4)
+    const std::string_view strMode = pArguments[1];
+    if ((strMode != "--view" && strMode != "--world") || iArgumentCount < 3 || iArgumentCount > 4)
     {
-        LogWarning("Usage: amber_render [--view <level.grf> [object]]");
+        LogWarning("Usage: amber_render [--view|--world <level.grf> [object]]");
         return options;
     }
 
+    options.bWorld = strMode == "--world";
     options.strFile = pArguments[2];
     if (!SDL_GetPathInfo(options.strFile.c_str(), nullptr) && !strGameDataPath.empty())
     {

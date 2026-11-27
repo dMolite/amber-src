@@ -21,6 +21,7 @@ add_executable(amber_tests
   formats/value_table_test.cpp
   main.cpp
   math/matrix_test.cpp
+  math/placement_test.cpp
   render/mesh_data_test.cpp)
 
 target_include_directories(amber_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

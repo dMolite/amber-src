@@ -10,14 +10,12 @@
 
 #pragma once
 
-#include "render/mesh_renderer.hpp"
+#include "render/scene_renderer.hpp"
+#include "viewer/level.hpp"
 #include "viewer/level_textures.hpp"
 
 #include <cstddef>
-#include <cstdint>
-#include <optional>
 #include <string>
-#include <vector>
 
 namespace amber
 {
@@ -35,40 +33,20 @@ public:
     bool Load(const std::string& strPath, const std::string& strObject);
 
     // One simulation step. Mouse movement rotates while the mouse is captured,
-    // otherwise the model turns by itself.
-    void Update(const CInput& input, bool bMouseCaptured, float flMouseX, float flMouseY);
+    // otherwise the model turns by itself. Returns true if the title changed.
+    bool Update(const CInput& input, bool bMouseCaptured, float flMouseX, float flMouseY);
 
     void Render(int iWidth, int iHeight, double dAlpha) const;
 
     // Name and position of the shown model, for the window title.
     std::string GetTitle() const;
 
-    // One material slot of a model.
-    struct SSlot
-    {
-        // Colour of the material, channels 0 to 1.
-        SVector3 colour;
-        // Empty if the slot has no texture or it was not found.
-        std::optional<std::uint32_t> uTextureId;
-        // True if the material names a texture.
-        bool bNamesTexture;
-    };
-
-    struct SModel
-    {
-        std::string strName;
-        SMesh mesh;
-        // Empty without a material.
-        std::vector<SSlot> vecSlots;
-        bool bHasMapping;
-    };
-
 private:
     void Select(std::size_t uModel);
 
-    CMeshRenderer m_renderer;
+    CSceneRenderer m_renderer;
     CLevelTextures m_textures;
-    std::vector<SModel> m_vecModels;
+    SLevel m_level;
     std::size_t m_uCurrent = 0;
     SBounds m_bounds{};
     // Slots of the shown model whose texture could not be shown.

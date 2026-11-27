@@ -13,6 +13,7 @@
 #include "core/log.hpp"
 #include "render/gl/gl_loader.hpp"
 #include "viewer/model_viewer.hpp"
+#include "viewer/world_viewer.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -94,7 +95,16 @@ bool CEngine::Initialize()
         return false;
     }
 
-    if (!m_viewOptions.strFile.empty())
+    if (!m_viewOptions.strFile.empty() && m_viewOptions.bWorld)
+    {
+        m_upWorld = std::make_unique<CWorldViewer>();
+        if (!m_upWorld->Load(m_viewOptions.strFile, m_viewOptions.strObject))
+        {
+            return false;
+        }
+        m_window.SetTitle(m_upWorld->GetTitle());
+    }
+    else if (!m_viewOptions.strFile.empty())
     {
         m_upViewer = std::make_unique<CModelViewer>();
         if (!m_upViewer->Load(m_viewOptions.strFile, m_viewOptions.strObject))
@@ -110,8 +120,9 @@ void CEngine::Shutdown()
 {
     // SDL objects have to go before SDL itself.
     m_input.Shutdown();
-    // The viewer releases OpenGL objects, so it goes before the window.
+    // The viewers release OpenGL objects, so they go before the window.
     m_upViewer.reset();
+    m_upWorld.reset();
     m_window.Destroy();
     SDL_Quit();
 }
@@ -164,25 +175,29 @@ void CEngine::Update()
     float flMouseY = 0.0F;
     m_input.ConsumeMouseDelta(flMouseX, flMouseY);
 
-    if (m_upViewer)
+    if (m_upViewer && m_upViewer->Update(m_input, m_window.IsMouseCaptured(), flMouseX, flMouseY))
     {
-        m_upViewer->Update(m_input, m_window.IsMouseCaptured(), flMouseX, flMouseY);
-        if (m_input.WasPressed(EAction::NEXT_ITEM) || m_input.WasPressed(EAction::PREVIOUS_ITEM) ||
-            m_input.WasPressed(EAction::TOGGLE_TEXTURES))
-        {
-            m_window.SetTitle(m_upViewer->GetTitle());
-        }
+        m_window.SetTitle(m_upViewer->GetTitle());
+    }
+    if (m_upWorld && m_upWorld->Update(m_input, m_window.IsMouseCaptured(), flMouseX, flMouseY))
+    {
+        m_window.SetTitle(m_upWorld->GetTitle());
     }
 }
 
 void CEngine::Render(double dAlpha)
 {
+    int iWidth = 0;
+    int iHeight = 0;
+    m_window.GetPixelSize(iWidth, iHeight);
     if (m_upViewer)
     {
-        int iWidth = 0;
-        int iHeight = 0;
-        m_window.GetPixelSize(iWidth, iHeight);
         m_upViewer->Render(iWidth, iHeight, dAlpha);
+        return;
+    }
+    if (m_upWorld)
+    {
+        m_upWorld->Render(iWidth, iHeight, dAlpha);
         return;
     }
 

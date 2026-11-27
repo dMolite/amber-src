@@ -22,12 +22,15 @@ namespace amber
 
 class CConfig;
 class CModelViewer;
+class CWorldViewer;
 
-// What the model viewer should show. Without a file the viewer stays off.
+// What a viewer should show. Without a file the viewers stay off.
 struct SViewOptions
 {
     std::string strFile;
     std::string strObject;
+    // The whole level instead of single models.
+    bool bWorld = false;
 };
 
 class CEngine
@@ -57,7 +60,9 @@ private:
     CInput m_input;
     CFrameTimer m_frameTimer;
     SViewOptions m_viewOptions;
+    // At most one of the two exists.
     std::unique_ptr<CModelViewer> m_upViewer;
+    std::unique_ptr<CWorldViewer> m_upWorld;
     bool m_bRunning = false;
 
     double m_dStatisticsSeconds = 0.0;

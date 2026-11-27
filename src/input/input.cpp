@@ -49,6 +49,9 @@ constexpr SBinding BINDINGS[] = {
     {"PreviousItem", SDL_SCANCODE_LEFT, 0, SDL_GAMEPAD_BUTTON_DPAD_LEFT},
     {"NextItem", SDL_SCANCODE_RIGHT, 0, SDL_GAMEPAD_BUTTON_DPAD_RIGHT},
     {"ToggleTextures", SDL_SCANCODE_T, 0, SDL_GAMEPAD_BUTTON_NORTH},
+    {"MoveDown", SDL_SCANCODE_LCTRL, 0, SDL_GAMEPAD_BUTTON_EAST},
+    {"Fast", SDL_SCANCODE_LSHIFT, 0, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},
+    {"ToggleHidden", SDL_SCANCODE_H, 0, SDL_GAMEPAD_BUTTON_BACK},
 };
 static_assert(std::size(BINDINGS) == static_cast<std::size_t>(EAction::COUNT), "every action needs a binding");
 
@@ -195,6 +198,23 @@ void CInput::GetMoveAxis(float& flX, float& flY) const
     {
         flX /= flTotal;
         flY /= flTotal;
+    }
+}
+
+void CInput::GetLookAxis(float& flX, float& flY) const
+{
+    flX = 0.0F;
+    flY = 0.0F;
+    for (SDL_Gamepad* pGamepad : m_vecGamepads)
+    {
+        const float flStickX = NormalizeAxis(SDL_GetGamepadAxis(pGamepad, SDL_GAMEPAD_AXIS_RIGHTX));
+        // SDL reports "stick up" as negative.
+        const float flStickY = -NormalizeAxis(SDL_GetGamepadAxis(pGamepad, SDL_GAMEPAD_AXIS_RIGHTY));
+        if (std::hypot(flStickX, flStickY) > STICK_DEAD_ZONE)
+        {
+            flX = std::clamp(flX + flStickX, -1.0F, 1.0F);
+            flY = std::clamp(flY + flStickY, -1.0F, 1.0F);
+        }
     }
 }
 

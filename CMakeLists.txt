@@ -54,12 +54,15 @@ add_library(amber_engine STATIC
   src/formats/value_table.cpp
   src/input/input.cpp
   src/math/matrix.cpp
+  src/math/placement.cpp
   src/platform/window.cpp
   src/render/gl/gl_loader.cpp
   src/render/mesh_data.cpp
-  src/render/mesh_renderer.cpp
+  src/render/scene_renderer.cpp
+  src/viewer/level.cpp
   src/viewer/level_textures.cpp
-  src/viewer/model_viewer.cpp)
+  src/viewer/model_viewer.cpp
+  src/viewer/world_viewer.cpp)
 
 target_include_directories(amber_engine PUBLIC src)
 target_link_libraries(amber_engine

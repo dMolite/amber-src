@@ -33,6 +33,9 @@ enum class EAction
     PREVIOUS_ITEM,
     NEXT_ITEM,
     TOGGLE_TEXTURES,
+    MOVE_DOWN,
+    FAST,
+    TOGGLE_HIDDEN,
     COUNT,
 };
 
@@ -64,6 +67,9 @@ public:
     // Movement from keys and left stick. X points right, Y forward, the length
     // is at most 1.
     void GetMoveAxis(float& flX, float& flY) const;
+
+    // Right stick of the gamepads. X points right, Y up, each from -1 to 1.
+    void GetLookAxis(float& flX, float& flY) const;
 
     // Mouse movement in pixels since the previous call.
     void ConsumeMouseDelta(float& flX, float& flY);
