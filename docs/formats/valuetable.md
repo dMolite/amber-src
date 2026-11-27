@@ -98,9 +98,14 @@ Interpretations, not confirmed:
 
 ## Sounds
 
-Many text values are names of sounds in the `.tpa` archives: the ID of a sound is
-the CRC32 (as in zlib) of its name in lower case. The text values of the 10 levels
-match 686 of 1248 sound IDs.
+Many text values are names of sounds in the `.tpa` archives, see
+[audio.md](audio.md): the ID of a sound is the CRC32 (as in zlib) of its name in
+lower case. The text values of the 10 levels match 686 of 1248 sound IDs. Such
+names are found in properties such as `Sample`, `RingSample`, `EmptyClipSample`
+and `A00`.
+
+The property `SoundMaterial` names the sound material of a placement, which the
+table in `Effects.tpa` uses.
 
 ## Verification
 
