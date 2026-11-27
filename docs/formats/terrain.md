@@ -84,8 +84,12 @@ its four children, one after the other, each with everything below it.
 | 1       | flag: 0 for a leaf, which ends here; 1 for a divided node   |
 | w       | length of the node with all below it, counted from the flag |
 | z + 1   | z bits 0, then a bit 1                                      |
-| 2       | unknown                                                     |
-| 4 x m   | four values of m bits each                                  |
+| m       | value `v0`                                                  |
+| m       | value `v1`                                                  |
+| 1       | bit `a`, unknown                                            |
+| m       | value `v2`                                                  |
+| 1       | bit `b`, unknown                                            |
+| m       | value `v3`                                                  |
 |         | four children                                               |
 
 All fields after the flag exist only in divided nodes.
@@ -105,36 +109,65 @@ Interpretation: the lengths serve to skip parts of the tree when reading.
 
 ### Cells and corner points
 
-The root stands for a square, and the four children of a node for the four
+The root stands for the whole area, and the four children of a node for the four
 quarters of its square. The deepest leaves lie `log2(N)` levels below the root,
 so the smallest squares are one grid step wide.
 
+| Child | Quarter of the square |
+|-------|-----------------------|
+| 0     | lower x, lower y      |
+| 1     | higher x, lower y     |
+| 2     | higher x, higher y    |
+| 3     | lower x, higher y     |
+
 The second count of the header is the number of different corner points of the
-squares of all leaves. A point shared by several squares counts once. This holds
-if the children go **around** the square, for example in the order of the
-quarters (0, 0), (1, 0), (1, 1), (0, 1). The count does not tell where the first
-child lies and in which direction the others follow. Placing the children row by
-row or crosswise gives other counts.
+squares of all leaves. A point shared by several squares counts once. This count
+shows that the children go **around** the square; placing them row by row or
+crosswise gives other counts. Where the circle starts and its direction follow
+from the placements, see below.
 
 Interpretation: the terrain is a quadtree, and these corner points are the
 vertices of its surface.
 
 ### Values
 
-Meaning and sign of the four values are not known. An observation on all divided
-nodes with `m` > 3, which suggests that the two unknown bits belong to the third
-and fourth value, perhaps as their signs:
+Meaning and sign of the values and of the two bits are not known.
 
-| Value  | Compared with      | Highest bit of the value set: bit is 0 | bit is 1 |
-|--------|--------------------|----------------------------------------|----------|
-| third  | second unknown bit | 18 %                                   | 62 %     |
-| fourth | first unknown bit  | 18 %                                   | 45 %     |
+`v0` is spread almost evenly over its range, `v1` to `v3` are often close to 0.
+
+#### Pairs and the bits `a`, `b`
+
+Two values of a node are often equal apart from their last bit. Which two depends
+on `a` and `b` (nodes with `m` >= 8):
+
+| `a` | `b` | Share of the nodes | Most frequent pairs                      |
+|-----|-----|--------------------|------------------------------------------|
+| 0   | 0   | 24 %               | `v0`, `v1` in 59 %; `v2`, `v3` in 18 %   |
+| 0   | 1   | 20 %               | `v0`, `v3` in 83 %; `v1`, `v2` in 20 %   |
+| 1   | 0   | 42 %               | `v0`, `v2` in 88 %; `v1`, `v3` in 14 %   |
+| 1   | 1   | 14 %               | `v0`, `v2` in 55 %; `v0`, `v3` in 42 %   |
+
+#### Parents and children
+
+Of the values of a node, only `v0` comes back in its children (compared without
+the last bit, values of 128 and more): as `v0` of a child in 8 % to 11 %, as its
+`v2` in 4 % to 8 %. `v1`, `v2` and `v3` of a node come back in at most 0.2 %.
 
 ### Other observations
 
 `as.wtd` and `as4.wtd` cover the same area with different grids. Their data shares
 long identical sections (up to 2512 bits), often at the same distance from each
 other over many sections.
+
+Their zs differ by less than 0.01 %. 4058 divided nodes lie on the same path in
+both trees (of 9608 and 9575). Of these, 86 % have the same `m`, and 91 % to
+92 % the same `a` and the same `b`. 48 % to 54 % of the values are identical. Of
+4852 differing values of 32 and more, 41 % differ by exactly 2 and only 0.3 % by
+1. Where values differ by at most 64, the last bit is the same in 2732 of 2849
+cases.
+
+Interpretation: a value consists of an amount (the upper `m` - 1 bits) and a last
+bit with a meaning of its own, perhaps a sign.
 
 ## Verification
 
@@ -152,11 +185,20 @@ In all 9 files:
 
 Together the files hold 262581 nodes, 65643 divided ones and 196938 leaves.
 
+The widths of the fields follow from repetitions inside the nodes: equal bit
+sequences of a whole value start at the bits 0, `m`, `2m + 1` and `3m + 2` behind
+the bit 1 which ends the `z` zeros. For example, with `m` = 10 the first 20 bits
+come again 21 bits later in 115 of 6764 nodes, while this practically never
+happens between two different nodes.
+
+The assignment of the quarters assumes that the terrain is divided more finely
+where a level has its placements. Of the eight possible assignments, the one in
+the table puts the placements into the deepest leaves on all 8 levels with a
+large terrain, on `it` only narrowly. `testscene` gives no clear answer.
+
 ## Open questions
 
-- Meaning of the four values and the two bits, and how the heights follow from
-  them.
-- Orientation of the children in the world.
+- Meaning of the values and the two bits, and how the heights follow from them.
 - Meaning of the third count.
 - Origin of the height values, and how they relate to the z coordinate of the
   placements.
