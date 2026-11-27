@@ -135,6 +135,33 @@ Meaning and sign of the values and of the two bits are not known.
 
 `v0` is spread almost evenly over its range, `v1` to `v3` are often close to 0.
 
+#### Values and children
+
+The figures are taken from all divided nodes with `m` >= 6.
+
+A node whose `v1`, `v2` or `v3` is 0 or 1 has few divided children: 1 % to 4 % of
+its children are divided, otherwise 34 % to 39 %. For `v0` the shares are 15 % to
+16 % and 30 % to 31 %. This is no strict rule: of the children of nodes which
+hold only 0 and 1 (of any `m`), 431 of 16864 are divided.
+
+A divided child takes over less of the width of its parent (smaller `z`) when
+certain values of the parent are large. Correlation between a value divided by
+`2^m` and `z` of the child:
+
+| Value | Child 0 | Child 1 | Child 2 | Child 3 |
+|-------|---------|---------|---------|---------|
+| `v0`  | -0.15   | -0.13   | -0.15   | -0.15   |
+| `v1`  | -0.14   | -0.15   | -0.04   | -0.02   |
+| `v2`  | -0.07   | -0.07   | -0.07   | -0.06   |
+| `v3`  | -0.11   | -0.03   | -0.03   | -0.12   |
+
+Taken file by file, the pattern of `v1` shows in all 8 files with a large
+terrain, the pattern of `v3` in 7 of them.
+
+Interpretation, not confirmed: `v1` belongs to the side of the children 0 and 1
+(lower y), `v3` to the side of the children 0 and 3 (lower x), `v2` to the middle
+of the square.
+
 #### Pairs and the bits `a`, `b`
 
 Two values of a node are often equal apart from their last bit. Which two depends
