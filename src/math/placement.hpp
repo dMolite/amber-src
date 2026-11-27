@@ -30,17 +30,17 @@ struct SRotationConvention
     float flSign;
 };
 
-// Which of these the game uses is not confirmed. The first one fits our
-// measurements best.
+// The first one is the one of the game, see docs/formats/region.md. The others
+// stay for comparisons.
 constexpr std::array<SRotationConvention, 12> ROTATION_CONVENTIONS = {{
-    {"Y X Z", {1, 0, 2}, 1.0F},
     {"X Y Z", {0, 1, 2}, 1.0F},
+    {"Y X Z", {1, 0, 2}, 1.0F},
     {"X Z Y", {0, 2, 1}, 1.0F},
     {"Z Y X", {2, 1, 0}, 1.0F},
     {"Y Z X", {1, 2, 0}, 1.0F},
     {"Z X Y", {2, 0, 1}, 1.0F},
-    {"Y X Z inverted", {1, 0, 2}, -1.0F},
     {"X Y Z inverted", {0, 1, 2}, -1.0F},
+    {"Y X Z inverted", {1, 0, 2}, -1.0F},
     {"X Z Y inverted", {0, 2, 1}, -1.0F},
     {"Z Y X inverted", {2, 1, 0}, -1.0F},
     {"Y Z X inverted", {1, 2, 0}, -1.0F},

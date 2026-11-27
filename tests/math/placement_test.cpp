@@ -61,6 +61,13 @@ TEST_CASE("each axis turns by the right hand rule")
                {0.0F, 1.0F, 0.0F});
 }
 
+TEST_CASE("the convention of the game comes first")
+{
+    const amber::SRotationConvention& game = amber::ROTATION_CONVENTIONS[0];
+    CHECK(game.iAxes == std::array<int, 3>{0, 1, 2});
+    CHECK(game.flSign == 1.0F);
+}
+
 TEST_CASE("the convention decides the order and the direction")
 {
     const amber::SVector3 origin = {0.0F, 0.0F, 0.0F};
