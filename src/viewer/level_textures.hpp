@@ -26,8 +26,19 @@ class CLevelTextures
 {
 public:
     // strLevelPath is the path of the .grf file (UTF-8). Returns false and logs
-    // the reason if the level has no usable textures.
+    // the reason if the texture files cannot be read.
     bool Load(const std::string& strLevelPath);
+
+    // Connects the loaded textures with the materials of the level. vecNames are
+    // the names of first textures in slots without a third texture. Without this
+    // no texture can be found. Logs the reason if it fails.
+    void Identify(const std::vector<std::string>& vecNames);
+
+    // True once textures can be found.
+    bool IsUsable() const
+    {
+        return m_uStartValue.has_value();
+    }
 
     // Looks for the texture of a material slot. vecSuffixes holds the values of
     // the property "Diffuse" of the placements that use the material; 1.0 and
@@ -44,7 +55,8 @@ private:
     std::vector<std::uint8_t> m_vecPixels;
     // Texture ID to the record of its base image.
     std::unordered_map<std::uint32_t, std::size_t> m_baseRecords;
-    std::uint32_t m_uStartValue = 0;
+    // Computed from the names and IDs of the level.
+    std::optional<std::uint32_t> m_uStartValue;
 };
 
 } // namespace amber

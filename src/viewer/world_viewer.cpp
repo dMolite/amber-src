@@ -56,15 +56,17 @@ float Median(std::vector<float> vecValues)
 
 bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject)
 {
-    // Without textures the models are shown in the colours of their materials.
-    if (!m_textures.Load(strPath))
-    {
-        m_eStyle = ERenderStyle::FLAT;
-    }
+    // A failure is not fatal and is logged there.
+    m_textures.Load(strPath);
     auto level = LoadLevel(strPath, m_textures);
     if (!level || !m_renderer.Create())
     {
         return false;
+    }
+    // Without textures the models are shown flat shaded.
+    if (!m_textures.IsUsable())
+    {
+        m_eStyle = ERenderStyle::FLAT;
     }
     m_level = std::move(*level);
     if (m_level.vecPlacements.empty())

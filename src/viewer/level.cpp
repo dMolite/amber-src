@@ -227,6 +227,36 @@ std::optional<SLevelModel> ReadModel(const formats::CContainer& container, const
     return model;
 }
 
+// The names which show how the textures of the level are numbered: first
+// textures of slots without a third one.
+std::vector<std::string> CollectPlainTextureNames(const formats::CContainer& container)
+{
+    std::vector<std::string> vecNames;
+    for (const formats::SContainerEntry& entry : container.GetEntries())
+    {
+        if (entry.uType != static_cast<std::uint32_t>(formats::EBlockType::MATERIAL))
+        {
+            continue;
+        }
+        std::string strError;
+        const auto material = formats::ParseMaterial(container.GetData(entry), strError);
+        if (!material)
+        {
+            continue;
+        }
+        for (const formats::SMaterialSlot& slot : material->vecSlots)
+        {
+            const std::string* pFirst = container.FindName(slot.uTextureKeys[0]);
+            const std::string* pThird = container.FindName(slot.uTextureKeys[2]);
+            if (pFirst != nullptr && !pFirst->empty() && (pThird == nullptr || pThird->empty()))
+            {
+                vecNames.push_back(*pFirst);
+            }
+        }
+    }
+    return vecNames;
+}
+
 std::optional<formats::CContainer> OpenContainer(const std::string& strPath)
 {
     std::size_t uSize = 0;
@@ -262,13 +292,14 @@ std::optional<formats::CContainer> OpenContainer(const std::string& strPath)
 
 } // namespace
 
-std::optional<SLevel> LoadLevel(const std::string& strPath, const CLevelTextures& textures)
+std::optional<SLevel> LoadLevel(const std::string& strPath, CLevelTextures& textures)
 {
     const auto container = OpenContainer(strPath);
     if (!container)
     {
         return std::nullopt;
     }
+    textures.Identify(CollectPlainTextureNames(*container));
     SProperties properties;
     ReadProperties(*container, properties);
 

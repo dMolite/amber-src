@@ -183,11 +183,50 @@ TEST_CASE("texture data starts its window at position 4078")
     CHECK(strError == "texture data ends too early");
 }
 
-TEST_CASE("texture start values are found by level name")
+TEST_CASE("CRC32 can be run backwards")
 {
-    CHECK(amber::formats::FindTextureStartValue("IT") == 0x4724837F);
-    CHECK(amber::formats::FindTextureStartValue("TestScene") == 0x3B35A2F8);
-    CHECK_FALSE(amber::formats::FindTextureStartValue("unknown").has_value());
+    const std::vector<std::uint8_t> vecData = {'n', 'a', 'm', 'e', 0x00, 0xFF, 0x80, 0x3F};
+    for (const std::uint32_t uStart : {0U, 1U, 0x4724837FU, 0xFFFFFFFFU})
+    {
+        CHECK(amber::formats::ReverseCrc32(vecData, amber::formats::Crc32(vecData, uStart)) == uStart);
+    }
+    CHECK(amber::formats::ReverseCrc32({}, 1234) == 1234);
+}
+
+TEST_CASE("the start value is found from texture names and IDs")
+{
+    const std::uint32_t uStart = 0xC0FFEE11;
+    std::vector<std::string> vecNames;
+    // IDs that belong to no name must not disturb.
+    std::vector<std::uint32_t> vecIds = {1, 2, 3, 0xFFFFFFFF};
+    for (int i = 0; i < 200; ++i)
+    {
+        vecNames.push_back("Map\\Texture" + std::to_string(i) + ".bmp");
+        // Some textures use another suffix.
+        vecIds.push_back(amber::formats::ComputeTextureId(vecNames.back(), "", i % 5 == 0 ? 1.2F : 1.0F, uStart));
+    }
+    CHECK(amber::formats::RecoverTextureStartValue(vecNames, vecIds) == uStart);
+}
+
+TEST_CASE("the start value needs several matching names")
+{
+    const std::uint32_t uStart = 99;
+    const std::uint32_t uId = amber::formats::ComputeTextureId("a", "", 1.0F, uStart);
+    CHECK_FALSE(amber::formats::RecoverTextureStartValue({}, std::vector<std::uint32_t>{uId}));
+    CHECK_FALSE(amber::formats::RecoverTextureStartValue({"a"}, {}));
+    // A repeated name is no second witness.
+    CHECK_FALSE(amber::formats::RecoverTextureStartValue({"a", "A"}, std::vector<std::uint32_t>{uId}));
+
+    // Names of different lengths, so that no wrong pairs agree.
+    const std::vector<std::string> vecNames = {"a", "bb", "ccc"};
+    std::vector<std::uint32_t> vecIds;
+    for (const std::string& strName : vecNames)
+    {
+        vecIds.push_back(amber::formats::ComputeTextureId(strName, "", 1.0F, uStart));
+    }
+    CHECK(amber::formats::RecoverTextureStartValue(vecNames, vecIds) == uStart);
+    vecIds.pop_back();
+    CHECK_FALSE(amber::formats::RecoverTextureStartValue(vecNames, vecIds));
 }
 
 TEST_CASE("texture IDs ignore case and depend on suffix and bump map")

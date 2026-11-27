@@ -60,14 +60,6 @@ bool CLevelTextures::Load(const std::string& strLevelPath)
     const std::string strFile = strLevelPath.substr(uSeparator == std::string::npos ? 0 : uSeparator + 1);
     const std::string strLevel = strFile.substr(0, strFile.find_last_of('.'));
 
-    const auto uStartValue = formats::FindTextureStartValue(strLevel);
-    if (!uStartValue)
-    {
-        LogWarning("The textures of the level '{}' cannot be named, no textures are shown", strLevel);
-        return false;
-    }
-    m_uStartValue = *uStartValue;
-
     const std::string strBase = strLevel + std::string(FILE_SUFFIX);
     const auto directoryFile = ReadSibling(strDirectory, strBase + ".pid");
     const auto pixelFile = ReadSibling(strDirectory, strBase + ".spz");
@@ -92,6 +84,7 @@ bool CLevelTextures::Load(const std::string& strLevelPath)
     m_directory = std::move(*directory);
     m_vecPixels = std::move(*pixels);
 
+    m_uStartValue.reset();
     m_baseRecords.clear();
     for (std::size_t i = 0; i < m_directory.vecRecords.size(); ++i)
     {
@@ -104,10 +97,32 @@ bool CLevelTextures::Load(const std::string& strLevelPath)
     return true;
 }
 
+void CLevelTextures::Identify(const std::vector<std::string>& vecNames)
+{
+    // Nothing was loaded, which has been reported already.
+    if (m_baseRecords.empty())
+    {
+        return;
+    }
+    std::vector<std::uint32_t> vecIds;
+    vecIds.reserve(m_baseRecords.size());
+    for (const auto& [uId, uRecord] : m_baseRecords)
+    {
+        vecIds.push_back(uId);
+    }
+    m_uStartValue = formats::RecoverTextureStartValue(vecNames, vecIds);
+    if (!m_uStartValue)
+    {
+        LogWarning("The textures of the level cannot be matched to its materials");
+        return;
+    }
+    LogInfo("Textures: start value {:08x}", *m_uStartValue);
+}
+
 std::optional<std::uint32_t> CLevelTextures::Find(std::string_view strFirstName, std::string_view strThirdName,
                                                   const std::vector<float>& vecSuffixes) const
 {
-    if (strFirstName.empty() || m_baseRecords.empty())
+    if (strFirstName.empty() || !m_uStartValue)
     {
         return std::nullopt;
     }
@@ -115,7 +130,7 @@ std::optional<std::uint32_t> CLevelTextures::Find(std::string_view strFirstName,
     vecCandidates.insert(vecCandidates.end(), {1.0F, 0.0F});
     for (const float flSuffix : vecCandidates)
     {
-        const std::uint32_t uId = formats::ComputeTextureId(strFirstName, strThirdName, flSuffix, m_uStartValue);
+        const std::uint32_t uId = formats::ComputeTextureId(strFirstName, strThirdName, flSuffix, *m_uStartValue);
         if (m_baseRecords.contains(uId))
         {
             return uId;

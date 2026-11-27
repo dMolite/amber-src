@@ -68,8 +68,9 @@ struct SLevel
 };
 
 // Reads a .grf file (UTF-8 path). textures has to be loaded for the same level,
-// if it has textures. Returns nothing and logs the reason.
-std::optional<SLevel> LoadLevel(const std::string& strPath, const CLevelTextures& textures);
+// if it has textures; they are connected with its materials here. Returns
+// nothing and logs the reason.
+std::optional<SLevel> LoadLevel(const std::string& strPath, CLevelTextures& textures);
 
 // Hands models to a renderer and decodes each of their textures once.
 class CLevelUploader

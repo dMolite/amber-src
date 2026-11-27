@@ -44,9 +44,13 @@ std::optional<std::vector<std::uint8_t>> UnpackTextureData(std::span<const std::
 std::optional<SImage> DecodeTexture(const STextureDirectory& directory, const STextureRecord& record,
                                     std::span<const std::uint8_t> pixels, std::string& strError);
 
-// The value the checksums of a level start with, by the file name without
-// ending, ignoring case. Known for the levels of the original game only.
-std::optional<std::uint32_t> FindTextureStartValue(std::string_view strLevel);
+// Computes the value the checksums of a level start with. vecNames are names of
+// first textures in material slots without a third texture, vecTextureIds the
+// IDs of the texture directory. Each pair of them points back to one start
+// value; the one that is found most often is the result. Returns nothing if no
+// value stands out.
+std::optional<std::uint32_t> RecoverTextureStartValue(const std::vector<std::string>& vecNames,
+                                                      std::span<const std::uint32_t> vecTextureIds);
 
 // ID of the texture of a material slot. The names are the complete names of the
 // first and third texture, the third one empty without a bump map. flSuffix is

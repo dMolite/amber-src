@@ -145,7 +145,14 @@ The values of `f` which occur:
 
 ### Start values
 
-Recovered from the data of each level:
+CRC32 can be computed backwards. For a texture without bump map, each pair of an
+ID from the `.pid` file and a texture name with `f` = 1.0 gives one possible start
+value. Wrong pairs give values which hardly repeat, the right value shows up for
+every matching pair. With 24 names per level it was found 12 to 24 times and every
+other value at most 5 times. So the start value can be computed from the level
+itself.
+
+The values of the levels of the game:
 
 | Levels                       | Start value  |
 |------------------------------|--------------|
@@ -172,7 +179,7 @@ images of one level.
 ## Open questions
 
 - Encoding of the relief bits.
-- Source of the start values.
+- Where the start values come from.
 - Why some objects use `f` = 0.0 without having the property.
 - 33 name combinations without a texture.
 - Many textures are not reached by any name. Most of them have sizes that are not

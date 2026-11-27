@@ -20,4 +20,8 @@ namespace amber::formats
 // Continues a checksum: uStart is the result for the data in front, or 0.
 std::uint32_t Crc32(std::span<const std::uint8_t> data, std::uint32_t uStart = 0);
 
+// The reverse of Crc32: returns the uStart for which Crc32(data, uStart) is
+// uResult.
+std::uint32_t ReverseCrc32(std::span<const std::uint8_t> data, std::uint32_t uResult);
+
 } // namespace amber::formats

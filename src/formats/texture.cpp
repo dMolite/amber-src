@@ -17,6 +17,10 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <functional>
+#include <set>
+#include <unordered_map>
+#include <utility>
 
 namespace amber::formats
 {
@@ -32,25 +36,13 @@ constexpr std::uint32_t MAX_EDGE = 4096;
 constexpr std::size_t MAX_PALETTE_SIZE = 65536;
 constexpr std::uint32_t TRANSPARENT_COLOUR = 0x0000FF;
 
-struct SStartValue
-{
-    std::string_view strLevel;
-    std::uint32_t uValue;
-};
-
-// Recovered from the data of the levels, their source is not known.
-constexpr std::array<SStartValue, 10> START_VALUES = {{
-    {"as", 0x4724837F},
-    {"be", 0x4724837F},
-    {"ij", 0x4724837F},
-    {"it", 0x4724837F},
-    {"jr", 0x4724837F},
-    {"as2", 0x395A8369},
-    {"lab", 0x395A8369},
-    {"sum", 0x395A8369},
-    {"testscene", 0x3B35A2F8},
-    {"testscnnght", 0xEF107591},
-}};
+// Enough names to make the start value of a level stand out clearly.
+constexpr std::size_t MAX_RECOVERY_NAMES = 64;
+// Wrong pairs can agree with each other: two names of the same length give the
+// same value when their IDs are swapped. So the best candidates are compared
+// with all names, and fewer matches than this prove nothing.
+constexpr std::size_t MAX_CANDIDATES = 16;
+constexpr std::size_t MIN_MATCHES = 3;
 
 char ToLowerAscii(char cCharacter)
 {
@@ -68,6 +60,14 @@ std::uint32_t Crc32Text(std::string_view strText, std::uint32_t uStart)
 {
     const std::vector<std::uint8_t> vecBytes(strText.begin(), strText.end());
     return Crc32(vecBytes, uStart);
+}
+
+// The bytes of a float as they take part in a texture name.
+std::array<std::uint8_t, 4> ToBytes(float flValue)
+{
+    const auto uBits = std::bit_cast<std::uint32_t>(flValue);
+    return {static_cast<std::uint8_t>(uBits), static_cast<std::uint8_t>(uBits >> 8U),
+            static_cast<std::uint8_t>(uBits >> 16U), static_cast<std::uint8_t>(uBits >> 24U)};
 }
 
 } // namespace
@@ -163,26 +163,80 @@ std::optional<SImage> DecodeTexture(const STextureDirectory& directory, const ST
     return image;
 }
 
-std::optional<std::uint32_t> FindTextureStartValue(std::string_view strLevel)
+std::optional<std::uint32_t> RecoverTextureStartValue(const std::vector<std::string>& vecNames,
+                                                      std::span<const std::uint32_t> vecTextureIds)
 {
-    const std::string strWanted = ToLower(strLevel);
-    for (const SStartValue& entry : START_VALUES)
+    // Repetitions would count the same chance result several times.
+    std::set<std::string> names;
+    for (const std::string& strName : vecNames)
     {
-        if (entry.strLevel == strWanted)
+        names.insert(ToLower(strName));
+    }
+    const std::set<std::uint32_t> ids(vecTextureIds.begin(), vecTextureIds.end());
+
+    // The names are taken from all over the list, as neighbours often share the
+    // suffix. Most textures use the suffix 1.0.
+    const std::size_t uStep = std::max<std::size_t>(1, names.size() / MAX_RECOVERY_NAMES);
+    const std::array<std::uint8_t, 4> suffix = ToBytes(1.0F);
+    std::unordered_map<std::uint32_t, std::uint32_t> votes;
+    std::size_t uPosition = 0;
+    for (const std::string& strName : names)
+    {
+        if (uPosition++ % uStep != 0)
         {
-            return entry.uValue;
+            continue;
+        }
+        std::vector<std::uint8_t> vecInput(strName.begin(), strName.end());
+        vecInput.insert(vecInput.end(), suffix.begin(), suffix.end());
+        for (const std::uint32_t uId : ids)
+        {
+            ++votes[ReverseCrc32(vecInput, uId)];
         }
     }
-    return std::nullopt;
+
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> vecCandidates;
+    for (const auto& [uValue, uVotes] : votes)
+    {
+        if (uVotes > 1)
+        {
+            vecCandidates.emplace_back(uVotes, uValue);
+        }
+    }
+    const std::size_t uKept = std::min(MAX_CANDIDATES, vecCandidates.size());
+    std::partial_sort(vecCandidates.begin(), vecCandidates.begin() + static_cast<std::ptrdiff_t>(uKept),
+                      vecCandidates.end(), std::greater<>());
+    vecCandidates.resize(uKept);
+
+    std::uint32_t uBest = 0;
+    std::size_t uBestMatches = 0;
+    bool bUnique = false;
+    for (const auto& [uVotes, uValue] : vecCandidates)
+    {
+        const auto uMatches = static_cast<std::size_t>(
+            std::count_if(names.begin(), names.end(), [&ids, uValue = uValue](const std::string& strName)
+                          { return ids.contains(ComputeTextureId(strName, "", 1.0F, uValue)); }));
+        if (uMatches > uBestMatches)
+        {
+            uBest = uValue;
+            uBestMatches = uMatches;
+            bUnique = true;
+        }
+        else if (uMatches == uBestMatches)
+        {
+            bUnique = false;
+        }
+    }
+    if (!bUnique || uBestMatches < MIN_MATCHES)
+    {
+        return std::nullopt;
+    }
+    return uBest;
 }
 
 std::uint32_t ComputeTextureId(std::string_view strFirstName, std::string_view strThirdName, float flSuffix,
                                std::uint32_t uStartValue)
 {
-    const auto uBits = std::bit_cast<std::uint32_t>(flSuffix);
-    const std::array<std::uint8_t, 4> suffix = {
-        static_cast<std::uint8_t>(uBits), static_cast<std::uint8_t>(uBits >> 8U),
-        static_cast<std::uint8_t>(uBits >> 16U), static_cast<std::uint8_t>(uBits >> 24U)};
+    const std::array<std::uint8_t, 4> suffix = ToBytes(flSuffix);
 
     const std::string strFirst = ToLower(strFirstName);
     if (strThirdName.empty())
