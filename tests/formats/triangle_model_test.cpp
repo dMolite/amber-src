@@ -83,7 +83,7 @@ TEST_CASE("triangle model delivers all sections")
     CHECK(model->vecFaceNormals[0].flZ == 1.0F);
     CHECK(model->vecExtraPoints[0].flZ == 9.0F);
 
-    const auto vecMesh = amber::BuildTriangles(*model);
+    const auto vecMesh = amber::BuildMesh(*model, nullptr).vecVertices;
     REQUIRE(vecMesh.size() == 3);
     CHECK(vecMesh[0].normal.flX == 1.0F);
     // The missing corner normal is replaced by the face normal.

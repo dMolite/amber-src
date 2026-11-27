@@ -12,7 +12,8 @@
 
 #pragma once
 
-#include <cstddef>
+#include "formats/lzss.hpp"
+
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -21,10 +22,6 @@
 
 namespace amber::formats
 {
-
-// Larger sizes in a header are treated as damaged data, so that a broken file
-// cannot make us allocate gigabytes.
-constexpr std::size_t MAX_UNPACKED_SIZE = 256U * 1024U * 1024U;
 
 // True if the data starts with the SZDD signature.
 bool IsSzdd(std::span<const std::uint8_t> data);

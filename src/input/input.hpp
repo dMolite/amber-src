@@ -32,6 +32,7 @@ enum class EAction
     MENU,
     PREVIOUS_ITEM,
     NEXT_ITEM,
+    TOGGLE_TEXTURES,
     COUNT,
 };
 

@@ -32,9 +32,8 @@ struct SMaterialSlot
     // name, or empty if there is no texture. Our interpretation of the three
     // positions: colour, opacity and bump map.
     std::array<std::uint32_t, TEXTURES_PER_SLOT> uTextureKeys;
-    // Colour of the slot, 0 to 255 per channel. Slots with textures are almost
-    // always neutral (128, 128, 128). Whether the order is red-green-blue or
-    // blue-green-red is not confirmed.
+    // Colour of the slot as red, green and blue, 0 to 255 each. Slots with
+    // textures are almost always neutral (128, 128, 128).
     std::array<std::uint32_t, COLOUR_CHANNELS> uColour;
 };
 

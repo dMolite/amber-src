@@ -41,11 +41,15 @@ add_library(amber_engine STATIC
   src/core/frame_timer.cpp
   src/core/log.cpp
   src/formats/container.cpp
+  src/formats/crc32.cpp
+  src/formats/lzss.cpp
   src/formats/geometry.cpp
   src/formats/mapping.cpp
   src/formats/material.cpp
   src/formats/region.cpp
   src/formats/szdd.cpp
+  src/formats/texture.cpp
+  src/formats/texture_directory.cpp
   src/formats/triangle_model.cpp
   src/formats/value_table.cpp
   src/input/input.cpp
@@ -54,6 +58,7 @@ add_library(amber_engine STATIC
   src/render/gl/gl_loader.cpp
   src/render/mesh_data.cpp
   src/render/mesh_renderer.cpp
+  src/viewer/level_textures.cpp
   src/viewer/model_viewer.cpp)
 
 target_include_directories(amber_engine PUBLIC src)

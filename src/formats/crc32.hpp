@@ -1,0 +1,23 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    crc32.hpp
+ * Purpose: The common CRC32 (as in zlib), which names textures and sounds.
+ * Source:  General knowledge of the method; its use by the game is described in
+ *          docs/formats/texture.md
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#pragma once
+
+#include <cstdint>
+#include <span>
+
+namespace amber::formats
+{
+
+// Continues a checksum: uStart is the result for the data in front, or 0.
+std::uint32_t Crc32(std::span<const std::uint8_t> data, std::uint32_t uStart = 0);
+
+} // namespace amber::formats

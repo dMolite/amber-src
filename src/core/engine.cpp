@@ -167,7 +167,8 @@ void CEngine::Update()
     if (m_upViewer)
     {
         m_upViewer->Update(m_input, m_window.IsMouseCaptured(), flMouseX, flMouseY);
-        if (m_input.WasPressed(EAction::NEXT_ITEM) || m_input.WasPressed(EAction::PREVIOUS_ITEM))
+        if (m_input.WasPressed(EAction::NEXT_ITEM) || m_input.WasPressed(EAction::PREVIOUS_ITEM) ||
+            m_input.WasPressed(EAction::TOGGLE_TEXTURES))
         {
             m_window.SetTitle(m_upViewer->GetTitle());
         }
