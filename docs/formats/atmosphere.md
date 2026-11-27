@@ -34,9 +34,6 @@ direct members of the property set.
 | `FogHalf`  | float   | 0.22; 0.12 on `jr`, `testscnnght` |
 | `FogPower` | float   | always 0.8                      |
 
-In a screenshot of the original game on the level `be`, the colour at the horizon
-is exactly the colour of its fog (253, 246, 233).
-
 Interpretation: `FogHalf` is the distance at which half of the light is replaced
 by the fog, in an unknown unit.
 
