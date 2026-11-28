@@ -98,7 +98,7 @@ std::vector<std::uint8_t> MakeTerrain(const SOptions& options = {})
     bits.Append(options.uVersion, 16);
     bits.Append(options.uNodeCount, 32);
     bits.Append(14, 32);
-    bits.Append(0, 32);
+    bits.Append(77, 32);
     const auto Float = [](float flValue) { return std::bit_cast<std::uint32_t>(flValue); };
     const std::uint32_t uValues[19] = {0,
                                        0,
@@ -157,17 +157,28 @@ TEST_CASE("terrain delivers the area, the nodes and the cells")
     CHECK(terrain->flWidth == 32.0F);
     CHECK(terrain->flHeightStep == 0.5F);
     CHECK(terrain->uCornerCount == 14);
+    CHECK(terrain->uThirdNumber == 77);
 
     REQUIRE(terrain->vecNodes.size() == 2);
     const amber::formats::STerrainNode& root = terrain->vecNodes[0];
     CHECK(root.square.uSize == 4);
     CHECK(root.uWidth == 8);
-    CHECK(root.uValues == std::array<std::uint32_t, 4>{100, 101, 102, 103});
-    CHECK(root.bBitA);
-    CHECK_FALSE(root.bBitB);
+    // The stored fields are 100 to 103, the bits between them 1 and 0.
+    CHECK(root.uMaximum == 50);
+    CHECK(root.values[0].uMagnitude == 50);
+    CHECK(root.values[0].bNegative);
+    CHECK_FALSE(root.values[0].bFlag);
+    CHECK(root.values[1].uMagnitude == 51);
+    CHECK_FALSE(root.values[1].bNegative);
+    CHECK(root.values[1].bFlag);
+    CHECK(root.values[2].uMagnitude == 51);
+    CHECK(root.values[2].bNegative);
+    CHECK_FALSE(root.values[2].bFlag);
     const amber::formats::STerrainNode& child = terrain->vecNodes[1];
     CHECK(child.uWidth == 6);
-    CHECK(child.uValues[3] == 23);
+    CHECK(child.uMaximum == 10);
+    CHECK(child.values[2].uMagnitude == 11);
+    CHECK(child.values[2].bNegative);
     CHECK(child.square.uX == 2);
     CHECK(child.square.uY == 0);
     CHECK(child.square.uSize == 2);

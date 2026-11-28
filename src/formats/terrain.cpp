@@ -26,6 +26,7 @@ namespace
 constexpr std::size_t VERSION_BIT = 0;
 constexpr std::size_t NODE_COUNT_BIT = 16;
 constexpr std::size_t CORNER_COUNT_BIT = 48;
+constexpr std::size_t THIRD_NUMBER_BIT = 80;
 constexpr std::size_t VALUES_BIT = 112;
 constexpr std::size_t TREE_BIT = 720;
 
@@ -207,13 +208,15 @@ private:
             return Fail("the values of a node do not fit");
         }
 
-        STerrainNode node = {square, uWidth, {}, false, false};
-        node.uValues[0] = Take(uWidth);
-        node.uValues[1] = Take(uWidth);
-        node.bBitA = Take(1) != 0;
-        node.uValues[2] = Take(uWidth);
-        node.bBitB = Take(1) != 0;
-        node.uValues[3] = Take(uWidth);
+        STerrainNode node = {square, uWidth, 0, {}};
+        // The maximum and the flag of the first value share one field.
+        const std::uint32_t uFirst = Take(uWidth);
+        node.uMaximum = uFirst >> 1U;
+        node.values[0] = TakeValue(uWidth, (uFirst & 1U) != 0);
+        const bool bSecondFlag = Take(1) != 0;
+        node.values[1] = TakeValue(uWidth, bSecondFlag);
+        const bool bThirdFlag = Take(1) != 0;
+        node.values[2] = TakeValue(uWidth, bThirdFlag);
         m_terrain.vecNodes.push_back(node);
 
         const auto uChildLengthBits = static_cast<std::uint32_t>(std::bit_width(uLength));
@@ -226,6 +229,13 @@ private:
         const std::uint32_t uValue = m_reader.Read(m_uPosition, uWidth);
         m_uPosition += uWidth;
         return uValue;
+    }
+
+    // A magnitude followed by a sign bit.
+    STerrainValue TakeValue(std::uint32_t uWidth, bool bFlag)
+    {
+        const std::uint32_t uStored = Take(uWidth);
+        return {uStored >> 1U, (uStored & 1U) != 0, bFlag};
     }
 
     const CBitReader& m_reader;
@@ -258,6 +268,7 @@ std::optional<STerrain> ParseTerrain(std::span<const std::uint8_t> data, std::st
     terrain.flWidth = ReadHeaderFloat(reader, WIDTH_VALUE);
     terrain.flHeightStep = ReadHeaderFloat(reader, HEIGHT_STEP_VALUE);
     terrain.uCornerCount = reader.Read(CORNER_COUNT_BIT, 32);
+    terrain.uThirdNumber = reader.Read(THIRD_NUMBER_BIT, 32);
     if (!std::has_single_bit(terrain.uGridSize) || terrain.uGridSize > MAX_GRID_SIZE)
     {
         strError = std::format("impossible grid size {}", terrain.uGridSize);

@@ -4,8 +4,9 @@ Derived by Isla Sorna Preservation from observing the files of an own copy of th
 No third-party documentation of the game was used.\
 The file is a bit stream, see below; positions and widths are given in bits.
 
-The header and the structure of the tree in the data are understood. What the
-values of the tree mean, and so how the heights are obtained, is not known yet.
+The header, the structure of the tree and the layout of its nodes are
+understood. How heights follow from the values is only partly known: the rule
+below is our best interpretation, and the coarsest levels are open.
 
 ## Which file belongs to a level
 
@@ -30,7 +31,7 @@ their highest bit.
 | 0   | 16      | always 1001; interpretation: a version       |
 | 16  | 32      | number of nodes of the tree                  |
 | 48  | 32      | number of corner points, see below           |
-| 80  | 32      | unknown, a count                             |
+| 80  | 32      | unknown, see "Third number"                  |
 | 112 | 19 x 32 | the values below                             |
 | 720 |         | the tree, see below                          |
 
@@ -81,14 +82,15 @@ its four children, one after the other, each with everything below it.
 
 | Width   | Meaning                                                     |
 |---------|-------------------------------------------------------------|
-| 1       | flag: 0 for a leaf, which ends here; 1 for a divided node   |
-| w       | length of the node with all below it, counted from the flag |
+| 1       | 0 for a leaf, which ends here; 1 for a divided node         |
+| w       | length of the node with all below it, counted from this bit |
 | z + 1   | z bits 0, then a bit 1                                      |
-| m       | value `v0`                                                  |
+| m - 1   | `M`: a maximum of magnitudes, see below                     |
+| 1       | flag `f1` of the value `v1`                                 |
 | m       | value `v1`                                                  |
-| 1       | bit `a`, unknown                                            |
+| 1       | flag `f2` of the value `v2`                                 |
 | m       | value `v2`                                                  |
-| 1       | bit `b`, unknown                                            |
+| 1       | flag `f3` of the value `v3`                                 |
 | m       | value `v3`                                                  |
 |         | four children                                               |
 
@@ -118,7 +120,7 @@ struct STerrainHeader               // 720 bits
     std::uint16_t uVersion;         // 16 bits: 1001
     std::uint32_t uNodeCount;       // 32 bits
     std::uint32_t uCornerCount;     // 32 bits
-    std::uint32_t uUnknownCount;    // 32 bits
+    std::uint32_t uThirdNumber;     // 32 bits, meaning unknown
 
     // 19 values of 32 bits, bytes in the order described above
     std::uint32_t uZero[2];
@@ -145,11 +147,12 @@ struct STreeNode
     bool          bDivided;         // 1 bit; nothing follows if false
     std::uint32_t uLength;          // w bits
     unsigned      uShrink;          // z: zeros before a 1
-    std::uint32_t uValue0;          // m bits
-    std::uint32_t uValue1;          // m bits
-    bool          bUnknownA;        // 1 bit
+    std::uint32_t uMaximum;         // M, m - 1 bits
+    bool          bFlag1;           // 1 bit
+    std::uint32_t uValue1;          // m bits: magnitude, then the sign
+    bool          bFlag2;           // 1 bit
     std::uint32_t uValue2;          // m bits
-    bool          bUnknownB;        // 1 bit
+    bool          bFlag3;           // 1 bit
     std::uint32_t uValue3;          // m bits
     // four child nodes
 };
@@ -179,76 +182,125 @@ vertices of its surface.
 
 ### Values
 
-Meaning and sign of the values and of the two bits are not known.
+A value consists of a magnitude (the upper `m` - 1 bits) and a lowest bit which
+is its sign, 1 for negative.
 
-`v0` is spread almost evenly over its range, `v1` to `v3` are often close to 0.
+#### The maximum and the flags
 
-#### Values and children
+These rules hold for all 65643 divided nodes without exception:
 
-The figures are taken from all divided nodes with `m` >= 6.
+- If a flag `f` is set, the magnitude of its value is at most `M`.
+- In a node without a divided child (43104 nodes), `M` is the largest magnitude
+  among the flagged values.
+- In a node with a divided child (22539 nodes), `M` is the magnitude of a flagged
+  value of its own or the `M` of a child. It is never above the largest of these,
+  and in 17562 nodes it is that largest one.
 
-A node whose `v1`, `v2` or `v3` is 0 or 1 has few divided children: 1 % to 4 % of
-its children are divided, otherwise 34 % to 39 %. For `v0` the shares are 15 % to
-16 % and 30 % to 31 %. This is no strict rule: of the children of nodes which
-hold only 0 and 1 (of any `m`), 431 of 16864 are divided.
+Which children do not count in the other nodes is not known. A flag is rarely set
+for the magnitude 0 (4 % to 9 %).
 
-A divided child takes over less of the width of its parent (smaller `z`) when
-certain values of the parent are large. Correlation between a value divided by
-`2^m` and `z` of the child:
+Interpretation: `M` is a bound which can be used to choose a level of detail.
 
-| Value | Child 0 | Child 1 | Child 2 | Child 3 |
-|-------|---------|---------|---------|---------|
-| `v0`  | -0.15   | -0.13   | -0.15   | -0.15   |
-| `v1`  | -0.14   | -0.15   | -0.04   | -0.02   |
-| `v2`  | -0.07   | -0.07   | -0.07   | -0.06   |
-| `v3`  | -0.11   | -0.03   | -0.03   | -0.12   |
+#### Sign
 
-Taken file by file, the pattern of `v1` shows in all 8 files with a large
-terrain, the pattern of `v3` in 7 of them.
+`as.wtd` and `as4.wtd` cover the same area with different grids. Many divided
+nodes on the same path in both trees hold nearly the same values: the magnitudes
+differ by 1 in either direction, and the lowest bit changes in at most 0.1 % of
+the cases. Where the magnitude 0 changes, it becomes +1 about as often as -1.
+This shows that the lowest bit belongs to the value and acts as its sign.
 
-Interpretation, not confirmed: `v1` belongs to the side of the children 0 and 1
-(lower y), `v3` to the side of the children 0 and 3 (lower x), `v2` to the middle
-of the square.
+## Heights
 
-#### Pairs and the bits `a`, `b`
+Everything in this section is an interpretation.
 
-Two values of a node are often equal apart from their last bit. Which two depends
-on `a` and `b` (nodes with `m` >= 8):
+### The new points of a node
 
-| `a` | `b` | Share of the nodes | Most frequent pairs                      |
-|-----|-----|--------------------|------------------------------------------|
-| 0   | 0   | 24 %               | `v0`, `v1` in 59 %; `v2`, `v3` in 18 %   |
-| 0   | 1   | 20 %               | `v0`, `v3` in 83 %; `v1`, `v2` in 20 %   |
-| 1   | 0   | 42 %               | `v0`, `v2` in 88 %; `v1`, `v3` in 14 %   |
-| 1   | 1   | 14 %               | `v0`, `v2` in 55 %; `v0`, `v3` in 42 %   |
+The three values of a node belong to three points which its square adds to the
+grid:
 
-#### Parents and children
+| Value | Point                    |
+|-------|--------------------------|
+| `v1`  | middle of the lower edge |
+| `v2`  | centre                   |
+| `v3`  | middle of the left edge  |
 
-Of the values of a node, only `v0` comes back in its children (compared without
-the last bit, values of 128 and more): as `v0` of a child in 8 % to 11 %, as its
-`v2` in 4 % to 8 %. `v1`, `v2` and `v3` of a node come back in at most 0.2 %.
+The upper and the right edge belong to the neighbouring squares. The assignment
+shows without any heights: the sign of `v2` agrees with that of `v3` of the right
+neighbour in 69 % of the cases and with that of `v1` of the upper neighbour in
+66 %, and the flags of `v1` and `v3` are set more often if the neighbour at the
+same edge is divided. Of 144 assignments, orders and signs it also fits the
+heights of the plants best.
 
-### Other observations
+A second check confirms the order of the children together with the edges. A
+point on an edge with only one divided side should hold nearly nothing (magnitude
+0 or 1), a point between two divided squares more often a height. Over all 24
+orders of the children, each with all 12 choices of two edges for `v1` and `v3`,
+the difference between these two shares is largest (0.56, next 0.50) for the
+reading described here and its 7 mirrorings and turns of the whole area. Of these
+8, only the one described here fits the heights; the others fit worse than
+leaving the values out.
 
-`as.wtd` and `as4.wtd` cover the same area with different grids. Their data shares
-long identical sections (up to 2512 bits), often at the same distance from each
-other over many sections.
+### The rule
 
-Their zs differ by less than 0.01 %. 4058 divided nodes lie on the same path in
-both trees (of 9608 and 9575). Of these, 86 % have the same `m`, and 91 % to
-92 % the same `a` and the same `b`. 48 % to 54 % of the values are identical. Of
-4852 differing values of 32 and more, 41 % differ by exactly 2 and only 0.3 % by
-1. Where values differ by at most 64, the last bit is the same in 2732 of 2849
-cases.
+Level by level, from coarse to fine; first the middles of all edges of a level,
+then its centres:
 
-Interpretation: a value consists of an amount (the upper `m` - 1 bits) and a last
-bit with a meaning of its own, perhaps a sign.
+    middle of an edge = prediction from 4 points along the edge + value
+    centre            = mean of the predictions along both diagonals + value
+    prediction        = (-A + 9 B + 9 C - D) / 16
 
-## Verification
+B and C are the ends of the line, A and D the points one step beyond them. At the
+border of the area the three points which exist give `(-A + 6 B + 3 C) / 8`. A
+point that no node defines is predicted in the same way without a value.
 
-All 9 files have the value 1001 and values which satisfy the relations in the
-table (within the accuracy of the floats). The placement of the class `Player`
-lies inside the area on all 10 levels.
+    magnitude used = magnitude                 if the flag is not set
+    magnitude used = magnitude + 2^(m - 2)     if the flag is set
+    height         = 0.75 * sign * magnitude used * zs
+
+The size of the addition and the factor 0.75 are the values which fit best; why
+they are so is not known.
+
+### The coarse levels
+
+How the corners of the squares of depth 3 and above follow from the file is not
+known. To see the finer levels, these corners can be fitted to the lowest points
+of the plants.
+
+### Verification
+
+Placements of plants serve as marks: the lowest point of each placed model. These
+agree better among close neighbours than the positions of the placements, which
+for tall kinds lie 7 to 15 units above the ground. The 81 corners at depth 3 are
+fitted to a part of the marks and judged on the others, on 7 levels. The rule
+fits better than leaving the values out, than values mixed among nodes of the
+same depth, and than predicting from two points only. The addition for set flags
+fits better than no addition, than adding it to all values and than flags mixed
+among nodes, on all 7 levels. The typical difference stays about 0.5 to 2 world
+units, more than the marks differ among each other. So the rule is not exact.
+
+## Flat terrain objects
+
+Interpretation: most objects whose name starts with `TrnObj` are flat, and many
+of them have the height 0 although the ground around them is higher. They are
+probably laid onto the terrain by the game.
+
+## Third number
+
+The third number of the header, times zs, lies within the heights of its level,
+and the two files of the same area have nearly the same product (142.2 and
+143.1). It may be a height. How it takes part is not known.
+
+## Other observations
+
+`as.wtd` and `as4.wtd` share long identical sections (up to 2512 bits), often at
+the same distance from each other over many sections. Their zs differ by less
+than 0.01 %.
+
+## Verification of the layout
+
+All 9 files have the value 1001 and header values which satisfy the relations in
+the table (within the accuracy of the floats). The placement of the class
+`Player` lies inside the area on all 10 levels.
 
 In all 9 files:
 
@@ -273,7 +325,7 @@ large terrain, on `it` only narrowly. `testscene` gives no clear answer.
 
 ## Open questions
 
-- Meaning of the values and the two bits, and how the heights follow from them.
-- Meaning of the third count.
-- Origin of the height values, and how they relate to the z coordinate of the
-  placements.
+- The corners of the coarse levels, and the values of the root and depth 1.
+- The exact use of the flags, the factor, and whether the game rounds to whole
+  numbers.
+- Which children count for `M`.
