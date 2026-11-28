@@ -72,8 +72,8 @@ transparency value of the texture (value 7 of its record):
   pictures of the sky, see [atmosphere.md](atmosphere.md).
 - Of the 15 with a second texture and 0, 10 are the same texture `pmf06t2.bmp`
   on every level. It has no palette, and its texels hold the opacity themselves.
-  The other 5 have no transparent texel. Why they name a second texture is not
-  known.
+  The other 5 have no transparent texel, see
+  [below](#second-textures-without-effect).
 
 ### No texture of its own
 
@@ -84,12 +84,53 @@ palette colour or as the opacity channel. So a reader does not need an image for
 the second name.
 
 The texture ID does not depend on the second name either. No combination of first
-and third name occurs both with and without a second texture. 18 times (counted
-per level) the same combination occurs with two different second textures,
-although there is only one texture for it.
+and third name occurs both with and without a second texture.
+
+### The transparent area follows the second name
+
+The transparent area of an 8 bit texture is the set of its texels with the first
+palette colour. 23 second names (file names without the level folder) are the
+only second texture of two or more different colour maps. For 21 of them all
+these textures have the same transparent area, which is not empty for 20.
 
 Interpretation: the second name is the mask which was merged into the colour
 texture when the files were made.
+
+### Different masks for one texture
+
+18 times (counted per level) materials name two different second textures for the
+same first name, although there is only one texture for it. All are plants except
+one. Each transparent area was compared with the areas of textures where one of
+the two names is the only second texture:
+
+| First name (shortened)   | Cases | Result                                            |
+|--------------------------|-------|---------------------------------------------------|
+| `vcubanpalmd_00`, `e_00` | 4     | the area equals that of one of the two names      |
+| `vcubanpalma_02`         | 4     | not the area of `a_01o8`; `b_01o8` is never alone |
+| `vbgtrleaves01`          | 2     | the area of `01o8`; `02o8` is never alone         |
+| `v_willowumbrella02`     | 1     | the area of `04o8`; `02o8` is never alone         |
+| `vplaingrass00`          | 6     | neither name is ever alone                        |
+| `pclipside00`            | 1     | neither name is ever alone                        |
+
+No simple rule chooses the mask. In `jr`, the texture of `vcubanpalmd_00` has the
+area of `e_00o8`, although 9 slots name `d_00o8`, the first of them before the
+only slot with `e_00o8`. So it is neither the mask of most slots nor the one
+named first in the container. In `ij` it is not the one named first or last. This
+assumes that a mask file has the same content on every level.
+
+For a reader this has no effect, as the texture already holds the chosen area.
+
+### Second textures without effect
+
+The 5 combinations without a transparent texel are a road, two kinds of gravel, a
+rusty surface and one with the name `pmlfterbutt00`. No other colour map uses
+their 4 second names (both kinds of gravel share one), so there is no texture to
+compare with. Other second names with `trans`, as in the one of the gravel, do
+give transparent areas.
+
+Interpretation: these masks mark no texel as transparent. Whether the mask files
+held something else, for example partial opacity, cannot be read from the level
+files.
 
 ## Colour
 
@@ -139,6 +180,7 @@ are 0.
 
 ## Open questions
 
-- Why 5 name combinations have a second texture but no transparent texel.
-- Which mask was used when materials name different second textures for the same
-  texture.
+- What the masks of the 5 combinations without a transparent texel contained.
+- How the mask was chosen when materials name different ones, and which one was
+  used in the cases where this cannot be compared.
+- Why 2 second names give different transparent areas for different colour maps.
