@@ -38,6 +38,7 @@ enum class EAction
     TOGGLE_HIDDEN,
     TOGGLE_FOG,
     TOGGLE_TERRAIN,
+    TOGGLE_RELIEF,
     COUNT,
 };
 

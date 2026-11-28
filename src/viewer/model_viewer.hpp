@@ -60,6 +60,7 @@ private:
     // Camera distance in radii of the model.
     float m_flDistance = 3.0F;
     bool m_bWireframe = false;
+    bool m_bRelief = true;
 };
 
 } // namespace amber

@@ -17,7 +17,9 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <functional>
+#include <numbers>
 #include <set>
 #include <unordered_map>
 #include <utility>
@@ -54,6 +56,33 @@ std::string ToLower(std::string_view strText)
     std::string strResult(strText);
     std::transform(strResult.begin(), strResult.end(), strResult.begin(), ToLowerAscii);
     return strResult;
+}
+
+// Bits 0 to 3 of a 16 bit texel are the inclination, 15 is flat. Bits 4 to 9
+// are the direction in which the normal leans.
+constexpr unsigned INCLINATION_MASK = 0x0F;
+constexpr unsigned DIRECTION_SHIFT = 4;
+constexpr unsigned DIRECTION_COUNT = 64;
+// Height of the normal above the surface per step of the inclination. The exact
+// relation is not known; with this one 15 steps are upright.
+constexpr float RADIANS_PER_INCLINATION = std::numbers::pi_v<float> / 30.0F;
+
+// A component of a normal, -1 to 1, as a byte.
+std::uint8_t ToNormalByte(float flValue)
+{
+    // 0 is stored exactly, so that flat texels stay flat.
+    return static_cast<std::uint8_t>(128 + std::lround(flValue * 127.0F));
+}
+
+void AppendNormal(std::vector<std::uint8_t>& vecNormals, unsigned uTexel)
+{
+    const float flElevation = static_cast<float>(uTexel & INCLINATION_MASK) * RADIANS_PER_INCLINATION;
+    const float flDirection = static_cast<float>((uTexel >> DIRECTION_SHIFT) % DIRECTION_COUNT) * 2.0F *
+                              std::numbers::pi_v<float> / static_cast<float>(DIRECTION_COUNT);
+    const float flLean = std::cos(flElevation);
+    vecNormals.insert(vecNormals.end(),
+                      {ToNormalByte(-flLean * std::sin(flDirection)), ToNormalByte(flLean * std::cos(flDirection)),
+                       ToNormalByte(std::sin(flElevation)), 255});
 }
 
 std::uint32_t Crc32Text(std::string_view strText, std::uint32_t uStart)
@@ -138,14 +167,19 @@ std::optional<SImage> DecodeTexture(const STextureDirectory& directory, const ST
     image.uWidth = record.uWidth;
     image.uHeight = record.uHeight;
     image.vecRgba.reserve(std::size_t{record.uWidth} * record.uHeight * 4);
+    const bool bHasRelief = uTexelSize == 2;
+    if (bHasRelief)
+    {
+        image.vecNormals.reserve(image.vecRgba.capacity());
+    }
     for (std::uint32_t y = 0; y < record.uHeight; ++y)
     {
         std::size_t uPos = record.uPixelOffset + std::size_t{y} * record.uRowPitch;
         for (std::uint32_t x = 0; x < record.uWidth; ++x, uPos += uTexelSize)
         {
-            const std::size_t uIndex = uTexelSize == 1
-                                           ? pixels[uPos]
-                                           : (pixels[uPos] | static_cast<unsigned>(pixels[uPos + 1]) << 8U) >> uShift;
+            const unsigned uTexel =
+                uTexelSize == 1 ? pixels[uPos] : pixels[uPos] | static_cast<unsigned>(pixels[uPos + 1]) << 8U;
+            const std::size_t uIndex = uTexelSize == 1 ? uTexel : uTexel >> uShift;
             if (uIndex >= vecColours.size())
             {
                 return Fail("texture refers to a missing palette colour");
@@ -158,6 +192,10 @@ std::optional<SImage> DecodeTexture(const STextureDirectory& directory, const ST
                                   static_cast<std::uint8_t>(uColour),
                                   static_cast<std::uint8_t>(bTransparent ? 0 : 255)});
             image.bTransparent = image.bTransparent || bTransparent;
+            if (bHasRelief)
+            {
+                AppendNormal(image.vecNormals, uTexel);
+            }
         }
     }
     return image;

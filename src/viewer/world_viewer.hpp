@@ -66,6 +66,7 @@ private:
     // Fog and sky, as far as the level has them.
     bool m_bAtmosphere = true;
     bool m_bShowTerrain = false;
+    bool m_bRelief = true;
     std::size_t m_uSkyTexture = NO_TEXTURE;
     // Seconds since loading, moves the clouds.
     float m_flTime = 0.0F;

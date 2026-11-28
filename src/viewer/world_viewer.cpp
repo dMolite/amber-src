@@ -171,6 +171,12 @@ bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
         bTitleChanged = true;
     }
 
+    if (input.WasPressed(EAction::TOGGLE_RELIEF))
+    {
+        m_bRelief = !m_bRelief;
+        bTitleChanged = true;
+    }
+
     const auto flStep = static_cast<float>(CFrameTimer::TICK_SECONDS);
     m_flTime += flStep;
     float flLookX = 0.0F;
@@ -219,7 +225,7 @@ void CWorldViewer::Render(int iWidth, int iHeight, double dAlpha) const
     // A fixed sun.
     const SVector3 light = Normalize({0.4F, 0.3F, 0.85F});
     const SMatrix4 viewProjection = Multiply(projection, view);
-    m_renderer.Draw(viewProjection, light, m_eStyle, false, fog);
+    m_renderer.Draw(viewProjection, light, m_eStyle, false, fog, m_bRelief);
     if (m_bShowTerrain)
     {
         m_renderer.DrawLines(viewProjection, TERRAIN_GRID_COLOUR);
@@ -270,9 +276,9 @@ SFog CWorldViewer::DrawBackground(const SVector3& eye, float flAspect) const
 
 std::string CWorldViewer::GetTitle() const
 {
-    return std::format("Amber Render - {} placements - rotation {} ({}/{}) - {}{}{}{}", m_uShownPlacements,
+    return std::format("Amber Render - {} placements - rotation {} ({}/{}) - {}{}{}{}{}", m_uShownPlacements,
                        ROTATION_CONVENTIONS[m_uConvention].szName, m_uConvention + 1, ROTATION_CONVENTIONS.size(),
-                       m_eStyle == ERenderStyle::FLAT ? "flat shaded" : "textured",
+                       m_eStyle == ERenderStyle::FLAT ? "flat shaded" : "textured", m_bRelief ? "" : " - relief off",
                        m_bShowHidden ? " - with hidden objects" : "", m_bAtmosphere ? "" : " - fog off",
                        m_bShowTerrain ? " - terrain grid (flat, no heights yet)" : "");
 }

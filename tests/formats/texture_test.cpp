@@ -119,6 +119,7 @@ TEST_CASE("8 bit texels are palette numbers, pure blue is transparent")
     const std::vector<std::uint8_t> vecExpected = {0,    0,    0,    0,   0x11, 0x22, 0x33, 255,
                                                    0x44, 0x55, 0x66, 255, 0x11, 0x22, 0x33, 255};
     CHECK(image->vecRgba == vecExpected);
+    CHECK(image->vecNormals.empty());
 }
 
 TEST_CASE("16 bit texels keep the palette number in their highest bits")
@@ -134,6 +135,25 @@ TEST_CASE("16 bit texels keep the palette number in their highest bits")
     const auto image = amber::formats::DecodeTexture(directory, record, vecPixels, strError);
     REQUIRE_MESSAGE(image.has_value(), strError);
     CHECK(image->vecRgba == std::vector<std::uint8_t>{0x44, 0x55, 0x66, 255});
+}
+
+TEST_CASE("16 bit textures deliver the normals of their relief")
+{
+    const amber::formats::STextureDirectory directory = Parsed();
+    amber::formats::STextureRecord record = directory.vecRecords[0];
+    record.uWidth = 4;
+    record.uHeight = 1;
+    record.uRowPitch = 8;
+    record.uBitsPerTexel = 16;
+    // Colour 1 in the highest two bits. Flat (inclination 15, direction 48),
+    // then leaning fully (inclination 0) in the directions 0, 16 and 32.
+    const std::vector<std::uint8_t> vecPixels = {0x0F, 0x43, 0x00, 0x40, 0x00, 0x41, 0x00, 0x42};
+    std::string strError;
+    const auto image = amber::formats::DecodeTexture(directory, record, vecPixels, strError);
+    REQUIRE_MESSAGE(image.has_value(), strError);
+    const std::vector<std::uint8_t> vecExpected = {128, 128, 255, 255, 128, 255, 128, 255,
+                                                   1,   128, 128, 255, 128, 1,   128, 255};
+    CHECK(image->vecNormals == vecExpected);
 }
 
 TEST_CASE("decoding rejects records that do not fit")

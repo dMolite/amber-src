@@ -30,6 +30,11 @@ struct SImage
     // Four bytes per texel (red, green, blue, alpha), the rows in the order of
     // the file.
     std::vector<std::uint8_t> vecRgba;
+    // Empty without relief. Else four bytes per texel in the same order: the
+    // surface normal with x along the columns, y along the rows and z out of the
+    // surface, each from -1 to 1 stored as 1 to 255 with 0 at 128. The fourth
+    // byte is 255.
+    std::vector<std::uint8_t> vecNormals;
     // True if some texels are transparent.
     bool bTransparent = false;
 };
@@ -37,10 +42,11 @@ struct SImage
 // Returns the unpacked pixel data of a .spz file, or nothing and a reason.
 std::optional<std::vector<std::uint8_t>> UnpackTextureData(std::span<const std::uint8_t> data, std::string& strError);
 
-// Colour of one record. The relief information of 16 bit textures is ignored.
-// If the first palette colour is pure blue, texels using it become transparent
-// (our interpretation). Returns nothing and a reason for records that do not fit
-// the palettes or the pixel data.
+// Colour of one record, and for 16 bit textures their relief. How far a normal
+// leans is not known exactly; 6 degrees per step above the surface is our
+// estimate. If the first palette colour is pure blue, texels using it become
+// transparent (our interpretation). Returns nothing and a reason for records
+// that do not fit the palettes or the pixel data.
 std::optional<SImage> DecodeTexture(const STextureDirectory& directory, const STextureRecord& record,
                                     std::span<const std::uint8_t> pixels, std::string& strError);
 

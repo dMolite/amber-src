@@ -54,6 +54,7 @@ constexpr SBinding BINDINGS[] = {
     {"ToggleHidden", SDL_SCANCODE_H, 0, SDL_GAMEPAD_BUTTON_BACK},
     {"ToggleFog", SDL_SCANCODE_F, 0, SDL_GAMEPAD_BUTTON_RIGHT_STICK},
     {"ToggleTerrain", SDL_SCANCODE_G, 0, SDL_GAMEPAD_BUTTON_LEFT_STICK},
+    {"ToggleRelief", SDL_SCANCODE_B, 0, SDL_GAMEPAD_BUTTON_DPAD_UP},
 };
 static_assert(std::size(BINDINGS) == static_cast<std::size_t>(EAction::COUNT), "every action needs a binding");
 

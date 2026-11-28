@@ -89,6 +89,7 @@ public:
     // Removes all meshes and textures.
     void Clear();
 
+    // An image with normals is lit with them, see Draw.
     std::size_t AddTexture(const formats::SImage& image);
 
     // vecSurfaces has one entry per part of the mesh. The mesh is not drawn
@@ -100,9 +101,10 @@ public:
     void SetInstances(std::size_t uModel, const std::vector<SMatrix4>& vecTransforms);
 
     // lightDirection points from the surface towards the light. Both sides of a
-    // triangle are lit, because the winding of the models is not known.
+    // triangle are lit, because the winding of the models is not known. bRelief
+    // lights textures with normals by their relief.
     void Draw(const SMatrix4& viewProjection, const SVector3& lightDirection, ERenderStyle eStyle, bool bWireframe,
-              const SFog& fog = {}) const;
+              const SFog& fog = {}, bool bRelief = true) const;
 
     // Fills the picture with the sky. Call before Draw.
     void DrawSky(const SSkyView& sky) const;
@@ -126,6 +128,8 @@ private:
 
     GLuint m_uProgram = 0;
     std::vector<GLuint> m_vecTextures;
+    // One per texture, 0 for those without relief.
+    std::vector<GLuint> m_vecNormalTextures;
     std::vector<SModel> m_vecModels;
     GLint m_iViewProjectionLocation = -1;
     GLint m_iLightLocation = -1;
@@ -135,6 +139,7 @@ private:
     GLint m_iFogColourLocation = -1;
     GLint m_iFogHalfLocation = -1;
     GLint m_iEyeLocation = -1;
+    GLint m_iReliefLocation = -1;
 
     GLuint m_uSkyProgram = 0;
     // The sky needs no vertex data, but OpenGL wants a vertex array.

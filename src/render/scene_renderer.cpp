@@ -54,8 +54,38 @@ uniform bool uTextured;
 uniform vec3 uFogColour;
 uniform float uFogHalf;
 uniform vec3 uEye;
+uniform bool uRelief;
 layout(binding = 0) uniform sampler2D uTexture;
+layout(binding = 1) uniform sampler2D uNormals;
 out vec4 fragmentColor;
+// Brightness from a texel of the relief. surface is the normal of the surface
+// without relief, on the side that is seen.
+float ReliefLight(vec3 surface)
+{
+    // The directions in which the texture coordinates grow, from the changes of
+    // position and coordinate across the screen.
+    vec3 positionX = dFdx(vPosition);
+    vec3 positionY = dFdy(vPosition);
+    vec2 coordinateX = dFdx(vTextureCoordinate);
+    vec2 coordinateY = dFdy(vTextureCoordinate);
+    float side = sign(coordinateX.x * coordinateY.y - coordinateY.x * coordinateX.y);
+    vec3 alongU = side * (positionX * coordinateY.y - positionY * coordinateX.y);
+    vec3 alongV = side * (positionY * coordinateX.x - positionX * coordinateY.x);
+    alongU -= surface * dot(surface, alongU);
+    alongV -= surface * dot(surface, alongV);
+
+    // A light behind the surface counts like its mirror image in front of it, so
+    // that flat texels look as without relief.
+    vec3 light = uLightDirection - 2.0 * min(dot(surface, uLightDirection), 0.0) * surface;
+    // Without a usable direction the coordinates do not change here.
+    if (dot(alongU, alongU) == 0.0 || dot(alongV, alongV) == 0.0)
+    {
+        return dot(surface, light);
+    }
+    vec3 relief = (texture(uNormals, vTextureCoordinate).xyz * 255.0 - 128.0) / 127.0;
+    vec3 normal = normalize(alongU) * relief.x + normalize(alongV) * relief.y + surface * relief.z;
+    return max(dot(normalize(normal), light), 0.0);
+}
 void main()
 {
     vec3 color = uColor;
@@ -71,6 +101,13 @@ void main()
     // The change of the position across the screen gives the plane of the triangle.
     vec3 normal = uFlat ? cross(dFdx(vPosition), dFdy(vPosition)) : vNormal;
     float diffuse = abs(dot(normalize(normal), uLightDirection));
+    if (uRelief)
+    {
+        // This one always points towards the eye.
+        vec3 facing = cross(dFdx(vPosition), dFdy(vPosition));
+        vec3 surface = normalize(normal);
+        diffuse = ReliefLight(dot(surface, facing) < 0.0 ? -surface : surface);
+    }
     vec3 lit = color * (0.25 + 0.75 * diffuse);
     if (uFogHalf > 0.0)
     {
@@ -204,6 +241,24 @@ void SetVector(GLuint uProgram, const char* szName, const SVector3& value)
     gl::Uniform3f(gl::GetUniformLocation(uProgram, szName), value.flX, value.flY, value.flZ);
 }
 
+// A texture with all its smaller versions from four bytes per texel.
+GLuint CreateTexture(std::uint32_t uWidth, std::uint32_t uHeight, const std::vector<std::uint8_t>& vecTexels)
+{
+    const auto iWidth = static_cast<GLsizei>(uWidth);
+    const auto iHeight = static_cast<GLsizei>(uHeight);
+    // Down to the level with 1 x 1 texel.
+    const auto iLevels = static_cast<GLsizei>(std::bit_width(std::max(uWidth, uHeight)));
+
+    GLuint uTexture = 0;
+    gl::CreateTextures(GL_TEXTURE_2D, 1, &uTexture);
+    gl::TextureStorage2D(uTexture, iLevels, GL_RGBA8, iWidth, iHeight);
+    gl::TextureSubImage2D(uTexture, 0, 0, 0, iWidth, iHeight, GL_RGBA, GL_UNSIGNED_BYTE, vecTexels.data());
+    gl::GenerateTextureMipmap(uTexture);
+    gl::TextureParameteri(uTexture, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    gl::TextureParameteri(uTexture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    return uTexture;
+}
+
 void AddAttribute(GLuint uVertexArray, GLuint uLocation, GLint iComponents, std::size_t uOffset, GLuint uBinding)
 {
     gl::EnableVertexArrayAttrib(uVertexArray, uLocation);
@@ -254,6 +309,7 @@ bool CSceneRenderer::Create()
     m_iFogColourLocation = gl::GetUniformLocation(m_uProgram, "uFogColour");
     m_iFogHalfLocation = gl::GetUniformLocation(m_uProgram, "uFogHalf");
     m_iEyeLocation = gl::GetUniformLocation(m_uProgram, "uEye");
+    m_iReliefLocation = gl::GetUniformLocation(m_uProgram, "uRelief");
     return true;
 }
 
@@ -272,24 +328,21 @@ void CSceneRenderer::Clear()
         gl::DeleteTextures(static_cast<GLsizei>(m_vecTextures.size()), m_vecTextures.data());
         m_vecTextures.clear();
     }
+    for (const GLuint uTexture : m_vecNormalTextures)
+    {
+        if (uTexture != 0)
+        {
+            gl::DeleteTextures(1, &uTexture);
+        }
+    }
+    m_vecNormalTextures.clear();
 }
 
 std::size_t CSceneRenderer::AddTexture(const formats::SImage& image)
 {
-    const auto iWidth = static_cast<GLsizei>(image.uWidth);
-    const auto iHeight = static_cast<GLsizei>(image.uHeight);
-    // Down to the level with 1 x 1 texel.
-    const auto iLevels = static_cast<GLsizei>(std::bit_width(std::max(image.uWidth, image.uHeight)));
-
-    GLuint uTexture = 0;
-    gl::CreateTextures(GL_TEXTURE_2D, 1, &uTexture);
-    gl::TextureStorage2D(uTexture, iLevels, GL_RGBA8, iWidth, iHeight);
-    gl::TextureSubImage2D(uTexture, 0, 0, 0, iWidth, iHeight, GL_RGBA, GL_UNSIGNED_BYTE, image.vecRgba.data());
-    gl::GenerateTextureMipmap(uTexture);
-    gl::TextureParameteri(uTexture, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    gl::TextureParameteri(uTexture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-
-    m_vecTextures.push_back(uTexture);
+    m_vecTextures.push_back(CreateTexture(image.uWidth, image.uHeight, image.vecRgba));
+    m_vecNormalTextures.push_back(
+        image.vecNormals.empty() ? 0 : CreateTexture(image.uWidth, image.uHeight, image.vecNormals));
     return m_vecTextures.size() - 1;
 }
 
@@ -345,7 +398,7 @@ void CSceneRenderer::SetInstances(std::size_t uModel, const std::vector<SMatrix4
 }
 
 void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightDirection, ERenderStyle eStyle,
-                          bool bWireframe, const SFog& fog) const
+                          bool bWireframe, const SFog& fog, bool bRelief) const
 {
     gl::Enable(GL_DEPTH_TEST);
     gl::PolygonMode(GL_FRONT_AND_BACK, bWireframe ? GL_LINE : GL_FILL);
@@ -375,6 +428,12 @@ void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightD
             if (bTextured)
             {
                 gl::BindTextureUnit(0, m_vecTextures[surface.uTexture]);
+            }
+            const bool bShowRelief = bRelief && bTextured && m_vecNormalTextures[surface.uTexture] != 0;
+            gl::Uniform1i(m_iReliefLocation, bShowRelief ? 1 : 0);
+            if (bShowRelief)
+            {
+                gl::BindTextureUnit(1, m_vecNormalTextures[surface.uTexture]);
             }
             gl::DrawArraysInstanced(GL_TRIANGLES, static_cast<GLint>(model.vecParts[i].uFirstVertex),
                                     static_cast<GLsizei>(model.vecParts[i].uVertexCount), model.iInstanceCount);

@@ -103,6 +103,10 @@ bool CModelViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
     {
         m_eStyle = m_eStyle == ERenderStyle::FLAT ? ERenderStyle::TEXTURED : ERenderStyle::FLAT;
     }
+    if (input.WasPressed(EAction::TOGGLE_RELIEF))
+    {
+        m_bRelief = !m_bRelief;
+    }
 
     m_flPreviousYaw = m_flYaw;
     if (bMouseCaptured)
@@ -121,7 +125,7 @@ bool CModelViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
     m_flDistance = std::clamp(m_flDistance * (1.0F - flMoveY * ZOOM_PER_STEP), MIN_DISTANCE, MAX_DISTANCE);
 
     return input.WasPressed(EAction::NEXT_ITEM) || input.WasPressed(EAction::PREVIOUS_ITEM) ||
-           input.WasPressed(EAction::TOGGLE_TEXTURES);
+           input.WasPressed(EAction::TOGGLE_TEXTURES) || input.WasPressed(EAction::TOGGLE_RELIEF);
 }
 
 void CModelViewer::Render(int iWidth, int iHeight, double dAlpha) const
@@ -150,7 +154,7 @@ void CModelViewer::Render(int iWidth, int iHeight, double dAlpha) const
 
     // The light shines from slightly above the camera.
     const SVector3 light = Normalize(toCamera + SVector3{0.0F, 0.0F, 0.5F});
-    m_renderer.Draw(Multiply(projection, view), light, m_eStyle, m_bWireframe);
+    m_renderer.Draw(Multiply(projection, view), light, m_eStyle, m_bWireframe, {}, m_bRelief);
 }
 
 std::string CModelViewer::GetTitle() const
@@ -165,8 +169,9 @@ std::string CModelViewer::GetTitle() const
     {
         strNote = std::format(" - {} textures not shown", m_uMissingTextures);
     }
-    return std::format("Amber Render - {} ({}/{}) - {}{}", model.strName, m_uCurrent + 1, m_level.vecModels.size(),
-                       m_eStyle == ERenderStyle::FLAT ? "flat shaded" : "textured", strNote);
+    return std::format("Amber Render - {} ({}/{}) - {}{}{}", model.strName, m_uCurrent + 1, m_level.vecModels.size(),
+                       m_eStyle == ERenderStyle::FLAT ? "flat shaded" : "textured", m_bRelief ? "" : " - relief off",
+                       strNote);
 }
 
 void CModelViewer::Select(std::size_t uModel)
