@@ -92,8 +92,53 @@ Rows appear to be stored from bottom to top.
 
 - **8 bit:** each texel is a palette index.
 - **16 bit:** the highest bits are the palette index, as many as the palette
-  size needs (6 bits for 64 colours). The lower bits hold relief information for
-  bump mapping; their exact encoding is not known.
+  size needs (6 bits for 64 colours). The lower bits hold the relief for bump
+  mapping, see below.
+
+## Relief
+
+A texel of a 16 bit texture holds the direction of the surface normal as two
+angles:
+
+| Bits     | Meaning                                                           |
+|----------|-------------------------------------------------------------------|
+| 0 to 3   | I: inclination; 15 is flat, smaller values lean further           |
+| 4 to 9   | D: direction in which the normal leans, 64 steps for a full turn  |
+| 10 to 15 | palette index (64 colours)                                        |
+
+With `x` along the columns, `y` along the rows in stored order, `z` out of the
+surface, `a = D * 360 / 64` degrees and `h` the length of the part of the normal
+which lies in the surface:
+
+    normal = (-h * sin(a), h * cos(a), sqrt(1 - h * h))
+
+So D = 0 leans towards higher rows, and with the rows shown from bottom to top
+growing values turn counter-clockwise.
+
+`h` is 0 for I = 15 and grows as I gets smaller. The exact relation is not known.
+`h = cos(I * 6 degrees)` and `h = sqrt(1 - (I / 15)^2)` both agree with the data
+about equally well.
+
+Flat texels mostly have D = 48 (85 % in textures with 16 in value 8 of their
+record). With I = 15 the direction has no effect.
+
+### How this was found
+
+- Neighbouring texels show that bits 0 to 3 form a number of their own: higher
+  bits change less often, and the pattern starts again at bit 4.
+- Flat areas have I = 15 together with a few particular values of D.
+- The normals of a relief belong to a surface with heights. So the slopes around
+  every cell of 2 x 2 texels have to add up to zero. This was measured on all 10
+  levels as a remainder, where 0 means that every cell agrees. For textures with
+  64 colours and 16 in value 8 it is 0.32 with the reading above, 0.44 with D
+  turning the other way, and 0.86 with D values drawn at random.
+- Of all divisions into inclination and direction which were tried, bits 0 to 3
+  and bits 4 to 9 leave the smallest remainder.
+- This test gives the direction only up to a half turn. Which of the two is right,
+  that is whether details stand out or are sunk in, was judged by eye on relit
+  textures of two levels (screws and handles stand out).
+
+Records with 1 in value 8 hold relief in the same way.
 
 ## Finding the texture of a name
 
@@ -178,7 +223,11 @@ images of one level.
 
 ## Open questions
 
-- Encoding of the relief bits.
+- Exact inclination belonging to the values 0 to 15.
+- 16 bit textures with a palette of 256 colours (254 records). Bits 4 to 9 hold
+  the direction in them too, and the highest 6 bits as palette index give a clean
+  transparent background, while 8 bits give noise. Which colours the 6 bit index
+  selects is not known: the first 64 do not match the colour of the record.
 - Where the start values come from.
 - Why some objects use `f` = 0.0 without having the property.
 - 33 name combinations without a texture.
