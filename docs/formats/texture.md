@@ -395,6 +395,10 @@ pictures, taking colour `i` or the highest 8 bits of the texel gives noise.
 Interpretation: the upper bits were cut off when these files were written. A
 texel with `i` = 0 can then not be told apart from the transparent colour.
 
+We regard these textures as faulty data: the right colours cannot be read from
+the file, and only the two test levels have such textures. No attempt to restore
+them is planned.
+
 ## Finding the texture of a name
 
 The texture ID is a CRC32 (the common one, as in zlib) of the texture file name
@@ -414,22 +418,37 @@ The second texture does not take part.
 
 ### The value f
 
-`f` is the property `Diffuse` of a placement whose object uses the material, see
-[valuetable.md](valuetable.md). Without this property `f` is 1.0. When placements
-with different values use the same names, there is a texture for each value.
+`f` is the property `Diffuse` of a placement, see
+[valuetable.md](valuetable.md). Two kinds of placements count:
+
+- a placement whose object uses the material, and
+- a placement whose animation names the texture, see below.
+
+Without this property `f` is 1.0. When placements with different values use the
+same names, there is a texture for each value.
 
 On all levels, counted as different combinations of names per level:
 
-| Placements using the names       | Combinations | Explained by the rule |
-|----------------------------------|--------------|-----------------------|
-| with `Diffuse`                   | 2308         | 2296                  |
-| without `Diffuse`                | 10507        | 10402                 |
+| Texture found with `f` from                         | Combinations |
+|-----------------------------------------------------|--------------|
+| `Diffuse` of a placement which uses the material    | 2296         |
+| 1.0, no placement which uses it has `Diffuse`       | 10402        |
+| `Diffuse` = 0.0 of an animation                     | 84           |
+| no texture, see below                               | 33           |
 
-- The 12 combinations with `Diffuse` which the rule does not explain have no
-  texture with any of the tested values.
-- 84 combinations without `Diffuse` have a texture with `f` = 0.0 instead. Their
-  objects are not visible and are named like textures, for example of screens and
-  waterfalls. They may hold the pictures of animations.
+### Animations
+
+Some placements have text values named `Anim00`, `Anim01` and so on, which name
+textures, for example of computer screens and waterfalls. Those looked at for
+this rule also have the properties `Interval`, `Emissive` = 1.0 and `Diffuse` =
+0.0.
+
+The named textures are in slots of other objects, which are not visible, are
+named like textures and have no `Diffuse`. Interpretation: these objects only
+bring the pictures of the animation into the level.
+
+All 84 combinations which have a texture with `f` = 0.0 and no placement with
+`Diffuse` among their users are named by such an animation.
 
 The values of `f` which occur:
 
@@ -457,6 +476,19 @@ The values of `f` which occur:
 | `tijmedcover02`                     | both test levels          | 2            |
 | `pdummyred`, `parasurtest`          | `it`                      | 2            |
 
+They fall into three groups:
+
+- **Waterfall (10):** the animation which names these textures has `Anim00` to
+  `Anim04` and `Anim09` to `Anim15`, which name the pictures 00 to 04 and 08 to
+  14. Textures exist only for 00 to 04, and no animation names 05 to 07.
+  Interpretation: the tool which wrote the files stopped at the gap.
+- **Variants without bump map (11, the T-Rex and raptor names):** the same colour
+  name occurs in the level with a bump map, on other animals, and this
+  combination has a texture (`f` = 0.9). A reader can use it instead.
+- **Single names (12):** most are used only by lights, by parts whose names start
+  with `$`, by magnets or by invisible objects; `parasurtest` is used by one
+  animal.
+
 No `f` from -2 to 10 in steps of 0.01 with the start value of the level, and none
 from 0 to 10 in steps of 0.1 with another start value, gives a texture for them
 (matches occur only as often as expected by chance). Interpretation: these
@@ -473,6 +505,11 @@ value. Wrong pairs give values which hardly repeat, the right value shows up for
 every matching pair. With 24 names per level it was found 12 to 24 times and every
 other value at most 5 times. So the start value can be computed from the level
 itself.
+
+Where the values come from is not known. They were not found as numbers in the
+files, and no checksum of a text or of file data which was tried gives them,
+including every text of up to 6 characters as used in paths (matches only as
+often as expected by chance) and file times of the years 1996 to 1999.
 
 The values of the levels of the game:
 
@@ -492,8 +529,8 @@ On the 10 levels:
 - All 89013 records have this layout, all 60202 mipmap records encode their size
   in value 13.
 - Textures are found for 12782 of 12815 different texture name combinations of
-  the materials, including all with a bump map. The rule for `f` gives 12698 of
-  them, the other 84 are the cases with 0.0 above.
+  the materials, including all with a bump map. The rule for `f` gives all of
+  them, 84 through an animation.
 
 The decoding of 16 bit textures and the row order were checked by looking at the
 images of one level.
@@ -505,11 +542,7 @@ images of one level.
 - The faces of the pieces which the walk in order leaves without one, and why the
   numbers differ for some palettes.
 - What the game does with the pieces and with value 1 in value 8 while running.
-- How, if at all, the colours of the 16 bit textures with a palette of 256
-  colours were meant to be restored, see above.
-- Where the start values come from.
-- Why some objects use `f` = 0.0 without having the property.
-- 33 name combinations without a texture.
+- Where the start values come from. They can be computed from each level.
 - 11 textures of 8 bit which are reached by no name.
 - Why 6 palette IDs differ.
 - Meaning of the unknown values.
