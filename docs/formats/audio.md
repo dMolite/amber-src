@@ -77,34 +77,74 @@ The sound data starts at offset H, and the length of the block is `H + S`.
 
 - Without compression S equals U.
 - `0x0404` only occurs with one channel, `0x0808` only with two.
-- Compressed blocks have 16 bit samples. With `n = U / 2` samples (all channels
-  together), S is `(n + 1) / 2` (rounded down) plus 7 for every started group of
-  4096 samples, minus 1 to 15.
+- Compressed blocks have 16 bit samples, stored as 4 bit codes (IMA ADPCM).
 
-So a sample takes about 4 bits.
+Uncompressed data is plain PCM.
 
-The compressed data is divided into blocks of 2056 bytes for every channel, that
-is 2056 bytes with one channel and 4112 with two; the last block is shorter. Each
-block starts with 4 bytes per channel:
+### Compressed data
 
-| Size    | Meaning                          |
-|---------|----------------------------------|
-| 2       | signed value                     |
-| 1       | 0 to 88                          |
-| 1       | always 0                         |
+The sound data consists of **data blocks** of `1028 * C` bytes for C channels; the
+last one is shorter. A data block starts with one state of 4 bytes per channel:
 
-This holds for all 951 compressed sounds, at 901 + 50 first blocks and at 15071 +
-4455 further block starts.
+| Offset | Type    | Meaning                          |
+|--------|---------|----------------------------------|
+| 0      | signed 16 bit | first sample of the data block |
+| 2      | 1 byte  | step index, 0 to 88              |
+| 3      | 1 byte  | always 0                         |
 
-Interpretation: the layout is like the block header of the common IMA ADPCM
-method, a sample value and an index into its table of step sizes. Decoding with
-that method does not yet fit: with the standard tables the decoder does not arrive
-at the values of the next header, in none of the readings which were tried.
+The codes follow, 2048 per channel in a full data block. The low half of a byte
+comes first. With two channels, groups of 4 bytes (8 codes) alternate: first
+channel, second channel, and so on.
 
-How the data is decoded is not known.
+So a data block holds 2049 samples per channel: the sample of the state, and one
+sample for every code. The state of the first data block has the step index 0.
 
-Interpretation: uncompressed data is plain PCM. This has not been checked by
-playing it.
+### Decoding
+
+This is the common IMA ADPCM method. Each channel keeps a sample and a step
+index, both taken from the state. For every code:
+
+```cpp
+const std::int32_t nStep = nStepTable[nIndex];
+std::int32_t nDifference = nStep >> 3;
+if (uCode & 4) nDifference += nStep;
+if (uCode & 2) nDifference += nStep >> 1;
+if (uCode & 1) nDifference += nStep >> 2;
+nSample += (uCode & 8) ? -nDifference : nDifference;
+nSample = std::clamp(nSample, -32768, 32767);  // this is the output sample
+nIndex = std::clamp(nIndex + nIndexTable[uCode & 7], 0, 88);
+```
+
+```cpp
+const std::int32_t nIndexTable[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
+const std::int32_t nStepTable[89] =
+{
+    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45,
+    50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230,
+    253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963,
+    1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327,
+    3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442,
+    11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794,
+    32767
+};
+```
+
+The files do not show how the difference is rounded: computing it as
+`((2 * (uCode & 7) + 1) * nStep) >> 3` fits them equally well.
+
+### Size of the compressed data
+
+The unpacked data has `F = U / (2 * C)` samples per channel, in `N = F / 2049`
+data blocks (rounded up). The last one stands for `r = F - (N - 1) * 2049`
+samples, 1 to 2049. It is cut short (all divisions rounded down):
+
+| Channels | Bytes of the last data block |
+|----------|------------------------------|
+| 1        | `4 + (r - 2) / 2`            |
+| 2        | `8 + 8 * ((r - 2) / 8)`      |
+
+So the codes of the last 1 or 2 samples (two channels: 1 to 8) are not stored.
+What the game plays in their place is not known.
 
 ### Text data
 
@@ -217,6 +257,14 @@ struct STextHeader                  // only with text data
 };
 static_assert(sizeof(STextHeader) == 8);
 
+struct SChannelState                // start of a compressed data block
+{
+    std::int16_t nSample;
+    std::uint8_t uStepIndex;        // 0 to 88
+    std::uint8_t uZero;
+};
+static_assert(sizeof(SChannelState) == 4);
+
 struct SSoundMaterialRecord
 {
     std::uint32_t uFirstMaterial;
@@ -238,13 +286,21 @@ On the 4 archives (1258 entries, 1248 different IDs, 1245 sound blocks):
 - every directory entry repeats the first 36 bytes of its block,
 - every block has the magic, the value 110 and the length `H + S`,
 - all 478 blocks with text data are read exactly by the layout above,
-- all 951 compressed blocks satisfy the relation of the sizes.
+- all 940 compressed blocks satisfy the relation of the sizes.
+
+The compressed blocks hold 48219 pairs of a data block and its successor (counted
+per channel). In every pair, the step index after decoding the first one equals the
+step index stored in the second one. The sample stored there continues the decoded
+signal. Of 99.8 million decoded samples, 1765 are limited to the 16 bit range.
+
+A few sounds of both kinds, uncompressed and decoded, have been checked by
+listening to them.
 
 All 2598 table records have the flags, the zero and the slot IDs as described.
 
 ## Open questions
 
-- Decoding of the compressed sound data.
+- Rounding of the decoder, and the samples whose codes are not stored.
 - Meaning of the two floats of a directory entry.
 - Names of the other sound IDs.
 - Meaning of the values of the table, and of the three numbers without a name.
