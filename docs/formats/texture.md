@@ -76,15 +76,120 @@ IDs.
 | 4     | distance between two rows in bytes                                 |
 | 5     | bits per texel: 8 or 16                                            |
 | 6     | colour; for 8 bit textures close to the average colour             |
-| 7     | unknown                                                            |
-| 8     | unknown; 0 for 8 bit textures, mostly 16 for 16 bit textures       |
-| 9     | unknown                                                            |
+| 7     | transparency: 0, 8 or 1, see below                                 |
+| 8     | kind of a 16 bit texture: 16, 1 or 0, see below; 0 for 8 bit       |
+| 9     | flags: 0, or `0x02000000` for the texture of the occluders         |
 | 10    | number of the palette, or -1                                       |
 | 11    | unknown, probably without meaning                                  |
 | 12    | texture ID; shared by a base image and its mipmaps                 |
 | 13    | 0 for the base image. For a mipmap: width in bits 0 to 8, height in bits 10 to 18 |
 
 Textures lie side by side in the pixel data, like in an atlas.
+
+With the sizes from values 2 to 5, no byte of the unpacked data belongs to two of
+the 89013 records, and every byte which belongs to none is 0. Read with 2 bytes
+for every texel, the records would overlap.
+
+Other readings do not fit:
+
+| Reading                                       | Bytes claimed twice | Bytes not 0 left over |
+|-----------------------------------------------|---------------------|-----------------------|
+| as described                                  | 0                   | 0                     |
+| width and height swapped                      | 97 million          | 84 million            |
+| rows without gaps, row distance not used      | 217 million         | 187 million           |
+| rows going towards lower offsets              | 96 million          | 91 million            |
+
+The row distance (value 4) shows how a texture is stored:
+
+| Records                   | Row distance                          |
+|---------------------------|---------------------------------------|
+| all 45176 with 8 bit      | 512                                   |
+| 7650 with 16 bit          | 1024                                  |
+| the other 36187 of 16 bit | `2 * width`, rounded up to 4          |
+
+The 8 bit textures form pages of 512 x 256 texels, counted from offset 0: none
+crosses a line between two pages, all have sides which are powers of two, and
+more than 99 % start at a multiple of their width and of their height.
+
+The 16 bit textures with a row distance of 1024 form such pages too, but a page
+can start anywhere, at a multiple of 32 bytes, and not only at a multiple of
+1024. That is why 545 of them reach over a multiple of 1024. Tested was a grid
+of 512 x 256 texels in which every texture starts at a multiple of its width and
+of its height, with the base of the grid free:
+
+- Taken in the order of their offsets, the 7647 textures with sides which are
+  powers of two fall into 104 stretches, each with one base. 63 stretches with 20
+  or more textures hold 7389 of them.
+- The same sizes at offsets moved by chance give 3739 stretches.
+- In the large stretches, 4786 textures belong to a base which is no multiple of
+  1024.
+
+The textures with their own row distance are stored one by one.
+
+## Kinds of 16 bit textures
+
+| Value 8 | Records | Texel                    | Smaller versions     |
+|---------|---------|--------------------------|----------------------|
+| 16      | 43259   | colour index and relief  | most images have some |
+| 1       | 526     | colour index and relief  | none                 |
+| 0       | 52      | colour, without palette  | none                 |
+
+The images with 1 lie in the second pixel area, those with 0 in the first one;
+both have rows of 1024 bytes. Exactly the images with 1 have `0xFF` as the highest
+byte of value 6.
+
+### 1 against 16
+
+The value 1 goes with the property `Curved` of the placements, see
+[valuetable.md](valuetable.md). All 526 images with 1 are found by the names of a
+material. Of the images with 16, 1774 are. Counted for these:
+
+| Value 8 | Used by a placement with `Curved` = true | Not used by one |
+|---------|------------------------------------------|-----------------|
+| 1       | 511                                      | 15              |
+| 16      | 48                                       | 1726            |
+
+- 97 % of the images agree. No other truth value separates the two kinds as well.
+- Most images with 1 belong to animals (90 %) and to triangle models (90 %).
+- The 15 images with 1 and without `Curved` all belong to one object, `BrachiB`.
+- Most of the 48 images with 16 and `Curved` belong to barrels.
+
+Interpretation: 1 marks textures for surfaces which the game draws as curved ones,
+and for these it uses no smaller versions. The value follows the property closely
+but not exactly, so it may have been chosen when the files were made. What the
+game does with it is not known.
+
+## Transparency and flags
+
+The figures are taken from the base images of all 10 levels.
+
+**8 bit textures:** value 7 is 8 exactly when the texture has texels with the
+first palette colour, which is pure blue. This holds for all 10566 images: 3767
+with the value 8 have such texels, 6799 with the value 0 have none. Materials
+name a second texture (opacity map) for 3757 of the 3767, and for 5 of the
+others.
+
+**16 bit textures:** here the value does not follow from the texels, as many
+unnamed pieces have texels of the first colour outside their triangle. Among the
+textures which are found by name and have a palette:
+
+| Value 7 | Images | Texels of colour 0 | With an opacity map |
+|---------|--------|--------------------|---------------------|
+| 0       | 2236   | 6 images           | none                |
+| 8       | 40     | all                | all                 |
+| 1       | 24     | all                | all                 |
+
+The 24 images with the value 1 are teeth of dinosaurs. Another 42 images with the
+value 8 and an opacity map have no palette. How 1 differs from 8 is not known.
+
+**Value 9** is `0x02000000` for one image per level, in all 10 levels. In the
+three levels where it was looked up it belongs to the name `soccludet2.bmp`, a
+texture of surfaces which are not drawn.
+
+No sign was found that a record states how steep the relief is: the mean
+inclination is 10.6, 10.4 and 9.5 for the images with 0, 8 and 1 in value 7,
+value 9 is 0 in all 16 bit images, and value 11 is mostly the same for a whole
+level.
 
 ## Pixels
 
@@ -95,10 +200,28 @@ Rows appear to be stored from bottom to top.
   size needs (6 bits for 64 colours). The lower bits hold the relief for bump
   mapping, see below. Palettes of 256 colours are an exception, see further down.
 
+## 16 bit textures without palette
+
+The 52 records with 0 in value 8 have no palette (value 10 is -1). A texel holds
+a colour with four channels of 4 bits:
+
+| Bits     | Channel |
+|----------|---------|
+| 0 to 3   | blue    |
+| 4 to 7   | green   |
+| 8 to 11  | red     |
+| 12 to 15 | opacity |
+
+The mean of red, green and blue over all texels of an image, times 16, agrees
+with the colour in value 6: the largest difference of a channel is 7.8 on average
+and never above 14. Every other choice of three of the four groups for red, green
+and blue is far off. Drawn with the highest bits as opacity the images show
+flames and muzzle flashes.
+
 ## Relief
 
-A texel of a 16 bit texture holds the direction of the surface normal as two
-angles:
+A texel of a 16 bit texture with a palette holds the direction of the surface
+normal as two angles:
 
 | Bits     | Meaning                                                           |
 |----------|-------------------------------------------------------------------|
