@@ -45,8 +45,40 @@ public:
 private:
     // Hands the transformations of the shown placements to the renderer.
     void UpdateInstances();
-    // Hands the grid of the terrain to the renderer, if the level has one.
-    void UploadTerrainGrid();
+    // What of the terrain is drawn.
+    enum class ETerrainView
+    {
+        OFF,
+        // The approximate surface, if one could be built.
+        SURFACE,
+        // The edges of the cells, on the surface or else flat.
+        GRID,
+    };
+
+    // One version of the surface with what lies on it.
+    struct STerrainLook
+    {
+        // Numbers in the renderer: the surface and the objects laid onto it.
+        std::vector<std::size_t> vecModels;
+        std::vector<SVector3> vecLines;
+        std::string strNote;
+        // The surface itself, to find where the camera looks at it.
+        SMesh surface;
+    };
+
+    // Builds the surface and the grid of the terrain, if the level has one.
+    void UploadTerrain(CLevelUploader& uploader);
+    // Lays the flat terrain objects of the level onto the surface and adds them
+    // to look.
+    void UploadDrapedObjects(CLevelUploader& uploader, const SMesh& surface, STerrainLook& look);
+    // Hands what the current view of the terrain shows to the renderer.
+    void ApplyTerrainView();
+    // Names what lies in the middle of the view, in the log and for the title.
+    void Inspect();
+    // A line about one placement: name, position and how it lies on the surface.
+    std::string DescribePlacement(std::size_t uPlacement) const;
+    // Marks the middle of the view.
+    void DrawCrosshair(int iWidth, int iHeight) const;
     void PlaceCamera(const std::string& strObject);
     // Direction the camera looks in.
     SVector3 GetForward() const;
@@ -65,7 +97,17 @@ private:
     bool m_bShowHidden = false;
     // Fog and sky, as far as the level has them.
     bool m_bAtmosphere = true;
-    bool m_bShowTerrain = false;
+    ETerrainView m_eTerrainView = ETerrainView::OFF;
+    // The surface as computed and with the height correction. Empty if there is
+    // no surface.
+    std::vector<STerrainLook> m_vecTerrainLooks;
+    bool m_bCorrected = false;
+    // Per placement: it is a flat terrain object that the surface carries.
+    std::vector<bool> m_vecDraped;
+    // For the title if there is no surface.
+    std::string m_strTerrainNote;
+    // For the title: the result of the last inspection.
+    std::string m_strInspected;
     bool m_bRelief = true;
     std::size_t m_uSkyTexture = NO_TEXTURE;
     // Seconds since loading, moves the clouds.

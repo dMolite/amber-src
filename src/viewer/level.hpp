@@ -117,6 +117,11 @@ public:
         return m_uMissing;
     }
 
+    CSceneRenderer& GetRenderer()
+    {
+        return m_renderer;
+    }
+
     std::size_t GetTextureCount() const
     {
         return m_textureNumbers.size();

@@ -23,7 +23,9 @@ add_executable(amber_tests
   main.cpp
   math/matrix_test.cpp
   math/placement_test.cpp
-  render/mesh_data_test.cpp)
+  render/mesh_data_test.cpp
+  viewer/picking_test.cpp
+  viewer/terrain_surface_test.cpp)
 
 target_include_directories(amber_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(amber_tests PRIVATE amber_engine doctest::doctest)

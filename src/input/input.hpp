@@ -39,6 +39,8 @@ enum class EAction
     TOGGLE_FOG,
     TOGGLE_TERRAIN,
     TOGGLE_RELIEF,
+    TOGGLE_CORRECTION,
+    INSPECT,
     COUNT,
 };
 

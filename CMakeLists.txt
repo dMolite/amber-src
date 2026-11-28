@@ -64,6 +64,8 @@ add_library(amber_engine STATIC
   src/viewer/level_files.cpp
   src/viewer/level_textures.cpp
   src/viewer/model_viewer.cpp
+  src/viewer/picking.cpp
+  src/viewer/terrain_surface.cpp
   src/viewer/world_viewer.cpp)
 
 target_include_directories(amber_engine PUBLIC src)

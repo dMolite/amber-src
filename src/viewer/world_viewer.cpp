@@ -14,11 +14,16 @@
 #include "core/log.hpp"
 #include "input/input.hpp"
 #include "math/placement.hpp"
+#include "viewer/picking.hpp"
+#include "viewer/terrain_surface.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <format>
+#include <string_view>
+#include <utility>
 
 namespace amber
 {
@@ -49,6 +54,15 @@ constexpr float SKY_DRIFT_PER_WIND = 5.0F;
 // Narrows the haze above the horizon.
 constexpr float SKY_HAZE_PER_FOG = 0.45F;
 constexpr SVector3 TERRAIN_GRID_COLOUR = {0.2F, 1.0F, 0.35F};
+constexpr SVector3 TERRAIN_COLOUR = {0.42F, 0.40F, 0.28F};
+// Name part of the flat objects which, by our interpretation, belong onto the
+// terrain, and how thick one may be to count as flat.
+constexpr std::string_view TERRAIN_OBJECT_PREFIX = "trnobj";
+constexpr float FLAT_THICKNESS = 0.05F;
+// Heights above the surface of the lowest and highest of these objects.
+constexpr float LOWEST_LIFT = 0.04F;
+constexpr float HIGHEST_LIFT = 0.12F;
+constexpr SMatrix4 IDENTITY = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
 
 std::string ToLower(std::string strText)
 {
@@ -130,8 +144,8 @@ bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject
         }
     }
 
+    UploadTerrain(uploader);
     UpdateInstances();
-    UploadTerrainGrid();
     PlaceCamera(strObject);
     return true;
 }
@@ -139,6 +153,14 @@ bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject
 bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMouseX, float flMouseY)
 {
     bool bTitleChanged = false;
+    for (const EAction eAction : {EAction::TOGGLE_TERRAIN, EAction::TOGGLE_CORRECTION, EAction::TOGGLE_HIDDEN,
+                                  EAction::TOGGLE_TEXTURES, EAction::TOGGLE_FOG, EAction::TOGGLE_RELIEF})
+    {
+        if (input.WasPressed(eAction))
+        {
+            m_strInspected.clear();
+        }
+    }
     const std::size_t uCount = ROTATION_CONVENTIONS.size();
     if (input.WasPressed(EAction::NEXT_ITEM) || input.WasPressed(EAction::PREVIOUS_ITEM))
     {
@@ -167,7 +189,31 @@ bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
     }
     if (input.WasPressed(EAction::TOGGLE_TERRAIN) && m_level.terrain)
     {
-        m_bShowTerrain = !m_bShowTerrain;
+        switch (m_eTerrainView)
+        {
+            case ETerrainView::OFF:
+                m_eTerrainView = m_vecTerrainLooks.empty() ? ETerrainView::GRID : ETerrainView::SURFACE;
+                break;
+            case ETerrainView::SURFACE:
+                m_eTerrainView = ETerrainView::GRID;
+                break;
+            case ETerrainView::GRID:
+                m_eTerrainView = ETerrainView::OFF;
+                break;
+        }
+        ApplyTerrainView();
+        bTitleChanged = true;
+    }
+    if (input.WasPressed(EAction::TOGGLE_CORRECTION) && !m_vecTerrainLooks.empty())
+    {
+        m_bCorrected = !m_bCorrected;
+        ApplyTerrainView();
+        bTitleChanged = true;
+    }
+
+    if (input.WasPressed(EAction::INSPECT))
+    {
+        Inspect();
         bTitleChanged = true;
     }
 
@@ -226,9 +272,140 @@ void CWorldViewer::Render(int iWidth, int iHeight, double dAlpha) const
     const SVector3 light = Normalize({0.4F, 0.3F, 0.85F});
     const SMatrix4 viewProjection = Multiply(projection, view);
     m_renderer.Draw(viewProjection, light, m_eStyle, false, fog, m_bRelief);
-    if (m_bShowTerrain)
+    if (m_eTerrainView == ETerrainView::GRID)
     {
         m_renderer.DrawLines(viewProjection, TERRAIN_GRID_COLOUR);
+    }
+    DrawCrosshair(iWidth, iHeight);
+}
+
+void CWorldViewer::DrawCrosshair(int iWidth, int iHeight) const
+{
+    // Two small filled rectangles, which needs no shader of its own.
+    constexpr int ARM = 7;
+    gl::Enable(GL_SCISSOR_TEST);
+    gl::ClearColor(1.0F, 1.0F, 1.0F, 1.0F);
+    gl::Scissor(iWidth / 2 - ARM, iHeight / 2, 2 * ARM + 1, 1);
+    gl::Clear(GL_COLOR_BUFFER_BIT);
+    gl::Scissor(iWidth / 2, iHeight / 2 - ARM, 1, 2 * ARM + 1);
+    gl::Clear(GL_COLOR_BUFFER_BIT);
+    gl::Disable(GL_SCISSOR_TEST);
+}
+
+std::string CWorldViewer::DescribePlacement(std::size_t uPlacement) const
+{
+    const SLevelPlacement& placement = m_level.vecPlacements[uPlacement];
+    const SLevelModel& model = m_level.vecModels[placement.uModel];
+    const SMatrix4 transform =
+        PlacementMatrix(placement.position, placement.rotation, placement.flScale, ROTATION_CONVENTIONS[m_uConvention]);
+    float flLowest = placement.position.flZ;
+    float flHighest = placement.position.flZ;
+    for (const SMeshVertex& vertex : model.mesh.vecVertices)
+    {
+        const float flZ = TransformPoint(transform, vertex.position).flZ;
+        flLowest = std::min(flLowest, flZ);
+        flHighest = std::max(flHighest, flZ);
+    }
+    std::string strText = std::format("{} (placement {}) at {:.1f} {:.1f} {:.1f}, reaches from {:.1f} to {:.1f}",
+                                      model.strName, uPlacement, placement.position.flX, placement.position.flY,
+                                      placement.position.flZ, flLowest, flHighest);
+    // Both versions of the surface, whichever is shown.
+    for (std::size_t i = 0; i < m_vecTerrainLooks.size(); ++i)
+    {
+        const CMeshHeights heights(m_vecTerrainLooks[i].surface);
+        if (const auto ground = heights.Find(placement.position.flX, placement.position.flY))
+        {
+            strText += std::format(", {} {:.1f}", i == 0 ? "surface" : "corrected surface", *ground);
+        }
+    }
+    return strText;
+}
+
+void CWorldViewer::Inspect()
+{
+    const SRay ray = {m_position, GetForward()};
+    const bool bTerrain = m_eTerrainView != ETerrainView::OFF && !m_vecTerrainLooks.empty();
+
+    std::optional<float> ground;
+    if (bTerrain)
+    {
+        ground = HitMesh(m_vecTerrainLooks[m_bCorrected ? 1 : 0].surface, IDENTITY, ray);
+    }
+
+    // The nearest object in front of the surface, and the nearest one behind it,
+    // which the surface hides.
+    std::optional<std::pair<float, std::size_t>> seen;
+    std::optional<std::pair<float, std::size_t>> hidden;
+    std::vector<SBounds> vecBounds;
+    vecBounds.reserve(m_level.vecModels.size());
+    for (const SLevelModel& model : m_level.vecModels)
+    {
+        vecBounds.push_back(ComputeBounds(model.mesh.vecVertices));
+    }
+    for (std::size_t i = 0; i < m_level.vecPlacements.size(); ++i)
+    {
+        const SLevelPlacement& placement = m_level.vecPlacements[i];
+        // Objects laid onto the surface are found by the point on the surface.
+        if ((placement.bHidden && !m_bShowHidden) || (bTerrain && i < m_vecDraped.size() && m_vecDraped[i]))
+        {
+            continue;
+        }
+        const SMatrix4 transform = PlacementMatrix(placement.position, placement.rotation, placement.flScale,
+                                                   ROTATION_CONVENTIONS[m_uConvention]);
+        const SBounds& bounds = vecBounds[placement.uModel];
+        if (!PassesSphere(ray, TransformPoint(transform, bounds.center), bounds.flRadius * placement.flScale))
+        {
+            continue;
+        }
+        if (const auto distance = HitMesh(m_level.vecModels[placement.uModel].mesh, transform, ray))
+        {
+            auto& best = !ground || *distance <= *ground ? seen : hidden;
+            if (!best || *distance < best->first)
+            {
+                best = std::make_pair(*distance, i);
+            }
+        }
+    }
+
+    m_strInspected.clear();
+    if (seen)
+    {
+        const std::string strText = DescribePlacement(seen->second);
+        LogInfo("Inspect: {}", strText);
+        m_strInspected = strText;
+    }
+    else if (ground)
+    {
+        const SVector3 point = ray.origin + ray.direction * *ground;
+        // The flat objects which lie on this point of the surface.
+        std::string strLaid;
+        const SRay down = {{point.flX, point.flY, 100000.0F}, {0.0F, 0.0F, -1.0F}};
+        for (std::size_t i = 0; i < m_vecDraped.size(); ++i)
+        {
+            const SLevelPlacement& placement = m_level.vecPlacements[i];
+            if (!m_vecDraped[i])
+            {
+                continue;
+            }
+            const SMatrix4 transform = PlacementMatrix(placement.position, placement.rotation, placement.flScale,
+                                                       ROTATION_CONVENTIONS.front());
+            if (HitMesh(m_level.vecModels[placement.uModel].mesh, transform, down))
+            {
+                strLaid += (strLaid.empty() ? "" : ", ") + m_level.vecModels[placement.uModel].strName;
+            }
+        }
+        m_strInspected = std::format("surface at {:.1f} {:.1f} {:.1f}{}{}", point.flX, point.flY, point.flZ,
+                                     strLaid.empty() ? "" : ", lying there: ", strLaid);
+        LogInfo("Inspect: {}", m_strInspected);
+    }
+    else
+    {
+        m_strInspected = "nothing in the middle of the view";
+        LogInfo("Inspect: {}", m_strInspected);
+    }
+    if (hidden)
+    {
+        LogInfo("Inspect: behind the surface: {}", DescribePlacement(hidden->second));
     }
 }
 
@@ -276,21 +453,149 @@ SFog CWorldViewer::DrawBackground(const SVector3& eye, float flAspect) const
 
 std::string CWorldViewer::GetTitle() const
 {
+    std::string strTerrain;
+    if (m_eTerrainView != ETerrainView::OFF)
+    {
+        const std::string& strNote =
+            m_vecTerrainLooks.empty() ? m_strTerrainNote : m_vecTerrainLooks[m_bCorrected ? 1 : 0].strNote;
+        strTerrain = (m_eTerrainView == ETerrainView::GRID ? " - terrain grid " : " - terrain ") + strNote;
+    }
+    if (!m_strInspected.empty())
+    {
+        // In front, as long titles are cut off.
+        return std::format("{} - Amber Render", m_strInspected);
+    }
     return std::format("Amber Render - {} placements - rotation {} ({}/{}) - {}{}{}{}{}", m_uShownPlacements,
                        ROTATION_CONVENTIONS[m_uConvention].szName, m_uConvention + 1, ROTATION_CONVENTIONS.size(),
                        m_eStyle == ERenderStyle::FLAT ? "flat shaded" : "textured", m_bRelief ? "" : " - relief off",
-                       m_bShowHidden ? " - with hidden objects" : "", m_bAtmosphere ? "" : " - fog off",
-                       m_bShowTerrain ? " - terrain grid (flat, no heights yet)" : "");
+                       m_bShowHidden ? " - with hidden objects" : "", m_bAtmosphere ? "" : " - fog off", strTerrain);
 }
 
-void CWorldViewer::UploadTerrainGrid()
+void CWorldViewer::ApplyTerrainView()
+{
+    for (std::size_t i = 0; i < m_vecTerrainLooks.size(); ++i)
+    {
+        const bool bShown = m_eTerrainView != ETerrainView::OFF && i == (m_bCorrected ? 1U : 0U);
+        for (const std::size_t uModel : m_vecTerrainLooks[i].vecModels)
+        {
+            m_renderer.SetInstances(uModel, bShown ? std::vector<SMatrix4>{IDENTITY} : std::vector<SMatrix4>{});
+        }
+        if (bShown)
+        {
+            // The surface stays under the grid, so that its lines are readable.
+            m_renderer.SetLines(m_vecTerrainLooks[i].vecLines);
+        }
+    }
+    // The laid objects replace their flat copies.
+    UpdateInstances();
+}
+
+void CWorldViewer::UploadDrapedObjects(CLevelUploader& uploader, const SMesh& surface, STerrainLook& look)
+{
+    struct SFlatObject
+    {
+        std::size_t uPlacement;
+        SMatrix4 transform;
+        float flArea;
+    };
+    std::vector<SFlatObject> vecObjects;
+    for (std::size_t i = 0; i < m_level.vecPlacements.size(); ++i)
+    {
+        const SLevelPlacement& placement = m_level.vecPlacements[i];
+        const SLevelModel& model = m_level.vecModels[placement.uModel];
+        if (placement.bHidden || !ToLower(model.strName).starts_with(TERRAIN_OBJECT_PREFIX))
+        {
+            continue;
+        }
+        const SMatrix4 transform =
+            PlacementMatrix(placement.position, placement.rotation, placement.flScale, ROTATION_CONVENTIONS.front());
+        SVector3 low = TransformPoint(transform, model.mesh.vecVertices.front().position);
+        SVector3 high = low;
+        for (const SMeshVertex& vertex : model.mesh.vecVertices)
+        {
+            const SVector3 point = TransformPoint(transform, vertex.position);
+            low = {std::min(low.flX, point.flX), std::min(low.flY, point.flY), std::min(low.flZ, point.flZ)};
+            high = {std::max(high.flX, point.flX), std::max(high.flY, point.flY), std::max(high.flZ, point.flZ)};
+        }
+        if (high.flZ - low.flZ < FLAT_THICKNESS)
+        {
+            vecObjects.push_back({i, transform, (high.flX - low.flX) * (high.flY - low.flY)});
+        }
+    }
+    // How the game orders overlapping ones is not known; here small ones lie on
+    // top of large ones.
+    std::stable_sort(vecObjects.begin(), vecObjects.end(),
+                     [](const SFlatObject& a, const SFlatObject& b) { return a.flArea > b.flArea; });
+
+    m_vecDraped.assign(m_level.vecPlacements.size(), false);
+    std::vector<std::vector<SDrapedInstance>> vecInstances(m_level.vecModels.size());
+    for (std::size_t i = 0; i < vecObjects.size(); ++i)
+    {
+        const float flShare = static_cast<float>(i) / static_cast<float>(vecObjects.size());
+        const std::size_t uPlacement = vecObjects[i].uPlacement;
+        m_vecDraped[uPlacement] = true;
+        vecInstances[m_level.vecPlacements[uPlacement].uModel].push_back(
+            {vecObjects[i].transform, LOWEST_LIFT + (HIGHEST_LIFT - LOWEST_LIFT) * flShare});
+    }
+
+    const CMeshHeights ground(surface);
+    for (std::size_t i = 0; i < vecInstances.size(); ++i)
+    {
+        if (vecInstances[i].empty())
+        {
+            continue;
+        }
+        const SLevelModel& model = m_level.vecModels[i];
+        const SLevelModel draped{model.strName, DrapeMesh(model.mesh, vecInstances[i], ground), model.vecSlots,
+                                 model.bHasMapping};
+        look.vecModels.push_back(uploader.Add(draped));
+    }
+}
+
+void CWorldViewer::UploadTerrain(CLevelUploader& uploader)
 {
     if (!m_level.terrain)
     {
         return;
     }
-    // The heights are not known yet. The middle height of the placements puts
-    // the grid close to where most of them stand.
+    std::vector<SVector3> vecPlants;
+    for (const SLevelPlacement& placement : m_level.vecPlacements)
+    {
+        const SLevelModel& model = m_level.vecModels[placement.uModel];
+        if (IsGroundPlant(model.strName))
+        {
+            const SMatrix4 transform = PlacementMatrix(placement.position, placement.rotation, placement.flScale,
+                                                       ROTATION_CONVENTIONS.front());
+            vecPlants.push_back(FindFootPoint(model.mesh, placement.position, transform));
+        }
+    }
+    std::string strError;
+    const auto surface = BuildTerrainSurface(*m_level.terrain, SelectGroundMarks(vecPlants), strError);
+    if (surface)
+    {
+        const std::array<const SMesh*, 2> meshes = {&surface->mesh, &surface->correctedMesh};
+        for (std::size_t i = 0; i < meshes.size(); ++i)
+        {
+            STerrainLook look;
+            look.vecModels.push_back(uploader.GetRenderer().AddModel(*meshes[i], {{TERRAIN_COLOUR, NO_TEXTURE}}));
+            look.vecLines = i == 0 ? surface->vecLines : surface->vecCorrectedLines;
+            look.surface = *meshes[i];
+            look.strNote = i == 0 ? std::format("(approximation, {} plant marks, off by {:.1f})", surface->uMarks,
+                                                surface->flError)
+                                  : std::format("(height correction from the plants on, off by {:.1f} at them)",
+                                                surface->flCorrectedError);
+            UploadDrapedObjects(uploader, *meshes[i], look);
+            LogInfo("Terrain surface {}: {} triangles, {} models laid onto it", look.strNote,
+                    meshes[i]->vecVertices.size() / 3, look.vecModels.size() - 1);
+            m_vecTerrainLooks.push_back(std::move(look));
+        }
+        return;
+    }
+    LogWarning("No terrain surface: {}", strError);
+    m_strTerrainNote = "(flat, too few plant marks for heights)";
+
+    // Without a surface the middle height of the placements puts the grid close
+    // to where most of them stand.
     std::vector<float> vecZ;
     vecZ.reserve(m_level.vecPlacements.size());
     for (const SLevelPlacement& placement : m_level.vecPlacements)
@@ -308,6 +613,12 @@ void CWorldViewer::UpdateInstances()
     {
         if (placement.bHidden && !m_bShowHidden)
         {
+            continue;
+        }
+        const auto uPlacement = static_cast<std::size_t>(&placement - m_level.vecPlacements.data());
+        if (m_eTerrainView != ETerrainView::OFF && uPlacement < m_vecDraped.size() && m_vecDraped[uPlacement])
+        {
+            ++m_uShownPlacements;
             continue;
         }
         vecTransforms[placement.uModel].push_back(PlacementMatrix(
