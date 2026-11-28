@@ -93,7 +93,7 @@ Rows appear to be stored from bottom to top.
 - **8 bit:** each texel is a palette index.
 - **16 bit:** the highest bits are the palette index, as many as the palette
   size needs (6 bits for 64 colours). The lower bits hold the relief for bump
-  mapping, see below.
+  mapping, see below. Palettes of 256 colours are an exception, see further down.
 
 ## Relief
 
@@ -104,7 +104,7 @@ angles:
 |----------|-------------------------------------------------------------------|
 | 0 to 3   | I: inclination; 15 is flat, smaller values lean further           |
 | 4 to 9   | D: direction in which the normal leans, 64 steps for a full turn  |
-| 10 to 15 | palette index (64 colours)                                        |
+| 10 to 15 | palette index (64 colours; for 256 colours see below)             |
 
 With `x` along the columns, `y` along the rows in stored order, `z` out of the
 surface, `a = D * 360 / 64` degrees and `h` the length of the part of the normal
@@ -139,6 +139,32 @@ record). With I = 15 the direction has no effect.
   textures of two levels (screws and handles stand out).
 
 Records with 1 in value 8 hold relief in the same way.
+
+## 16 bit textures with 256 colours
+
+`testscene` and `testscnnght` have 254 records of 16 bit textures whose palette
+has 256 colours. Their texels are built like the others: relief in bits 0 to 9,
+6 bits above it. 6 bits cannot select one of 256 colours. They hold the **lower 6
+bits of the palette index**; the upper 2 bits are not stored in the texel. So a
+texel stands for one of the colours `i`, `i + 64`, `i + 128` and `i + 192`.
+
+This was found with other levels, which hold textures of the same size with the
+same bits 0 to 9, but with 64 colours. That was the case for 82 of the 103 base
+textures. Compared with the colours there (differences summed over red, green and
+blue, per texel):
+
+| Choice from the palette of 256 colours       | Mean difference |
+|----------------------------------------------|-----------------|
+| the best of all colours                      | 13              |
+| the best of the four colours named above     | 18 to 19        |
+| the same with a random value in place of `i` | 81              |
+
+The closest of all 256 colours has `i` as its lower 6 bits in 41 % of the texels;
+by chance it would be about 2 %. Taking the best of the four colours gives clean
+pictures, taking colour `i` or the highest 8 bits of the texel gives noise.
+
+Interpretation: the upper bits were cut off when these files were written. A
+texel with `i` = 0 can then not be told apart from the transparent colour.
 
 ## Finding the texture of a name
 
@@ -224,10 +250,8 @@ images of one level.
 ## Open questions
 
 - Exact inclination belonging to the values 0 to 15.
-- 16 bit textures with a palette of 256 colours (254 records). Bits 4 to 9 hold
-  the direction in them too, and the highest 6 bits as palette index give a clean
-  transparent background, while 8 bits give noise. Which colours the 6 bit index
-  selects is not known: the first 64 do not match the colour of the record.
+- How, if at all, the colours of the 16 bit textures with a palette of 256
+  colours were meant to be restored, see above.
 - Where the start values come from.
 - Why some objects use `f` = 0.0 without having the property.
 - 33 name combinations without a texture.
