@@ -33,7 +33,7 @@ header) and one from offset `0x600000`.
 | Value | Meaning                                                   |
 |-------|-----------------------------------------------------------|
 | 0     | always `0x130`, matching the `130` in the file names; probably the format version |
-| 1     | unknown, always 16                                        |
+| 1     | unknown, always 16, see below                             |
 | 2     | offset of the records                                     |
 | 3     | number of records                                         |
 | 4     | offset of the palettes, always 32                         |
@@ -42,6 +42,11 @@ header) and one from offset `0x600000`.
 | 7     | used length of the first pixel area                       |
 
 The file ends after the records: `offset + 56 * number`.
+
+What value 1 means cannot be tested with these files, as it is the same in all of
+them. The offsets of the pixels are multiples of 8 for the 8 bit textures, of 16
+for the 16 bit textures with rows of 1024 bytes and of 32 for those with their
+own row distance; nothing shows that the value means one of these.
 
 ## Palettes
 
@@ -340,6 +345,17 @@ IDs fits neither a CRC32 of a text with the level folder in it, as for the names
 of textures, nor a CRC32 which starts from the ID of the texture, of the geometry
 or of the mapping.
 
+The IDs behave like random numbers:
+
+- Over all 15893 pieces, every bit is set in 49.0 % to 50.8 % of the IDs.
+- No difference between neighbours in the directory, or between a piece and its
+  texture, comes back in a way which would show a rule.
+- Take a CRC32 of a part for the object or level, followed by a part of fixed
+  length for the face. Then the XOR of the two IDs is the same for all faces of a
+  pair of objects or levels. Between objects of one level (3788 faces compared)
+  and between levels (2361 faces), no XOR comes back for the same pair. So the
+  IDs are not built like this.
+
 ### Relief of a piece
 
 The colour index of a piece is copied, the relief is not. It holds the normal in
@@ -539,7 +555,9 @@ itself.
 Where the values come from is not known. They were not found as numbers in the
 files, and no checksum of a text or of file data which was tried gives them,
 including every text of up to 6 characters as used in paths (matches only as
-often as expected by chance) and file times of the years 1996 to 1999.
+often as expected by chance) and file times of the years 1996 to 1999. Nor does
+any combination of up to four parts taken from the paths in the scene files, the
+level names, file endings and separators give one of them.
 
 The values of the levels of the game:
 
@@ -651,5 +669,6 @@ None of these keeps a reader from finding or decoding a texture.
 
 - How the texture IDs of the pieces are formed.
 - What the game does with the pieces and with value 1 in value 8 while running.
+  To be compared with the original game once the engine can show these surfaces.
 - Where the start values come from. They can be computed from each level.
 - Meaning of the unknown values.
