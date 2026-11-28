@@ -30,8 +30,7 @@ namespace amber::formats
 namespace
 {
 
-// The game starts writing the window here. What the window holds before is not
-// known; only a few matches read it.
+// The data expects writing to start at this position, in a window filled with 0.
 constexpr SLzssWindow WINDOW = {4078, 0};
 // Far above the largest texture of the original files.
 constexpr std::uint32_t MAX_EDGE = 4096;
@@ -63,8 +62,8 @@ std::string ToLower(std::string_view strText)
 constexpr unsigned INCLINATION_MASK = 0x0F;
 constexpr unsigned DIRECTION_SHIFT = 4;
 constexpr unsigned DIRECTION_COUNT = 64;
-// Height of the normal above the surface per step of the inclination. The exact
-// relation is not known; with this one 15 steps are upright.
+// Height of the normal above the surface per step of the inclination: 6 degrees,
+// so 15 steps are upright.
 constexpr float RADIANS_PER_INCLINATION = std::numbers::pi_v<float> / 30.0F;
 
 // A component of a normal, -1 to 1, as a byte.

@@ -42,11 +42,10 @@ struct SImage
 // Returns the unpacked pixel data of a .spz file, or nothing and a reason.
 std::optional<std::vector<std::uint8_t>> UnpackTextureData(std::span<const std::uint8_t> data, std::string& strError);
 
-// Colour of one record, and for 16 bit textures their relief. How far a normal
-// leans is not known exactly; 6 degrees per step above the surface is our
-// estimate. If the first palette colour is pure blue, texels using it become
-// transparent (our interpretation). Returns nothing and a reason for records
-// that do not fit the palettes or the pixel data.
+// Colour of one record, and for 16 bit textures their relief. If the first
+// palette colour is pure blue, texels using it become transparent (our
+// interpretation). Returns nothing and a reason for records that do not fit the
+// palettes or the pixel data.
 std::optional<SImage> DecodeTexture(const STextureDirectory& directory, const STextureRecord& record,
                                     std::span<const std::uint8_t> pixels, std::string& strError);
 

@@ -17,9 +17,10 @@ The first value is the size of the unpacked data. The rest is LZSS:
 - Window position of a match: `a | (b & 0xF0) << 4`. Length: `(b & 0x0F) + 3`.
 - The window has 4096 bytes. Writing starts at position 4078.
 
-A few matches (at most some hundred bytes per file) read parts of the window
-that have not been written yet. Which value the window is filled with is not
-known.
+Some matches read parts of the window that have not been written yet. The window
+is filled with 0: counting also the later copies of such bytes, 228224 bytes of
+the 10 levels depend on this value. 34303 of them, in three levels, belong to no
+texture, and all other bytes which belong to no texture are 0 (see below).
 
 This differs from the SZDD packing of `.grf` files, which starts at another
 window position.
@@ -63,7 +64,12 @@ colour.
 
 The ID is derived from the colours: for 182 of 188 palettes it is
 `(XOR of colours 1 to N-1) << 2`, XOR colour 0. Equal colour tables have equal
-IDs.
+IDs. Each of the 6 other palettes is used by one 8 bit texture, and no
+contiguous range of its colours gives its ID in this way.
+
+The value behind the colours takes 22 different values on all levels, 79 times
+`0xBAADF00D`, a common filler of memory which was never written. It probably has
+no meaning.
 
 ## Records (56 bytes)
 
@@ -154,10 +160,13 @@ material. Of the images with 16, 1774 are. Counted for these:
 - The 15 images with 1 and without `Curved` all belong to one object, `BrachiB`.
 - Most of the 48 images with 16 and `Curved` belong to barrels.
 
-Interpretation: 1 marks textures for surfaces which the game draws as curved ones,
-and for these it uses no smaller versions. The value follows the property closely
-but not exactly, so it may have been chosen when the files were made. What the
-game does with it is not known.
+Faces with an image of value 1 have textures of their own in the file, see
+[Pieces for single faces](#pieces-for-single-faces).
+
+Interpretation: 1 marks textures for surfaces which the game draws as curved
+ones, with the help of these pieces. The value follows the property closely but
+not exactly, so it may have been chosen when the files were made. What the game
+does with the value and the pieces while running was not observed.
 
 ## Transparency and flags
 
@@ -180,16 +189,24 @@ textures which are found by name and have a palette:
 | 1       | 24     | all                | all                 |
 
 The 24 images with the value 1 are teeth of dinosaurs. Another 42 images with the
-value 8 and an opacity map have no palette. How 1 differs from 8 is not known.
+value 8 and an opacity map have no palette.
+
+The values 1 and 8 go with the kind of the texture in value 8 of the record:
+
+| Value 7 | With 1 in value 8 | With 16 in value 8 | With 0 in value 8 |
+|---------|-------------------|--------------------|-------------------|
+| 1       | 24                | 0                  | 0                 |
+| 8       | 0                 | 40                 | 42                |
+
+[Pieces](#pieces-for-single-faces) cut from an image with 1 in value 7 have 8
+(116 pieces compared), pieces cut from an image with 0 have 0.
+
+Interpretation: 1 and 8 both mark a texture with transparent parts, and 1 is used
+for the images with 1 in value 8.
 
 **Value 9** is `0x02000000` for one image per level, in all 10 levels. In the
 three levels where it was looked up it belongs to the name `soccludet2.bmp`, a
 texture of surfaces which are not drawn.
-
-No sign was found that a record states how steep the relief is: the mean
-inclination is 10.6, 10.4 and 9.5 for the images with 0, 8 and 1 in value 7,
-value 9 is 0 in all 16 bit images, and value 11 is mostly the same for a whole
-level.
 
 ## Pixels
 
@@ -225,7 +242,7 @@ normal as two angles:
 
 | Bits     | Meaning                                                           |
 |----------|-------------------------------------------------------------------|
-| 0 to 3   | I: inclination; 15 is flat, smaller values lean further           |
+| 0 to 3   | I: inclination; the normal leans by `(15 - I) * 6` degrees        |
 | 4 to 9   | D: direction in which the normal leans, 64 steps for a full turn  |
 | 10 to 15 | palette index (64 colours; for 256 colours see below)             |
 
@@ -238,9 +255,9 @@ which lies in the surface:
 So D = 0 leans towards higher rows, and with the rows shown from bottom to top
 growing values turn counter-clockwise.
 
-`h` is 0 for I = 15 and grows as I gets smaller. The exact relation is not known.
-`h = cos(I * 6 degrees)` and `h = sqrt(1 - (I / 15)^2)` both agree with the data
-about equally well.
+`h = sin((15 - I) * 6 degrees)`, which is the same as `cos(I * 6 degrees)`. So
+I = 15 is flat and I = 0 lies in the surface. How this was measured is described
+under [Pieces for single faces](#pieces-for-single-faces).
 
 Flat texels mostly have D = 48 (85 % in textures with 16 in value 8 of their
 record). With I = 15 the direction has no effect.
@@ -257,11 +274,100 @@ record). With I = 15 the direction has no effect.
   turning the other way, and 0.86 with D values drawn at random.
 - Of all divisions into inclination and direction which were tried, bits 0 to 3
   and bits 4 to 9 leave the smallest remainder.
-- This test gives the direction only up to a half turn. Which of the two is right,
-  that is whether details stand out or are sunk in, was judged by eye on relit
-  textures of two levels (screws and handles stand out).
+- This test gives the direction only up to a half turn, that is it does not tell
+  whether details stand out or are sunk in. This was first judged by eye on relit
+  textures of two levels (screws and handles stand out) and then measured with
+  the pieces.
 
 Records with 1 in value 8 hold relief in the same way.
+
+## Pieces for single faces
+
+15893 base textures of 16 bit are reached by no name. They have 16 in value 8, a
+row distance of their own, and most have sides which are not powers of two. Each
+shows one face of a model: the part of a texture inside the outline given by the
+texture coordinates of the face, with colour 0 around it (seen on pictures of the
+pieces of one level).
+
+### Which faces
+
+- The pieces belong to faces whose texture has 1 in value 8. A piece has the same
+  palette as that texture, and no palette of a piece lacks such faces.
+- In the order of the `.pid` records, the pieces of a palette follow the order of
+  the models in the container and of their faces. For three models, the mean
+  brightness of the pieces and of the texture parts of the faces, both taken in
+  this order, correlates with 0.94 to 0.99.
+- The numbers of pieces and of such faces are equal for 20 of 33 palettes, counted
+  per level; in total there are 15893 pieces and 16650 faces. Walking through both
+  lists and allowing 2 to 8 texels between the side of a piece and the extent of
+  the texture coordinates, 14977 pieces (94 %) find a face. The others were not
+  examined one by one.
+
+### Size and place
+
+With `u` and `v` as the texture coordinates of the face in texels of its texture:
+
+    width  = floor(max u) - floor(min u) + 5
+    height = floor(max v) - floor(min v) + 5
+
+Texel (0, 0) of the piece corresponds to texel
+`(floor(min u) - 2, floor(min v) - 2)` of the texture.
+
+This was checked on 4800 pairs, taken from palettes where the numbers of pieces
+and of faces with different texture coordinates are equal: both sides are exact
+for 98.3 %, and in 4737 pairs at least 99 % of the texels of the piece have the
+colour index of the texture. Some very narrow faces have a piece of 5 x 5 texels
+instead.
+
+### Relief of a piece
+
+The colour index of a piece is copied, the relief is not. It holds the normal in
+the frame of the model: the relief of the texture put on the normals of the
+corners, interpolated over the face. The normal is stored relative to one of the
+six directions of the coordinate axes, the one closest to the normal of the face.
+I is the angle to this direction as above. With `a = D * 360 / 64` and
+`h = sin((15 - I) * 6 degrees)`, the two other parts of the normal are:
+
+| Axis    | Parts                                |
+|---------|--------------------------------------|
+| +z, -z  | (x, y) = (-h * sin(a), h * cos(a))   |
+| +y      | (x, z) = (-h * sin(a), h * cos(a))   |
+| -y      | (x, z) = (-h * sin(a), -h * cos(a))  |
+| +x      | (y, z) = (h * cos(a), -h * sin(a))   |
+| -x      | (y, z) = (h * cos(a), h * sin(a))    |
+
+The third part lies along the axis.
+
+### The inclination, measured with the pieces
+
+Where a texture is flat (I = 15), the piece holds the normal of the model alone,
+which is known from the geometry. For 317497 such texels, the angle between this
+normal and the axis was grouped by the I of the piece. Nothing is fitted here.
+
+| I  | Median angle | (15 - I) * 6 | I | Median angle | (15 - I) * 6 |
+|----|--------------|--------------|---|--------------|--------------|
+| 15 | 2.0          | 0            | 7 | 48.5         | 48           |
+| 14 | 6.5          | 6            | 6 | 52.8         | 54           |
+| 13 | 13.2         | 12           | 5 | 58.8         | 60           |
+| 12 | 19.1         | 18           | 4 | 66.0         | 66           |
+| 11 | 24.8         | 24           | 3 | 71.2         | 72           |
+| 10 | 30.5         | 30           | 2 | 76.8         | 78           |
+| 9  | 35.8         | 36           | 1 | 82.8         | 84           |
+| 8  | 41.9         | 42           | 0 | 87.3         | 90           |
+
+For texels of a texture which are not flat, its relief was turned onto the
+interpolated normal (columns and rows giving the directions in the surface) and
+compared with the normal stored in the piece, on 130750 texels:
+
+| Reading of the relief of the texture    | Median difference in degrees |
+|-----------------------------------------|------------------------------|
+| as described                            | 7.2                          |
+| `h = (15 - I) / 15`                     | 12.7                         |
+| `h = sqrt(1 - (I / 15)^2)`              | 19.0                         |
+| relief left out                         | 22.5                         |
+| direction turned by a half turn         | 42.1                         |
+| mirrored along the columns              | 25.3                         |
+| mirrored along the rows                 | 23.7                         |
 
 ## 16 bit textures with 256 colours
 
@@ -337,6 +443,28 @@ The values of `f` which occur:
 | 0.2  | 13           |
 | 0.3  | 3            |
 
+### Combinations without a texture
+
+33 combinations have no texture:
+
+| Names (shortened)                   | Level                     | Combinations |
+|-------------------------------------|---------------------------|--------------|
+| waterfall 05 to 14                  | `jr`                      | 10           |
+| `abrntrex06` to `11`                | `it`                      | 6            |
+| `araptor07` to `10` and `15`        | `testscnnght`             | 5            |
+| `r2`                                | four levels               | 4            |
+| `ptranqrifle...dr01`                | `ij`, `lab`               | 4            |
+| `tijmedcover02`                     | both test levels          | 2            |
+| `pdummyred`, `parasurtest`          | `it`                      | 2            |
+
+No `f` from -2 to 10 in steps of 0.01 with the start value of the level, and none
+from 0 to 10 in steps of 0.1 with another start value, gives a texture for them
+(matches occur only as often as expected by chance). Interpretation: these
+textures are missing from the files.
+
+In `it`, `pmapbase_off_01t2.bmp` and `pmapbase_on_01t2.bmp` have textures with
+`f` = 1.0 although no material of an object uses these names.
+
 ### Start values
 
 CRC32 can be computed backwards. For a texture without bump map, each pair of an
@@ -372,12 +500,16 @@ images of one level.
 
 ## Open questions
 
-- Exact inclination belonging to the values 0 to 15.
+- How the texture IDs of the pieces are formed. No rule was found which derives
+  them from the face, its texture or its names.
+- The faces of the pieces which the walk in order leaves without one, and why the
+  numbers differ for some palettes.
+- What the game does with the pieces and with value 1 in value 8 while running.
 - How, if at all, the colours of the 16 bit textures with a palette of 256
   colours were meant to be restored, see above.
 - Where the start values come from.
 - Why some objects use `f` = 0.0 without having the property.
 - 33 name combinations without a texture.
-- Many textures are not reached by any name. Most of them have sizes that are not
-  powers of two.
+- 11 textures of 8 bit which are reached by no name.
+- Why 6 palette IDs differ.
 - Meaning of the unknown values.
