@@ -107,6 +107,54 @@ ends 7 to 27 bits later. These bits are 0, or the end of the 16 bit pattern
 
 Interpretation: the lengths serve to skip parts of the tree when reading.
 
+### Structures
+
+The file is a bit stream, so these structures cannot be laid over its bytes. They
+show the values which a reader obtains, in the order of the stream.
+
+```cpp
+struct STerrainHeader               // 720 bits
+{
+    std::uint16_t uVersion;         // 16 bits: 1001
+    std::uint32_t uNodeCount;       // 32 bits
+    std::uint32_t uCornerCount;     // 32 bits
+    std::uint32_t uUnknownCount;    // 32 bits
+
+    // 19 values of 32 bits, bytes in the order described above
+    std::uint32_t uZero[2];
+    std::uint32_t uGridSize[2];     // N
+    float         flMinX;
+    float         flMinY;
+    float         flWidth;
+    float         flHeight;
+    float         flStep;           // s
+    float         flMinXAgain;
+    float         flStepAgain;
+    float         flMinYAgain;
+    float         flInverseStepX;
+    float         flOffsetX;        // -x0 / s
+    float         flInverseStepY;
+    float         flOffsetY;        // -y0 / s
+    float         flInverseHeightStep;
+    float         flHeightStep;     // zs
+    float         flHeightRatio;    // zs / s
+};
+
+struct STreeNode
+{
+    bool          bDivided;         // 1 bit; nothing follows if false
+    std::uint32_t uLength;          // w bits
+    unsigned      uShrink;          // z: zeros before a 1
+    std::uint32_t uValue0;          // m bits
+    std::uint32_t uValue1;          // m bits
+    bool          bUnknownA;        // 1 bit
+    std::uint32_t uValue2;          // m bits
+    bool          bUnknownB;        // 1 bit
+    std::uint32_t uValue3;          // m bits
+    // four child nodes
+};
+```
+
 ### Cells and corner points
 
 The root stands for the whole area, and the four children of a node for the four

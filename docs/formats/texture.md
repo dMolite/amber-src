@@ -520,6 +520,86 @@ The values of the levels of the game:
 | `testscene`                  | `0x3B35A2F8` |
 | `testscnnght`                | `0xEF107591` |
 
+## Structures
+
+The structures illustrate the layout; they are not the types of the engine. All
+values are little-endian and follow each other without padding.
+
+```cpp
+struct SPixelFileHeader             // start of the .spz file
+{
+    std::uint32_t uUnpackedSize;
+    // LZSS data
+};
+static_assert(sizeof(SPixelFileHeader) == 4);
+
+struct SDirectoryHeader             // start of the .pid file
+{
+    std::uint32_t uVersion;         // 0x130
+    std::uint32_t uUnknown;         // 16
+    std::uint32_t uRecordOffset;
+    std::uint32_t uRecordCount;
+    std::uint32_t uPaletteOffset;   // 32
+    std::uint32_t uPaletteCount;
+    std::uint32_t uSecondAreaStart; // 0x600000
+    std::uint32_t uFirstAreaLength;
+};
+static_assert(sizeof(SDirectoryHeader) == 32);
+
+struct SPaletteHeader
+{
+    std::uint32_t uSize;            // 16 + 4 * N
+    std::uint32_t uColourCount;     // N
+    std::uint32_t uPaletteId;
+    // SColour colours[N];
+    // std::uint32_t uUnknown;
+};
+static_assert(sizeof(SPaletteHeader) == 12);
+
+struct SColour
+{
+    std::uint8_t uBlue;
+    std::uint8_t uGreen;
+    std::uint8_t uRed;
+    std::uint8_t uZero;
+};
+static_assert(sizeof(SColour) == 4);
+
+struct STextureRecord
+{
+    std::uint32_t uRecordSize;      // 0: 56
+    std::uint32_t uPixelOffset;     // 1
+    std::uint32_t uWidth;           // 2
+    std::uint32_t uHeight;          // 3
+    std::uint32_t uRowPitch;        // 4
+    std::uint32_t uBitsPerTexel;    // 5: 8 or 16
+    std::uint32_t uColour;          // 6
+    std::uint32_t uTransparency;    // 7: 0, 8 or 1
+    std::uint32_t uKind;            // 8: 16, 1 or 0
+    std::uint32_t uFlags;           // 9
+    std::int32_t  iPalette;         // 10: -1 without a palette
+    std::uint32_t uUnknown;         // 11
+    std::uint32_t uTextureId;       // 12
+    std::uint32_t uMipSize;         // 13: 0 for the base image
+};
+static_assert(sizeof(STextureRecord) == 56);
+```
+
+The parts of a 16 bit texel:
+
+```cpp
+// With a palette of 64 colours, value 8 of the record 16 or 1.
+constexpr unsigned Inclination(std::uint16_t uTexel) { return uTexel & 0x0FU; }
+constexpr unsigned Direction(std::uint16_t uTexel) { return (uTexel >> 4U) & 0x3FU; }
+constexpr unsigned PaletteIndex(std::uint16_t uTexel) { return uTexel >> 10U; }
+
+// Without a palette, value 8 of the record 0.
+constexpr unsigned Blue(std::uint16_t uTexel) { return uTexel & 0x0FU; }
+constexpr unsigned Green(std::uint16_t uTexel) { return (uTexel >> 4U) & 0x0FU; }
+constexpr unsigned Red(std::uint16_t uTexel) { return (uTexel >> 8U) & 0x0FU; }
+constexpr unsigned Opacity(std::uint16_t uTexel) { return uTexel >> 12U; }
+```
+
 ## Verification
 
 On the 10 levels:

@@ -143,6 +143,93 @@ cases) the corners of the box around its points. For polygon models with 8 extra
 points this holds less often: every extra point is a corner of the box (within
 0.001) in 3589 of 4040 models. What the others hold is not known.
 
+## Structures
+
+The structures illustrate the layout; they are not the types of the engine. All
+values are little-endian and follow each other without padding.
+
+```cpp
+struct SPoint                       // also used for the extra points
+{
+    float flX;
+    float flY;
+    float flZ;
+};
+static_assert(sizeof(SPoint) == 12);
+```
+
+### Polygon model
+
+```cpp
+struct SPolygonHeader
+{
+    std::uint32_t uMaterialId;      // 0 without a material
+    std::uint32_t uWithoutMaterial; // 1 without a material
+    std::uint32_t uColour;          // 0x808080 without a material
+    float         flUnknown[3];
+    std::uint32_t uPointCount;      // P
+    std::uint32_t uVertexCount;     // V
+    std::uint32_t uIndexCount;      // I
+    std::uint32_t uExtraPointCount; // E
+    std::uint32_t uFaceCount;       // F
+};
+static_assert(sizeof(SPolygonHeader) == 44);
+
+struct SVertex
+{
+    std::uint32_t uPoint;
+    float         flNormal[3];
+    float         flTextureCoordinate[2];
+    std::uint32_t uAlwaysOne;
+    std::uint32_t uAlwaysZero;
+};
+static_assert(sizeof(SVertex) == 32);
+
+struct SFace
+{
+    std::uint32_t uCornerCount;
+    std::uint32_t uFirstIndex;
+    float         flNormal[3];
+    float         flDistance;       // d
+    std::uint32_t uMaterialSlot;
+    std::uint32_t uUnknownFlag;     // 0 or 4
+    std::uint32_t uAlwaysZero;
+    std::uint32_t uUnknown;
+};
+static_assert(sizeof(SFace) == 40);
+
+// The block, in this order:
+//   SPolygonHeader header;
+//   SPoint         points[P];
+//   SVertex        vertices[V];
+//   std::uint32_t  indices[I];
+//   SFace          faces[F];
+//   SPoint         extraPoints[E];
+```
+
+### Triangle model
+
+```cpp
+struct STriangleHeader
+{
+    float         flUnknown[3];
+    std::uint32_t uPointCount;      // P
+    std::uint32_t uTriangleCount;   // F
+    std::uint32_t uIndexCount;      // I = 3 * F
+    std::uint32_t uExtraPointCount; // E
+    std::uint32_t uUnknownGrey[3];  // 128
+};
+static_assert(sizeof(STriangleHeader) == 40);
+
+// The block, in this order:
+//   STriangleHeader header;
+//   SPoint          points[P];
+//   std::uint32_t   indices[I];
+//   SPoint          faceNormals[F];
+//   SPoint          cornerNormals[I];
+//   SPoint          extraPoints[E];
+```
+
 ## Verification
 
 On the 10 level files there are 8540 polygon models and 9048 triangle models, no

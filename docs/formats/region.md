@@ -47,6 +47,30 @@ with Z as the up axis. `R = Rz * Ry * Rx`: the point is turned around the X axis
 first, then around Y, then around Z, each by the angle of that axis. A positive
 angle turns counter-clockwise, seen against the axis.
 
+## Structures
+
+The structures illustrate the layout; they are not the types of the engine. All
+values are little-endian and follow each other without padding.
+
+```cpp
+struct SPlacementRecord
+{
+    std::uint32_t uObjectId;
+    std::uint32_t uNameKey;
+    float         flPosition[3];    // x, y, z
+    float         flRotation[3];    // radians around X, Y, Z
+    float         flScale;
+    std::uint32_t uPropertySet;     // 0 for none
+    std::uint32_t uHasProperties;   // 0 or 1
+};
+static_assert(sizeof(SPlacementRecord) == 44);
+
+// The block, in this order:
+//   std::uint32_t    uPlacementCount;  // N
+//   SPlacementRecord placements[N];
+//   std::uint32_t    uValueTableId;
+```
+
 ## Verification
 
 All 82611 records of the 10 level files match this layout: 17588 belong to

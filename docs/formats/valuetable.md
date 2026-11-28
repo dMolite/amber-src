@@ -65,6 +65,78 @@ Type 2 does not occur.
 The first integer of a group member is the number of a value, the second is
 always 1. Every text value also occurs in the string list.
 
+## Structures
+
+The structures illustrate the layout; they are not the types of the engine. All
+values are little-endian. The records are packed byte by byte, so values do not
+lie at multiples of their size.
+
+```cpp
+#pragma pack(push, 1)
+
+struct SListHeader                  // before the strings
+{
+    std::uint8_t  uZero0[6];
+    std::uint32_t uCount;
+    std::uint8_t  uZero1[6];
+    std::uint32_t uCountAgain;
+};
+static_assert(sizeof(SListHeader) == 20);
+
+struct SValueListHeader             // before the values
+{
+    std::uint8_t  uZero0[5];
+    std::uint32_t uCount;
+    std::uint8_t  uZero1[5];
+    std::uint32_t uCountAgain;
+};
+static_assert(sizeof(SValueListHeader) == 18);
+
+struct SStringTrailer               // follows the zero terminated text
+{
+    std::uint32_t uNumber;
+    std::uint32_t uUseCount;
+};
+static_assert(sizeof(SStringTrailer) == 8);
+
+enum class EValueType : std::uint8_t
+{
+    TRUTH_VALUE = 1,                // 1 byte
+    INTEGER = 3,                    // std::int32_t
+    FLOAT = 4,                      // float
+    TEXT = 5,                       // zero terminated
+    GROUP = 6,                      // count, then SGroupMember each
+};
+
+struct SValueHeader                 // followed by the data
+{
+    EValueType    eType;
+    std::uint8_t  uOneZero[2];      // 1, 0
+    std::uint32_t uNumber;
+    std::uint32_t uAlwaysOne;
+    std::uint32_t uName;            // number of a string
+    std::uint32_t uUnknown;
+    std::uint8_t  uZero[8];
+};
+static_assert(sizeof(SValueHeader) == 27);
+
+struct SGroupMember
+{
+    std::uint32_t uValue;
+    std::uint32_t uAlwaysOne;
+};
+static_assert(sizeof(SGroupMember) == 8);
+
+struct SValueTrailer                // follows the data
+{
+    std::uint32_t uNumberAgain;
+    std::uint32_t uAlwaysOne;
+};
+static_assert(sizeof(SValueTrailer) == 8);
+
+#pragma pack(pop)
+```
+
 ## Trees
 
 - A group only refers to values with a smaller number.

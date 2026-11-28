@@ -30,6 +30,40 @@ The sizes are given in bytes. If T is 0, all indices are 0.
 
 The material slot is always smaller than the number of slots of the material.
 
+## Structures
+
+The structures illustrate the layout; they are not the types of the engine. All
+values are little-endian and follow each other without padding.
+
+```cpp
+struct SShortMapping
+{
+    std::uint32_t uMaterialId;
+};
+static_assert(sizeof(SShortMapping) == 4);
+
+struct SLongMappingHeader
+{
+    std::uint32_t uMaterialId;
+    std::uint32_t uCoordinateCount; // T
+    std::uint32_t uTriangleCount;   // F
+};
+static_assert(sizeof(SLongMappingHeader) == 12);
+
+struct STextureCoordinate
+{
+    float flU;
+    float flV;
+};
+static_assert(sizeof(STextureCoordinate) == 8);
+
+// The long form, in this order:
+//   SLongMappingHeader header;
+//   STextureCoordinate coordinates[T];
+//   std::uint32_t      indices[3 * F];
+//   std::uint32_t      materialSlots[F];
+```
+
 ## Verification
 
 All 13271 mapping blocks of the 10 level files have one of these two forms with

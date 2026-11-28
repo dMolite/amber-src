@@ -119,6 +119,63 @@ Every key of the directory has a name. A name does not need to have an entry.
 Among the names without an entry are file names starting with `Map\`, which
 material blocks refer to by key. Such a key never has a data block.
 
+## Structures
+
+The structures illustrate the layout; they are not the types of the engine. All
+values are little-endian and follow each other without padding.
+
+```cpp
+struct SContainerHeader
+{
+    std::uint32_t uMagic;           // 0x0ACEBABE
+    std::uint32_t uFileSize;        // unpacked
+    std::uint32_t uEntryCount;
+    std::uint32_t uNameCount;
+    std::uint32_t uNameTableSize;
+    std::uint32_t uNameTableOffset;
+    std::uint32_t uUnknown[6];      // 0, 12, 10, 0, 0, 0
+};
+static_assert(sizeof(SContainerHeader) == 48);
+
+struct SDirectoryEntry
+{
+    std::uint32_t uKey;
+    std::uint32_t uZero0;
+    std::uint32_t uDataOffset;
+    std::uint32_t uDataSize;
+    std::uint32_t uZero1;
+    std::uint32_t uZero2;
+    std::uint32_t uType;            // block type
+    std::uint32_t uBlockId;         // 0x80000000 + index
+};
+static_assert(sizeof(SDirectoryEntry) == 32);
+
+struct SObjectBlock                 // type 0x0004
+{
+    std::uint32_t uKey;
+    std::uint32_t uGeometryId;
+    std::uint32_t uMappingId;       // 0 without a mapping
+    std::uint32_t uZero[4];
+};
+static_assert(sizeof(SObjectBlock) == 28);
+
+struct SHeaderBlock                 // type 0x0001
+{
+    std::uint32_t uMagic;
+    std::uint32_t uBlockId;         // 0x8000000F
+};
+static_assert(sizeof(SHeaderBlock) == 8);
+
+struct SNameRecord
+{
+    std::uint32_t uKey;
+    std::uint32_t uLength;          // with the zero byte
+    std::uint32_t uUseCount;
+    // char szName[uLength];
+};
+static_assert(sizeof(SNameRecord) == 12);
+```
+
 ## Open questions
 
 - Purpose of `.header`.

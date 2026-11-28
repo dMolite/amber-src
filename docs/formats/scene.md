@@ -66,6 +66,32 @@ What the other IDs stand for is not known.
 The name is a number written in hexadecimal digits. For 4915 of 6021 such blocks
 it is the CRC32 of a placement name. The content is not understood yet.
 
+## Structures
+
+The structures illustrate the layout; they are not the types of the engine. All
+values are little-endian and follow each other without padding.
+
+```cpp
+struct SSceneHeaderBlock
+{
+    std::uint32_t uUnknown0;        // 22 or 16
+    char          szLevelPath[1280];// the size is our interpretation
+    std::uint32_t uUnknown1;        // 1
+    float         flUnknown2;       // 0 in 9 files
+    std::uint32_t uUnknown3;        // 10 or 9
+    float         flUnknown4;       // 0 in 9 files
+    std::uint8_t  uZero[48];
+};
+static_assert(sizeof(SSceneHeaderBlock) == 1348);
+
+struct SHierarchyNode
+{
+    std::uint32_t uNodeId;
+    std::uint32_t uParentId;        // 0 for a root
+};
+static_assert(sizeof(SHierarchyNode) == 8);
+```
+
 ## Verification
 
 The numbers above were counted on the 10 `.scn` files. In all hierarchy blocks

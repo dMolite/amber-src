@@ -136,6 +136,73 @@ the same archive. An unused slot has the ID 0; its values are meaningless.
 Interpretation, not confirmed: the table chooses the sounds heard when things
 made of these two materials touch.
 
+## Structures
+
+The structures illustrate the layout; they are not the types of the engine. All
+values are little-endian and follow each other without padding.
+
+```cpp
+struct SArchiveHeader
+{
+    std::uint32_t uVersion;         // 0x150
+    std::uint32_t uBlockCount;      // different sound blocks
+    std::uint32_t uDirectoryOffset; // 24
+    std::uint32_t uMaterialRecords; // 0 without a table
+    std::uint32_t uDataEnd;         // start of the table
+    std::uint32_t uEntryCount;      // N
+};
+static_assert(sizeof(SArchiveHeader) == 24);
+
+struct SArchiveEntry
+{
+    std::uint32_t uSoundId;
+    std::uint32_t uOffset;
+    std::uint32_t uLength;
+    float         flUnknown0;
+    float         flUnknown1;
+    std::uint8_t  uBlockStart[36];  // copy of the sound block header
+};
+static_assert(sizeof(SArchiveEntry) == 56);
+
+struct SSoundHeader
+{
+    char          cMagic[4];        // "WBOR"
+    std::uint32_t uVersion;         // 110
+    std::uint32_t uHeaderSize;      // H
+    std::uint32_t uCompression;     // 0, 0x0404 or 0x0808
+    std::uint32_t uStoredSize;      // S
+    std::uint32_t uUnpackedSize;    // U
+    std::uint32_t uSampleRate;
+    std::uint8_t  uBitsPerSample;
+    std::uint8_t  uChannels;
+    std::uint8_t  uCompressed;      // 0 or 1
+    std::uint8_t  uZero;
+    std::uint32_t uTextOffset;      // 36, or 0 without text data
+};
+static_assert(sizeof(SSoundHeader) == 36);
+
+struct STextHeader                  // only with text data
+{
+    std::uint32_t uSize;            // H - 40
+    std::uint32_t uLineCount;
+    // per line: std::uint32_t uValue; char szText[];
+    // std::uint32_t uUnknown;
+};
+static_assert(sizeof(STextHeader) == 8);
+
+struct SSoundMaterialRecord
+{
+    std::uint32_t uFirstMaterial;
+    std::uint32_t uSecondMaterial;
+    std::uint32_t uFlags;
+    float         flUnknown;
+    std::uint32_t uZero;
+    std::uint32_t uSoundId[3];      // one per slot
+    float         flSlotValues[3][10];
+};
+static_assert(sizeof(SSoundMaterialRecord) == 152);
+```
+
 ## Verification
 
 On the 4 archives (1258 entries, 1248 different IDs, 1245 sound blocks):

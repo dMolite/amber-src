@@ -108,6 +108,29 @@ meant to have the same colour.
 The colours of [textures](texture.md) are stored the other way round, with blue
 first.
 
+## Structures
+
+The structure illustrates the layout; it is not a type of the engine. All values
+are little-endian and follow each other without padding.
+
+```cpp
+// N is the first value of the block.
+template <std::size_t N>
+struct SMaterialBlock
+{
+    std::uint32_t uSlotCount;       // N
+    std::uint32_t uFirstTexture[N]; // name keys: colour map
+    std::uint32_t uSecondTexture[N];// opacity map
+    std::uint32_t uThirdTexture[N]; // bump map
+    std::uint32_t uRed[N];          // 0 to 255
+    std::uint32_t uGreen[N];
+    std::uint32_t uBlue[N];
+    std::uint32_t uZero[5];
+};
+static_assert(sizeof(SMaterialBlock<1>) == 48);
+static_assert(sizeof(SMaterialBlock<3>) == 96);
+```
+
 ## Verification
 
 On the 10 level files (34107 slots), every material block has this size, every
