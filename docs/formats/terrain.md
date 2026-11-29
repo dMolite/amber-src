@@ -284,6 +284,47 @@ diagonals, or scaling the prediction. Weights of the prediction between 0.75 and
 world units, more than the marks differ among each other. So the rule is not
 exact.
 
+### Positions measured in the game
+
+The original game shows the position of the player. 263 positions read there on
+`testScene.wtd`, and one from a saved game, give heights which do not depend on
+placements. The height of the ground is taken as the shown height minus 1.445.
+Every point of the grid with the spacing 16 has a position at most 1.1 units
+away.
+
+To test the finer levels alone, the 81 heights of this grid were left free, and
+only the values of depth 3 and deeper came from the file. The numbers below are
+the middle difference in world units at positions left out of the fit, with the
+rule above, but the factor fitted and the share of the highest bit as given:
+
+| Reading                                              | Difference   |
+|------------------------------------------------------|--------------|
+| no values of depth 3 and deeper                      | 0.75         |
+| values mixed among nodes of the same depth, 6 times  | 0.67 to 0.76 |
+| highest bit not counted                              | 0.63         |
+| highest bit counted half                             | 0.42         |
+| highest bit counted between 0.875 and 1.25 times     | 0.35 to 0.37 |
+
+- The values of depth 3 and deeper are parts of the height. With mixed values the
+  fitted factor stays near 0.
+- Here the whole magnitude fits better than the half counted highest bit, with a
+  factor of 0.72 (known to about 0.06). This differs from the marks of the large
+  levels.
+- Lower edge, centre and left edge ask for the same factor (0.73, 0.72, 0.71).
+  Other factors by sign or depth, or a shift added to the magnitude, gain no
+  more than two groups dealt at random.
+- The way from x and y to the grid holds: shifting it by up to 2 grid steps,
+  stretching it by up to 4 % or exchanging x and y gains nothing beyond chance.
+- Computing in whole multiples of `zs` changes the heights by at most 0.0013
+  units. So these positions cannot show whether the game does so.
+
+For depth 2, the values which would give the solved heights of the grid agree
+with the stored ones (correlation 0.84, factor about 0.6; none of 2000 mixings
+comes close), but about half of their spread stays unexplained. No other values
+of neighbouring nodes help. Depth 0 and 1 have too few values to decide, and
+all tested rules which start at the root miss the heights by several units. So
+the rule is still incomplete.
+
 ## Flat terrain objects
 
 Interpretation: most objects whose name starts with `TrnObj` are flat, and many
@@ -332,5 +373,7 @@ large terrain, on `it` only narrowly. `testscene` gives no clear answer.
 ## Open questions
 
 - The corners of the coarse levels, and the values of the root and depth 1.
-- How the magnitudes add up to heights: why large ones seem to count less, the
-  factor, and whether the game rounds to whole numbers.
+- The upper and the right border of the area, whose points no node gives a value.
+- How the magnitudes add up to heights: which part of the rule is missing, why
+  the factor is below 1, why large magnitudes seem to count less at the marks of
+  the large levels, and whether the game rounds to whole numbers.
