@@ -88,13 +88,26 @@ materials with metal. The same ID may occur in more than one archive.
 
 | Pattern                        | Example                      | Sounds                       |
 |--------------------------------|------------------------------|------------------------------|
-| `va<n>`, `vh<n>`               | `va128`                      | speech                       |
+| `va<n>`                        | `va128`                      | speech, see below            |
+| `vh<n>`                        | `vh146`                      | speech, see below            |
 | `anne<action><n>`              | `anneusegun2`                | remarks of the player figure |
 | `anneammonumeral<n><letter>`   | `anneammonumeral1a`          | spoken numbers               |
 | `<creature>-<action>-<n>`      | `trex-call-01`               | creatures                    |
 | `amb-<place>-<letter><n>`      | `amb-pv-a01`                 | surroundings                 |
 | `music - <name> #<n>`          | `music - trex encounter #3`  | music                        |
 | `<material> <letter>`          | `metal pinging a`            | contact sounds               |
+
+Names of the forms `va<n>` (164) and `vh<n>` (153) all belong to sounds of
+`Stream.tpa` with text data.
+
+Interpretation, not confirmed: `v` stands for voice, `a` for Anne, the player
+figure, and `h` for John Hammond, followed by a number. In samples of the texts
+those of `va` fit Anne, who is addressed by this name, and those of `vh` fit
+Hammond, who introduces himself in `vh2`.
+
+The `.scn` files were searched as well. Beyond what chance explains, they hold no
+sound ID as a number at any offset, and their runs of printable characters give no
+further names.
 
 ## Sound block
 
