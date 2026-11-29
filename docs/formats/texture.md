@@ -33,7 +33,7 @@ header) and one from offset `0x600000`.
 | Value | Meaning                                                   |
 |-------|-----------------------------------------------------------|
 | 0     | always `0x130`, matching the `130` in the file names; probably the format version |
-| 1     | unknown, always 16                                        |
+| 1     | unknown, always 16, see below                             |
 | 2     | offset of the records                                     |
 | 3     | number of records                                         |
 | 4     | offset of the palettes, always 32                         |
@@ -42,6 +42,11 @@ header) and one from offset `0x600000`.
 | 7     | used length of the first pixel area                       |
 
 The file ends after the records: `offset + 56 * number`.
+
+What value 1 means cannot be tested with these files, as it is the same in all of
+them. The offsets of the pixels are multiples of 8 for the 8 bit textures, of 16
+for the 16 bit textures with rows of 1024 bytes and of 32 for those with their
+own row distance; nothing shows that the value means one of these.
 
 ## Palettes
 
@@ -65,11 +70,15 @@ colour.
 The ID is derived from the colours: for 182 of 188 palettes it is
 `(XOR of colours 1 to N-1) << 2`, XOR colour 0. Equal colour tables have equal
 IDs. Each of the 6 other palettes is used by one 8 bit texture, and no
-contiguous range of its colours gives its ID in this way.
+contiguous range of its colours gives its ID in this way. All 6 textures are
+pictures of the sky (names starting with `sky`); the other 6 pictures of the sky
+have palettes whose ID follows the rule. Interpretation: the colours of these
+palettes were changed after the ID had been computed.
 
 The value behind the colours takes 22 different values on all levels, 79 times
-`0xBAADF00D`, a common filler of memory which was never written. It probably has
-no meaning.
+`0xBAADF00D`, a common filler of memory which was never written. Three of its
+other values also occur as value 11 of texture records. It probably has no
+meaning.
 
 ## Records (56 bytes)
 
@@ -160,13 +169,14 @@ material. Of the images with 16, 1774 are. Counted for these:
 - The 15 images with 1 and without `Curved` all belong to one object, `BrachiB`.
 - Most of the 48 images with 16 and `Curved` belong to barrels.
 
-Faces with an image of value 1 have textures of their own in the file, see
+Faces of objects with `Curved` have textures of their own in the file, see
 [Pieces for single faces](#pieces-for-single-faces).
 
-Interpretation: 1 marks textures for surfaces which the game draws as curved
-ones, with the help of these pieces. The value follows the property closely but
-not exactly, so it may have been chosen when the files were made. What the game
-does with the value and the pieces while running was not observed.
+Interpretation: `Curved` marks surfaces which the game draws as curved ones, with
+the help of these pieces, and 1 marks most of the textures used for them. The
+value follows the property closely but not exactly, so it may have been chosen
+when the files were made. What the game does with the value and the pieces while
+running was not observed.
 
 ## Transparency and flags
 
@@ -291,17 +301,28 @@ pieces of one level).
 
 ### Which faces
 
-- The pieces belong to faces whose texture has 1 in value 8. A piece has the same
-  palette as that texture, and no palette of a piece lacks such faces.
-- In the order of the `.pid` records, the pieces of a palette follow the order of
-  the models in the container and of their faces. For three models, the mean
-  brightness of the pieces and of the texture parts of the faces, both taken in
-  this order, correlates with 0.94 to 0.99.
-- The numbers of pieces and of such faces are equal for 20 of 33 palettes, counted
-  per level; in total there are 15893 pieces and 16650 faces. Walking through both
-  lists and allowing 2 to 8 texels between the side of a piece and the extent of
-  the texture coordinates, 14977 pieces (94 %) find a face. The others were not
-  examined one by one.
+A piece was assigned to a face by its content: the face uses a texture with the
+palette of the piece, and size and colour indices agree as described below. This
+works for 15591 of the 15893 pieces. The other 302 are 5 x 5 texels with fewer
+than 8 texels of a colour other than 0, too few to be compared. Interpretation:
+they belong to very narrow faces.
+
+| Assigned pieces | Object of the face    | Value 8 of the texture   |
+|-----------------|-----------------------|--------------------------|
+| 14654           | has `Curved` = true   | 1                        |
+| 593             | has `Curved` = true   | only 16                  |
+| 344             | `BrachiB` only        | 1                        |
+
+- So the property `Curved` decides which faces have pieces; `BrachiB` is the only
+  exception. Value 8 of the texture is 1 for most of them, but not for all.
+- Faces of polygon models have one piece for the whole face.
+- Many pieces fit several faces with the same texture coordinates and colours.
+- Not every object with `Curved` was found among the faces of a piece; why was not
+  examined.
+- In the order of the `.pid` records, the pieces of a palette roughly follow the
+  order of the models in the container and of their faces. For three models, the
+  mean brightness of the pieces and of the texture parts of the faces, both taken
+  in this order, correlates with 0.94 to 0.99.
 
 ### Size and place
 
@@ -313,11 +334,27 @@ With `u` and `v` as the texture coordinates of the face in texels of its texture
 Texel (0, 0) of the piece corresponds to texel
 `(floor(min u) - 2, floor(min v) - 2)` of the texture.
 
-This was checked on 4800 pairs, taken from palettes where the numbers of pieces
-and of faces with different texture coordinates are equal: both sides are exact
-for 98.3 %, and in 4737 pairs at least 99 % of the texels of the piece have the
-colour index of the texture. Some very narrow faces have a piece of 5 x 5 texels
-instead.
+All 15591 assigned pieces have exactly this size, and every texel of theirs with
+a colour other than 0 has the colour index of the texture at this place.
+
+### IDs of the pieces
+
+How the texture ID of a piece is formed is not known. Levels with the same start
+value hold pieces of equal faces. For 986 such pairs, the difference of the two
+IDs fits neither a CRC32 of a text with the level folder in it, as for the names
+of textures, nor a CRC32 which starts from the ID of the texture, of the geometry
+or of the mapping.
+
+The IDs behave like random numbers:
+
+- Over all 15893 pieces, every bit is set in 49.0 % to 50.8 % of the IDs.
+- No difference between neighbours in the directory, or between a piece and its
+  texture, comes back in a way which would show a rule.
+- Take a CRC32 of a part for the object or level, followed by a part of fixed
+  length for the face. Then the XOR of the two IDs is the same for all faces of a
+  pair of objects or levels. Between objects of one level (3788 faces compared)
+  and between levels (2361 faces), no XOR comes back for the same pair. So the
+  IDs are not built like this.
 
 ### Relief of a piece
 
@@ -494,8 +531,17 @@ from 0 to 10 in steps of 0.1 with another start value, gives a texture for them
 (matches occur only as often as expected by chance). Interpretation: these
 textures are missing from the files.
 
-In `it`, `pmapbase_off_01t2.bmp` and `pmapbase_on_01t2.bmp` have textures with
-`f` = 1.0 although no material of an object uses these names.
+### Textures of names which no material uses
+
+All base textures of 8 bit which the materials and animations do not reach have a
+name too, with `f` = 1.0:
+
+- In `it`, `pmapbase_off_01t2.bmp` and `pmapbase_on_01t2.bmp`, which are in the
+  name table of the level.
+- 11 textures whose names are not in the name table of their level, but in that of
+  another one: `psplylkrhndl00t2.bmp` in `as2`, and `ssecuritypad00key01t2.bmp`
+  to `ssecuritypad09key01t2.bmp` in `lab`. The name is built with the folder of
+  the level which holds the texture.
 
 ### Start values
 
@@ -509,7 +555,9 @@ itself.
 Where the values come from is not known. They were not found as numbers in the
 files, and no checksum of a text or of file data which was tried gives them,
 including every text of up to 6 characters as used in paths (matches only as
-often as expected by chance) and file times of the years 1996 to 1999.
+often as expected by chance) and file times of the years 1996 to 1999. Nor does
+any combination of up to four parts taken from the paths in the scene files, the
+level names, file endings and separators give one of them.
 
 The values of the levels of the game:
 
@@ -617,12 +665,10 @@ images of one level.
 
 ## Open questions
 
-- How the texture IDs of the pieces are formed. No rule was found which derives
-  them from the face, its texture or its names.
-- The faces of the pieces which the walk in order leaves without one, and why the
-  numbers differ for some palettes.
+None of these keeps a reader from finding or decoding a texture.
+
+- How the texture IDs of the pieces are formed.
 - What the game does with the pieces and with value 1 in value 8 while running.
+  To be compared with the original game once the engine can show these surfaces.
 - Where the start values come from. They can be computed from each level.
-- 11 textures of 8 bit which are reached by no name.
-- Why 6 palette IDs differ.
 - Meaning of the unknown values.

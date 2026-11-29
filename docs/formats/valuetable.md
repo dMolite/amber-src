@@ -35,7 +35,22 @@ The block ends after the last value record.
 
 Every string occurs once per file. The use count is the number of values that use
 the string as their name plus the number of text values with this text. Three
-strings per file differ from this rule: `Class`, `Wrap` and `NoCache`.
+strings per file have a larger count: `Class`, `Wrap` and `NoCache`. With
+
+- `P`: the number of property sets of the file,
+- `T`: those of them whose `Class` is `CTerrainObj`,
+- `n(x)`: the number of values with the name `x`,
+
+their counts are, in all 10 files:
+
+| String    | Use count                           |
+|-----------|-------------------------------------|
+| `Class`   | `n(Class) + 2 * P`                  |
+| `Wrap`    | `n(Wrap) + P - T`                   |
+| `NoCache` | `n(NoCache) + P - T - n(Wrap)`      |
+
+Interpretation: the program which wrote the files counted these names also when
+it looked them up in a property set. A reader does not need the counts.
 
 ## Value record
 
@@ -46,7 +61,7 @@ strings per file differ from this rule: `Class`, `Wrap` and `NoCache`.
 | 4        | number of the value, counting from 0                         |
 | 4        | always 1                                                     |
 | 4        | name: number of a string                                     |
-| 4        | unknown; mostly counts the values with this name from 1 on   |
+| 4        | counts the values with this name from 1 on, see below        |
 | 8        | always 0                                                     |
 | variable | data, depends on the type                                    |
 | 4        | number of the value again                                    |
@@ -59,6 +74,11 @@ strings per file differ from this rule: `Class`, `Wrap` and `NoCache`.
 | 4    | float, 4 bytes                                      | 18908 |
 | 5    | text, zero terminated                               | 34498 |
 | 6    | group: a count, then per member two integers        | 16415 |
+
+The counter in front of the data equals the number of values with the same name up
+to and including this one for 109407 of the 109487 values which are no group, and
+for 15250 of the 16415 groups. The other 80 values and most of the exceptions among
+the groups have not been explained.
 
 Type 2 does not occur.
 
@@ -186,6 +206,5 @@ every block is read exactly to its end.
 
 ## Open questions
 
-- Meaning of the unknown integer of a value record.
-- Why the use count of three strings differs.
+- Why the counter of some value records differs from the running number.
 - Meaning of the properties and of the action numbers.

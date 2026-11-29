@@ -78,7 +78,13 @@ objects and 65023 are additional placements. In all records offset 40 agrees wit
 offset 36, and every number at offset 36 other than 0 is a group which is not a
 member of another group.
 
-The rotation was checked in two ways:
+The rotation is confirmed by the [scene files](scene.md), which store it a second
+time as a quaternion: for all 3880 placements found there, it equals
+`Rz * Ry * Rx` of the three angles. Of the six orders, each with all signs, only
+this one (and its equivalent written as the conjugate) matched all of the 1343
+weapons and objects with two or more angles which were compared.
+
+It was also checked in two ways within the level files:
 
 - On all large levels, 240 placements of crates, barrels and cans have at least
   two angles away from 0. With X and Y applied before Z, up to 80 % of them have
