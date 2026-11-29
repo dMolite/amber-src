@@ -4,9 +4,10 @@ Derived by Isla Sorna Preservation from observing the files of an own copy of th
 No third-party documentation of the game was used.\
 The file is a bit stream, see below; positions and widths are given in bits.
 
-The header, the structure of the tree and the layout of its nodes are
-understood. How heights follow from the values is only partly known: the rule
-below is our best interpretation, and the coarsest levels are open.
+The header, the structure of the tree, the layout of its nodes and the rule
+which turns the values into heights are understood. The rule has been checked
+against the original game on two of the nine files. The viewer does not follow
+it yet.
 
 ## Which file belongs to a level
 
@@ -31,7 +32,7 @@ their highest bit.
 | 0   | 16      | always 1001; interpretation: a version       |
 | 16  | 32      | number of nodes of the tree                  |
 | 48  | 32      | number of corner points, see below           |
-| 80  | 32      | unknown, see "Third number"                  |
+| 80  | 32      | base height in steps of `zs`, see below      |
 | 112 | 19 x 32 | the values below                             |
 | 720 |         | the tree, see below                          |
 
@@ -117,7 +118,7 @@ struct STerrainHeader               // 720 bits
     std::uint16_t uVersion;         // 16 bits: 1001
     std::uint32_t uNodeCount;       // 32 bits
     std::uint32_t uCornerCount;     // 32 bits
-    std::uint32_t uThirdNumber;     // 32 bits, meaning unknown
+    std::uint32_t uBaseHeight;      // 32 bits, in steps of zs
 
     // 19 values of 32 bits, bytes in the order described above
     std::uint32_t uZero[2];
@@ -208,7 +209,16 @@ shows that the last bit belongs to the value and acts as its sign.
 
 ## Heights
 
-Everything in this section is an interpretation.
+The rule below is an interpretation. It reproduces the heights of the original
+game as exactly as they can be read there, see "Verification of the rule".
+
+### Grid
+
+The terrain is a grid of `N` x `N` points. The point `(i, j)`, with `i` and `j`
+from 0 to `N - 1`, lies at `x0 + i * s`, `y0 + j * s`. A square of size `S` with
+the lower left point `(i, j)` has the corners `(i, j)`, `(i + S, j)`,
+`(i + S, j + S)` and `(i, j + S)`. Corners with a coordinate of `N` are not
+points of the grid.
 
 ### The new points of a node
 
@@ -222,108 +232,106 @@ grid:
 | `v3`  | middle of the left edge  |
 
 The upper and the right edge belong to the neighbouring squares. The assignment
-shows without any heights: the sign of `v2` agrees with that of `v3` of the right
-neighbour in 69 % of the cases and with that of `v1` of the upper neighbour in
-66 %, and `v1` and `v3` more often have the highest bit set if the neighbour at
-the same edge is divided. Of 144 assignments, orders and signs it also fits the
-heights of the plants best.
+also shows without any heights: the sign of `v2` agrees with that of `v3` of the
+right neighbour in 69 % of the cases and with that of `v1` of the upper
+neighbour in 66 %, and `v1` and `v3` more often have the highest bit set if the
+neighbour at the same edge is divided.
 
 A second check confirms the order of the children together with the edges. A
 point on an edge with only one divided side should hold nearly nothing (magnitude
 0 or 1), a point between two divided squares more often a height. Over all 24
 orders of the children, each with all 12 choices of two edges for `v1` and `v3`,
 the difference between these two shares is largest (0.58, next 0.50) for the
-reading described here and its 7 mirrorings and turns of the whole area. Of these
-8, only the one described here fits the heights; the others fit worse than
-leaving the values out.
+reading described here and its 7 mirrorings and turns of the whole area. Of
+these 8, the heights confirm the one described here.
 
 ### The rule
 
-Level by level, from coarse to fine; first the middles of all edges of a level,
-then its centres:
+The value of a point is the whole magnitude with its sign, times `zs`.
 
-    middle of an edge = prediction from 4 points along the edge + value
-    centre            = mean of the predictions along both diagonals + value
-    prediction        = (-A + 9 B + 9 C - D) / 16
+The only point at the start is `(0, 0)`. Its height is the third number of the
+header times `zs`.
 
-B and C are the ends of the line, A and D the points one step beyond them. At the
-border of the area the three points which exist give `(-A + 6 B + 3 C) / 8`. A
-point that no node defines is predicted in the same way without a value.
+Then the sizes `S = N`, `N / 2`, down to 2 follow one after the other. For each
+size all squares of this size take part, also those without a node; their values
+are 0. The old points are the corners of these squares, the new points are the
+middles of their edges and their centres. Each size takes three steps.
 
-    magnitude used = magnitude                 below 2^(m - 1)
-    magnitude used = magnitude - 2^(m - 2)     with the highest bit set
-    height         = 0.75 * sign * magnitude used * zs
+**1. Lower the old points.** All of this happens before any new point is
+computed.
 
-So the highest bit counts only half. This and the factor 0.75 fit best; why they
-are so is not known. Taking the whole magnitude with a single factor fits about as
-well at the marks of the large levels (the factors of 7 levels lie between 0.48
-and 0.70, mean 0.60); two factors fitted for each level, for the magnitude and for
-the highest bit, are still about 4 % better. On `testScene.wtd`, with only the
-four corners of the area fitted and judged on other objects than those used for
-fitting, the whole magnitude with a factor near 0.625 is clearly better than the
-rule above. The reading of the values is therefore certain, but not yet how they
-add up to heights.
+| Value of a square | Points which are lowered | Each loses             |
+|-------------------|--------------------------|------------------------|
+| `v2`              | both ends of a diagonal  | `w * v2`               |
+| `v1`              | both ends of lower edge  | `v1 / 4` at `i = 0`, else `v1 / 8` |
+| `v3`              | both ends of left edge   | `v3 / 4` at `j = 0`, else `v3 / 8` |
 
-### The coarse levels
+`i` and `j` are those of the point which is lowered. `w` is 1/2, halved if
+`i > 0`, and halved again if `j > 0`: so 1/8 inside, 1/4 on the lower and the
+left border, 1/2 at the point `(0, 0)`. An end which is not a point of the grid
+is left out.
 
-How the corners of the squares of depth 3 and above follow from the file is not
-known. To see the finer levels, these corners can be fitted to the lowest points
-of the plants.
+The diagonal runs from `(i, j)` to `(i + S, j + S)` if `i / S + j / S` of the
+square is even, and from `(i, j + S)` to `(i + S, j)` if it is odd. So the
+children 0 and 2 of a node use the first one, the children 1 and 3 the second
+one: every diagonal runs through the centre of the parent. The root uses the
+first one.
 
-### Verification
+**2. Centres.**
 
-Placements of plants serve as marks: the lowest point of each placed model. These
-agree better among close neighbours than the positions of the placements, which
-for tall kinds lie 7 to 15 units above the ground. The 81 corners at depth 3 are
-fitted to a part of the marks and judged on the others, on 7 levels. The rule
-fits better than leaving the values out, than values mixed among nodes of the
-same depth, and than predicting from two points only. Leaving the highest bit out
-fits clearly worse, as does taking the centre from other points than the two
-diagonals, or scaling the prediction. Weights of the prediction between 0.75 and
-1.25 times 1/16 cannot be told apart. The typical difference stays about 0.5 to 2
-world units, more than the marks differ among each other. So the rule is not
-exact.
+    centre = mean of the two ends of the diagonal + v2
 
-### Positions measured in the game
+**3. Middles of the edges.**
 
-The original game shows the position of the player. 263 positions read there on
-`testScene.wtd`, and one from a saved game, give heights which do not depend on
-placements. The height of the ground is taken as the shown height minus 1.445.
-Every point of the grid with the spacing 16 has a position at most 1.1 units
-away.
+    middle of the lower edge = mean of the two ends of the edge + v1
+    middle of the left edge  = mean of the two ends of the edge + v3
 
-To test the finer levels alone, the 81 heights of this grid were left free, and
-only the values of depth 3 and deeper came from the file. The numbers below are
-the middle difference in world units at positions left out of the fit, with the
-rule above, but the factor fitted and the share of the highest bit as given:
+In the steps 2 and 3, an end which is not a point of the grid is replaced: each
+coordinate larger than `N - S` is set to `N - S`. New points with a coordinate
+of `N` do not exist.
 
-| Reading                                              | Difference   |
-|------------------------------------------------------|--------------|
-| no values of depth 3 and deeper                      | 0.75         |
-| values mixed among nodes of the same depth, 6 times  | 0.67 to 0.76 |
-| highest bit not counted                              | 0.63         |
-| highest bit counted half                             | 0.42         |
-| highest bit counted between 0.875 and 1.25 times     | 0.35 to 0.37 |
+There is no factor and nothing else to choose.
 
-- The values of depth 3 and deeper are parts of the height. With mixed values the
-  fitted factor stays near 0.
-- Here the whole magnitude fits better than the half counted highest bit, with a
-  factor of 0.72 (known to about 0.06). This differs from the marks of the large
-  levels.
-- Lower edge, centre and left edge ask for the same factor (0.73, 0.72, 0.71).
-  Other factors by sign or depth, or a shift added to the magnitude, gain no
-  more than two groups dealt at random.
-- The way from x and y to the grid holds: shifting it by up to 2 grid steps,
-  stretching it by up to 4 % or exchanging x and y gains nothing beyond chance.
-- Computing in whole multiples of `zs` changes the heights by at most 0.0013
-  units. So these positions cannot show whether the game does so.
+Interpretation: this is a wavelet transform of the kind called "lifting" on a
+grid of right triangles.
 
-For depth 2, the values which would give the solved heights of the grid agree
-with the stored ones (correlation 0.84, factor about 0.6; none of 2000 mixings
-comes close), but about half of their spread stays unexplained. No other values
-of neighbouring nodes help. Depth 0 and 1 have too few values to decide, and
-all tested rules which start at the root miss the heights by several units. So
-the rule is still incomplete.
+### Verification of the rule
+
+**Positions.** The original game shows the position of the player. The height of
+the ground is taken as the shown height minus 1.445: a saved game puts the centre
+of a foot 1.195 below the shown point, and the number 0.25 stored with it is taken
+as its radius. The game shows one decimal place. Between grid points the surface
+is taken as bilinear. All differences are in world units.
+
+| File            | What is compared                 | Count | Middle difference | Largest |
+|-----------------|----------------------------------|-------|-------------------|---------|
+| `testScene.wtd` | positions with `x`, `y` up to 63 | 239   | 0.050             | 0.81    |
+| `be.wtd`        | positions                        | 19    | 0.035             | 0.11    |
+
+Of the 239 positions, 224 differ by at most 0.15 and 238 by at most 0.25. The
+rule was found with `testScene.wtd`; the positions on `be.wtd` played no part in
+it.
+
+**Placements.** `testScene` has a line of 41 dominoes, which were not used
+either. The middle difference between their lowest points and the surface is
+0.000, half of them lie within 0.005 of it, and the largest difference is 0.29.
+
+**Changed files.** Copies of `testScene.wtd` with single values changed, with all
+widths and lengths kept and `M` adjusted, were loaded by the game. The positions
+before and after were compared with the change which the rule predicts. In the
+first test, two places far from the changed values stayed exactly the same.
+
+| Change                                          | Within 0.15 of the prediction |
+|-------------------------------------------------|-------------------------------|
+| sign of two `v2` of squares of size 32          | 31 of 35                      |
+| third number of the header + 8000               | 8 of 9                        |
+| `v2` of the root                                | 20 of 25                      |
+| `v2` of a square of size 64                     | 19 of 20                      |
+| `v1` and `v3` of two squares of size 64         | 20 of 21                      |
+
+Most of the others lie at or near the border of the area, where the player does
+not always stand firmly. These tests also led to the weights of step 1, so they
+are not independent evidence for them.
 
 ## Flat terrain objects
 
@@ -333,9 +341,10 @@ probably laid onto the terrain by the game.
 
 ## Third number
 
-The third number of the header, times zs, lies within the heights of its level,
-and the two files of the same area have nearly the same product (142.2 and
-143.1). It may be a height. How it takes part is not known.
+The third number of the header, times zs, is the height from which the rule
+starts. Raising it in a copy of `testScene.wtd` by 8000 raised the ground by
+8000 times zs (2.5 units) at all places measured. The two files of the same area
+have nearly the same product (142.2 and 143.1).
 
 ## Other observations
 
@@ -372,8 +381,10 @@ large terrain, on `it` only narrowly. `testscene` gives no clear answer.
 
 ## Open questions
 
-- The corners of the coarse levels, and the values of the root and depth 1.
-- The upper and the right border of the area, whose points no node gives a value.
-- How the magnitudes add up to heights: which part of the rule is missing, why
-  the factor is below 1, why large magnitudes seem to count less at the marks of
-  the large levels, and whether the game rounds to whole numbers.
+- The surface beyond the last grid point, where `x` or `y` is larger than that of
+  the point `N - 1`. Continuing its height is up to 2.3 units wrong on
+  `testScene.wtd`.
+- How the game spans the surface between four grid points.
+- The rule has been compared with the game on `testScene.wtd` and `be.wtd` only.
+- Whether the game computes in whole multiples of `zs`. This changes the heights
+  by less than can be read in the game.
