@@ -93,7 +93,9 @@ How this was checked:
 - Many boxes are larger than the models below them, mostly in z.
 
 Flags: bit 4 is set in all records, bit 13 (`0x2000`) exactly in the records of
-`TerrainHierarchy`. The meaning of the other bits is not known.
+`TerrainHierarchy`. In the groups of `Hierarchy` in version 22 (39096 with a
+placement below them), bit 9 is set exactly when at least one placement below the
+group has `CacheIntersecting` = true. The meaning of the other bits is not known.
 
 Interpretation: the trees divide the level into nested boxes, so that whole
 groups of objects can be skipped, for example while drawing.
@@ -110,7 +112,8 @@ hierarchy block.
 |-----------------------------|--------|
 | a placement name            | 4915   |
 | a part name, see below      | 651    |
-| not known                   | 455    |
+| a name of the whole level   | 40     |
+| not known                   | 415    |
 
 A **part name** is `<part>+<placement>`: the text of a property `Body`, `Head`,
 `Tail`, `Hand` or `Foot` of a placement, a `+` and the name of that placement, for
@@ -144,13 +147,20 @@ the animals; in `testscnnght` four of them are `LFoot` and `RFoot` followed by
 
 ### Flags
 
-| Bit | Agrees with the property | Set in                        |
-|-----|--------------------------|-------------------------------|
-| 9   | `CacheIntersecting`      | 535 blocks, without exception |
-| 11  | `NoCache`                | 4 blocks, without exception   |
+Compared on 3517 blocks of version 22 with a placement name and flags other
+than 0:
 
-The meaning of the other bits is not known. Blocks of parts have the flags
-`0x510`.
+| Bit | Set when the placement          | Set in      | Exceptions |
+|-----|---------------------------------|-------------|------------|
+| 6   | has the property `Culling`      | 830 blocks  | none       |
+| 7   | has the property `ShadowCulling`| 770 blocks  | none       |
+| 9   | has `CacheIntersecting` = true  | 535 blocks  | none       |
+| 11  | has `NoCache` = true            | 4 blocks    | none       |
+| 5   | has not `Visible` = false       | 3516 blocks | none, but only one block lacks the bit |
+
+Bits 8, 10 and 13 are set in almost all blocks; most blocks without them belong to
+the class `CEntityWater`. The meaning of bits 12 and 16 is not known. Blocks of
+parts have the flags `0x510`.
 
 ### Weapons
 
@@ -172,10 +182,23 @@ The blocks of the class `CAnimal` start with a transform and continue with:
 
 | Offset (version 22 / 16) | Size   | Meaning                             |
 |--------------------------|--------|-------------------------------------|
-| 36 / 32                  | 36 / 32| unknown values                      |
+| 36 / 32                  | 36 / 32| floats, see below                   |
 | 72 / 64                  | 4      | N: number of records                |
 | 76 / 68                  | 48 * N | records                             |
 | after the records        | 868    | unknown                             |
+
+In version 22 the nine floats agree with properties of the placement in all 205
+blocks which have the property:
+
+| Offset             | Property       |
+|--------------------|----------------|
+| 36, 40, 44, 60, 64 | `HitPoints`    |
+| 48                 | `ReallyDie`    |
+| 52, 68             | `Regeneration` |
+| 56                 | `DieRate`; 1.0 in the blocks of placements without it |
+
+Interpretation: this is the state of health of the animal at the start. Why some
+values are stored several times is not known.
 
 A record has twelve floats: a 3 x 3 rotation matrix and three further values. All
 5546 matrices are orthonormal with determinant 1. N lies between 21 and 35.
@@ -224,14 +247,89 @@ In the two blocks of `CTimerTrigger`, the 8 bytes are a float between the
 properties `MinLowTime` and `MaxLowTime` (3.67 and 3.84) and 0. Interpretation: a
 waiting time chosen between these values.
 
-The 64 bytes of an expression start with small numbers which differ with the
-operators `!`, `@`, `|` and `&` of the text. Other values look like memory which
-was never cleared. How the expression is stored is not understood.
+#### Expression
+
+The property `FireExpression` is a text such as `A`, `!@A & !@B` or `A | B`. Its
+64 bytes are 16 integers. They start with the expression in postfix order, with
+one integer for every name and every operator:
+
+| Integer | Stands for              |
+|---------|-------------------------|
+| 0       | a name                  |
+| 4       | a name preceded by `@`  |
+| 2       | an operator: `!`, `&` or `\|` |
+
+For example `!@A & @B` gives A, `!`, B, `&`, that is `4 2 4 2`. This fits all 117
+expressions, with `!` before `&` before `|` and equal operators taken from left to
+right; none is longer than 14 integers. The operators are not told apart here, and
+the names are not stored, so the text of the property is needed to read the list.
+
+The integers behind the list look like memory which was never cleared. The
+meaning of `@` is not known.
+
+### Blocks of the whole level
+
+Four blocks of every file have a name which belongs to no placement. The names
+were found by trying words of general use with the CRC32.
+
+| Name           | Size                       | What is known                |
+|----------------|----------------------------|------------------------------|
+| `Player`       | 1368, 1300 in version 16   | the player, see below        |
+| `AI System`    | `64 + 4 * N`               | list of the animals          |
+| `Terrain`      | 72                         | settings of the terrain      |
+| `Audio Daemon` | 36                         | unknown                      |
+
+- **`Player`** is laid out like the block of an animal, with 22 records. 236 bytes
+  follow the records (176 in version 16). Its position is that of the placement of
+  the class `Player` in 8 files; it differs by 0.005 in `testscene` and by 3.8 in
+  `testscnnght`.
+- **`AI System`** has N at offset 60, followed by N integers from offset 64. In
+  all 10 files they are the CRC32 of the names of all placements of the class
+  `CAnimal`, 207 together.
+- **`Terrain`** holds the float 230.0 at the offsets 36 and 40, the value of
+  `TrrNoTextureDist` and `TrrNoDynTextureDist` of the start trigger of the
+  terrain. Other floats of the block do not agree with that trigger in most files.
+
+### Block `5DF133BB`
+
+Every file has a block of this name; the text behind the number is not known. It
+is a list of records about movable objects, with `161 + 88 * N` bytes.
+
+| Size   | Meaning                  |
+|--------|--------------------------|
+| 1      | always 2                 |
+| 4      | N: number of records     |
+| 88 * N | records                  |
+| 156    | trailer                  |
+
+| Offset in a record | Type    | Meaning                          |
+|--------------------|---------|----------------------------------|
+| 0                  | integer | CRC32 of a placement name        |
+| 4                  | integer | unknown, mostly 0                |
+| 8                  | integer | flags, mostly 16 or 32           |
+| 12                 | float   | unknown, mostly 0                |
+| 16                 | 24 bytes| unknown                          |
+| 40                 | 3 float | a position, see below            |
+| 52                 | 4 float | a unit quaternion                |
+| 68                 | float   | unknown                          |
+| 72                 | 4 float | a unit quaternion                |
+
+All 1688 records of the 10 files name a placement. Counted per file there are 1025
+different names, 1024 of which belong to placements with `Moveable` = true. Most
+names have one or two records. The three values of the position lie below 100 in
+1672 records. 431 names belong to weapons, and for them records with the flags 16
+(428) and 32 (424) are about equally frequent.
+
+The trailer holds the CRC32 of `Player` at offset 8, and at the offsets 44, 80
+and 116 the numbers of three further blocks.
+
+Interpretation: the records say how the player holds an object, with position and
+rotation of the grip.
 
 ### Other blocks
 
-Blocks of teleports and other classes have other sizes. Their content is not
-understood.
+Blocks of teleports and other classes, and further blocks which every file has,
+have other sizes. Their content is not understood.
 
 ## Structures
 
@@ -283,6 +381,29 @@ struct SWeaponBlock                 // version 22
 };
 static_assert(sizeof(SWeaponBlock) == 44);
 
+#pragma pack(push, 1)
+struct SObjectListHeader            // block 5DF133BB
+{
+    std::uint8_t  uKind;            // 2
+    std::uint32_t uRecordCount;     // N
+};
+static_assert(sizeof(SObjectListHeader) == 5);
+#pragma pack(pop)
+
+struct SObjectListRecord
+{
+    std::uint32_t uPlacementName;   // CRC32
+    std::uint32_t uUnknown0;
+    std::uint32_t uFlags;
+    float         flUnknown1;
+    std::uint8_t  uUnknown2[24];
+    float         flPosition[3];
+    float         flRotation[4];    // unit quaternion
+    float         flUnknown3;
+    float         flRotation2[4];   // unit quaternion
+};
+static_assert(sizeof(SObjectListRecord) == 88);
+
 struct STriggerCommon
 {
     std::uint32_t uUnknown;         // 0
@@ -311,6 +432,7 @@ every parent ID is 0 or the ID of a node of the same block (134412 pairs).
 - Meaning of the unknown values of the `Header` block.
 - The other flags of `Partitions`, and why some boxes do not contain their models.
 - Hexadecimal blocks: the other flags, the unknown parts of the animal blocks,
-  the expressions and the class parts of trigger blocks, the blocks of other
-  classes, and the 455 unknown numbers.
+  the class parts of trigger blocks, the blocks of other classes and of most of
+  the level blocks, and the 415 unknown numbers.
+- The meaning of `@` in an expression.
 - Meaning of the node IDs without a matching name.
