@@ -559,18 +559,25 @@ void CWorldViewer::UploadTerrain(CLevelUploader& uploader)
         return;
     }
     std::vector<SVector3> vecPlants;
+    std::vector<SVector3> vecObjectMarks;
     for (const SLevelPlacement& placement : m_level.vecPlacements)
     {
         const SLevelModel& model = m_level.vecModels[placement.uModel];
+        const SMatrix4 transform =
+            PlacementMatrix(placement.position, placement.rotation, placement.flScale, ROTATION_CONVENTIONS.front());
         if (IsGroundPlant(model.strName))
         {
-            const SMatrix4 transform = PlacementMatrix(placement.position, placement.rotation, placement.flScale,
-                                                       ROTATION_CONVENTIONS.front());
             vecPlants.push_back(FindFootPoint(model.mesh, placement.position, transform));
         }
+        else if (!placement.bHidden)
+        {
+            AppendObjectMarks(model.strName, model.mesh, transform, vecObjectMarks);
+        }
     }
+    std::vector<SVector3> vecMarks = SelectGroundMarks(vecPlants);
+    vecMarks.insert(vecMarks.end(), vecObjectMarks.begin(), vecObjectMarks.end());
     std::string strError;
-    const auto surface = BuildTerrainSurface(*m_level.terrain, SelectGroundMarks(vecPlants), strError);
+    const auto surface = BuildTerrainSurface(*m_level.terrain, vecMarks, strError);
     if (surface)
     {
         const std::array<const SMesh*, 2> meshes = {&surface->mesh, &surface->correctedMesh};
@@ -580,9 +587,9 @@ void CWorldViewer::UploadTerrain(CLevelUploader& uploader)
             look.vecModels.push_back(uploader.GetRenderer().AddModel(*meshes[i], {{TERRAIN_COLOUR, NO_TEXTURE}}));
             look.vecLines = i == 0 ? surface->vecLines : surface->vecCorrectedLines;
             look.surface = *meshes[i];
-            look.strNote = i == 0 ? std::format("(approximation, {} plant marks, off by {:.1f})", surface->uMarks,
+            look.strNote = i == 0 ? std::format("(approximation, {} ground marks, off by {:.1f})", surface->uMarks,
                                                 surface->flError)
-                                  : std::format("(height correction from the plants on, off by {:.1f} at them)",
+                                  : std::format("(height correction from the marks on, off by {:.1f} at them)",
                                                 surface->flCorrectedError);
             UploadDrapedObjects(uploader, *meshes[i], look);
             LogInfo("Terrain surface {}: {} triangles, {} models laid onto it", look.strNote,
@@ -592,7 +599,7 @@ void CWorldViewer::UploadTerrain(CLevelUploader& uploader)
         return;
     }
     LogWarning("No terrain surface: {}", strError);
-    m_strTerrainNote = "(flat, too few plant marks for heights)";
+    m_strTerrainNote = "(flat, too few ground marks for heights)";
 
     // Without a surface the middle height of the placements puts the grid close
     // to where most of them stand.

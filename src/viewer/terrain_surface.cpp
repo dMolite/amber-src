@@ -43,27 +43,54 @@ constexpr double VALUE_FACTOR = 0.75;
 
 constexpr double MARK_RADIUS = 4.0;    // world units
 constexpr double MARK_TOLERANCE = 2.0; // world units of height
+// Objects besides plants which give marks, chosen because they improve the
+// surface at plants which were left out: starts of the names of rocks, and a part
+// of the name of the foundation walls, in lower case.
+constexpr std::array<std::string_view, 6> ROCK_NAMES = {"TRocB",   "TRocL",     "TBoulderC",
+                                                        "PBolder", "TPlnsBldr", "TPV_Bldr"};
+constexpr std::string_view FOUNDATION_WALL = "foundwall";
+// Points of a mesh this close above its lowest one belong to its bottom.
+constexpr float BOTTOM_DEPTH = 0.15F; // world units
+// Marks of a wall closer to each other than this count once.
+constexpr float WALL_MARK_DISTANCE = 0.75F; // world units
 constexpr int FIT_ROUNDS = 12;
 // Smallest distance that the weights of the fit distinguish.
 constexpr double FIT_MIN_RESIDUAL = 0.2;
 // Pulls neighbouring fitted points towards each other, which decides the points
-// without marks.
+// without marks. Without it the surface runs off by thousands of units far from
+// all marks; the price are larger errors near them.
 constexpr double FIT_SMOOTHING = 0.02;
 
 constexpr float GRID_LIFT = 0.05F; // world units above the surface
 
-// The height correction: marks within this distance count, less the further
-// they are. The base weight lets it fade out where few marks are near.
-constexpr double CORRECTION_RADIUS = 8.0;
-constexpr double CORRECTION_BASE_WEIGHT = 0.05;
-// A mark further off than this counts as this far off.
-constexpr double CORRECTION_LIMIT = 8.0;
+// The height correction is a difference to the surface on a grid of its own,
+// with about this distance between its points and at least this many parts.
+constexpr double CORRECTION_SPACING = 16.0; // world units
+constexpr std::uint32_t CORRECTION_MIN_PARTS = 8;
+constexpr std::uint32_t CORRECTION_MAX_PARTS = 256;
+// Pulls neighbouring points of the correction towards each other, and weakly
+// every point towards no correction.
+constexpr double CORRECTION_STIFFNESS = 0.03;
+constexpr double CORRECTION_FADE = 0.001;
+constexpr int CORRECTION_ROUNDS = 8;
+// The most steps of the iterative solver in one round.
+constexpr int CORRECTION_STEPS = 400;
+// How much a mark above the surface counts, out of 1 shared with the marks below
+// it. At 0.5 the surface runs through the middle of the marks around it and hides
+// the foot of many objects. Below 0.5 it runs lower: fewer objects are hidden,
+// more float a little.
+constexpr double CORRECTION_ABOVE_SHARE = 0.35;
 
 // Side of the squares which sort the triangles of CMeshHeights.
 constexpr float HEIGHT_CELL = 8.0F;
 // Longest edge of a draped triangle, and the most parts an edge is cut into.
 constexpr float DRAPE_EDGE = 3.0F;
 constexpr int DRAPE_MAX_PARTS = 48;
+
+char ToLower(char c)
+{
+    return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+}
 
 std::uint64_t Key(std::uint32_t uX, std::uint32_t uY)
 {
@@ -494,60 +521,192 @@ std::uint64_t CellKey(std::int32_t iX, std::int32_t iY)
     return Key(static_cast<std::uint32_t>(iX), static_cast<std::uint32_t>(iY));
 }
 
-// What has to be added to a surface so that it comes close to the marks.
+// What has to be added to a surface so that it comes close to the marks: heights
+// on a coarse grid over the area, fitted to the differences at the marks.
 class CCorrection
 {
 public:
-    CCorrection(std::span<const SVector3> marks, const CMeshHeights& surface)
+    CCorrection(std::span<const SVector3> marks, const CMeshHeights& surface, float flMinX, float flMinY, float flWidth)
+        : m_flMinX(flMinX), m_flMinY(flMinY)
     {
-        const auto flSide = static_cast<float>(CORRECTION_RADIUS);
+        const double dParts = std::round(flWidth / CORRECTION_SPACING);
+        m_uParts = static_cast<std::uint32_t>(
+            std::clamp(dParts, static_cast<double>(CORRECTION_MIN_PARTS), static_cast<double>(CORRECTION_MAX_PARTS)));
+        m_dSpacing = static_cast<double>(flWidth) / m_uParts;
+        m_vecHeights.assign(std::size_t{m_uParts + 1} * (m_uParts + 1), 0.0);
+
+        std::vector<SSample> vecSamples;
         for (const SVector3& mark : marks)
         {
             if (const auto height = surface.Find(mark.flX, mark.flY))
             {
-                const double dOff =
-                    std::clamp(static_cast<double>(mark.flZ) - *height, -CORRECTION_LIMIT, CORRECTION_LIMIT);
-                m_cells[CellKey(CellOf(mark.flX, flSide), CellOf(mark.flY, flSide))].push_back(
-                    {mark.flX, mark.flY, static_cast<float>(dOff)});
+                vecSamples.push_back(Locate(mark.flX, mark.flY));
+                vecSamples.back().dOff = static_cast<double>(mark.flZ) - *height;
+            }
+        }
+        for (int iRound = 0; iRound < CORRECTION_ROUNDS; ++iRound)
+        {
+            Solve(vecSamples);
+            // Marks far off count less in the next round, as in the fit. Those
+            // above the surface count less than those below it.
+            for (SSample& sample : vecSamples)
+            {
+                const double dRest = sample.dOff - Value(sample, m_vecHeights);
+                const double dShare = dRest > 0.0 ? CORRECTION_ABOVE_SHARE : 1.0 - CORRECTION_ABOVE_SHARE;
+                sample.dWeight = 2.0 * dShare / std::max(std::abs(dRest), FIT_MIN_RESIDUAL);
             }
         }
     }
 
     float At(float flX, float flY) const
     {
-        const auto flSide = static_cast<float>(CORRECTION_RADIUS);
-        double dSum = 0.0;
-        double dWeights = CORRECTION_BASE_WEIGHT;
-        for (std::int32_t iY = CellOf(flY, flSide) - 1; iY <= CellOf(flY, flSide) + 1; ++iY)
-        {
-            for (std::int32_t iX = CellOf(flX, flSide) - 1; iX <= CellOf(flX, flSide) + 1; ++iX)
-            {
-                const auto it = m_cells.find(CellKey(iX, iY));
-                if (it == m_cells.end())
-                {
-                    continue;
-                }
-                for (const SVector3& off : it->second)
-                {
-                    const double dX = off.flX - flX;
-                    const double dY = off.flY - flY;
-                    const double dNear = 1.0 - (dX * dX + dY * dY) / (CORRECTION_RADIUS * CORRECTION_RADIUS);
-                    if (dNear > 0.0)
-                    {
-                        // Marks at the point itself dominate.
-                        const double dWeight = dNear * dNear / (dX * dX + dY * dY + 0.25);
-                        dSum += dWeight * off.flZ;
-                        dWeights += dWeight;
-                    }
-                }
-            }
-        }
-        return static_cast<float>(dSum / dWeights);
+        return static_cast<float>(Value(Locate(flX, flY), m_vecHeights));
     }
 
 private:
-    // Position and difference in height of the marks.
-    std::unordered_map<std::uint64_t, std::vector<SVector3>> m_cells;
+    // A place as the four grid points around it with their shares.
+    struct SSample
+    {
+        std::array<std::size_t, 4> points;
+        std::array<double, 4> shares;
+        double dOff = 0.0;
+        double dWeight = 1.0;
+    };
+
+    SSample Locate(float flX, float flY) const
+    {
+        const double dLast = m_uParts;
+        const double dX = std::clamp((flX - m_flMinX) / m_dSpacing, 0.0, dLast);
+        const double dY = std::clamp((flY - m_flMinY) / m_dSpacing, 0.0, dLast);
+        const auto uX = std::min(static_cast<std::uint32_t>(dX), m_uParts - 1);
+        const auto uY = std::min(static_cast<std::uint32_t>(dY), m_uParts - 1);
+        const double dShareX = dX - uX;
+        const double dShareY = dY - uY;
+        const std::size_t uSide = m_uParts + 1;
+        const std::size_t uFirst = uY * uSide + uX;
+        return {{uFirst, uFirst + 1, uFirst + uSide, uFirst + uSide + 1},
+                {(1.0 - dShareX) * (1.0 - dShareY), dShareX * (1.0 - dShareY), (1.0 - dShareX) * dShareY,
+                 dShareX * dShareY}};
+    }
+
+    static double Value(const SSample& sample, const std::vector<double>& vecHeights)
+    {
+        double dValue = 0.0;
+        for (std::size_t i = 0; i < sample.points.size(); ++i)
+        {
+            dValue += sample.shares[i] * vecHeights[sample.points[i]];
+        }
+        return dValue;
+    }
+
+    // The left side of the linear equations applied to vecHeights.
+    std::vector<double> Apply(const std::vector<SSample>& vecSamples, const std::vector<double>& vecHeights) const
+    {
+        std::vector<double> vecResult(vecHeights.size());
+        for (std::size_t i = 0; i < vecHeights.size(); ++i)
+        {
+            vecResult[i] = CORRECTION_FADE * vecHeights[i];
+        }
+        for (const SSample& sample : vecSamples)
+        {
+            const double dValue = sample.dWeight * Value(sample, vecHeights);
+            for (std::size_t i = 0; i < sample.points.size(); ++i)
+            {
+                vecResult[sample.points[i]] += sample.shares[i] * dValue;
+            }
+        }
+        ForEachLink(
+            [&](std::size_t uFirst, std::size_t uSecond)
+            {
+                const double dPull = CORRECTION_STIFFNESS * (vecHeights[uFirst] - vecHeights[uSecond]);
+                vecResult[uFirst] += dPull;
+                vecResult[uSecond] -= dPull;
+            });
+        return vecResult;
+    }
+
+    // Calls link for every pair of neighbouring grid points.
+    template <typename TLink> void ForEachLink(const TLink& link) const
+    {
+        const std::size_t uSide = m_uParts + 1;
+        for (std::size_t j = 0; j < uSide; ++j)
+        {
+            for (std::size_t i = 0; i < uSide; ++i)
+            {
+                if (i + 1 < uSide)
+                {
+                    link(j * uSide + i, j * uSide + i + 1);
+                }
+                if (j + 1 < uSide)
+                {
+                    link(j * uSide + i, (j + 1) * uSide + i);
+                }
+            }
+        }
+    }
+
+    // Conjugate gradients with the diagonal as preconditioner, starting from the
+    // heights of the last round.
+    void Solve(const std::vector<SSample>& vecSamples)
+    {
+        const std::size_t uPoints = m_vecHeights.size();
+        std::vector<double> vecRight(uPoints, 0.0);
+        std::vector<double> vecDiagonal(uPoints, CORRECTION_FADE);
+        for (const SSample& sample : vecSamples)
+        {
+            for (std::size_t i = 0; i < sample.points.size(); ++i)
+            {
+                vecRight[sample.points[i]] += sample.dWeight * sample.shares[i] * sample.dOff;
+                vecDiagonal[sample.points[i]] += sample.dWeight * sample.shares[i] * sample.shares[i];
+            }
+        }
+        ForEachLink(
+            [&](std::size_t uFirst, std::size_t uSecond)
+            {
+                vecDiagonal[uFirst] += CORRECTION_STIFFNESS;
+                vecDiagonal[uSecond] += CORRECTION_STIFFNESS;
+            });
+
+        const std::vector<double> vecStart = Apply(vecSamples, m_vecHeights);
+        std::vector<double> vecRest(uPoints);
+        std::vector<double> vecDirection(uPoints);
+        double dProduct = 0.0;
+        for (std::size_t i = 0; i < uPoints; ++i)
+        {
+            vecRest[i] = vecRight[i] - vecStart[i];
+            vecDirection[i] = vecRest[i] / vecDiagonal[i];
+            dProduct += vecRest[i] * vecDirection[i];
+        }
+        for (int iStep = 0; iStep < CORRECTION_STEPS && dProduct > 1e-9; ++iStep)
+        {
+            const std::vector<double> vecApplied = Apply(vecSamples, vecDirection);
+            double dCurvature = 0.0;
+            for (std::size_t i = 0; i < uPoints; ++i)
+            {
+                dCurvature += vecDirection[i] * vecApplied[i];
+            }
+            const double dStep = dProduct / dCurvature;
+            double dNext = 0.0;
+            for (std::size_t i = 0; i < uPoints; ++i)
+            {
+                m_vecHeights[i] += dStep * vecDirection[i];
+                vecRest[i] -= dStep * vecApplied[i];
+                dNext += vecRest[i] * vecRest[i] / vecDiagonal[i];
+            }
+            for (std::size_t i = 0; i < uPoints; ++i)
+            {
+                vecDirection[i] = vecRest[i] / vecDiagonal[i] + dNext / dProduct * vecDirection[i];
+            }
+            dProduct = dNext;
+        }
+    }
+
+    float m_flMinX;
+    float m_flMinY;
+    std::uint32_t m_uParts = 0;
+    double m_dSpacing = 0.0;
+    // The correction at the grid points, row by row.
+    std::vector<double> m_vecHeights;
 };
 
 void SetFaceNormals(SMesh& mesh)
@@ -693,7 +852,51 @@ SMesh DrapeMesh(const SMesh& mesh, std::span<const SDrapedInstance> instances, c
 
 bool IsGroundPlant(std::string_view strModelName)
 {
-    return strModelName.starts_with('V');
+    return strModelName.starts_with('V') || strModelName.starts_with('v');
+}
+
+void AppendObjectMarks(std::string_view strModelName, const SMesh& mesh, const SMatrix4& transform,
+                       std::vector<SVector3>& vecMarks)
+{
+    const bool bWall = !std::ranges::search(strModelName, FOUNDATION_WALL, {}, ToLower).empty();
+    const bool bRock = std::ranges::any_of(ROCK_NAMES, [strModelName](std::string_view strStart)
+                                           { return strModelName.starts_with(strStart); });
+    if ((!bWall && !bRock) || mesh.vecVertices.empty())
+    {
+        return;
+    }
+    std::vector<SVector3> vecPoints;
+    vecPoints.reserve(mesh.vecVertices.size());
+    float flLowest = INFINITY;
+    for (const SMeshVertex& vertex : mesh.vecVertices)
+    {
+        vecPoints.push_back(TransformPoint(transform, vertex.position));
+        flLowest = std::min(flLowest, vecPoints.back().flZ);
+    }
+    std::erase_if(vecPoints, [flLowest](const SVector3& point) { return point.flZ >= flLowest + BOTTOM_DEPTH; });
+    if (bWall)
+    {
+        // Every point of the bottom, those close to each other only once: they lie
+        // on the wall, unlike the corners of a box around a turned wall.
+        const auto uFirst = static_cast<std::ptrdiff_t>(vecMarks.size());
+        for (const SVector3& point : vecPoints)
+        {
+            if (std::none_of(vecMarks.begin() + uFirst, vecMarks.end(), [&point](const SVector3& mark)
+                             { return std::hypot(mark.flX - point.flX, mark.flY - point.flY) < WALL_MARK_DISTANCE; }))
+            {
+                vecMarks.push_back({point.flX, point.flY, flLowest});
+            }
+        }
+        return;
+    }
+    SVector3 low = {INFINITY, INFINITY, flLowest};
+    SVector3 high = {-INFINITY, -INFINITY, flLowest};
+    for (const SVector3& point : vecPoints)
+    {
+        low = {std::min(low.flX, point.flX), std::min(low.flY, point.flY), flLowest};
+        high = {std::max(high.flX, point.flX), std::max(high.flY, point.flY), flLowest};
+    }
+    vecMarks.push_back({(low.flX + high.flX) / 2.0F, (low.flY + high.flY) / 2.0F, flLowest});
 }
 
 SVector3 FindFootPoint(const SMesh& mesh, const SVector3& position, const SMatrix4& transform)
@@ -822,7 +1025,7 @@ std::optional<STerrainSurface> BuildTerrainSurface(const formats::STerrain& terr
     BuildTriangles(terrain, heights, surface);
 
     const CMeshHeights plain(surface.mesh);
-    const CCorrection correction(marks, plain);
+    const CCorrection correction(marks, plain, terrain.flMinX, terrain.flMinY, terrain.flWidth);
     surface.correctedMesh = surface.mesh;
     for (SMeshVertex& vertex : surface.correctedMesh.vecVertices)
     {

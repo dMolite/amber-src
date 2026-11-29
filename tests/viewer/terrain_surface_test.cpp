@@ -123,6 +123,10 @@ TEST_CASE("the height correction pulls the surface to the marks")
     REQUIRE(before.has_value());
     REQUIRE(after.has_value());
     CHECK(std::abs(*after - mark.flZ) < std::abs(*before - mark.flZ));
+    // Away from that mark the others hold the surface where it is.
+    const auto away = corrected.Find(13.0F, 13.0F);
+    REQUIRE(away.has_value());
+    CHECK(*away == doctest::Approx(*plain.Find(13.0F, 13.0F)).epsilon(0.02));
     CHECK(surface->vecCorrectedLines.size() == surface->vecLines.size());
     CHECK_FALSE(plain.Find(-100.0F, 0.0F).has_value());
 }
@@ -188,10 +192,39 @@ TEST_CASE("the foot point of a mesh has its lowest height")
     CHECK(foot.flZ == doctest::Approx(7.0F));
 }
 
-TEST_CASE("only plants are marks")
+TEST_CASE("rocks and foundation walls are further marks")
+{
+    // Two points of a bottom and one far above them.
+    amber::SMesh mesh;
+    mesh.vecVertices = {{{0.0F, 0.0F, 0.0F}, {}, {}}, {{4.0F, 2.0F, 0.1F}, {}, {}}, {{9.0F, 9.0F, 3.0F}, {}, {}}};
+    // 10 units up.
+    const amber::SMatrix4 transform = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 10, 1}};
+
+    std::vector<amber::SVector3> vecMarks;
+    amber::AppendObjectMarks("TBoulderC01-00", mesh, transform, vecMarks);
+    REQUIRE(vecMarks.size() == 1);
+    CHECK(vecMarks[0].flX == 2.0F);
+    CHECK(vecMarks[0].flY == 1.0F);
+    CHECK(vecMarks[0].flZ == doctest::Approx(10.0F));
+
+    // A wall gives each point of its bottom, those close to each other once.
+    mesh.vecVertices.push_back({{4.2F, 2.0F, 0.0F}, {}, {}});
+    amber::AppendObjectMarks("SFoundWall01-00", mesh, transform, vecMarks);
+    REQUIRE(vecMarks.size() == 3);
+    CHECK(vecMarks[2].flX == 4.0F);
+    CHECK(vecMarks[2].flY == 2.0F);
+    CHECK(vecMarks[2].flZ == doctest::Approx(10.0F));
+
+    amber::AppendObjectMarks("PCrate-00", mesh, transform, vecMarks);
+    amber::AppendObjectMarks("TBoulderC02-00", amber::SMesh{}, transform, vecMarks);
+    CHECK(vecMarks.size() == 3);
+}
+
+TEST_CASE("plants are marks of the ground")
 {
     CHECK(amber::IsGroundPlant("VFern01-00"));
     CHECK(amber::IsGroundPlant("VpnTree02-00"));
+    CHECK(amber::IsGroundPlant("vscotpine-00"));
     CHECK_FALSE(amber::IsGroundPlant("TrnObj_Patch-00"));
     CHECK_FALSE(amber::IsGroundPlant(""));
 }

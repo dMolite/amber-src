@@ -3,7 +3,8 @@
  *
  * File:    terrain_surface.hpp
  * Purpose: Builds an approximate surface of a terrain: the fine levels from the
- *          values of the file, the coarse ones fitted to heights of plants.
+ *          values of the file, the coarse ones fitted to heights of placed
+ *          objects, mostly plants.
  * Source:  Our own analysis, see docs/formats/terrain.md
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -38,8 +39,9 @@ struct STerrainSurface
     std::size_t uMarks = 0;
     // The middle distance in height between those marks and the surface.
     float flError = 0.0F;
-    // The same surface pulled towards the marks close to each point. This is not
-    // derived from the terrain file and hides the errors of the surface.
+    // The same surface with a smooth difference added which brings it towards the
+    // marks. This is not derived from the terrain file and hides the errors of
+    // the surface.
     SMesh correctedMesh;
     std::vector<SVector3> vecCorrectedLines;
     float flCorrectedError = 0.0F;
@@ -76,6 +78,13 @@ SMesh DrapeMesh(const SMesh& mesh, std::span<const SDrapedInstance> instances, c
 // True if a model with this name is a plant, whose lowest point usually lies on
 // the ground.
 bool IsGroundPlant(std::string_view strModelName);
+
+// Some other objects tell about the ground as well, mostly where no plants grow:
+// rocks and foundation walls. Appends the marks of such a placed mesh: the middle
+// of its lowest points for a rock, each of its lowest points for a wall. Nothing
+// is appended for other models. These marks need not agree with their neighbours.
+void AppendObjectMarks(std::string_view strModelName, const SMesh& mesh, const SMatrix4& transform,
+                       std::vector<SVector3>& vecMarks);
 
 // The position of a placed mesh with the height of its lowest point: what a
 // plant tells about the ground. The position itself often lies well above it.
