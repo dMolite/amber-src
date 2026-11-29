@@ -38,8 +38,8 @@ Interpretations, not confirmed:
 
 - The path field has a fixed size of 1280 bytes. The values behind the path look
   like memory addresses that were left over when the file was written.
-- The value at offset 0 may be a version number. The block has the same layout
-  in all files, so this is not proven.
+- The value at offset 0 is a version number: the one file with 16 instead of 22
+  stores its object blocks without the flags value, see below.
 
 ## Hierarchy blocks
 
@@ -63,8 +63,93 @@ What the other IDs stand for is not known.
 
 ## Blocks with hexadecimal names
 
-The name is a number written in hexadecimal digits. For 4915 of 6021 such blocks
-it is the CRC32 of a placement name. The content is not understood yet.
+Each of these blocks holds data of one object of the level. The name is a number
+written in hexadecimal digits; 5952 of the 6021 numbers are also node IDs of a
+hierarchy block.
+
+### Names
+
+| Number is the CRC32 of      | Blocks |
+|-----------------------------|--------|
+| a placement name            | 4915   |
+| a part name, see below      | 651    |
+| not known                   | 455    |
+
+A **part name** is `<part>+<placement>`: the text of a property `Body`, `Head`,
+`Tail`, `Hand` or `Foot` of a placement, a `+` and the name of that placement, for
+example `$AnneFoot+Anne`.
+
+### Transform
+
+Many blocks start with the position of the object in the world. The layout depends
+on the version in the `Header` block:
+
+| Offset | Type    | Version 22 | Version 16 |
+|--------|---------|------------|------------|
+| 0      | 3 float | position x, y, z | the same |
+| 12     | 4 float | rotation as a unit quaternion w, x, y, z | the same |
+| 28     | float   | scale      | the same   |
+| 32     | integer | flags      | absent     |
+
+So the transform has 36 bytes in version 22 and 32 bytes in version 16. A block
+of this size which starts with a transform holds nothing else. Some blocks of
+triggers have the same size without holding one.
+
+For all 3880 transforms which belong to a placement name, position and scale are
+those of the placement in the `.region` block, and the quaternion is the rotation
+`Rz * Ry * Rx` of its three angles, see [region.md](region.md).
+
+645 of the 651 blocks with a part name have the position of their placement. 376
+further transforms with unknown numbers lie at the position of a placement of the
+class `CAnimal`, mostly two per animal. Interpretation: they are further parts of
+the animals; in `testscnnght` four of them are `LFoot` and `RFoot` followed by
+`+` and the placement name.
+
+### Flags
+
+| Bit | Agrees with the property | Set in                        |
+|-----|--------------------------|-------------------------------|
+| 9   | `CacheIntersecting`      | 535 blocks, without exception |
+| 11  | `NoCache`                | 4 blocks, without exception   |
+
+The meaning of the other bits is not known. Blocks of parts have the flags
+`0x510`.
+
+### Weapons
+
+The blocks of the class `CGun` (and one of a placement without class) have 8 bytes
+more than a transform:
+
+| Size | Meaning                  |
+|------|--------------------------|
+| 4    | amount of ammunition     |
+| 4    | always 0                 |
+
+The amount equals the property `MaxAmmo` or `Ammo` in 416 of 437 blocks; 14 differ
+and 7 have neither property. Interpretation: it is the ammunition at the start of
+the level.
+
+### Animals
+
+The blocks of the class `CAnimal` start with a transform and continue with:
+
+| Offset (version 22 / 16) | Size   | Meaning                             |
+|--------------------------|--------|-------------------------------------|
+| 36 / 32                  | 36 / 32| unknown values                      |
+| 72 / 64                  | 4      | N: number of records                |
+| 76 / 68                  | 48 * N | records                             |
+| after the records        | 868    | unknown                             |
+
+A record has twelve floats: a 3 x 3 rotation matrix and three further values. All
+5546 matrices are orthonormal with determinant 1. N lies between 21 and 35.
+
+Interpretation: the records describe the posture of the parts of the animal, and
+the three further values are positions.
+
+### Other blocks
+
+Blocks of triggers, teleports and others have other sizes. Their content is not
+understood.
 
 ## Structures
 
@@ -90,6 +175,30 @@ struct SHierarchyNode
     std::uint32_t uParentId;        // 0 for a root
 };
 static_assert(sizeof(SHierarchyNode) == 8);
+
+struct STransform                   // version 22
+{
+    float         flPosition[3];    // x, y, z
+    float         flRotation[4];    // quaternion w, x, y, z
+    float         flScale;
+    std::uint32_t uFlags;           // absent in version 16
+};
+static_assert(sizeof(STransform) == 36);
+
+struct SWeaponBlock                 // version 22
+{
+    STransform    transform;
+    std::uint32_t uAmmunition;
+    std::uint32_t uZero;
+};
+static_assert(sizeof(SWeaponBlock) == 44);
+
+struct SAnimalRecord
+{
+    float flRotation[9];            // 3 x 3 matrix
+    float flUnknown[3];
+};
+static_assert(sizeof(SAnimalRecord) == 48);
 ```
 
 ## Verification
@@ -100,5 +209,7 @@ every parent ID is 0 or the ID of a node of the same block (134412 pairs).
 ## Open questions
 
 - Meaning of the unknown values of the `Header` block.
-- Content of `Partitions` and the hexadecimal blocks.
+- Content of `Partitions`.
+- Hexadecimal blocks: the other flags, the unknown parts of the animal blocks,
+  the blocks of triggers and other classes, and the 455 unknown numbers.
 - Meaning of the node IDs without a matching name.
