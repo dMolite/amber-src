@@ -326,10 +326,38 @@ and 116 the numbers of three further blocks.
 Interpretation: the records say how the player holds an object, with position and
 rotation of the grip.
 
+### Attached objects
+
+The blocks of the class `CEntityAttached` have 64 bytes, in version 22 without a
+flags value:
+
+| Offset | Type     | Meaning                                                    |
+|--------|----------|------------------------------------------------------------|
+| 0      | 32 bytes | position, rotation and scale as in a transform             |
+| 32     | 3 float  | position minus the position of the target                  |
+| 44     | 4 float  | a quaternion; (1, 0, 0, 0) in all blocks                   |
+| 60     | integer  | CRC32 of the name of the target, the property `Target`     |
+
+This fits all 4 blocks, which are in the level `lab`.
+
+### Block `454D9C65`
+
+The 9 files of version 22 have a block of this name with 1280 bytes: 40 records of
+32 bytes, each a position (x, y, 0), the quaternion (1, 0, 0, 0) and the scale 1.
+Every record has the x and y (within 0.05) of one placement whose name starts with
+`TrnObj_BloodSplat` or `TrnObj_BloodStreak`, 20 of each. Interpretation: places
+for marks of blood which the game uses while running.
+
 ### Other blocks
 
-Blocks of teleports and other classes, and further blocks which every file has,
-have other sizes. Their content is not understood.
+- **Settings:** every file has a block `4C56C6CC` of `232 + 28 * M` bytes, M
+  being 2 to 67. At the offsets 172 to 187 it has four floats. In `testscnnght`
+  they are the values `Scale`, `FogFar`, `FogNear` and `Height` of its sky, see
+  [atmosphere.md](atmosphere.md); the other files hold 0.055, 0.95, 0.75 and
+  1000, which is not what their sky has. What the M parts stand for is not known.
+- **Teleports** have 4 bytes, apparently memory which was never cleared, and the
+  4 blocks of the class `CWaterDisturbance` hold 0.
+- The content of further blocks is not understood.
 
 ## Structures
 
@@ -389,6 +417,17 @@ struct SObjectListHeader            // block 5DF133BB
 };
 static_assert(sizeof(SObjectListHeader) == 5);
 #pragma pack(pop)
+
+struct SAttachedBlock
+{
+    float         flPosition[3];
+    float         flRotation[4];    // quaternion w, x, y, z
+    float         flScale;
+    float         flOffset[3];      // to the target
+    float         flOffsetRotation[4];
+    std::uint32_t uTargetName;      // CRC32
+};
+static_assert(sizeof(SAttachedBlock) == 64);
 
 struct SObjectListRecord
 {
