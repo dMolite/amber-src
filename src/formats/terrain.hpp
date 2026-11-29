@@ -34,22 +34,21 @@ struct STerrainSquare
 // One of the three signed values of a node.
 struct STerrainValue
 {
+    // As many bits as the width of the node.
     std::uint32_t uMagnitude;
-    // The lowest bit of the stored value. Also kept for the magnitude 0.
+    // The bit behind the magnitude. Also kept for the magnitude 0.
     bool bNegative;
-    // A set flag keeps the magnitude at or below the maximum of the node. Our
-    // interpretation: it also adds to the height the value stands for.
-    bool bFlag;
 };
 
 // A node of the tree which has four children.
 struct STerrainNode
 {
     STerrainSquare square;
-    // Width in bits of each of the four stored fields.
+    // Width in bits of the magnitudes, at least 1. In the files of the game it is
+    // the number of bits of uMaximum.
     std::uint32_t uWidth;
-    // The largest magnitude among the flagged values of this node and of nodes
-    // below it. It has uWidth - 1 bits.
+    // The largest magnitude of this node and of all nodes below it. The file
+    // leaves out its highest bit, bit uWidth - 1.
     std::uint32_t uMaximum;
     // Our interpretation: they belong to the middle of the lower edge, the
     // centre and the middle of the left edge of the square.

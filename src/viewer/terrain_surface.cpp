@@ -36,9 +36,9 @@ constexpr std::size_t MIN_MARKS = 30;
 constexpr std::uint32_t MAX_CELL_PARTS = 64;
 
 // How a value turns into height. Both numbers fit the plants best and are not
-// explained yet: the addition for a set flag, as a part of 2 to the power of the
-// width, and a common factor.
-constexpr double FLAG_ADDITION = 0.25;
+// explained yet: how much of its highest possible bit, bit width - 1, counts,
+// and a common factor.
+constexpr double HIGHEST_BIT_SHARE = 0.5;
 constexpr double VALUE_FACTOR = 0.75;
 
 constexpr double MARK_RADIUS = 4.0;    // world units
@@ -162,9 +162,10 @@ private:
 double DecodeValue(const formats::STerrainValue& value, std::uint32_t uWidth)
 {
     double dMagnitude = value.uMagnitude;
-    if (value.bFlag)
+    const std::uint32_t uHighest = 1U << (uWidth - 1);
+    if (value.uMagnitude >= uHighest)
     {
-        dMagnitude += FLAG_ADDITION * std::ldexp(1.0, static_cast<int>(uWidth));
+        dMagnitude -= (1.0 - HIGHEST_BIT_SHARE) * uHighest;
     }
     return VALUE_FACTOR * (value.bNegative ? -dMagnitude : dMagnitude);
 }

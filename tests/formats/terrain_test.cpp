@@ -163,20 +163,19 @@ TEST_CASE("terrain delivers the area, the nodes and the cells")
     const amber::formats::STerrainNode& root = terrain->vecNodes[0];
     CHECK(root.square.uSize == 4);
     CHECK(root.uWidth == 8);
-    // The stored fields are 100 to 103, the bits between them 1 and 0.
-    CHECK(root.uMaximum == 50);
+    // The bits are arbitrary numbers: four fields as wide as the node, 100 to
+    // 103, with a 1 and a 0 between the last three. The first 7 bits of the first
+    // field are the maximum without its highest bit; its last bit starts v1.
+    CHECK(root.uMaximum == 128 + 50);
     CHECK(root.values[0].uMagnitude == 50);
     CHECK(root.values[0].bNegative);
-    CHECK_FALSE(root.values[0].bFlag);
-    CHECK(root.values[1].uMagnitude == 51);
+    CHECK(root.values[1].uMagnitude == 128 + 51);
     CHECK_FALSE(root.values[1].bNegative);
-    CHECK(root.values[1].bFlag);
     CHECK(root.values[2].uMagnitude == 51);
     CHECK(root.values[2].bNegative);
-    CHECK_FALSE(root.values[2].bFlag);
     const amber::formats::STerrainNode& child = terrain->vecNodes[1];
     CHECK(child.uWidth == 6);
-    CHECK(child.uMaximum == 10);
+    CHECK(child.uMaximum == 32 + 10);
     CHECK(child.values[2].uMagnitude == 11);
     CHECK(child.values[2].bNegative);
     CHECK(child.square.uX == 2);

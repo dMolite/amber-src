@@ -197,26 +197,26 @@ private:
             ++m_uPosition;
             ++uNarrower;
         }
-        if (m_uPosition >= uEnd || uNarrower > uParentWidth)
+        if (m_uPosition >= uEnd || uNarrower >= uParentWidth)
         {
             return Fail("a node has no value width");
         }
         ++m_uPosition;
         const std::uint32_t uWidth = uParentWidth - uNarrower;
+        // The maximum has uWidth - 1 bits, each of the three values uWidth + 1.
         if (uEnd - m_uPosition < std::size_t{uWidth} * 4 + 2)
         {
             return Fail("the values of a node do not fit");
         }
 
         STerrainNode node = {square, uWidth, 0, {}};
-        // The maximum and the flag of the first value share one field.
-        const std::uint32_t uFirst = Take(uWidth);
-        node.uMaximum = uFirst >> 1U;
-        node.values[0] = TakeValue(uWidth, (uFirst & 1U) != 0);
-        const bool bSecondFlag = Take(1) != 0;
-        node.values[1] = TakeValue(uWidth, bSecondFlag);
-        const bool bThirdFlag = Take(1) != 0;
-        node.values[2] = TakeValue(uWidth, bThirdFlag);
+        // The highest bit of the maximum is not stored.
+        node.uMaximum = 1U << (uWidth - 1) | Take(uWidth - 1);
+        for (STerrainValue& value : node.values)
+        {
+            value.uMagnitude = Take(uWidth);
+            value.bNegative = Take(1) != 0;
+        }
         m_terrain.vecNodes.push_back(node);
 
         const auto uChildLengthBits = static_cast<std::uint32_t>(std::bit_width(uLength));
@@ -229,13 +229,6 @@ private:
         const std::uint32_t uValue = m_reader.Read(m_uPosition, uWidth);
         m_uPosition += uWidth;
         return uValue;
-    }
-
-    // A magnitude followed by a sign bit.
-    STerrainValue TakeValue(std::uint32_t uWidth, bool bFlag)
-    {
-        const std::uint32_t uStored = Take(uWidth);
-        return {uStored >> 1U, (uStored & 1U) != 0, bFlag};
     }
 
     const CBitReader& m_reader;

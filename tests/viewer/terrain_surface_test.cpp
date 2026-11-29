@@ -78,7 +78,7 @@ float HeightAt(const amber::STerrainSurface& surface, float flX, float flY)
 TEST_CASE("terrain surface follows the marks")
 {
     std::string strError;
-    const auto surface = amber::BuildTerrainSurface(MakeTerrain({0, false, false}), MakeMarks(), strError);
+    const auto surface = amber::BuildTerrainSurface(MakeTerrain({0, false}), MakeMarks(), strError);
     INFO(strError);
     REQUIRE(surface.has_value());
     CHECK(surface->uMarks == 64);
@@ -92,19 +92,19 @@ TEST_CASE("terrain surface follows the marks")
 TEST_CASE("terrain surface adds the values of the file to the new points")
 {
     std::string strError;
-    const auto flat = amber::BuildTerrainSurface(MakeTerrain({0, false, false}), MakeMarks(), strError);
-    const auto plain = amber::BuildTerrainSurface(MakeTerrain({6, false, false}), MakeMarks(), strError);
-    const auto flagged = amber::BuildTerrainSurface(MakeTerrain({6, true, true}), MakeMarks(), strError);
+    const auto flat = amber::BuildTerrainSurface(MakeTerrain({0, false}), MakeMarks(), strError);
+    const auto plain = amber::BuildTerrainSurface(MakeTerrain({6, false}), MakeMarks(), strError);
+    const auto high = amber::BuildTerrainSurface(MakeTerrain({14, true}), MakeMarks(), strError);
     REQUIRE(flat.has_value());
     REQUIRE(plain.has_value());
-    REQUIRE(flagged.has_value());
+    REQUIRE(high.has_value());
 
     // The middle of the lower edge of the square of 2 steps is the point (1, 0).
     const float flBase = HeightAt(*flat, 1.0F, 0.0F);
     // Value times 0.75 times the height step.
     CHECK(HeightAt(*plain, 1.0F, 0.0F) - flBase == doctest::Approx(6.0F * 0.75F * 0.5F).epsilon(0.001));
-    // A set flag adds 2 to the power of the width minus 2, here 4.
-    CHECK(HeightAt(*flagged, 1.0F, 0.0F) - flBase == doctest::Approx(-10.0F * 0.75F * 0.5F).epsilon(0.001));
+    // The highest bit of the width 4 counts half: 14 stands for 14 - 8 / 2.
+    CHECK(HeightAt(*high, 1.0F, 0.0F) - flBase == doctest::Approx(-10.0F * 0.75F * 0.5F).epsilon(0.001));
 }
 
 TEST_CASE("the height correction pulls the surface to the marks")
@@ -113,7 +113,7 @@ TEST_CASE("the height correction pulls the surface to the marks")
     // One mark which the coarse levels cannot follow.
     vecMarks[27].flZ += 3.0F;
     std::string strError;
-    const auto surface = amber::BuildTerrainSurface(MakeTerrain({0, false, false}), vecMarks, strError);
+    const auto surface = amber::BuildTerrainSurface(MakeTerrain({0, false}), vecMarks, strError);
     REQUIRE(surface.has_value());
     const amber::CMeshHeights plain(surface->mesh);
     const amber::CMeshHeights corrected(surface->correctedMesh);
@@ -158,7 +158,7 @@ TEST_CASE("terrain surface needs enough marks inside the area")
 {
     std::string strError;
     const std::vector<amber::SVector3> vecOutside(100, {-5.0F, 3.0F, 1.0F});
-    CHECK_FALSE(amber::BuildTerrainSurface(MakeTerrain({0, false, false}), vecOutside, strError).has_value());
+    CHECK_FALSE(amber::BuildTerrainSurface(MakeTerrain({0, false}), vecOutside, strError).has_value());
     CHECK(strError == "0 height marks lie inside the area, at least 30 are needed");
 }
 

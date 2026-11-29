@@ -85,22 +85,19 @@ its four children, one after the other, each with everything below it.
 | 1       | 0 for a leaf, which ends here; 1 for a divided node         |
 | w       | length of the node with all below it, counted from this bit |
 | z + 1   | z bits 0, then a bit 1                                      |
-| m - 1   | `M`: a maximum of magnitudes, see below                     |
-| 1       | flag `f1` of the value `v1`                                 |
-| m       | value `v1`                                                  |
-| 1       | flag `f2` of the value `v2`                                 |
-| m       | value `v2`                                                  |
-| 1       | flag `f3` of the value `v3`                                 |
-| m       | value `v3`                                                  |
+| m - 1   | `M`: the largest magnitude without its highest bit          |
+| m + 1   | value `v1`: m bits magnitude, then the sign                 |
+| m + 1   | value `v2`                                                  |
+| m + 1   | value `v3`                                                  |
 |         | four children                                               |
 
-All fields after the flag exist only in divided nodes.
+All fields after the first bit exist only in divided nodes.
 
 - `w` is 30 for the root. For every other node it is the number of bits needed to
   write the length of its parent as an integer.
 - `m` is the `m` of the parent minus `z`. The root counts from 30. So the width
-  of the values never grows on the way down. The root has `m` = 16, in `it.wtd`
-  15.
+  of the magnitudes never grows on the way down. The root has `m` = 16, in
+  `it.wtd` 15.
 - The four children end exactly where the length of their parent ends.
 
 The length of the root, at bits 721 to 750, is the length of all data. The file
@@ -148,13 +145,14 @@ struct STreeNode
     std::uint32_t uLength;          // w bits
     unsigned      uShrink;          // z: zeros before a 1
     std::uint32_t uMaximum;         // M, m - 1 bits
-    bool          bFlag1;           // 1 bit
-    std::uint32_t uValue1;          // m bits: magnitude, then the sign
-    bool          bFlag2;           // 1 bit
-    std::uint32_t uValue2;          // m bits
-    bool          bFlag3;           // 1 bit
-    std::uint32_t uValue3;          // m bits
+    STreeValue    values[3];        // v1, v2, v3
     // four child nodes
+};
+
+struct STreeValue
+{
+    std::uint32_t uMagnitude;       // m bits
+    bool          bNegative;        // 1 bit
 };
 ```
 
@@ -182,32 +180,31 @@ vertices of its surface.
 
 ### Values
 
-A value consists of a magnitude (the upper `m` - 1 bits) and a lowest bit which
-is its sign, 1 for negative.
+A value consists of a magnitude of `m` bits and a last bit which is its sign, 1
+for negative.
 
-#### The maximum and the flags
+#### The largest magnitude
 
-These rules hold for all 65643 divided nodes without exception:
+For all 65643 divided nodes without exception:
 
-- If a flag `f` is set, the magnitude of its value is at most `M`.
-- In a node without a divided child (43104 nodes), `M` is the largest magnitude
-  among the flagged values.
-- In a node with a divided child (22539 nodes), `M` is the magnitude of a flagged
-  value of its own or the `M` of a child. It is never above the largest of these,
-  and in 17562 nodes it is that largest one.
+- `m` is the number of bits of the largest magnitude among the values of the node
+  and of all nodes below it. So every node is exactly as wide as it has to be.
+- `M` is this largest magnitude without its highest bit, which is always set.
 
-Which children do not count in the other nodes is not known. A flag is rarely set
-for the magnitude 0 (4 % to 9 %).
+So the largest magnitude is `2^(m - 1) + M`. A node without a divided child
+therefore has at least one value with the highest bit set. As a control, the
+highest bits of all values of a file were dealt anew among them: then the first
+rule holds in 82.5 % and the second one in 36.1 % of the nodes.
 
-Interpretation: `M` is a bound which can be used to choose a level of detail.
+Interpretation: `M` can be used to choose a level of detail.
 
 #### Sign
 
 `as.wtd` and `as4.wtd` cover the same area with different grids. Many divided
 nodes on the same path in both trees hold nearly the same values: the magnitudes
-differ by 1 in either direction, and the lowest bit changes in at most 0.1 % of
-the cases. Where the magnitude 0 changes, it becomes +1 about as often as -1.
-This shows that the lowest bit belongs to the value and acts as its sign.
+differ by 1 in either direction, and the sign bit changes in at most 0.1 % of the
+cases. Where the magnitude 0 changes, it becomes +1 about as often as -1. This
+shows that the last bit belongs to the value and acts as its sign.
 
 ## Heights
 
@@ -227,15 +224,15 @@ grid:
 The upper and the right edge belong to the neighbouring squares. The assignment
 shows without any heights: the sign of `v2` agrees with that of `v3` of the right
 neighbour in 69 % of the cases and with that of `v1` of the upper neighbour in
-66 %, and the flags of `v1` and `v3` are set more often if the neighbour at the
-same edge is divided. Of 144 assignments, orders and signs it also fits the
+66 %, and `v1` and `v3` more often have the highest bit set if the neighbour at
+the same edge is divided. Of 144 assignments, orders and signs it also fits the
 heights of the plants best.
 
 A second check confirms the order of the children together with the edges. A
 point on an edge with only one divided side should hold nearly nothing (magnitude
 0 or 1), a point between two divided squares more often a height. Over all 24
 orders of the children, each with all 12 choices of two edges for `v1` and `v3`,
-the difference between these two shares is largest (0.56, next 0.50) for the
+the difference between these two shares is largest (0.58, next 0.50) for the
 reading described here and its 7 mirrorings and turns of the whole area. Of these
 8, only the one described here fits the heights; the others fit worse than
 leaving the values out.
@@ -253,12 +250,19 @@ B and C are the ends of the line, A and D the points one step beyond them. At th
 border of the area the three points which exist give `(-A + 6 B + 3 C) / 8`. A
 point that no node defines is predicted in the same way without a value.
 
-    magnitude used = magnitude                 if the flag is not set
-    magnitude used = magnitude + 2^(m - 2)     if the flag is set
+    magnitude used = magnitude                 below 2^(m - 1)
+    magnitude used = magnitude - 2^(m - 2)     with the highest bit set
     height         = 0.75 * sign * magnitude used * zs
 
-The size of the addition and the factor 0.75 are the values which fit best; why
-they are so is not known.
+So the highest bit counts only half. This and the factor 0.75 fit best; why they
+are so is not known. Taking the whole magnitude with a single factor fits about as
+well at the marks of the large levels (the factors of 7 levels lie between 0.48
+and 0.70, mean 0.60); two factors fitted for each level, for the magnitude and for
+the highest bit, are still about 4 % better. On `testScene.wtd`, with only the
+four corners of the area fitted and judged on other objects than those used for
+fitting, the whole magnitude with a factor near 0.625 is clearly better than the
+rule above. The reading of the values is therefore certain, but not yet how they
+add up to heights.
 
 ### The coarse levels
 
@@ -273,10 +277,12 @@ agree better among close neighbours than the positions of the placements, which
 for tall kinds lie 7 to 15 units above the ground. The 81 corners at depth 3 are
 fitted to a part of the marks and judged on the others, on 7 levels. The rule
 fits better than leaving the values out, than values mixed among nodes of the
-same depth, and than predicting from two points only. The addition for set flags
-fits better than no addition, than adding it to all values and than flags mixed
-among nodes, on all 7 levels. The typical difference stays about 0.5 to 2 world
-units, more than the marks differ among each other. So the rule is not exact.
+same depth, and than predicting from two points only. Leaving the highest bit out
+fits clearly worse, as does taking the centre from other points than the two
+diagonals, or scaling the prediction. Weights of the prediction between 0.75 and
+1.25 times 1/16 cannot be told apart. The typical difference stays about 0.5 to 2
+world units, more than the marks differ among each other. So the rule is not
+exact.
 
 ## Flat terrain objects
 
@@ -312,11 +318,11 @@ In all 9 files:
 
 Together the files hold 262581 nodes, 65643 divided ones and 196938 leaves.
 
-The widths of the fields follow from repetitions inside the nodes: equal bit
-sequences of a whole value start at the bits 0, `m`, `2m + 1` and `3m + 2` behind
-the bit 1 which ends the `z` zeros. For example, with `m` = 10 the first 20 bits
-come again 21 bits later in 115 of 6764 nodes, while this practically never
-happens between two different nodes.
+The widths of the fields also show in repetitions inside the nodes: equal
+sequences of `m` bits start at the bits 0, `m`, `2m + 1` and `3m + 2` behind the
+bit 1 which ends the `z` zeros. For example, with `m` = 10 the first 20 bits come
+again 21 bits later in 115 of 6764 nodes, while this practically never happens
+between two different nodes.
 
 The assignment of the quarters assumes that the terrain is divided more finely
 where a level has its placements. Of the eight possible assignments, the one in
@@ -326,6 +332,5 @@ large terrain, on `it` only narrowly. `testscene` gives no clear answer.
 ## Open questions
 
 - The corners of the coarse levels, and the values of the root and depth 1.
-- The exact use of the flags, the factor, and whether the game rounds to whole
-  numbers.
-- Which children count for `M`.
+- How the magnitudes add up to heights: why large ones seem to count less, the
+  factor, and whether the game rounds to whole numbers.
