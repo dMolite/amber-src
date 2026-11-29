@@ -93,8 +93,10 @@ public:
     std::size_t AddTexture(const formats::SImage& image);
 
     // vecSurfaces has one entry per part of the mesh. The mesh is not drawn
-    // before it has instances. Returns its number.
-    std::size_t AddModel(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces);
+    // before it has instances. Returns its number. An overlay lies on other
+    // meshes, like paint: it is drawn after them, its triangles cover each other
+    // in the order of the mesh, and it hides nothing drawn later.
+    std::size_t AddModel(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces, bool bOverlay = false);
 
     // Replaces the copies of a mesh. Each matrix may rotate, move and scale
     // evenly.
@@ -124,7 +126,11 @@ private:
         GLsizei iInstanceCount = 0;
         std::vector<SMeshPart> vecParts;
         std::vector<SSurface> vecSurfaces;
+        bool bOverlay = false;
     };
+
+    // Draws all copies of one mesh with the program already set up.
+    void DrawModel(const SModel& model, bool bFlat, bool bRelief) const;
 
     GLuint m_uProgram = 0;
     std::vector<GLuint> m_vecTextures;

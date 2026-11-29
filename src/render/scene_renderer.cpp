@@ -182,6 +182,11 @@ constexpr GLuint VERTEX_BINDING = 0;
 constexpr GLuint INSTANCE_BINDING = 1;
 constexpr GLuint FIRST_MATRIX_LOCATION = 3;
 
+// Brings overlays in front of what they lie on, by a few steps of the depth
+// buffer and so at every distance.
+constexpr float OVERLAY_OFFSET_SLOPE = -1.0F;
+constexpr float OVERLAY_OFFSET_STEPS = -4.0F;
+
 // Returns 0 on failure.
 GLuint CompileShader(GLenum eType, const char* szSource)
 {
@@ -346,9 +351,10 @@ std::size_t CSceneRenderer::AddTexture(const formats::SImage& image)
     return m_vecTextures.size() - 1;
 }
 
-std::size_t CSceneRenderer::AddModel(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces)
+std::size_t CSceneRenderer::AddModel(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces, bool bOverlay)
 {
     SModel model;
+    model.bOverlay = bOverlay;
     if (!mesh.vecVertices.empty() && vecSurfaces.size() == mesh.vecParts.size())
     {
         model.vecParts = mesh.vecParts;
@@ -413,31 +419,54 @@ void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightD
 
     for (const SModel& model : m_vecModels)
     {
-        if (model.iInstanceCount == 0)
+        if (!model.bOverlay)
         {
-            continue;
+            DrawModel(model, bFlat, bRelief);
         }
-        gl::BindVertexArray(model.uVertexArray);
-        for (std::size_t i = 0; i < model.vecParts.size(); ++i)
+    }
+    // Overlays are tested against the depth of everything else but leave it as it
+    // is, so that among themselves the later triangle wins.
+    gl::DepthMask(GL_FALSE);
+    gl::Enable(GL_POLYGON_OFFSET_FILL);
+    gl::PolygonOffset(OVERLAY_OFFSET_SLOPE, OVERLAY_OFFSET_STEPS);
+    for (const SModel& model : m_vecModels)
+    {
+        if (model.bOverlay)
         {
-            const SSurface& surface = model.vecSurfaces[i];
-            const SVector3 colour = bFlat ? AMBER : surface.colour;
-            gl::Uniform3f(m_iColorLocation, colour.flX, colour.flY, colour.flZ);
-            const bool bTextured = !bFlat && surface.uTexture < m_vecTextures.size();
-            gl::Uniform1i(m_iTexturedLocation, bTextured ? 1 : 0);
-            if (bTextured)
-            {
-                gl::BindTextureUnit(0, m_vecTextures[surface.uTexture]);
-            }
-            const bool bShowRelief = bRelief && bTextured && m_vecNormalTextures[surface.uTexture] != 0;
-            gl::Uniform1i(m_iReliefLocation, bShowRelief ? 1 : 0);
-            if (bShowRelief)
-            {
-                gl::BindTextureUnit(1, m_vecNormalTextures[surface.uTexture]);
-            }
-            gl::DrawArraysInstanced(GL_TRIANGLES, static_cast<GLint>(model.vecParts[i].uFirstVertex),
-                                    static_cast<GLsizei>(model.vecParts[i].uVertexCount), model.iInstanceCount);
+            DrawModel(model, bFlat, bRelief);
         }
+    }
+    gl::Disable(GL_POLYGON_OFFSET_FILL);
+    // Clearing the depth buffer needs this again.
+    gl::DepthMask(GL_TRUE);
+}
+
+void CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRelief) const
+{
+    if (model.iInstanceCount == 0)
+    {
+        return;
+    }
+    gl::BindVertexArray(model.uVertexArray);
+    for (std::size_t i = 0; i < model.vecParts.size(); ++i)
+    {
+        const SSurface& surface = model.vecSurfaces[i];
+        const SVector3 colour = bFlat ? AMBER : surface.colour;
+        gl::Uniform3f(m_iColorLocation, colour.flX, colour.flY, colour.flZ);
+        const bool bTextured = !bFlat && surface.uTexture < m_vecTextures.size();
+        gl::Uniform1i(m_iTexturedLocation, bTextured ? 1 : 0);
+        if (bTextured)
+        {
+            gl::BindTextureUnit(0, m_vecTextures[surface.uTexture]);
+        }
+        const bool bShowRelief = bRelief && bTextured && m_vecNormalTextures[surface.uTexture] != 0;
+        gl::Uniform1i(m_iReliefLocation, bShowRelief ? 1 : 0);
+        if (bShowRelief)
+        {
+            gl::BindTextureUnit(1, m_vecNormalTextures[surface.uTexture]);
+        }
+        gl::DrawArraysInstanced(GL_TRIANGLES, static_cast<GLint>(model.vecParts[i].uFirstVertex),
+                                static_cast<GLsizei>(model.vecParts[i].uVertexCount), model.iInstanceCount);
     }
 }
 

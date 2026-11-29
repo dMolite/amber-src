@@ -3,8 +3,8 @@
  *
  * File:    terrain.hpp
  * Purpose: Reads a terrain file (.wtd): the header and the quadtree with the
- *          packed values of its nodes. How heights follow from the values is
- *          only partly known.
+ *          packed values of its nodes. The heights which follow from them are
+ *          computed by the viewer.
  * Source:  Format derived from our own analysis, see docs/formats/terrain.md
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -51,7 +51,7 @@ struct STerrainNode
     // leaves out its highest bit, bit uWidth - 1.
     std::uint32_t uMaximum;
     // Our interpretation: they belong to the middle of the lower edge, the
-    // centre and the middle of the left edge of the square.
+    // centre and the middle of the left edge of the square, in this order.
     std::array<STerrainValue, 3> values;
 };
 
@@ -63,13 +63,13 @@ struct STerrain
     float flMinX = 0.0F;
     float flMinY = 0.0F;
     float flWidth = 0.0F;
-    // Probably the size of a height step.
+    // The size of a height step, in which the values and the base height count.
     float flHeightStep = 0.0F;
     // Number of different corner points of the leaves, as the header states it.
     std::uint32_t uCornerCount = 0;
-    // The third number of the header. Its meaning is not known; times the height
-    // step it lies within the heights of its level.
-    std::uint32_t uThirdNumber = 0;
+    // The third number of the header: in height steps, the height from which the
+    // heights of all points start.
+    std::uint32_t uBaseHeight = 0;
     // The divided nodes and the squares of the leaves, both in file order.
     std::vector<STerrainNode> vecNodes;
     std::vector<STerrainSquare> vecLeaves;

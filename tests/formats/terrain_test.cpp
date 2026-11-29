@@ -157,7 +157,7 @@ TEST_CASE("terrain delivers the area, the nodes and the cells")
     CHECK(terrain->flWidth == 32.0F);
     CHECK(terrain->flHeightStep == 0.5F);
     CHECK(terrain->uCornerCount == 14);
-    CHECK(terrain->uThirdNumber == 77);
+    CHECK(terrain->uBaseHeight == 77);
 
     REQUIRE(terrain->vecNodes.size() == 2);
     const amber::formats::STerrainNode& root = terrain->vecNodes[0];

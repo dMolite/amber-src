@@ -448,7 +448,7 @@ CLevelUploader::CLevelUploader(CSceneRenderer& renderer, const CLevelTextures& t
 {
 }
 
-std::size_t CLevelUploader::Add(const SLevelModel& model)
+std::size_t CLevelUploader::Add(const SLevelModel& model, bool bOverlay)
 {
     std::vector<SSurface> vecSurfaces;
     for (const SMeshPart& part : model.mesh.vecParts)
@@ -477,7 +477,7 @@ std::size_t CLevelUploader::Add(const SLevelModel& model)
         }
         vecSurfaces.push_back(surface);
     }
-    return m_renderer.AddModel(model.mesh, vecSurfaces);
+    return m_renderer.AddModel(model.mesh, vecSurfaces, bOverlay);
 }
 
 } // namespace amber

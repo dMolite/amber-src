@@ -16,6 +16,7 @@
 #include "viewer/level_textures.hpp"
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -49,19 +50,18 @@ private:
     enum class ETerrainView
     {
         OFF,
-        // The approximate surface, if one could be built.
+        // The surface, if one could be built.
         SURFACE,
         // The edges of the cells, on the surface or else flat.
         GRID,
     };
 
-    // One version of the surface with what lies on it.
+    // The surface with what lies on it.
     struct STerrainLook
     {
         // Numbers in the renderer: the surface and the objects laid onto it.
         std::vector<std::size_t> vecModels;
         std::vector<SVector3> vecLines;
-        std::string strNote;
         // The surface itself, to find where the camera looks at it.
         SMesh surface;
     };
@@ -98,14 +98,11 @@ private:
     // Fog and sky, as far as the level has them.
     bool m_bAtmosphere = true;
     ETerrainView m_eTerrainView = ETerrainView::OFF;
-    // The surface as computed and with the height correction. Empty if there is
-    // no surface.
-    std::vector<STerrainLook> m_vecTerrainLooks;
-    bool m_bCorrected = false;
+    // Nothing if there is no surface.
+    std::optional<STerrainLook> m_terrainLook;
     // Per placement: it is a flat terrain object that the surface carries.
     std::vector<bool> m_vecDraped;
-    // For the title if there is no surface.
-    std::string m_strTerrainNote;
+
     // For the title: the result of the last inspection.
     std::string m_strInspected;
     bool m_bRelief = true;

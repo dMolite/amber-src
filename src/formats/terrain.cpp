@@ -26,7 +26,7 @@ namespace
 constexpr std::size_t VERSION_BIT = 0;
 constexpr std::size_t NODE_COUNT_BIT = 16;
 constexpr std::size_t CORNER_COUNT_BIT = 48;
-constexpr std::size_t THIRD_NUMBER_BIT = 80;
+constexpr std::size_t BASE_HEIGHT_BIT = 80;
 constexpr std::size_t VALUES_BIT = 112;
 constexpr std::size_t TREE_BIT = 720;
 
@@ -261,7 +261,7 @@ std::optional<STerrain> ParseTerrain(std::span<const std::uint8_t> data, std::st
     terrain.flWidth = ReadHeaderFloat(reader, WIDTH_VALUE);
     terrain.flHeightStep = ReadHeaderFloat(reader, HEIGHT_STEP_VALUE);
     terrain.uCornerCount = reader.Read(CORNER_COUNT_BIT, 32);
-    terrain.uThirdNumber = reader.Read(THIRD_NUMBER_BIT, 32);
+    terrain.uBaseHeight = reader.Read(BASE_HEIGHT_BIT, 32);
     if (!std::has_single_bit(terrain.uGridSize) || terrain.uGridSize > MAX_GRID_SIZE)
     {
         strError = std::format("impossible grid size {}", terrain.uGridSize);

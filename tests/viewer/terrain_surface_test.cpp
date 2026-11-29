@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    terrain_surface_test.cpp
- * Purpose: Tests of the approximate terrain surface with synthetic data.
+ * Purpose: Tests of the terrain heights and the surface with synthetic data.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -11,220 +11,263 @@
 
 #include <doctest/doctest.h>
 
-#include <cmath>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
 {
 
-// A grid of 16 steps over 16 units: divided along the lower left corner down to
-// the depth of one square of 2 steps, which carries the given values.
-amber::formats::STerrain MakeTerrain(const amber::formats::STerrainValue& lowerEdge)
+using amber::formats::STerrain;
+using amber::formats::STerrainSquare;
+using amber::formats::STerrainValue;
+
+// A grid of uGridSize steps with the same length in world units, the base height
+// 100 steps of 0.5 units, and no nodes.
+STerrain MakeTerrain(std::uint32_t uGridSize)
 {
-    amber::formats::STerrain terrain;
-    terrain.uGridSize = 16;
-    terrain.flWidth = 16.0F;
+    STerrain terrain;
+    terrain.uGridSize = uGridSize;
+    terrain.flWidth = static_cast<float>(uGridSize);
     terrain.flHeightStep = 0.5F;
-    for (std::uint32_t uSize = 16; uSize >= 2; uSize /= 2)
-    {
-        amber::formats::STerrainNode node{{0, 0, uSize}, 4, 0, {}};
-        if (uSize == 2)
-        {
-            node.values[0] = lowerEdge;
-        }
-        terrain.vecNodes.push_back(node);
-        const std::uint32_t uHalf = uSize / 2;
-        terrain.vecLeaves.push_back({uHalf, 0, uHalf});
-        terrain.vecLeaves.push_back({uHalf, uHalf, uHalf});
-        terrain.vecLeaves.push_back({0, uHalf, uHalf});
-    }
-    terrain.vecLeaves.push_back({0, 0, 1});
+    terrain.uBaseHeight = 100;
     return terrain;
 }
 
-// Marks on every point with even coordinates, on the plane z = 10 + x / 2 + y / 4.
-std::vector<amber::SVector3> MakeMarks()
+void AddNode(STerrain& terrain, const STerrainSquare& square, const STerrainValue& lower, const STerrainValue& centre,
+             const STerrainValue& left)
 {
-    std::vector<amber::SVector3> vecMarks;
-    for (int iY = 0; iY < 16; iY += 2)
-    {
-        for (int iX = 0; iX < 16; iX += 2)
-        {
-            const auto flX = static_cast<float>(iX);
-            const auto flY = static_cast<float>(iY);
-            vecMarks.push_back({flX, flY, 10.0F + flX / 2.0F + flY / 4.0F});
-        }
-    }
-    return vecMarks;
+    terrain.vecNodes.push_back({square, 8, 0, {lower, centre, left}});
 }
 
-// The height of the surface at one of its vertices.
-float HeightAt(const amber::STerrainSurface& surface, float flX, float flY)
+void AddQuarters(std::vector<STerrainSquare>& vecSquares, const STerrainSquare& square)
 {
-    for (const amber::SMeshVertex& vertex : surface.mesh.vecVertices)
+    const std::uint32_t uHalf = square.uSize / 2;
+    vecSquares.push_back({square.uX, square.uY, uHalf});
+    vecSquares.push_back({square.uX + uHalf, square.uY, uHalf});
+    vecSquares.push_back({square.uX + uHalf, square.uY + uHalf, uHalf});
+    vecSquares.push_back({square.uX, square.uY + uHalf, uHalf});
+}
+
+constexpr STerrainValue NONE = {0, false};
+
+// The height of every vertex place of the mesh. Fails if a place has two heights,
+// which would be a crack.
+std::map<std::pair<float, float>, float> CollectHeights(const amber::SMesh& mesh)
+{
+    std::map<std::pair<float, float>, float> heights;
+    for (const amber::SMeshVertex& vertex : mesh.vecVertices)
     {
-        if (vertex.position.flX == flX && vertex.position.flY == flY)
+        const auto [it, bNew] = heights.try_emplace({vertex.position.flX, vertex.position.flY}, vertex.position.flZ);
+        if (!bNew)
         {
-            return vertex.position.flZ;
+            CHECK(it->second == doctest::Approx(vertex.position.flZ));
         }
     }
-    FAIL("no vertex at the point");
-    return 0.0F;
+    return heights;
 }
 
 } // namespace
 
-TEST_CASE("terrain surface follows the marks")
+TEST_CASE("without values all points have the base height")
 {
+    const STerrain terrain = MakeTerrain(8);
+    amber::CTerrainHeights heights(terrain);
+    CHECK(heights.Get(0, 0) == doctest::Approx(50.0));
+    CHECK(heights.Get(5, 3) == doctest::Approx(50.0));
+    CHECK(heights.Get(7, 7) == doctest::Approx(50.0));
+}
+
+TEST_CASE("a centre value lowers the ends of its diagonal and raises its centre")
+{
+    STerrain terrain = MakeTerrain(4);
+    AddNode(terrain, {0, 0, 4}, NONE, {8, false}, NONE);
+    amber::CTerrainHeights heights(terrain);
+    // The value is 4 units. Only the end (0, 0) of the diagonal of the root lies in
+    // the grid; it loses half of the value.
+    CHECK(heights.Get(0, 0) == doctest::Approx(48.0));
+    // The other end is taken as high as (0, 0).
+    CHECK(heights.Get(2, 2) == doctest::Approx(52.0));
+    CHECK(heights.Get(2, 0) == doctest::Approx(48.0));
+}
+
+TEST_CASE("an edge value lowers the ends of its edge and raises its middle")
+{
+    STerrain terrain = MakeTerrain(4);
+    AddNode(terrain, {0, 0, 4}, {8, true}, NONE, NONE);
+    amber::CTerrainHeights heights(terrain);
+    // The value is -4 units. The end at x = 0 loses a quarter of it.
+    CHECK(heights.Get(0, 0) == doctest::Approx(51.0));
+    CHECK(heights.Get(2, 0) == doctest::Approx(47.0));
+}
+
+TEST_CASE("inside the area the ends lose an eighth of a value")
+{
+    STerrain terrain = MakeTerrain(8);
+    // The sum of the square numbers (1, 1) is even: the diagonal rises.
+    AddNode(terrain, {2, 2, 2}, NONE, {16, false}, NONE);
+    amber::CTerrainHeights heights(terrain);
+    CHECK(heights.Get(2, 2) == doctest::Approx(49.0));
+    CHECK(heights.Get(4, 4) == doctest::Approx(49.0));
+    CHECK(heights.Get(4, 2) == doctest::Approx(50.0));
+    CHECK(heights.Get(2, 4) == doctest::Approx(50.0));
+    CHECK(heights.Get(3, 3) == doctest::Approx(57.0));
+    // The middle of the lower edge lies between a lowered and another corner.
+    CHECK(heights.Get(3, 2) == doctest::Approx(49.5));
+}
+
+TEST_CASE("the diagonal of the next square falls")
+{
+    STerrain terrain = MakeTerrain(8);
+    AddNode(terrain, {4, 2, 2}, NONE, {16, false}, NONE);
+    amber::CTerrainHeights heights(terrain);
+    CHECK(heights.Get(4, 4) == doctest::Approx(49.0));
+    CHECK(heights.Get(6, 2) == doctest::Approx(49.0));
+    CHECK(heights.Get(4, 2) == doctest::Approx(50.0));
+    CHECK(heights.Get(6, 4) == doctest::Approx(50.0));
+}
+
+TEST_CASE("each leaf becomes two triangles along its diagonal")
+{
+    STerrain terrain = MakeTerrain(8);
+    AddQuarters(terrain.vecLeaves, {0, 0, 8});
     std::string strError;
-    const auto surface = amber::BuildTerrainSurface(MakeTerrain({0, false}), MakeMarks(), strError);
-    INFO(strError);
+    const auto surface = amber::BuildTerrainSurface(terrain, strError);
     REQUIRE(surface.has_value());
-    CHECK(surface->uMarks == 64);
-    CHECK(surface->flError < 0.05F);
-    CHECK(surface->mesh.vecVertices.size() % 3 == 0);
+    CHECK(surface->mesh.vecVertices.size() == 8 * 3);
     REQUIRE(surface->mesh.vecParts.size() == 1);
     CHECK(surface->mesh.vecParts[0].uVertexCount == surface->mesh.vecVertices.size());
-    CHECK(HeightAt(*surface, 4.0F, 2.0F) == doctest::Approx(12.5F).epsilon(0.02));
+    CHECK(surface->vecLines.size() == 4 * 4 * 2);
+    for (const amber::SMeshVertex& vertex : surface->mesh.vecVertices)
+    {
+        CHECK(vertex.position.flZ == doctest::Approx(50.0F));
+        CHECK(vertex.normal.flZ > 0.9F);
+    }
 }
 
-TEST_CASE("terrain surface adds the values of the file to the new points")
+TEST_CASE("corners on the upper border take heights from further inwards")
 {
+    STerrain terrain = MakeTerrain(16);
+    std::vector<STerrainSquare> vecQuarters;
+    AddQuarters(vecQuarters, {0, 0, 16});
+    for (const STerrainSquare& quarter : vecQuarters)
+    {
+        AddQuarters(terrain.vecLeaves, quarter);
+    }
+    // Raises the point (8, 8) of the grid, two leaf sizes inside the corner.
+    AddNode(terrain, {0, 0, 16}, NONE, {16, false}, NONE);
     std::string strError;
-    const auto flat = amber::BuildTerrainSurface(MakeTerrain({0, false}), MakeMarks(), strError);
-    const auto plain = amber::BuildTerrainSurface(MakeTerrain({6, false}), MakeMarks(), strError);
-    const auto high = amber::BuildTerrainSurface(MakeTerrain({14, true}), MakeMarks(), strError);
-    REQUIRE(flat.has_value());
-    REQUIRE(plain.has_value());
-    REQUIRE(high.has_value());
-
-    // The middle of the lower edge of the square of 2 steps is the point (1, 0).
-    const float flBase = HeightAt(*flat, 1.0F, 0.0F);
-    // Value times 0.75 times the height step.
-    CHECK(HeightAt(*plain, 1.0F, 0.0F) - flBase == doctest::Approx(6.0F * 0.75F * 0.5F).epsilon(0.001));
-    // The highest bit of the width 4 counts half: 14 stands for 14 - 8 / 2.
-    CHECK(HeightAt(*high, 1.0F, 0.0F) - flBase == doctest::Approx(-10.0F * 0.75F * 0.5F).epsilon(0.001));
-}
-
-TEST_CASE("the height correction pulls the surface to the marks")
-{
-    std::vector<amber::SVector3> vecMarks = MakeMarks();
-    // One mark which the coarse levels cannot follow.
-    vecMarks[27].flZ += 3.0F;
-    std::string strError;
-    const auto surface = amber::BuildTerrainSurface(MakeTerrain({0, false}), vecMarks, strError);
+    const auto surface = amber::BuildTerrainSurface(terrain, strError);
     REQUIRE(surface.has_value());
-    const amber::CMeshHeights plain(surface->mesh);
-    const amber::CMeshHeights corrected(surface->correctedMesh);
-    const amber::SVector3& mark = vecMarks[27];
-    const auto before = plain.Find(mark.flX, mark.flY);
-    const auto after = corrected.Find(mark.flX, mark.flY);
-    REQUIRE(before.has_value());
-    REQUIRE(after.has_value());
-    CHECK(std::abs(*after - mark.flZ) < std::abs(*before - mark.flZ));
-    // Away from that mark the others hold the surface where it is.
-    const auto away = corrected.Find(13.0F, 13.0F);
-    REQUIRE(away.has_value());
-    CHECK(*away == doctest::Approx(*plain.Find(13.0F, 13.0F)).epsilon(0.02));
-    CHECK(surface->vecCorrectedLines.size() == surface->vecLines.size());
-    CHECK_FALSE(plain.Find(-100.0F, 0.0F).has_value());
+    const auto heights = CollectHeights(surface->mesh);
+    CHECK(heights.at({8.0F, 8.0F}) == doctest::Approx(54.0F));
+    CHECK(heights.at({16.0F, 16.0F}) == doctest::Approx(54.0F));
+    CHECK(heights.at({16.0F, 8.0F}) == doctest::Approx(heights.at({8.0F, 8.0F})));
 }
 
-TEST_CASE("flat meshes are laid onto the ground")
+TEST_CASE("a large leaf beside smaller ones is quartered, without cracks")
 {
-    // The ground rises with x.
+    STerrain terrain = MakeTerrain(16);
+    // The lower left quarter is divided twice, the other quarters are leaves.
+    AddNode(terrain, {0, 0, 16}, NONE, {40, false}, NONE);
+    AddNode(terrain, {0, 0, 8}, {20, false}, {30, true}, {10, false});
+    AddNode(terrain, {4, 0, 4}, {12, true}, {24, false}, {36, false});
+    AddQuarters(terrain.vecLeaves, {4, 0, 4});
+    terrain.vecLeaves.insert(terrain.vecLeaves.end(), {{0, 0, 4}, {4, 4, 4}, {0, 4, 4}});
+    terrain.vecLeaves.insert(terrain.vecLeaves.end(), {{8, 0, 8}, {8, 8, 8}, {0, 8, 8}});
+    std::string strError;
+    const auto surface = amber::BuildTerrainSurface(terrain, strError);
+    REQUIRE(surface.has_value());
+    const auto heights = CollectHeights(surface->mesh);
+    // The centre of the leaf right of the divided quarter, and of the one above it.
+    CHECK(heights.contains({12.0F, 4.0F}));
+    CHECK(heights.contains({4.0F, 12.0F}));
+    // The leaf at the upper right has no divided neighbour. Its two halves are fans
+    // around the middle of its diagonal, which stays on that diagonal.
+    CHECK(heights.at({12.0F, 12.0F}) ==
+          doctest::Approx((heights.at({8.0F, 8.0F}) + heights.at({16.0F, 16.0F})) / 2.0F));
+    // A corner of the small leaves lies on the side of a larger one.
+    CHECK(heights.contains({4.0F, 2.0F}));
+    // Every part of the area is covered.
+    const amber::CMeshHeights ground(surface->mesh);
+    for (int iY = 0; iY < 32; ++iY)
+    {
+        for (int iX = 0; iX < 32; ++iX)
+        {
+            CHECK(
+                ground.Find(0.25F + static_cast<float>(iX) * 0.5F, 0.25F + static_cast<float>(iY) * 0.5F).has_value());
+        }
+    }
+}
+TEST_CASE("flat meshes are cut along the ground and lie on it")
+{
+    // Two triangles with a ridge along their common edge.
     amber::SMesh ground;
-    ground.vecVertices = {{{0.0F, 0.0F, 0.0F}, {}, {}}, {{20.0F, 0.0F, 10.0F}, {}, {}}, {{0.0F, 20.0F, 0.0F}, {}, {}}};
+    ground.vecVertices = {{{0.0F, 0.0F, 0.0F}, {}, {}},   {{20.0F, 0.0F, 10.0F}, {}, {}},
+                          {{0.0F, 20.0F, 10.0F}, {}, {}}, {{20.0F, 0.0F, 10.0F}, {}, {}},
+                          {{20.0F, 20.0F, 0.0F}, {}, {}}, {{0.0F, 20.0F, 10.0F}, {}, {}}};
+    // Reaches over the ridge, with texture coordinates equal to x / 16 and y / 16.
     amber::SMesh flat;
-    flat.vecVertices = {{{0.0F, 0.0F, 0.0F}, {}, {0.0F, 0.0F}},
-                        {{8.0F, 0.0F, 0.0F}, {}, {1.0F, 0.0F}},
-                        {{0.0F, 8.0F, 0.0F}, {}, {0.0F, 1.0F}}};
-    flat.vecParts = {{2, 0, 3}};
+    flat.vecVertices = {{{2.0F, 2.0F, 0.0F}, {}, {0.125F, 0.125F}},
+                        {{18.0F, 2.0F, 0.0F}, {}, {1.125F, 0.125F}},
+                        {{2.0F, 18.0F, 0.0F}, {}, {0.125F, 1.125F}},
+                        // A second triangle over the middle of the ridge.
+                        {{6.0F, 6.0F, 0.0F}, {}, {0.375F, 0.375F}},
+                        {{18.0F, 10.0F, 0.0F}, {}, {1.125F, 0.625F}},
+                        {{10.0F, 18.0F, 0.0F}, {}, {0.625F, 1.125F}}};
+    flat.vecParts = {{2, 0, 6}};
+    const amber::SMatrix4 identity = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
+    const std::vector<amber::SDrapedInstance> vecInstances = {{identity, 0.5F}};
+    const amber::CMeshHeights heights(ground);
+
+    const amber::SMesh result = amber::DrapeMesh(flat, vecInstances, heights);
+
+    REQUIRE(result.vecParts.size() == 1);
+    CHECK(result.vecParts[0].uMaterialSlot == 2);
+    CHECK(result.vecParts[0].uVertexCount == result.vecVertices.size());
+    REQUIRE(result.vecVertices.size() > 6);
+    float flArea = 0.0F;
+    for (std::size_t i = 0; i + 2 < result.vecVertices.size(); i += 3)
+    {
+        const amber::SVector3 a = result.vecVertices[i].position;
+        const amber::SVector3 b = result.vecVertices[i + 1].position;
+        const amber::SVector3 c = result.vecVertices[i + 2].position;
+        flArea += ((b.flX - a.flX) * (c.flY - a.flY) - (b.flY - a.flY) * (c.flX - a.flX)) / 2.0F;
+        // Not only the corners but also the middle of every piece lies on the ground.
+        const amber::SVector3 middle = (a + b + c) * (1.0F / 3.0F);
+        const auto below = heights.Find(middle.flX, middle.flY);
+        REQUIRE(below.has_value());
+        CHECK(middle.flZ == doctest::Approx(*below + 0.5F));
+    }
+    // Nothing is lost, and the faces still turn the same way.
+    CHECK(flArea == doctest::Approx(128.0F + 64.0F));
+    for (const amber::SMeshVertex& vertex : result.vecVertices)
+    {
+        CHECK(vertex.textureCoordinate.flX == doctest::Approx(vertex.position.flX / 16.0F));
+        CHECK(vertex.textureCoordinate.flY == doctest::Approx(vertex.position.flY / 16.0F));
+    }
+}
+
+TEST_CASE("a flat mesh beside the ground stays where it is")
+{
+    amber::SMesh ground;
+    ground.vecVertices = {{{0.0F, 0.0F, 0.0F}, {}, {}}, {{4.0F, 0.0F, 0.0F}, {}, {}}, {{0.0F, 4.0F, 0.0F}, {}, {}}};
+    amber::SMesh flat;
+    flat.vecVertices = {{{10.0F, 10.0F, 7.0F}, {}, {}}, {{12.0F, 10.0F, 7.0F}, {}, {}}, {{10.0F, 12.0F, 7.0F}, {}, {}}};
+    flat.vecParts = {{0, 0, 3}};
     const amber::SMatrix4 identity = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
     const std::vector<amber::SDrapedInstance> vecInstances = {{identity, 0.5F}};
 
     const amber::SMesh result = amber::DrapeMesh(flat, vecInstances, amber::CMeshHeights(ground));
 
-    REQUIRE(result.vecParts.size() == 1);
-    CHECK(result.vecParts[0].uMaterialSlot == 2);
-    CHECK(result.vecParts[0].uVertexCount == result.vecVertices.size());
-    // Cut into 4 parts per edge, as the longest edge is about 11.3 units.
-    CHECK(result.vecVertices.size() == 16 * 3);
-    for (const amber::SMeshVertex& vertex : result.vecVertices)
-    {
-        CHECK(vertex.position.flZ == doctest::Approx(vertex.position.flX / 2.0F + 0.5F));
-        CHECK(vertex.textureCoordinate.flX == doctest::Approx(vertex.position.flX / 8.0F));
-    }
+    REQUIRE(result.vecVertices.size() == 3);
+    CHECK(result.vecVertices[0].position.flZ == 7.0F);
 }
 
-TEST_CASE("terrain surface needs enough marks inside the area")
+TEST_CASE("a terrain without a grid has no surface")
 {
     std::string strError;
-    const std::vector<amber::SVector3> vecOutside(100, {-5.0F, 3.0F, 1.0F});
-    CHECK_FALSE(amber::BuildTerrainSurface(MakeTerrain({0, false}), vecOutside, strError).has_value());
-    CHECK(strError == "0 height marks lie inside the area, at least 30 are needed");
-}
-
-TEST_CASE("ground marks have to agree with their neighbours")
-{
-    const std::vector<amber::SVector3> vecPositions = {{0.0F, 0.0F, 5.0F},
-                                                       {1.0F, 0.0F, 5.5F},
-                                                       {0.0F, 1.0F, 5.2F},
-                                                       // High above the others.
-                                                       {1.0F, 1.0F, 30.0F},
-                                                       // Alone.
-                                                       {100.0F, 100.0F, 5.0F}};
-    CHECK(amber::SelectGroundMarks(vecPositions).size() == 3);
-}
-
-TEST_CASE("the foot point of a mesh has its lowest height")
-{
-    amber::SMesh mesh;
-    mesh.vecVertices = {{{0.0F, 0.0F, -1.5F}, {}, {}}, {{1.0F, 0.0F, 2.0F}, {}, {}}, {{0.0F, 1.0F, 0.0F}, {}, {}}};
-    // Twice as large and 10 units up.
-    const amber::SMatrix4 transform = {{2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 5, 6, 10, 1}};
-
-    const amber::SVector3 foot = amber::FindFootPoint(mesh, {5.0F, 6.0F, 10.0F}, transform);
-
-    CHECK(foot.flX == 5.0F);
-    CHECK(foot.flY == 6.0F);
-    CHECK(foot.flZ == doctest::Approx(7.0F));
-}
-
-TEST_CASE("rocks and foundation walls are further marks")
-{
-    // Two points of a bottom and one far above them.
-    amber::SMesh mesh;
-    mesh.vecVertices = {{{0.0F, 0.0F, 0.0F}, {}, {}}, {{4.0F, 2.0F, 0.1F}, {}, {}}, {{9.0F, 9.0F, 3.0F}, {}, {}}};
-    // 10 units up.
-    const amber::SMatrix4 transform = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 10, 1}};
-
-    std::vector<amber::SVector3> vecMarks;
-    amber::AppendObjectMarks("TBoulderC01-00", mesh, transform, vecMarks);
-    REQUIRE(vecMarks.size() == 1);
-    CHECK(vecMarks[0].flX == 2.0F);
-    CHECK(vecMarks[0].flY == 1.0F);
-    CHECK(vecMarks[0].flZ == doctest::Approx(10.0F));
-
-    // A wall gives each point of its bottom, those close to each other once.
-    mesh.vecVertices.push_back({{4.2F, 2.0F, 0.0F}, {}, {}});
-    amber::AppendObjectMarks("SFoundWall01-00", mesh, transform, vecMarks);
-    REQUIRE(vecMarks.size() == 3);
-    CHECK(vecMarks[2].flX == 4.0F);
-    CHECK(vecMarks[2].flY == 2.0F);
-    CHECK(vecMarks[2].flZ == doctest::Approx(10.0F));
-
-    amber::AppendObjectMarks("PCrate-00", mesh, transform, vecMarks);
-    amber::AppendObjectMarks("TBoulderC02-00", amber::SMesh{}, transform, vecMarks);
-    CHECK(vecMarks.size() == 3);
-}
-
-TEST_CASE("plants are marks of the ground")
-{
-    CHECK(amber::IsGroundPlant("VFern01-00"));
-    CHECK(amber::IsGroundPlant("VpnTree02-00"));
-    CHECK(amber::IsGroundPlant("vscotpine-00"));
-    CHECK_FALSE(amber::IsGroundPlant("TrnObj_Patch-00"));
-    CHECK_FALSE(amber::IsGroundPlant(""));
+    CHECK_FALSE(amber::BuildTerrainSurface(MakeTerrain(1), strError).has_value());
+    CHECK(strError == "the terrain has no usable grid");
 }

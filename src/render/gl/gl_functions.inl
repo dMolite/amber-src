@@ -21,6 +21,8 @@ AMBER_GL_FUNCTION(decltype(&::glViewport), Viewport)
 AMBER_GL_FUNCTION(decltype(&::glDeleteTextures), DeleteTextures)
 AMBER_GL_FUNCTION(decltype(&::glDisable), Disable)
 AMBER_GL_FUNCTION(decltype(&::glScissor), Scissor)
+AMBER_GL_FUNCTION(decltype(&::glDepthMask), DepthMask)
+AMBER_GL_FUNCTION(decltype(&::glPolygonOffset), PolygonOffset)
 
 // OpenGL 2.0: shaders and uniforms
 AMBER_GL_FUNCTION(PFNGLATTACHSHADERPROC, AttachShader)

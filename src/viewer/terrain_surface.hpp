@@ -2,9 +2,8 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    terrain_surface.hpp
- * Purpose: Builds an approximate surface of a terrain: the fine levels from the
- *          values of the file, the coarse ones fitted to heights of placed
- *          objects, mostly plants.
+ * Purpose: Turns a terrain into heights and a surface of triangles, and lays
+ *          flat meshes onto such a surface.
  * Source:  Our own analysis, see docs/formats/terrain.md
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -17,17 +16,46 @@
 #include "math/vector.hpp"
 #include "render/mesh_data.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <unordered_map>
 #include <vector>
 
 namespace amber
 {
+
+// The heights of the points of the grid of a terrain. A height is computed when
+// it is asked for, together with those it depends on, so that the large grids of
+// the game cost only what is used of them. The terrain has to outlive it.
+class CTerrainHeights
+{
+public:
+    // The grid size of the terrain has to be a power of two, at least 2.
+    explicit CTerrainHeights(const formats::STerrain& terrain);
+
+    // The height in world units of the point (uX, uY), both below the grid size.
+    double Get(std::uint32_t uX, std::uint32_t uY);
+
+private:
+    // The height of a point of the grid with the spacing uSize / 2, after all
+    // squares of uSize and larger ones have taken effect.
+    double Point(std::uint32_t uX, std::uint32_t uY, std::uint32_t uSize);
+    // What the squares of uSize take away from their corner (uX, uY).
+    double Lowering(std::uint32_t uX, std::uint32_t uY, std::uint32_t uSize) const;
+    // The three values of a square in world units, all 0 without a node.
+    std::array<double, 3> Values(std::uint32_t uX, std::uint32_t uY, std::uint32_t uSize) const;
+
+    std::uint32_t m_uGridSize;
+    double m_dBase;
+    double m_dHeightStep;
+    // The nodes by their square.
+    std::unordered_map<std::uint64_t, const formats::STerrainNode*> m_nodes;
+    std::unordered_map<std::uint64_t, double> m_heights;
+};
 
 struct STerrainSurface
 {
@@ -35,17 +63,13 @@ struct STerrainSurface
     SMesh mesh;
     // The edges of the cells on the surface, two points per line.
     std::vector<SVector3> vecLines;
-    // Number of height marks the coarse levels were fitted to.
-    std::size_t uMarks = 0;
-    // The middle distance in height between those marks and the surface.
-    float flError = 0.0F;
-    // The same surface with a smooth difference added which brings it towards the
-    // marks. This is not derived from the terrain file and hides the errors of
-    // the surface.
-    SMesh correctedMesh;
-    std::vector<SVector3> vecCorrectedLines;
-    float flCorrectedError = 0.0F;
 };
+
+// The surface of the leaves of the tree as described in docs/formats/terrain.md.
+// That description is checked against the original game for leaves up to 8 steps;
+// how the game draws larger ones is not known. Returns nothing and a reason in
+// strError for a terrain without a usable grid.
+std::optional<STerrainSurface> BuildTerrainSurface(const formats::STerrain& terrain, std::string& strError);
 
 // Heights of a mesh of triangles seen from above. The mesh has to outlive it.
 class CMeshHeights
@@ -55,6 +79,15 @@ public:
 
     // Nothing outside all triangles.
     std::optional<float> Find(float flX, float flY) const;
+
+    // First vertices of all triangles which may reach into the rectangle seen from
+    // above, each once and in the order of the mesh.
+    std::vector<std::size_t> FindTouching(float flMinX, float flMinY, float flMaxX, float flMaxY) const;
+
+    const SMesh& GetMesh() const
+    {
+        return m_mesh;
+    }
 
 private:
     const SMesh& m_mesh;
@@ -71,34 +104,10 @@ struct SDrapedInstance
 };
 
 // Lays copies of a flat mesh onto the ground: the result is in world
-// coordinates, cut into small triangles whose corners follow the heights, with
-// the parts of the mesh. Corners outside the ground keep their height.
+// coordinates and has the parts of the mesh. Every triangle is cut along the
+// triangles of the ground, so that it lies exactly the lift above them
+// everywhere. What reaches beyond the ground is left out; a triangle wholly
+// outside it is kept unchanged.
 SMesh DrapeMesh(const SMesh& mesh, std::span<const SDrapedInstance> instances, const CMeshHeights& ground);
-
-// True if a model with this name is a plant, whose lowest point usually lies on
-// the ground.
-bool IsGroundPlant(std::string_view strModelName);
-
-// Some other objects tell about the ground as well, mostly where no plants grow:
-// rocks and foundation walls. Appends the marks of such a placed mesh: the middle
-// of its lowest points for a rock, each of its lowest points for a wall. Nothing
-// is appended for other models. These marks need not agree with their neighbours.
-void AppendObjectMarks(std::string_view strModelName, const SMesh& mesh, const SMatrix4& transform,
-                       std::vector<SVector3>& vecMarks);
-
-// The position of a placed mesh with the height of its lowest point: what a
-// plant tells about the ground. The position itself often lies well above it.
-SVector3 FindFootPoint(const SMesh& mesh, const SVector3& position, const SMatrix4& transform);
-
-// Keeps the positions which agree in height with others close to them.
-std::vector<SVector3> SelectGroundMarks(const std::vector<SVector3>& vecPositions);
-
-// This is an approximation, not the surface of the original game: how the
-// coarsest levels follow from the file is not known, so they are fitted to the
-// marks, and the rule for the finer ones is our best interpretation. Far from
-// all marks the shape means little. Returns nothing and a reason in strError if
-// there are too few marks inside the area.
-std::optional<STerrainSurface> BuildTerrainSurface(const formats::STerrain& terrain, std::span<const SVector3> marks,
-                                                   std::string& strError);
 
 } // namespace amber

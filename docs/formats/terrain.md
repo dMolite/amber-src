@@ -6,8 +6,8 @@ The file is a bit stream, see below; positions and widths are given in bits.
 
 The header, the structure of the tree, the layout of its nodes and the rule
 which turns the values into heights are understood. The rule has been checked
-against the original game on two of the nine files. The viewer does not follow
-it yet.
+against positions read in the original game on two of the nine files, and
+against the plants of eight levels.
 
 ## Which file belongs to a level
 
@@ -337,6 +337,25 @@ that.
 points lie within 0.001 of the surface, and the largest difference is 0.29. They
 played no part in finding the rule, but helped to choose the surface.
 
+**Plants.** The lowest point of each placed plant was compared with the surface
+below its position. Nothing was fitted to the plants. The table shows the height
+of that point above the surface; half of the plants lie between the two quarters.
+
+| Level       | Plants | Lower quarter | Middle | Upper quarter |
+|-------------|--------|---------------|--------|---------------|
+| `testScene` | 41     | -0.12         | -0.01  | 0.01          |
+| `be`        | 3241   | -0.09         | 0.00   | 0.02          |
+| `lab`       | 3134   | -0.12         | -0.01  | 0.03          |
+| `as`        | 2540   | -0.33         | -0.11  | 0.01          |
+| `as2`       | 1318   | -0.26         | -0.20  | -0.15         |
+| `jr`        | 7171   | -0.64         | -0.19  | -0.10         |
+| `it`        | 2855   | -0.34         | 0.00   | 0.01          |
+| `ij`        | 7831   | -0.42         | -0.24  | -0.07         |
+
+`as2` uses `as4.wtd`; the level `sum` has no plants. So the rule holds on all
+terrain files. That plants tend to reach a little below the ground is expected.
+These marks are too coarse to check the details of the surface.
+
 **Other readings,** compared at the same places, fit worse:
 
 - while computing, continuing a missing end in a straight line, half of that, or
@@ -421,6 +440,6 @@ large terrain, on `it` only narrowly. `testscene` gives no clear answer.
 - Whether the game divides every leaf larger than 4, or those with finer
   neighbours, and how leaves larger than 8 are cut. The positions on `be.wtd` lie
   on leaves of 8 to 32 grid steps and do not tell.
-- The rule has been compared with the game on `testScene.wtd` and `be.wtd` only.
+- Positions in the game have been compared on `testScene.wtd` and `be.wtd` only.
 - Whether the game computes in whole multiples of `zs`. This changes the heights
   by less than can be read in the game.

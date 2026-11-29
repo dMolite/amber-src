@@ -108,8 +108,9 @@ public:
     // Both have to outlive the uploader.
     CLevelUploader(CSceneRenderer& renderer, const CLevelTextures& textures);
 
-    // Returns the number of the model in the renderer.
-    std::size_t Add(const SLevelModel& model);
+    // Returns the number of the model in the renderer. For overlay see
+    // CSceneRenderer::AddModel.
+    std::size_t Add(const SLevelModel& model, bool bOverlay = false);
 
     // Textures that materials name but which could not be shown.
     std::size_t GetMissingCount() const
