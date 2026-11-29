@@ -23,7 +23,7 @@ hexadecimal number.
 
 | Offset  | Meaning                                                          |
 |---------|------------------------------------------------------------------|
-| `0x000` | unknown: 22 in 9 files, 16 in `TestScnNght.scn`                  |
+| `0x000` | version: 22 in 9 files, 16 in `TestScnNght.scn`, see below       |
 | `0x004` | file path of a `.grf` file, zero terminated                      |
 | `0x504` | unknown, always 1                                                |
 | `0x508` | unknown: 0 in 9 files, a float (about 3.13) in `TestScnNght.scn` |
@@ -59,9 +59,18 @@ matching `.grf` file, see [region.md](region.md):
 | `TerrainHierarchy` | 25975 of 44625                  |
 | `TriggerHierarchy` | 975 of 1330                     |
 
-Of the other IDs, many are the name of a block with a hexadecimal name, and most
-of the rest are **groups**: nodes which have children, but no placement name and
-no block. Each group has a box in the `Partitions` block.
+All 134412 nodes of the three blocks fall into these kinds:
+
+| Node                                                    | Count |
+|---------------------------------------------------------|-------|
+| name of a placement (4193 of them have children)        | 74771 |
+| **group**: has children, no placement name and no block | 58574 |
+| a part name, see below                                  | 651   |
+| name of another block with a hexadecimal name           | 386   |
+| none of these                                           | 30    |
+
+Each group has a box in the `Partitions` block. The 30 other nodes are leaves of
+`Hierarchy`, three per file, with 8 different numbers.
 
 ## Partitions block
 
@@ -474,4 +483,4 @@ every parent ID is 0 or the ID of a node of the same block (134412 pairs).
   the class parts of trigger blocks, the blocks of other classes and of most of
   the level blocks, and the 415 unknown numbers.
 - The meaning of `@` in an expression.
-- Meaning of the node IDs without a matching name.
+- The names of 30 hierarchy nodes.

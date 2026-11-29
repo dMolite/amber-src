@@ -143,10 +143,26 @@ see [mapping.md](mapping.md).
 
 ## Extra points
 
-When a triangle model has 8 extra points, they are almost always (8389 of 8393
-cases) the corners of the box around its points. For polygon models with 8 extra
-points this holds less often: every extra point is a corner of the box (within
-0.001) in 3589 of 4040 models. What the others hold is not known.
+The extra points are the corners of a **body which encloses the model**. All
+11725 different models have them, 3 or more, most often 8. This was tested by
+comparing, in 306 directions, how far the points of the model and the extra points
+reach:
+
+| Kind     | Different models | Model enclosed within 0.001 | within 0.01 | within 0.05 |
+|----------|------------------|-----------------------------|-------------|-------------|
+| polygon  | 8293             | 8259                        | 8288        | 8293        |
+| triangle | 3432             | 3388                        | 3409        | 3432        |
+
+As a control, the same extra points with their axes exchanged enclose only 206 and
+214 models within 0.01. The body is mostly tight: the median gap over the
+directions is below 0.05 for 6653 polygon and 3369 triangle models.
+
+Often it is the box around the points: when a triangle model has 8 extra points,
+they are almost always (8389 of 8393 cases) its corners, and so are those of 3589
+of 4040 polygon models with 8 extra points (within 0.001). Others are boxes with
+slanted sides or bodies with more corners.
+
+Interpretation: a simple convex hull, for tests such as visibility or collision.
 
 ## Structures
 
