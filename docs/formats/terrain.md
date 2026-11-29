@@ -218,7 +218,8 @@ The terrain is a grid of `N` x `N` points. The point `(i, j)`, with `i` and `j`
 from 0 to `N - 1`, lies at `x0 + i * s`, `y0 + j * s`. A square of size `S` with
 the lower left point `(i, j)` has the corners `(i, j)`, `(i + S, j)`,
 `(i + S, j + S)` and `(i, j + S)`. Corners with a coordinate of `N` are not
-points of the grid.
+points of the grid; the rule computes none of them, see "The surface" for their
+heights.
 
 ### The new points of a node
 
@@ -287,34 +288,65 @@ first one.
     middle of the left edge  = mean of the two ends of the edge + v3
 
 In the steps 2 and 3, an end which is not a point of the grid is replaced: each
-coordinate larger than `N - S` is set to `N - S`. New points with a coordinate
-of `N` do not exist.
+coordinate larger than `N - S` is set to `N - S`. No new points with a
+coordinate of `N` are made.
 
 There is no factor and nothing else to choose.
 
 Interpretation: this is a wavelet transform of the kind called "lifting" on a
 grid of right triangles.
 
-### Verification of the rule
+### The surface
+
+The surface is made of the squares of the leaves of the tree. Their corners are
+points of the grid or have a coordinate of `N`. The header counts both: of the
+1969 corner points of `testScene.wtd`, 65 have a coordinate of `N`.
+
+A corner `(N, j)` of a leaf of size `L` takes the height of the point
+`(N - 2 L, j)`, a corner `(i, N)` that of `(i, N - 2 L)`. A corner with both
+coordinates `N` takes that of `(N - 2 L, N - 2 L)`.
+
+Each square is cut into two triangles along a diagonal which is chosen as in
+step 1, with the size of the square as `S`: from the lower left to the upper
+right if `i / S + j / S` is even, else the other one.
+
+On `testScene.wtd` a leaf of size 8, the largest there, fits only if it is
+divided into its four quarters first. Each quarter is cut in the same way, with
+the heights of the rule at its corners. All these leaves have neighbours which
+are divided more finely.
+
+### Verification
 
 **Positions.** The original game shows the position of the player. The height of
 the ground is taken as the shown height minus 1.445: a saved game puts the centre
 of a foot 1.195 below the shown point, and the number 0.25 stored with it is taken
-as its radius. The game shows one decimal place. Between grid points the surface
-is taken as bilinear. All differences are in world units.
+as its radius. The game shows one decimal place. All differences are between
+these heights and the surface, in world units.
 
-| File            | What is compared                 | Count | Middle difference | Largest |
-|-----------------|----------------------------------|-------|-------------------|---------|
-| `testScene.wtd` | positions with `x`, `y` up to 63 | 239   | 0.050             | 0.81    |
-| `be.wtd`        | positions                        | 19    | 0.035             | 0.11    |
+| File            | Positions | Middle difference | Largest |
+|-----------------|-----------|-------------------|---------|
+| `testScene.wtd` | 264       | 0.050             | 0.22    |
+| `be.wtd`        | 19        | 0.035             | 0.11    |
 
-Of the 239 positions, 224 differ by at most 0.15 and 238 by at most 0.25. The
-rule was found with `testScene.wtd`; the positions on `be.wtd` played no part in
-it.
+Of the 264 positions, 249 differ by at most 0.15. 25 of them lie beyond the last
+grid point, and all of these differ by at most 0.15. The rule and the surface
+were found with `testScene.wtd`; the positions on `be.wtd` played no part in
+that.
 
-**Placements.** `testScene` has a line of 41 dominoes, which were not used
-either. The middle difference between their lowest points and the surface is
-0.000, half of them lie within 0.005 of it, and the largest difference is 0.29.
+**Placements.** `testScene` has a line of 41 dominoes. Half of their lowest
+points lie within 0.001 of the surface, and the largest difference is 0.29. They
+played no part in finding the rule, but helped to choose the surface.
+
+**Other readings,** compared at the same places, fit worse:
+
+- while computing, continuing a missing end in a straight line, half of that, or
+  mirrored: the middle difference grows from 0.05 to 0.75 or more,
+- the surface over all grid points instead of the leaves, with the corners at
+  `N` as above: differences up to 1.05,
+- bilinear squares instead of triangles: up to 0.81,
+- leaves of size 8 as two triangles: up to 0.48,
+- corners at `N` made like a new point of the grid: up to 11.5 beyond the last
+  grid point.
 
 **Changed files.** Copies of `testScene.wtd` with single values changed, with all
 widths and lengths kept and `M` adjusted, were loaded by the game. The positions
@@ -328,6 +360,8 @@ first test, two places far from the changed values stayed exactly the same.
 | `v2` of the root                                | 20 of 25                      |
 | `v2` of a square of size 64                     | 19 of 20                      |
 | `v1` and `v3` of two squares of size 64         | 20 of 21                      |
+
+The heights between grid points follow the surface above.
 
 Most of the others lie at or near the border of the area, where the player does
 not always stand firmly. These tests also led to the weights of step 1, so they
@@ -381,10 +415,12 @@ large terrain, on `it` only narrowly. `testscene` gives no clear answer.
 
 ## Open questions
 
-- The surface beyond the last grid point, where `x` or `y` is larger than that of
-  the point `N - 1`. Continuing its height is up to 2.3 units wrong on
-  `testScene.wtd`.
-- How the game spans the surface between four grid points.
+- Whether a corner with a coordinate of `N` always takes the height two leaf
+  sizes inwards. At the border of `testScene.wtd` all leaves have size 4, so a
+  fixed distance of 8 fits as well.
+- Whether the game divides every leaf larger than 4, or those with finer
+  neighbours, and how leaves larger than 8 are cut. The positions on `be.wtd` lie
+  on leaves of 8 to 32 grid steps and do not tell.
 - The rule has been compared with the game on `testScene.wtd` and `be.wtd` only.
 - Whether the game computes in whole multiples of `zs`. This changes the heights
   by less than can be read in the game.
