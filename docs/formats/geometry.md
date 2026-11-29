@@ -70,9 +70,14 @@ index. The points of a face satisfy `normal * point + d = 0`.
 
 The three integers at the end of a face are:
 
-- 0 or 4, each in about half of the faces,
+- 0 or 4, each in about half of the faces, see below,
 - always 0,
 - unknown; the same for all faces of a model with the same material slot.
+
+The value 4 never occurs on a flat face. Of the 99953 faces whose corner normals
+all lie within 0.3 degrees of the face normal, every one has 0; all 131988 faces
+with 4 have a corner normal which leans further. 31652 faces with 0 have such a
+normal too. Interpretation: 4 marks faces which are shaded smoothly.
 
 ### Triangle list
 

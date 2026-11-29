@@ -36,6 +36,13 @@ Without a table, offset 16 holds the size of the file.
 | 16     | float    | unknown; 0 or negative, down to -30            |
 | 20     | 36 bytes | copy of the first 36 bytes of the sound block  |
 
+The float at offset 12 is not 0 in 172 entries of `Effects.tpa`. 168 of them are
+sounds whose names (see below) begin like those of dinosaurs, for example `RAPT`,
+`TREX` or `TRIC`, with values mostly between 0.25 and 2; some of these names were
+derived and do not stand in the files. The value does not follow the length of the
+sound (correlation -0.08). Interpretation: it belongs to the voices of the
+animals; what it controls is not known.
+
 The entries are not sorted by their ID. Several entries may name the same block.
 The blocks start where the directory ends, follow each other without gaps and end
 at the offset given in the header.
