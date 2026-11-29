@@ -14,7 +14,7 @@ hexadecimal number.
 | Name               | What is known                                         |
 |--------------------|-------------------------------------------------------|
 | `Header`           | 1348 bytes in every file, see below                   |
-| `Partitions`       | unknown                                               |
+| `Partitions`       | boxes of the groups of the trees, see below           |
 | `Hierarchy`        | tree, see below                                       |
 | `TerrainHierarchy` | tree, see below                                       |
 | `TriggerHierarchy` | tree, see below                                       |
@@ -59,7 +59,44 @@ matching `.grf` file, see [region.md](region.md):
 | `TerrainHierarchy` | 25975 of 44625                  |
 | `TriggerHierarchy` | 975 of 1330                     |
 
-What the other IDs stand for is not known.
+Of the other IDs, many are the name of a block with a hexadecimal name, and most
+of the rest are **groups**: nodes which have children, but no placement name and
+no block. Each group has a box in the `Partitions` block.
+
+## Partitions block
+
+| Size    | Meaning                               |
+|---------|---------------------------------------|
+| 1       | always 1                              |
+| 28 * N  | records, 24 * N in version 16         |
+
+| Offset (version 22 / 16) | Type    | Meaning                                  |
+|--------------------------|---------|------------------------------------------|
+| 0 / absent               | integer | flags                                    |
+| 4 / 0                    | 3 float | centre of the box, x, y, z               |
+| 16 / 12                  | 3 float | half of the size of the box in x, y, z   |
+
+There is one record for every group. The records take the groups of `Hierarchy`
+first, then those of `TriggerHierarchy`, then those of `TerrainHierarchy`, each in
+the order in which they appear as nodes in their block. In all 10 files the number
+of records is the number of groups (58574 together).
+
+How this was checked:
+
+- A box of a group lies inside the box of its parent group in all 55446 cases
+  (within 0.5 units; within 0.01 units in 54710). With the trees in the order of
+  the file, 44397 do.
+- The box was compared with the models of all placements below the group, put into
+  the world as described in [region.md](region.md). It contains them in 38625 of
+  39332 cases for `Hierarchy` and in all 355 cases for `TriggerHierarchy`. For
+  `TerrainHierarchy` it contains them in x and y in all 18650 cases.
+- Many boxes are larger than the models below them, mostly in z.
+
+Flags: bit 4 is set in all records, bit 13 (`0x2000`) exactly in the records of
+`TerrainHierarchy`. The meaning of the other bits is not known.
+
+Interpretation: the trees divide the level into nested boxes, so that whole
+groups of objects can be skipped, for example while drawing.
 
 ## Blocks with hexadecimal names
 
@@ -176,6 +213,14 @@ struct SHierarchyNode
 };
 static_assert(sizeof(SHierarchyNode) == 8);
 
+struct SPartitionRecord             // version 22, after one byte of value 1
+{
+    std::uint32_t uFlags;           // absent in version 16
+    float         flCentre[3];
+    float         flHalfSize[3];
+};
+static_assert(sizeof(SPartitionRecord) == 28);
+
 struct STransform                   // version 22
 {
     float         flPosition[3];    // x, y, z
@@ -209,7 +254,7 @@ every parent ID is 0 or the ID of a node of the same block (134412 pairs).
 ## Open questions
 
 - Meaning of the unknown values of the `Header` block.
-- Content of `Partitions`.
+- The other flags of `Partitions`, and why some boxes do not contain their models.
 - Hexadecimal blocks: the other flags, the unknown parts of the animal blocks,
   the blocks of triggers and other classes, and the 455 unknown numbers.
 - Meaning of the node IDs without a matching name.
