@@ -183,9 +183,54 @@ A record has twelve floats: a 3 x 3 rotation matrix and three further values. Al
 Interpretation: the records describe the posture of the parts of the animal, and
 the three further values are positions.
 
+### Triggers
+
+Blocks of the classes whose name ends in `Trigger` hold no transform. They consist
+of these parts, in this order:
+
+| Size | Present                                     | Content                   |
+|------|---------------------------------------------|---------------------------|
+| 4    | class `CSequenceTrigger` only               | unknown                   |
+| 64   | with the property `FireExpression`          | the expression, see below |
+| 28   | always                                      | common part               |
+| N    | depends on the class                        | see below                 |
+| 4    | with an `ActionType` of 22 or 28            | unknown                   |
+
+The property `ActionType` counts here whether it belongs to the trigger itself or
+to one of its groups `Action00`, `Action01` and so on. All 975 trigger blocks have
+the size which follows from these rules.
+
+Common part:
+
+| Offset | Type    | Meaning                                                |
+|--------|---------|--------------------------------------------------------|
+| 0      | integer | 0, with one exception                                  |
+| 4      | integer | the property `FireCount`, -1 without it                |
+| 8      | integer | -1                                                     |
+| 12     | float   | -1.0                                                   |
+| 16     | 3 x 4   | 0, with one exception                                  |
+
+The first four values fit all 945 trigger blocks of the files of version 22 and 25
+of the 30 in version 16. The other 5, all of the class `CStartTrigger`, differ.
+
+| Class              | N  |
+|--------------------|----|
+| `CLocationTrigger` | 72 |
+| `CTimerTrigger`    | 8  |
+| `CStartTrigger`    | 4  |
+| other triggers     | 0  |
+
+In the two blocks of `CTimerTrigger`, the 8 bytes are a float between the
+properties `MinLowTime` and `MaxLowTime` (3.67 and 3.84) and 0. Interpretation: a
+waiting time chosen between these values.
+
+The 64 bytes of an expression start with small numbers which differ with the
+operators `!`, `@`, `|` and `&` of the text. Other values look like memory which
+was never cleared. How the expression is stored is not understood.
+
 ### Other blocks
 
-Blocks of triggers, teleports and others have other sizes. Their content is not
+Blocks of teleports and other classes have other sizes. Their content is not
 understood.
 
 ## Structures
@@ -238,6 +283,16 @@ struct SWeaponBlock                 // version 22
 };
 static_assert(sizeof(SWeaponBlock) == 44);
 
+struct STriggerCommon
+{
+    std::uint32_t uUnknown;         // 0
+    std::int32_t  iFireCount;       // -1 without the property
+    std::int32_t  iMinusOne;
+    float         flMinusOne;
+    std::uint32_t uZero[3];
+};
+static_assert(sizeof(STriggerCommon) == 28);
+
 struct SAnimalRecord
 {
     float flRotation[9];            // 3 x 3 matrix
@@ -256,5 +311,6 @@ every parent ID is 0 or the ID of a node of the same block (134412 pairs).
 - Meaning of the unknown values of the `Header` block.
 - The other flags of `Partitions`, and why some boxes do not contain their models.
 - Hexadecimal blocks: the other flags, the unknown parts of the animal blocks,
-  the blocks of triggers and other classes, and the 455 unknown numbers.
+  the expressions and the class parts of trigger blocks, the blocks of other
+  classes, and the 455 unknown numbers.
 - Meaning of the node IDs without a matching name.
