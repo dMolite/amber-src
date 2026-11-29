@@ -81,7 +81,27 @@ The sound data starts at offset H, and the length of the block is `H + S`.
   together), S is `(n + 1) / 2` (rounded down) plus 7 for every started group of
   4096 samples, minus 1 to 15.
 
-So a sample takes about 4 bits. How the data is decoded is not known.
+So a sample takes about 4 bits.
+
+The compressed data is divided into blocks of 2056 bytes for every channel, that
+is 2056 bytes with one channel and 4112 with two; the last block is shorter. Each
+block starts with 4 bytes per channel:
+
+| Size    | Meaning                          |
+|---------|----------------------------------|
+| 2       | signed value                     |
+| 1       | 0 to 88                          |
+| 1       | always 0                         |
+
+This holds for all 951 compressed sounds, at 901 + 50 first blocks and at 15071 +
+4455 further block starts.
+
+Interpretation: the layout is like the block header of the common IMA ADPCM
+method, a sample value and an index into its table of step sizes. Decoding with
+that method does not yet fit: with the standard tables the decoder does not arrive
+at the values of the next header, in none of the readings which were tried.
+
+How the data is decoded is not known.
 
 Interpretation: uncompressed data is plain PCM. This has not been checked by
 playing it.
