@@ -273,8 +273,20 @@ expressions, with `!` before `&` before `|` and equal operators taken from left 
 right; none is longer than 14 integers. The operators are not told apart here, and
 the names are not stored, so the text of the property is needed to read the list.
 
-The integers behind the list look like memory which was never cleared. The
-meaning of `@` is not known.
+The integers behind the list look like memory which was never cleared.
+
+Names with and without `@` refer to different kinds of triggers:
+
+| Property of the trigger referred to | With `@` (117 references) | Without (108) |
+|-------------------------------------|---------------------------|---------------|
+| has `ObjectInTrigger`               | 96 %                      | 1 %           |
+| has `FireCount`                     | 2 %                       | 92 %          |
+
+A plain name mostly refers to a trigger which fires once, a name with `@` to a
+trigger without a count which watches whether an object is inside it. For example
+`!@TrigElevUp-00&!@TrigElevDown-00` belongs to the lock of a lift.
+Interpretation: a plain name is true once that trigger has fired, `@` asks whether
+its condition holds at this moment.
 
 ### Blocks of the whole level
 
@@ -482,5 +494,4 @@ every parent ID is 0 or the ID of a node of the same block (134412 pairs).
 - Hexadecimal blocks: the other flags, the unknown parts of the animal blocks,
   the class parts of trigger blocks, the blocks of other classes and of most of
   the level blocks, and the 415 unknown numbers.
-- The meaning of `@` in an expression.
 - The names of 30 hierarchy nodes.
