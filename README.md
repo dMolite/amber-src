@@ -18,9 +18,9 @@
 
 ## What is this?
 
-Amber Render aims to run *Trespasser* on modern systems with an engine written
-completely from scratch. Amber preserves what is trapped inside it for millions
-of years. This project follows the same idea: keep the game intact so it can be
+Amber Render aims to run *Trespasser* on modern systems with an engine written completely from scratch.\
+Amber preserves what is trapped inside it for millions of years.\
+This project follows the same idea: keep the game intact so it can be
 experienced again.
 
 ## Clean-room
