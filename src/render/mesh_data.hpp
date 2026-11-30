@@ -66,4 +66,8 @@ SMesh BuildMesh(const formats::STriangleModel& model, const formats::SMapping* p
 
 SBounds ComputeBounds(const std::vector<SMeshVertex>& vecVertices);
 
+// True if all texture coordinates of a part lie from 0 to 1, so that its texture
+// is shown at most once. The part has to belong to the mesh.
+bool StaysInsideTexture(const SMesh& mesh, const SMeshPart& part);
+
 } // namespace amber

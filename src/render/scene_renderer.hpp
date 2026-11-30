@@ -126,6 +126,8 @@ private:
         GLsizei iInstanceCount = 0;
         std::vector<SMeshPart> vecParts;
         std::vector<SSurface> vecSurfaces;
+        // Per part: its texture stops at the edges instead of repeating.
+        std::vector<bool> vecClamped;
         bool bOverlay = false;
     };
 
@@ -133,6 +135,9 @@ private:
     void DrawModel(const SModel& model, bool bFlat, bool bRelief) const;
 
     GLuint m_uProgram = 0;
+    // Reads a texture without mixing in the opposite edge. Without it textures
+    // repeat.
+    GLuint m_uClampSampler = 0;
     std::vector<GLuint> m_vecTextures;
     // One per texture, 0 for those without relief.
     std::vector<GLuint> m_vecNormalTextures;

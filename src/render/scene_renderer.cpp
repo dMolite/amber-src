@@ -281,6 +281,10 @@ CSceneRenderer::~CSceneRenderer()
     {
         gl::DeleteProgram(m_uProgram);
     }
+    if (m_uClampSampler != 0)
+    {
+        gl::DeleteSamplers(1, &m_uClampSampler);
+    }
     if (m_uSkyProgram != 0)
     {
         gl::DeleteProgram(m_uSkyProgram);
@@ -302,6 +306,13 @@ bool CSceneRenderer::Create()
     {
         return false;
     }
+    // The same filtering as the textures themselves.
+    gl::CreateSamplers(1, &m_uClampSampler);
+    gl::SamplerParameteri(m_uClampSampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    gl::SamplerParameteri(m_uClampSampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    gl::SamplerParameteri(m_uClampSampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    gl::SamplerParameteri(m_uClampSampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
     gl::CreateVertexArrays(1, &m_uSkyVertexArray);
     gl::CreateVertexArrays(1, &m_uLineVertexArray);
     AddAttribute(m_uLineVertexArray, 0, 3, 0, VERTEX_BINDING);
@@ -359,6 +370,10 @@ std::size_t CSceneRenderer::AddModel(const SMesh& mesh, const std::vector<SSurfa
     {
         model.vecParts = mesh.vecParts;
         model.vecSurfaces = vecSurfaces;
+        for (const SMeshPart& part : mesh.vecParts)
+        {
+            model.vecClamped.push_back(StaysInsideTexture(mesh, part));
+        }
 
         gl::CreateBuffers(1, &model.uBuffer);
         gl::NamedBufferStorage(model.uBuffer, static_cast<GLsizeiptr>(mesh.vecVertices.size() * sizeof(SMeshVertex)),
@@ -437,6 +452,9 @@ void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightD
         }
     }
     gl::Disable(GL_POLYGON_OFFSET_FILL);
+    // The sky repeats its texture.
+    gl::BindSampler(0, 0);
+    gl::BindSampler(1, 0);
     // Clearing the depth buffer needs this again.
     gl::DepthMask(GL_TRUE);
 }
@@ -459,6 +477,9 @@ void CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRelief) co
         {
             gl::BindTextureUnit(0, m_vecTextures[surface.uTexture]);
         }
+        const GLuint uSampler = model.vecClamped[i] ? m_uClampSampler : 0;
+        gl::BindSampler(0, uSampler);
+        gl::BindSampler(1, uSampler);
         const bool bShowRelief = bRelief && bTextured && m_vecNormalTextures[surface.uTexture] != 0;
         gl::Uniform1i(m_iReliefLocation, bShowRelief ? 1 : 0);
         if (bShowRelief)

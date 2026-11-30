@@ -112,4 +112,14 @@ SBounds ComputeBounds(const std::vector<SMeshVertex>& vecVertices)
     return bounds;
 }
 
+bool StaysInsideTexture(const SMesh& mesh, const SMeshPart& part)
+{
+    // The coordinates are stored with small rounding errors around 0 and 1.
+    constexpr float TOLERANCE = 1e-3F;
+    const auto IsInside = [](float flValue) { return flValue >= -TOLERANCE && flValue <= 1.0F + TOLERANCE; };
+    const auto first = mesh.vecVertices.begin() + static_cast<std::ptrdiff_t>(part.uFirstVertex);
+    return std::all_of(first, first + static_cast<std::ptrdiff_t>(part.uVertexCount), [&](const SMeshVertex& vertex)
+                       { return IsInside(vertex.textureCoordinate.flX) && IsInside(vertex.textureCoordinate.flY); });
+}
+
 } // namespace amber

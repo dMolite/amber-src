@@ -116,6 +116,22 @@ TEST_CASE("a triangle model ignores a mapping that does not fit")
     }
 }
 
+TEST_CASE("only a part with coordinates beyond 0 to 1 shows its texture repeated")
+{
+    // Two parts of one triangle each.
+    amber::SMesh mesh;
+    mesh.vecVertices = {{{}, {}, {0.0F, 0.0F}}, {{}, {}, {1.0F, -0.00001F}}, {{}, {}, {1.00001F, 1.0F}},
+                        {{}, {}, {0.0F, 0.0F}}, {{}, {}, {2.0F, 0.0F}},      {{}, {}, {0.0F, 1.0F}}};
+    mesh.vecParts = {{0, 0, 3}, {1, 3, 3}};
+
+    CHECK(amber::StaysInsideTexture(mesh, mesh.vecParts[0]));
+    CHECK_FALSE(amber::StaysInsideTexture(mesh, mesh.vecParts[1]));
+
+    // Also below 0 and along the other direction.
+    mesh.vecVertices[4].textureCoordinate = {0.5F, -0.5F};
+    CHECK_FALSE(amber::StaysInsideTexture(mesh, mesh.vecParts[1]));
+}
+
 TEST_CASE("a model without faces has no triangles and empty bounds")
 {
     const amber::SMesh mesh = amber::BuildMesh(amber::formats::SGeometry{});
