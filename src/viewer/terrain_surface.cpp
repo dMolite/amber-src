@@ -164,22 +164,22 @@ void BuildTriangles(const formats::STerrain& terrain, STerrainSurface& surface)
     };
     const auto AddTriangle = [&](const SVector3& a, const SVector3& b, const SVector3& c)
     {
-        const SVector3 normal = Normalize(Cross(b - a, c - a));
         for (const SVector3& position : {a, b, c})
         {
-            surface.mesh.vecVertices.push_back({position, normal, {0.0F, 0.0F}});
+            surface.mesh.vecVertices.push_back({position, {}, {0.0F, 0.0F}});
         }
     };
 
     std::vector<GridPoint> vecLegs;
-    std::vector<SVector3> vecPositions;
+    std::array<std::vector<SVector3>, 2> halves;
     for (const SCell& cell : vecCells)
     {
         const std::array<GridPoint, 4> around = AroundOf(cell.square);
         const std::size_t uFirst = IsRising(cell.square.uX, cell.square.uY, cell.square.uSize) ? 0 : 1;
         // The two halves on both sides of the diagonal.
-        for (const std::size_t uStart : {uFirst, uFirst + 2})
+        for (std::size_t uHalf = 0; uHalf < halves.size(); ++uHalf)
         {
+            const std::size_t uStart = uFirst + 2 * uHalf;
             const GridPoint& a = around[uStart % 4];
             const GridPoint& b = around[(uStart + 1) % 4];
             const GridPoint& c = around[(uStart + 2) % 4];
@@ -189,19 +189,26 @@ void BuildTriangles(const formats::STerrain& terrain, STerrainSurface& surface)
             vecLegs.push_back(b);
             AppendBetween(corners, b, c, vecLegs);
             vecLegs.push_back(c);
+            std::vector<SVector3>& vecPositions = halves[uHalf];
             vecPositions.clear();
             for (const GridPoint& point : vecLegs)
             {
                 vecPositions.push_back(Point(point));
             }
-            if (vecPositions.size() == 3)
+        }
+        // With corners of smaller neighbours both halves become fans around the
+        // middle of the diagonal, which keeps its shape away from those corners
+        // and leaves no cracks. If only one half were a fan, the other one would
+        // not share the vertex in the middle, and the light would jump there.
+        const bool bFans = halves[0].size() > 3 || halves[1].size() > 3;
+        for (const std::vector<SVector3>& vecPositions : halves)
+        {
+            if (!bFans)
             {
                 AddTriangle(vecPositions[0], vecPositions[1], vecPositions[2]);
             }
             else
             {
-                // A fan around the middle of the diagonal, which keeps its shape
-                // away from those corners and leaves no cracks.
                 const SVector3 middle = (vecPositions.front() + vecPositions.back()) * 0.5F;
                 for (std::size_t i = 0; i + 1 < vecPositions.size(); ++i)
                 {
@@ -218,6 +225,32 @@ void BuildTriangles(const formats::STerrain& terrain, STerrainSurface& surface)
     }
     surface.mesh.vecParts = {{0, 0, surface.mesh.vecVertices.size()}};
 }
+
+// Gives all vertices at the same place one normal, the mean of the triangles
+// around it weighted by their area, so that the light changes smoothly across the
+// surface. The mesh must not have two heights at one place seen from above.
+void SetSmoothNormals(SMesh& mesh)
+{
+    const auto PlaceOf = [](const SVector3& position)
+    { return Key(std::bit_cast<std::uint32_t>(position.flX), std::bit_cast<std::uint32_t>(position.flY)); };
+    std::unordered_map<std::uint64_t, SVector3> sums;
+    for (std::size_t i = 0; i + 2 < mesh.vecVertices.size(); i += 3)
+    {
+        const SVector3 a = mesh.vecVertices[i].position;
+        // Its length is twice the area of the triangle.
+        const SVector3 normal = Cross(mesh.vecVertices[i + 1].position - a, mesh.vecVertices[i + 2].position - a);
+        for (std::size_t j = i; j < i + 3; ++j)
+        {
+            SVector3& sum = sums.try_emplace(PlaceOf(mesh.vecVertices[j].position), SVector3{}).first->second;
+            sum = sum + normal;
+        }
+    }
+    for (SMeshVertex& vertex : mesh.vecVertices)
+    {
+        vertex.normal = Normalize(sums.at(PlaceOf(vertex.position)));
+    }
+}
+
 std::int32_t CellOf(float flValue, float flSide)
 {
     return static_cast<std::int32_t>(std::floor(flValue / flSide));
@@ -228,17 +261,13 @@ std::uint64_t CellKey(std::int32_t iX, std::int32_t iY)
     return Key(static_cast<std::uint32_t>(iX), static_cast<std::uint32_t>(iY));
 }
 
-void SetFaceNormals(SMesh& mesh)
+void SetFaceNormal(std::array<SMeshVertex, 3>& corners)
 {
-    for (std::size_t i = 0; i + 2 < mesh.vecVertices.size(); i += 3)
+    const SVector3 a = corners[0].position;
+    const SVector3 normal = Normalize(Cross(corners[1].position - a, corners[2].position - a));
+    for (SMeshVertex& corner : corners)
     {
-        const SVector3 a = mesh.vecVertices[i].position;
-        const SVector3 normal =
-            Normalize(Cross(mesh.vecVertices[i + 1].position - a, mesh.vecVertices[i + 2].position - a));
-        for (std::size_t j = i; j < i + 3; ++j)
-        {
-            mesh.vecVertices[j].normal = normal;
-        }
+        corner.normal = normal;
     }
 }
 
@@ -310,19 +339,20 @@ void DrapeTriangle(const std::array<SMeshVertex, 3>& corners, float flLift, cons
     std::vector<SMeshVertex> vecPiece;
     for (const std::size_t uTriangle : vecTouching)
     {
-        std::array<SVector3, 3> below = {ground.GetMesh().vecVertices[uTriangle].position,
-                                         ground.GetMesh().vecVertices[uTriangle + 1].position,
-                                         ground.GetMesh().vecVertices[uTriangle + 2].position};
-        double dBelow = Turn(FromAbove(below[0]), FromAbove(below[1]), FromAbove(below[2]));
+        std::array<SMeshVertex, 3> under = {ground.GetMesh().vecVertices[uTriangle],
+                                            ground.GetMesh().vecVertices[uTriangle + 1],
+                                            ground.GetMesh().vecVertices[uTriangle + 2]};
+        double dBelow = Turn(FromAbove(under[0].position), FromAbove(under[1].position), FromAbove(under[2].position));
         if (dBelow == 0.0)
         {
             continue;
         }
         if (dBelow < 0.0)
         {
-            std::swap(below[1], below[2]);
+            std::swap(under[1], under[2]);
             dBelow = -dBelow;
         }
+        const std::array<SVector3, 3> below = {under[0].position, under[1].position, under[2].position};
         vecPolygon = {first, second, third};
         for (std::size_t i = 0; i < below.size() && !vecPolygon.empty(); ++i)
         {
@@ -348,6 +378,10 @@ void DrapeTriangle(const std::array<SMeshVertex, 3>& corners, float flLift, cons
             SMeshVertex vertex = corners[0];
             vertex.position = {static_cast<float>(point.dX), static_cast<float>(point.dY),
                                static_cast<float>(dHeight) + flLift};
+            // Lit like the ground at this point.
+            vertex.normal =
+                Normalize(under[0].normal * static_cast<float>(1.0 - dSecond - dThird) +
+                          under[1].normal * static_cast<float>(dSecond) + under[2].normal * static_cast<float>(dThird));
             vertex.textureCoordinate = {
                 corners[0].textureCoordinate.flX * flA + corners[1].textureCoordinate.flX * flB +
                     corners[2].textureCoordinate.flX * flC,
@@ -498,6 +532,7 @@ std::optional<STerrainSurface> BuildTerrainSurface(const formats::STerrain& terr
     }
     STerrainSurface surface;
     BuildTriangles(terrain, surface);
+    SetSmoothNormals(surface.mesh);
     return surface;
 }
 CMeshHeights::CMeshHeights(const SMesh& mesh) : m_mesh(mesh)
@@ -601,13 +636,13 @@ SMesh DrapeMesh(const SMesh& mesh, std::span<const SDrapedInstance> instances, c
                 DrapeTriangle(corners, instance.flLift, ground, result.vecVertices);
                 if (result.vecVertices.size() == uBefore)
                 {
+                    SetFaceNormal(corners);
                     result.vecVertices.insert(result.vecVertices.end(), corners.begin(), corners.end());
                 }
             }
         }
         result.vecParts.push_back({part.uMaterialSlot, uFirst, result.vecVertices.size() - uFirst});
     }
-    SetFaceNormals(result);
     return result;
 }
 

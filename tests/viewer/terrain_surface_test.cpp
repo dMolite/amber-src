@@ -189,6 +189,17 @@ TEST_CASE("a large leaf beside smaller ones is quartered, without cracks")
           doctest::Approx((heights.at({8.0F, 8.0F}) + heights.at({16.0F, 16.0F})) / 2.0F));
     // A corner of the small leaves lies on the side of a larger one.
     CHECK(heights.contains({4.0F, 2.0F}));
+    // No side of a triangle has a vertex of another one in its middle, so that
+    // neighbours share all their vertices.
+    for (std::size_t i = 0; i + 2 < surface->mesh.vecVertices.size(); i += 3)
+    {
+        for (std::size_t uCorner = 0; uCorner < 3; ++uCorner)
+        {
+            const amber::SVector3 a = surface->mesh.vecVertices[i + uCorner].position;
+            const amber::SVector3 b = surface->mesh.vecVertices[i + (uCorner + 1) % 3].position;
+            CHECK_FALSE(heights.contains({(a.flX + b.flX) / 2.0F, (a.flY + b.flY) / 2.0F}));
+        }
+    }
     // Every part of the area is covered.
     const amber::CMeshHeights ground(surface->mesh);
     for (int iY = 0; iY < 32; ++iY)
@@ -200,6 +211,62 @@ TEST_CASE("a large leaf beside smaller ones is quartered, without cracks")
         }
     }
 }
+TEST_CASE("vertices at one place share a normal")
+{
+    // The raised centre makes the triangles around it lean differently.
+    STerrain terrain = MakeTerrain(8);
+    AddNode(terrain, {2, 2, 2}, NONE, {16, false}, NONE);
+    AddQuarters(terrain.vecLeaves, {0, 0, 8});
+    terrain.vecLeaves.erase(terrain.vecLeaves.begin());
+    AddQuarters(terrain.vecLeaves, {0, 0, 4});
+    std::string strError;
+    const auto surface = amber::BuildTerrainSurface(terrain, strError);
+    REQUIRE(surface.has_value());
+
+    std::map<std::pair<float, float>, amber::SVector3> normals;
+    bool bLeans = false;
+    for (const amber::SMeshVertex& vertex : surface->mesh.vecVertices)
+    {
+        CHECK(amber::Length(vertex.normal) == doctest::Approx(1.0F));
+        CHECK(vertex.normal.flZ > 0.0F);
+        bLeans = bLeans || vertex.normal.flZ < 0.99F;
+        const auto [it, bNew] = normals.try_emplace({vertex.position.flX, vertex.position.flY}, vertex.normal);
+        CHECK(it->second.flX == vertex.normal.flX);
+        CHECK(it->second.flY == vertex.normal.flY);
+        CHECK(it->second.flZ == vertex.normal.flZ);
+    }
+    CHECK(bLeans);
+}
+
+TEST_CASE("pieces of a draped mesh take the normals of the ground")
+{
+    // One triangle whose corners lean in different directions.
+    amber::SMesh ground;
+    ground.vecVertices = {{{0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F}, {}},
+                          {{8.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, {}},
+                          {{0.0F, 8.0F, 0.0F}, {0.0F, 1.0F, 0.0F}, {}}};
+    // The middle between the first two corners is one of its own.
+    amber::SMesh flat;
+    flat.vecVertices = {{{0.0F, 0.0F, 0.0F}, {}, {}}, {{4.0F, 0.0F, 0.0F}, {}, {}}, {{0.0F, 4.0F, 0.0F}, {}, {}}};
+    flat.vecParts = {{0, 0, 3}};
+    const amber::SMatrix4 identity = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
+    const std::vector<amber::SDrapedInstance> vecInstances = {{identity, 0.5F}};
+
+    const amber::SMesh result = amber::DrapeMesh(flat, vecInstances, amber::CMeshHeights(ground));
+
+    REQUIRE(result.vecVertices.size() == 3);
+    for (const amber::SMeshVertex& vertex : result.vecVertices)
+    {
+        // Shares of the corners at the point, then scaled to the length 1.
+        const float flX = vertex.position.flX / 8.0F;
+        const float flY = vertex.position.flY / 8.0F;
+        const amber::SVector3 expected = amber::Normalize({flX, flY, 1.0F - flX - flY});
+        CHECK(vertex.normal.flX == doctest::Approx(expected.flX));
+        CHECK(vertex.normal.flY == doctest::Approx(expected.flY));
+        CHECK(vertex.normal.flZ == doctest::Approx(expected.flZ));
+    }
+}
+
 TEST_CASE("flat meshes are cut along the ground and lie on it")
 {
     // Two triangles with a ridge along their common edge.

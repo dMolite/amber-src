@@ -60,7 +60,8 @@ private:
 
 struct STerrainSurface
 {
-    // One part with the material slot 0, in world coordinates.
+    // One part with the material slot 0, in world coordinates. Vertices at the
+    // same place share a normal, which makes the light change smoothly.
     SMesh mesh;
     // The edges of the cells on the surface, two points per line.
     std::vector<SVector3> vecLines;
@@ -107,8 +108,9 @@ struct SDrapedInstance
 // Lays copies of a flat mesh onto the ground: the result is in world
 // coordinates and has the parts of the mesh. Every triangle is cut along the
 // triangles of the ground, so that it lies exactly the lift above them
-// everywhere. What reaches beyond the ground is left out; a triangle wholly
-// outside it is kept unchanged.
+// everywhere. The pieces take the normals of the ground, so that they are lit
+// like it. What reaches beyond the ground is left out; a triangle wholly outside
+// it stays where it is, with the normal of its face.
 SMesh DrapeMesh(const SMesh& mesh, std::span<const SDrapedInstance> instances, const CMeshHeights& ground);
 
 } // namespace amber
