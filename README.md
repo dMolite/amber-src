@@ -47,6 +47,53 @@ Pre-alpha. Nothing is playable yet.
 Windows and Linux are supported. See [CONTRIBUTING.md](CONTRIBUTING.md) for
 build instructions and the project rules.
 
+## Running
+
+Amber Render needs the files of your own copy of the game. After building, the
+program is `build/amber_render` (`amber_render.exe` on Windows; with the Visual
+Studio generator it is in `build/Release/`).
+
+```sh
+amber_render [--view|--world <level.grf> [object]]
+```
+
+| Arguments                      | What it shows                           |
+|--------------------------------|-----------------------------------------|
+| none                           | an empty window                         |
+| `--view <level.grf> [object]`  | the models of a level, one at a time    |
+| `--world <level.grf> [object]` | a whole level, flying or walking        |
+
+`object` is part of a model name, the case does not matter. The model viewer
+starts with that model, the world viewer places the camera at it.
+
+Examples in PowerShell, with the game files in `C:\Games\Trespasser`:
+
+```powershell
+.\build\amber_render.exe --view C:\Games\Trespasser\be.grf crate
+.\build\amber_render.exe --world C:\Games\Trespasser\be.grf
+.\build\amber_render.exe --world C:\Games\Trespasser\be.grf chair
+```
+
+The first start creates `amber.toml` next to the program. With the game folder
+set there, the file name is enough:
+
+```toml
+[game]
+data_path = 'C:\Games\Trespasser'
+```
+
+```powershell
+.\build\amber_render.exe --world be.grf
+```
+
+The textures are read from the files beside the level file. The log is written to
+`amber.log` next to the program.
+
+### Controls
+
+See [docs/controls.md](docs/controls.md). Walking is an early version, see
+[docs/player.md](docs/player.md).
+
 ## License
 
 GPL-3.0. See [LICENSE](LICENSE).

@@ -1,0 +1,50 @@
+# Controls
+
+How to control the two development views of Amber Render. How to start them is
+described in the [README](../README.md#running). The key bindings are fixed for
+now.
+
+## General
+
+Click into the window to look around with the mouse. `Esc` frees the mouse,
+pressing it again quits. A gamepad can be used as well.
+
+## World viewer
+
+Started with `--world`.
+
+| Action                            | Keyboard        | Gamepad            |
+|-----------------------------------|-----------------|--------------------|
+| move                              | `W` `A` `S` `D` | left stick         |
+| look around                       | mouse           | right stick        |
+| switch between flying and walking | `V`             | D-pad down         |
+| fly up, jump when walking         | `Space`         | lower face button  |
+| fly down                          | left `Ctrl`     | right face button  |
+| fly faster, run when walking      | left `Shift`    | left shoulder      |
+| terrain: off, surface, grid       | `G`             | press left stick   |
+| sky and fog                       | `F`             | press right stick  |
+| textures                          | `T`             | upper face button  |
+| relief                            | `B`             | D-pad up           |
+| hidden objects                    | `H`             | Back               |
+| name the object in the middle     | `I`             | none               |
+| change the rotation order         | `←` `→`         | D-pad left, right  |
+| free the mouse, quit              | `Esc`           | Start              |
+
+The result of `I` is shown in the window title and written to the log.
+
+Walking needs a level with terrain and starts on the ground below the camera. It
+is an early version, see [player.md](player.md).
+
+## Model viewer
+
+Started with `--view`. The model turns by itself while the mouse is free.
+
+| Action               | Keyboard | Gamepad           |
+|----------------------|----------|-------------------|
+| previous, next model | `←` `→`  | D-pad left, right |
+| turn the model       | mouse    | none              |
+| zoom                 | `W` `S`  | left stick        |
+| wireframe            | `Space`  | lower face button |
+| textures             | `T`      | upper face button |
+| relief               | `B`      | D-pad up          |
+| free the mouse, quit | `Esc`    | Start             |
