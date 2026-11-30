@@ -53,6 +53,7 @@ add_library(amber_engine STATIC
   src/formats/texture_directory.cpp
   src/formats/triangle_model.cpp
   src/formats/value_table.cpp
+  src/game/player_controller.cpp
   src/input/input.cpp
   src/math/matrix.cpp
   src/math/placement.cpp

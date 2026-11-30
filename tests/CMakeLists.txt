@@ -20,6 +20,7 @@ add_executable(amber_tests
   formats/texture_test.cpp
   formats/triangle_model_test.cpp
   formats/value_table_test.cpp
+  game/player_controller_test.cpp
   main.cpp
   math/matrix_test.cpp
   math/placement_test.cpp

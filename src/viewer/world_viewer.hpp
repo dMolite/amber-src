@@ -3,17 +3,19 @@
  *
  * File:    world_viewer.hpp
  * Purpose: Development view that shows all placements of a level with a free
- *          flying camera.
+ *          flying camera or from the eyes of a walking player.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
 #pragma once
 
+#include "game/player_controller.hpp"
 #include "math/vector.hpp"
 #include "render/scene_renderer.hpp"
 #include "viewer/level.hpp"
 #include "viewer/level_textures.hpp"
+#include "viewer/terrain_surface.hpp"
 
 #include <cstddef>
 #include <optional>
@@ -79,6 +81,11 @@ private:
     std::string DescribePlacement(std::size_t uPlacement) const;
     // Marks the middle of the view.
     void DrawCrosshair(int iWidth, int iHeight) const;
+    // Switches between flying and walking. Walking starts on the ground below
+    // the camera and needs the surface of the terrain.
+    void ToggleWalking();
+    // Moves the camera for one step, flying or with the player.
+    void MoveCamera(const CInput& input, float flSeconds);
     void PlaceCamera(const std::string& strObject);
     // Direction the camera looks in.
     SVector3 GetForward() const;
@@ -102,6 +109,10 @@ private:
     std::optional<STerrainLook> m_terrainLook;
     // Per placement: it is a flat terrain object that the surface carries.
     std::vector<bool> m_vecDraped;
+    // Heights of the surface in m_terrainLook.
+    std::optional<CMeshHeights> m_ground;
+    CPlayerController m_player;
+    bool m_bWalking = false;
 
     // For the title: the result of the last inspection.
     std::string m_strInspected;

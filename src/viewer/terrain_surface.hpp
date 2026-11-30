@@ -12,6 +12,7 @@
 #pragma once
 
 #include "formats/terrain.hpp"
+#include "game/ground.hpp"
 #include "math/matrix.hpp"
 #include "math/vector.hpp"
 #include "render/mesh_data.hpp"
@@ -72,13 +73,13 @@ struct STerrainSurface
 std::optional<STerrainSurface> BuildTerrainSurface(const formats::STerrain& terrain, std::string& strError);
 
 // Heights of a mesh of triangles seen from above. The mesh has to outlive it.
-class CMeshHeights
+class CMeshHeights : public IGround
 {
 public:
     explicit CMeshHeights(const SMesh& mesh);
 
     // Nothing outside all triangles.
-    std::optional<float> Find(float flX, float flY) const;
+    std::optional<float> Find(float flX, float flY) const override;
 
     // First vertices of all triangles which may reach into the rectangle seen from
     // above, each once and in the order of the mesh.

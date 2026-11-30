@@ -40,6 +40,7 @@ enum class EAction
     TOGGLE_TERRAIN,
     TOGGLE_RELIEF,
     INSPECT,
+    TOGGLE_WALK,
     COUNT,
 };
 

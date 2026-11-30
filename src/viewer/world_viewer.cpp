@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    world_viewer.cpp
- * Purpose: Placing the models, flying the camera and drawing the level.
+ * Purpose: Placing the models, moving the camera and drawing the level.
  * Source:  Format derived from our own analysis, see docs/formats/region.md
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -155,7 +155,7 @@ bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
 {
     bool bTitleChanged = false;
     for (const EAction eAction : {EAction::TOGGLE_TERRAIN, EAction::TOGGLE_HIDDEN, EAction::TOGGLE_TEXTURES,
-                                  EAction::TOGGLE_FOG, EAction::TOGGLE_RELIEF})
+                                  EAction::TOGGLE_FOG, EAction::TOGGLE_RELIEF, EAction::TOGGLE_WALK})
     {
         if (input.WasPressed(eAction))
         {
@@ -232,17 +232,70 @@ bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
     }
     m_flPitch = std::clamp(m_flPitch, -MAX_PITCH, MAX_PITCH);
 
+    if (input.WasPressed(EAction::TOGGLE_WALK))
+    {
+        ToggleWalking();
+        bTitleChanged = true;
+    }
+    MoveCamera(input, flStep);
+    return bTitleChanged;
+}
+
+void CWorldViewer::ToggleWalking()
+{
+    if (m_bWalking)
+    {
+        // The camera stays where the eyes were.
+        m_bWalking = false;
+        LogInfo("Flying");
+        return;
+    }
+    if (!m_ground)
+    {
+        LogWarning("Cannot walk: the level has no terrain surface");
+        return;
+    }
+    if (!m_player.Spawn(*m_ground, m_position.flX, m_position.flY))
+    {
+        LogWarning("Cannot walk: no terrain below the camera");
+        return;
+    }
+    m_bWalking = true;
+    // A jump of the camera, not a movement to be smoothed.
+    m_position = m_player.GetEyePosition();
+    if (m_eTerrainView == ETerrainView::OFF)
+    {
+        m_eTerrainView = ETerrainView::SURFACE;
+        ApplyTerrainView();
+    }
+    LogInfo("Walking from {:.1f} {:.1f} {:.1f}", m_position.flX, m_position.flY, m_position.flZ);
+}
+
+void CWorldViewer::MoveCamera(const CInput& input, float flSeconds)
+{
     float flMoveX = 0.0F;
     float flMoveY = 0.0F;
     input.GetMoveAxis(flMoveX, flMoveY);
-    const float flUp = (input.IsDown(EAction::JUMP) ? 1.0F : 0.0F) - (input.IsDown(EAction::MOVE_DOWN) ? 1.0F : 0.0F);
-    const float flDistance = MOVE_SPEED * flStep * (input.IsDown(EAction::FAST) ? FAST_FACTOR : 1.0F);
-    const SVector3 right = {std::cos(m_flYaw), std::sin(m_flYaw), 0.0F};
-
     m_previousPosition = m_position;
+
+    if (m_bWalking)
+    {
+        SPlayerCommand command;
+        command.flForward = flMoveY;
+        command.flRight = flMoveX;
+        command.flYaw = m_flYaw;
+        command.bRun = input.IsDown(EAction::FAST);
+        command.bJump = input.WasPressed(EAction::JUMP);
+        m_player.Step(command, *m_ground, flSeconds);
+        m_position = m_player.GetEyePosition();
+        return;
+    }
+
+    const float flUp = (input.IsDown(EAction::JUMP) ? 1.0F : 0.0F) - (input.IsDown(EAction::MOVE_DOWN) ? 1.0F : 0.0F);
+    const float flDistance = MOVE_SPEED * flSeconds * (input.IsDown(EAction::FAST) ? FAST_FACTOR : 1.0F);
+    const SVector3 right = {std::cos(m_flYaw), std::sin(m_flYaw), 0.0F};
     m_position = m_position + GetForward() * (flMoveY * flDistance) + right * (flMoveX * flDistance) +
                  SVector3{0.0F, 0.0F, flUp * flDistance};
-    return bTitleChanged;
 }
 
 void CWorldViewer::Render(int iWidth, int iHeight, double dAlpha) const
@@ -304,10 +357,9 @@ std::string CWorldViewer::DescribePlacement(std::size_t uPlacement) const
     std::string strText = std::format("{} (placement {}) at {:.1f} {:.1f} {:.1f}, reaches from {:.1f} to {:.1f}",
                                       model.strName, uPlacement, placement.position.flX, placement.position.flY,
                                       placement.position.flZ, flLowest, flHighest);
-    if (m_terrainLook)
+    if (m_ground)
     {
-        const CMeshHeights heights(m_terrainLook->surface);
-        if (const auto ground = heights.Find(placement.position.flX, placement.position.flY))
+        if (const auto ground = m_ground->Find(placement.position.flX, placement.position.flY))
         {
             strText += std::format(", surface {:.1f}", *ground);
         }
@@ -461,7 +513,8 @@ std::string CWorldViewer::GetTitle() const
         // In front, as long titles are cut off.
         return std::format("{} - Amber Render", m_strInspected);
     }
-    return std::format("Amber Render - {} placements - rotation {} ({}/{}) - {}{}{}{}{}", m_uShownPlacements,
+    return std::format("Amber Render - {} - {} placements - rotation {} ({}/{}) - {}{}{}{}{}",
+                       m_bWalking ? "walking" : "flying", m_uShownPlacements,
                        ROTATION_CONVENTIONS[m_uConvention].szName, m_uConvention + 1, ROTATION_CONVENTIONS.size(),
                        m_eStyle == ERenderStyle::FLAT ? "flat shaded" : "textured", m_bRelief ? "" : " - relief off",
                        m_bShowHidden ? " - with hidden objects" : "", m_bAtmosphere ? "" : " - fog off", strTerrain);
@@ -569,6 +622,8 @@ void CWorldViewer::UploadDrapedObjects(CLevelUploader& uploader, const SMesh& su
 }
 void CWorldViewer::UploadTerrain(CLevelUploader& uploader)
 {
+    m_ground.reset();
+    m_bWalking = false;
     if (!m_level.terrain)
     {
         return;
@@ -584,6 +639,7 @@ void CWorldViewer::UploadTerrain(CLevelUploader& uploader)
         LogInfo("Terrain surface: {} triangles, {} flat objects laid onto it", surface->mesh.vecVertices.size() / 3,
                 std::count(m_vecDraped.begin(), m_vecDraped.end(), true));
         m_terrainLook = std::move(look);
+        m_ground.emplace(m_terrainLook->surface);
         return;
     }
     LogWarning("No terrain surface: {}", strError);
