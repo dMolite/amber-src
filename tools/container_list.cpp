@@ -17,11 +17,12 @@
 #include "formats/triangle_model.hpp"
 #include "formats/value_table.hpp"
 
-#include <SDL3/SDL.h>
-#include <SDL3/SDL_main.h>
-
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <span>
 #include <string>
 #include <unordered_set>
@@ -79,16 +80,17 @@ static void ListValueTable(std::span<const std::uint8_t> data, const formats::SR
 
 static int ListContainer(const char* szPath, bool bShowEntries)
 {
-    std::size_t uSize = 0;
-    void* pFile = SDL_LoadFile(szPath, &uSize);
-    if (pFile == nullptr)
+    std::ifstream file(std::filesystem::path(szPath), std::ios::binary);
+    std::vector<std::uint8_t> vecData;
+    if (file)
     {
-        std::fprintf(stderr, "Cannot read '%s': %s\n", szPath, SDL_GetError());
+        vecData.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    }
+    if (!file && !file.eof())
+    {
+        std::fprintf(stderr, "Cannot read '%s'\n", szPath);
         return 1;
     }
-    const auto* pBytes = static_cast<const std::uint8_t*>(pFile);
-    std::vector<std::uint8_t> vecData(pBytes, pBytes + uSize);
-    SDL_free(pFile);
 
     std::string strError;
     const bool bPacked = formats::IsSzdd(vecData);

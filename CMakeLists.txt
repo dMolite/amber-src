@@ -34,12 +34,10 @@ function(amber_set_warnings target)
   endif()
 endfunction()
 
-# Everything except the entry point, shared by the game, the tools and the tests.
-add_library(amber_engine STATIC
-  src/core/config.cpp
-  src/core/engine.cpp
-  src/core/frame_timer.cpp
-  src/core/log.cpp
+# The file formats of the original game. Plain C++ without SDL or OpenGL, so the
+# tools and the explorer can use it without the engine. It must not depend on
+# anything outside this library (only the header-only math/vector.hpp).
+add_library(amber_formats STATIC
   src/formats/container.cpp
   src/formats/crc32.cpp
   src/formats/lzss.cpp
@@ -52,7 +50,17 @@ add_library(amber_engine STATIC
   src/formats/texture.cpp
   src/formats/texture_directory.cpp
   src/formats/triangle_model.cpp
-  src/formats/value_table.cpp
+  src/formats/value_table.cpp)
+
+target_include_directories(amber_formats PUBLIC src)
+amber_set_warnings(amber_formats)
+
+# Everything except the entry point, shared by the game, the tools and the tests.
+add_library(amber_engine STATIC
+  src/core/config.cpp
+  src/core/engine.cpp
+  src/core/frame_timer.cpp
+  src/core/log.cpp
   src/game/player_controller.cpp
   src/input/input.cpp
   src/math/matrix.cpp
@@ -72,6 +80,7 @@ add_library(amber_engine STATIC
 target_include_directories(amber_engine PUBLIC src)
 target_link_libraries(amber_engine
   PUBLIC
+    amber_formats
     SDL3::SDL3
   PRIVATE
     Jolt
@@ -92,7 +101,7 @@ add_custom_command(TARGET amber_render POST_BUILD
 if(AMBER_BUILD_TOOLS)
   add_executable(amber_container_list
     tools/container_list.cpp)
-  target_link_libraries(amber_container_list PRIVATE amber_engine)
+  target_link_libraries(amber_container_list PRIVATE amber_formats)
   amber_set_warnings(amber_container_list)
 endif()
 
