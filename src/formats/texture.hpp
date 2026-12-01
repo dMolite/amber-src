@@ -35,16 +35,20 @@ struct SImage
     // surface, each from -1 to 1 stored as 1 to 255 with 0 at 128. The fourth
     // byte is 255.
     std::vector<std::uint8_t> vecNormals;
-    // True if some texels are transparent.
+    // True if some texels are transparent, fully or in part.
     bool bTransparent = false;
+    // True if the alpha values are opacities in steps, to be mixed with what lies
+    // behind. Else a texel is shown completely or not at all.
+    bool bBlended = false;
 };
 
 // Returns the unpacked pixel data of a .spz file, or nothing and a reason.
 std::optional<std::vector<std::uint8_t>> UnpackTextureData(std::span<const std::uint8_t> data, std::string& strError);
 
-// Colour of one record, and for 16 bit textures their relief. If the first
-// palette colour is pure blue, texels using it become transparent (our
-// interpretation). Returns nothing and a reason for records that do not fit the
+// Colour of one record, and for 16 bit textures with a palette their relief. If
+// the first palette colour is pure blue, texels using it become transparent (our
+// interpretation). 16 bit textures without palette deliver colour and opacity
+// and are blended. Returns nothing and a reason for records that do not fit the
 // palettes or the pixel data.
 std::optional<SImage> DecodeTexture(const STextureDirectory& directory, const STextureRecord& record,
                                     std::span<const std::uint8_t> pixels, std::string& strError);

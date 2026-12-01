@@ -243,7 +243,16 @@ The mean of red, green and blue over all texels of an image, times 16, agrees
 with the colour in value 6: the largest difference of a channel is 7.8 on average
 and never above 14. Every other choice of three of the four groups for red, green
 and blue is far off. Drawn with the highest bits as opacity the images show
-flames and muzzle flashes.
+flames and muzzle flashes, and water.
+
+Looked up by the material slots of the objects in all 10 levels:
+
+| Images | Used by                                                          |
+|--------|------------------------------------------------------------------|
+| 50     | objects whose name starts with `FMF`, 5 in each level            |
+| 2      | ocean surfaces: `Ocean1-00` in `be`, `Ocean-00` and `Ocean1-00` in `jr` |
+
+Interpretation: the `FMF` objects are muzzle flashes.
 
 ## Relief
 

@@ -55,6 +55,7 @@ uniform vec3 uFogColour;
 uniform float uFogHalf;
 uniform vec3 uEye;
 uniform bool uRelief;
+uniform bool uBlended;
 layout(binding = 0) uniform sampler2D uTexture;
 layout(binding = 1) uniform sampler2D uNormals;
 out vec4 fragmentColor;
@@ -89,14 +90,16 @@ float ReliefLight(vec3 surface)
 void main()
 {
     vec3 color = uColor;
+    float opacity = 1.0;
     if (uTextured)
     {
         vec4 texel = texture(uTexture, vTextureCoordinate);
-        if (texel.a < 0.5)
+        if (uBlended ? texel.a == 0.0 : texel.a < 0.5)
         {
             discard;
         }
         color = texel.rgb;
+        opacity = uBlended ? texel.a : 1.0;
     }
     // The change of the position across the screen gives the plane of the triangle.
     vec3 normal = uFlat ? cross(dFdx(vPosition), dFdy(vPosition)) : vNormal;
@@ -114,7 +117,7 @@ void main()
         float fog = 1.0 - exp2(-distance(vPosition, uEye) / uFogHalf);
         lit = mix(lit, uFogColour, fog);
     }
-    fragmentColor = vec4(lit, 1.0);
+    fragmentColor = vec4(lit, opacity);
 }
 )";
 
@@ -326,6 +329,7 @@ bool CSceneRenderer::Create()
     m_iFogHalfLocation = gl::GetUniformLocation(m_uProgram, "uFogHalf");
     m_iEyeLocation = gl::GetUniformLocation(m_uProgram, "uEye");
     m_iReliefLocation = gl::GetUniformLocation(m_uProgram, "uRelief");
+    m_iBlendedLocation = gl::GetUniformLocation(m_uProgram, "uBlended");
     return true;
 }
 
@@ -352,6 +356,7 @@ void CSceneRenderer::Clear()
         }
     }
     m_vecNormalTextures.clear();
+    m_vecBlendedTextures.clear();
 }
 
 std::size_t CSceneRenderer::AddTexture(const formats::SImage& image)
@@ -359,6 +364,7 @@ std::size_t CSceneRenderer::AddTexture(const formats::SImage& image)
     m_vecTextures.push_back(CreateTexture(image.uWidth, image.uHeight, image.vecRgba));
     m_vecNormalTextures.push_back(
         image.vecNormals.empty() ? 0 : CreateTexture(image.uWidth, image.uHeight, image.vecNormals));
+    m_vecBlendedTextures.push_back(image.bBlended);
     return m_vecTextures.size() - 1;
 }
 
@@ -436,7 +442,7 @@ void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightD
     {
         if (!model.bOverlay)
         {
-            DrawModel(model, bFlat, bRelief);
+            DrawModel(model, bFlat, bRelief, false);
         }
     }
     // Overlays are tested against the depth of everything else but leave it as it
@@ -448,10 +454,25 @@ void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightD
     {
         if (model.bOverlay)
         {
-            DrawModel(model, bFlat, bRelief);
+            DrawModel(model, bFlat, bRelief, false);
         }
     }
     gl::Disable(GL_POLYGON_OFFSET_FILL);
+    // What shines through comes last, so that everything behind it is there. It
+    // is not sorted: of several such surfaces behind each other, the one drawn
+    // later covers more, wherever it is.
+    gl::Enable(GL_BLEND);
+    gl::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    for (const SModel& model : m_vecModels)
+    {
+        if (model.bOverlay)
+        {
+            gl::Enable(GL_POLYGON_OFFSET_FILL);
+        }
+        DrawModel(model, bFlat, bRelief, true);
+        gl::Disable(GL_POLYGON_OFFSET_FILL);
+    }
+    gl::Disable(GL_BLEND);
     // The sky repeats its texture.
     gl::BindSampler(0, 0);
     gl::BindSampler(1, 0);
@@ -459,7 +480,7 @@ void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightD
     gl::DepthMask(GL_TRUE);
 }
 
-void CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRelief) const
+void CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRelief, bool bBlended) const
 {
     if (model.iInstanceCount == 0)
     {
@@ -469,10 +490,15 @@ void CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRelief) co
     for (std::size_t i = 0; i < model.vecParts.size(); ++i)
     {
         const SSurface& surface = model.vecSurfaces[i];
+        const bool bTextured = !bFlat && surface.uTexture < m_vecTextures.size();
+        if ((bTextured && m_vecBlendedTextures[surface.uTexture]) != bBlended)
+        {
+            continue;
+        }
         const SVector3 colour = bFlat ? AMBER : surface.colour;
         gl::Uniform3f(m_iColorLocation, colour.flX, colour.flY, colour.flZ);
-        const bool bTextured = !bFlat && surface.uTexture < m_vecTextures.size();
         gl::Uniform1i(m_iTexturedLocation, bTextured ? 1 : 0);
+        gl::Uniform1i(m_iBlendedLocation, bBlended ? 1 : 0);
         if (bTextured)
         {
             gl::BindTextureUnit(0, m_vecTextures[surface.uTexture]);

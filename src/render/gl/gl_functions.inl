@@ -23,6 +23,7 @@ AMBER_GL_FUNCTION(decltype(&::glDisable), Disable)
 AMBER_GL_FUNCTION(decltype(&::glScissor), Scissor)
 AMBER_GL_FUNCTION(decltype(&::glDepthMask), DepthMask)
 AMBER_GL_FUNCTION(decltype(&::glPolygonOffset), PolygonOffset)
+AMBER_GL_FUNCTION(decltype(&::glBlendFunc), BlendFunc)
 
 // OpenGL 2.0: shaders and uniforms
 AMBER_GL_FUNCTION(PFNGLATTACHSHADERPROC, AttachShader)

@@ -89,7 +89,8 @@ public:
     // Removes all meshes and textures.
     void Clear();
 
-    // An image with normals is lit with them, see Draw.
+    // An image with normals is lit with them, see Draw. A blended image lets what
+    // lies behind shine through.
     std::size_t AddTexture(const formats::SImage& image);
 
     // vecSurfaces has one entry per part of the mesh. The mesh is not drawn
@@ -131,8 +132,9 @@ private:
         bool bOverlay = false;
     };
 
-    // Draws all copies of one mesh with the program already set up.
-    void DrawModel(const SModel& model, bool bFlat, bool bRelief) const;
+    // Draws all copies of one mesh with the program already set up: either its
+    // blended parts or all others.
+    void DrawModel(const SModel& model, bool bFlat, bool bRelief, bool bBlended) const;
 
     GLuint m_uProgram = 0;
     // Reads a texture without mixing in the opposite edge. Without it textures
@@ -141,6 +143,8 @@ private:
     std::vector<GLuint> m_vecTextures;
     // One per texture, 0 for those without relief.
     std::vector<GLuint> m_vecNormalTextures;
+    // One per texture: it is mixed with what lies behind.
+    std::vector<bool> m_vecBlendedTextures;
     std::vector<SModel> m_vecModels;
     GLint m_iViewProjectionLocation = -1;
     GLint m_iLightLocation = -1;
@@ -151,6 +155,7 @@ private:
     GLint m_iFogHalfLocation = -1;
     GLint m_iEyeLocation = -1;
     GLint m_iReliefLocation = -1;
+    GLint m_iBlendedLocation = -1;
 
     GLuint m_uSkyProgram = 0;
     // The sky needs no vertex data, but OpenGL wants a vertex array.

@@ -36,6 +36,8 @@ constexpr SLzssWindow WINDOW = {4078, 0};
 constexpr std::uint32_t MAX_EDGE = 4096;
 constexpr std::size_t MAX_PALETTE_SIZE = 65536;
 constexpr std::uint32_t TRANSPARENT_COLOUR = 0x0000FF;
+// Palette number of a record without a palette.
+constexpr std::uint32_t NO_PALETTE = 0xFFFFFFFF;
 
 // Enough names to make the start value of a level stand out clearly.
 constexpr std::size_t MAX_RECOVERY_NAMES = 64;
@@ -82,6 +84,41 @@ void AppendNormal(std::vector<std::uint8_t>& vecNormals, unsigned uTexel)
     vecNormals.insert(vecNormals.end(),
                       {ToNormalByte(-flLean * std::sin(flDirection)), ToNormalByte(flLean * std::cos(flDirection)),
                        ToNormalByte(std::sin(flElevation)), 255});
+}
+
+bool FitsPixelData(const STextureRecord& record, std::span<const std::uint8_t> pixels)
+{
+    const std::uint64_t uRowSize = std::uint64_t{record.uWidth} * (record.uBitsPerTexel / 8);
+    const std::uint64_t uEnd = record.uPixelOffset + std::uint64_t{record.uHeight - 1} * record.uRowPitch + uRowSize;
+    return uEnd <= pixels.size();
+}
+
+// A 16 bit record without palette that fits the pixel data. Each texel holds
+// opacity, red, green and blue with 4 bits each, from the highest bits down.
+SImage DecodeDirectColour(const STextureRecord& record, std::span<const std::uint8_t> pixels)
+{
+    // Spreads 0 to 15 over 0 to 255.
+    const auto Channel = [](unsigned uTexel, unsigned uShift)
+    { return static_cast<std::uint8_t>(((uTexel >> uShift) & 0x0FU) * 17U); };
+
+    SImage image;
+    image.uWidth = record.uWidth;
+    image.uHeight = record.uHeight;
+    image.bBlended = true;
+    image.vecRgba.reserve(std::size_t{record.uWidth} * record.uHeight * 4);
+    for (std::uint32_t y = 0; y < record.uHeight; ++y)
+    {
+        std::size_t uPos = record.uPixelOffset + std::size_t{y} * record.uRowPitch;
+        for (std::uint32_t x = 0; x < record.uWidth; ++x, uPos += 2)
+        {
+            const unsigned uTexel = pixels[uPos] | static_cast<unsigned>(pixels[uPos + 1]) << 8U;
+            const std::uint8_t uOpacity = Channel(uTexel, 12);
+            image.vecRgba.insert(image.vecRgba.end(),
+                                 {Channel(uTexel, 8), Channel(uTexel, 4), Channel(uTexel, 0), uOpacity});
+            image.bTransparent = image.bTransparent || uOpacity != 255;
+        }
+    }
+    return image;
 }
 
 std::uint32_t Crc32Text(std::string_view strText, std::uint32_t uStart)
@@ -138,6 +175,14 @@ std::optional<SImage> DecodeTexture(const STextureDirectory& directory, const ST
     {
         return Fail("texture has an unknown number of bits per texel");
     }
+    if (record.uPalette == NO_PALETTE && record.uBitsPerTexel == 16)
+    {
+        if (!FitsPixelData(record, pixels))
+        {
+            return Fail("texture lies outside the pixel data");
+        }
+        return DecodeDirectColour(record, pixels);
+    }
     if (record.uPalette >= directory.vecPalettes.size())
     {
         return Fail("texture has no palette");
@@ -149,9 +194,7 @@ std::optional<SImage> DecodeTexture(const STextureDirectory& directory, const ST
     }
 
     const std::uint64_t uTexelSize = record.uBitsPerTexel / 8;
-    const std::uint64_t uRowSize = record.uWidth * uTexelSize;
-    const std::uint64_t uEnd = record.uPixelOffset + std::uint64_t{record.uHeight - 1} * record.uRowPitch + uRowSize;
-    if (uEnd > pixels.size())
+    if (!FitsPixelData(record, pixels))
     {
         return Fail("texture lies outside the pixel data");
     }

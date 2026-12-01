@@ -156,6 +156,42 @@ TEST_CASE("16 bit textures deliver the normals of their relief")
     CHECK(image->vecNormals == vecExpected);
 }
 
+TEST_CASE("16 bit texels without palette hold colour and opacity")
+{
+    const amber::formats::STextureDirectory directory = Parsed();
+    amber::formats::STextureRecord record = directory.vecRecords[0];
+    record.uWidth = 2;
+    record.uHeight = 2;
+    record.uRowPitch = 6;
+    record.uBitsPerTexel = 16;
+    record.uPalette = 0xFFFFFFFF;
+    // Two rows with two bytes between them: 0x8123 and 0xF000, then 0x0FFF and
+    // 0xFFFF.
+    const std::vector<std::uint8_t> vecPixels = {0x23, 0x81, 0x00, 0xF0, 0xEE, 0xEE, 0xFF, 0x0F, 0xFF, 0xFF};
+    std::string strError;
+    const auto image = amber::formats::DecodeTexture(directory, record, vecPixels, strError);
+    REQUIRE_MESSAGE(image.has_value(), strError);
+    const std::vector<std::uint8_t> vecExpected = {17, 34, 51, 136, 0, 0, 0, 255, 255, 255, 255, 0, 255, 255, 255, 255};
+    CHECK(image->vecRgba == vecExpected);
+    CHECK(image->bBlended);
+    CHECK(image->bTransparent);
+    CHECK(image->vecNormals.empty());
+
+    record.uRowPitch = 7;
+    CHECK_FALSE(amber::formats::DecodeTexture(directory, record, vecPixels, strError).has_value());
+    CHECK(strError == "texture lies outside the pixel data");
+}
+
+TEST_CASE("textures with a palette are not blended")
+{
+    const amber::formats::STextureDirectory directory = Parsed();
+    std::string strError;
+    const auto image = amber::formats::DecodeTexture(directory, directory.vecRecords[0],
+                                                     std::vector<std::uint8_t>{0, 1, 2, 1}, strError);
+    REQUIRE_MESSAGE(image.has_value(), strError);
+    CHECK_FALSE(image->bBlended);
+}
+
 TEST_CASE("decoding rejects records that do not fit")
 {
     const amber::formats::STextureDirectory directory = Parsed();
