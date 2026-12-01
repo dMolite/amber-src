@@ -233,7 +233,7 @@ std::optional<SValueTable> ParseValueTable(std::span<const std::uint8_t> data, s
         std::uint8_t uSecond = 0;
         const bool bHead = reader.ReadByte(uType) && reader.ReadByte(uFirst) && reader.ReadByte(uSecond) &&
                            uFirst == 1 && uSecond == 0 && reader.Expect(i) && reader.Expect(1) &&
-                           reader.Read(value.uName) && reader.Read(value.uUnknown) && reader.ExpectZeros(VALUE_ZEROS);
+                           reader.Read(value.uName) && reader.Read(value.uCounter) && reader.ExpectZeros(VALUE_ZEROS);
         if (!bHead)
         {
             return Fail("value table has a damaged value head");

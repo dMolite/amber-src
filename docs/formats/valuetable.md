@@ -1,4 +1,4 @@
-# Value table (`.grf`, block type `0x2000`)
+﻿# Value table (`.grf`, block type `0x2000`)
 
 Derived by Isla Sorna Preservation from observing the files of an own copy of the game.\
 No third-party documentation of the game was used.\
@@ -61,7 +61,7 @@ it looked them up in a property set. A reader does not need the counts.
 | 4        | number of the value, counting from 0                         |
 | 4        | always 1                                                     |
 | 4        | name: number of a string                                     |
-| 4        | counts the values with this name from 1 on, see below        |
+| 4        | use counter of the name, see below                           |
 | 8        | always 0                                                     |
 | variable | data, depends on the type                                    |
 | 4        | number of the value again                                    |
@@ -75,10 +75,15 @@ it looked them up in a property set. A reader does not need the counts.
 | 5    | text, zero terminated                               | 34498 |
 | 6    | group: a count, then per member two integers        | 16415 |
 
-The counter in front of the data equals the number of values with the same name up
-to and including this one for 109407 of the 109487 values which are no group, and
-for 15250 of the 16415 groups. The other 80 values and most of the exceptions among
-the groups have not been explained.
+The use counter is the running version of the use count of the string list: going
+through the values in order of their numbers, it is the number of uses of the name
+string so far, this value included. A use is a value with this name, or a text
+value with this text (counted after the name of that value). So a group named
+`$Steg_Body-00` has the counter 2 when a text value `$Steg_Body-00` came before
+it. One exception, which covers all 80 cases of the 10 files: a member of a group
+which has the same name as the group (the `A00` in a group `A00`) gets the counter
+of the group instead of its own. With these two rules the counter is right for all
+125902 values of the 10 files. A reader does not need it.
 
 Type 2 does not occur.
 
@@ -135,7 +140,7 @@ struct SValueHeader                 // followed by the data
     std::uint32_t uNumber;
     std::uint32_t uAlwaysOne;
     std::uint32_t uName;            // number of a string
-    std::uint32_t uUnknown;
+    std::uint32_t uCounter;         // use counter of the name
     std::uint8_t  uZero[8];
 };
 static_assert(sizeof(SValueHeader) == 27);
@@ -184,9 +189,28 @@ There are further classes, among them more kinds of triggers.
 
 Interpretations, not confirmed:
 
-- Trigger classes describe actions in groups named `Action00`, `Action01` and so
-  on. Each has a number `ActionType` and further parameters.
 - A property `Visible` with the value false marks placements which are not drawn.
+
+## Triggers
+
+Triggers and their actions (`ActionType`) are described in [triggers.md](triggers.md).
+
+## Other classes
+
+| Class                | Properties                                               |
+|----------------------|----------------------------------------------------------|
+| `CInstance`          | an object: `Tangible`, `Moveable`, `Mass`, `Density`, `Friction`, `Elasticity` for the physics, `Shadow`, `Unlit`, `Visible` for drawing, `Culling` the distance beyond which it is not drawn, `SoundMaterial` |
+| `CGun`               | `Push`, `ROF` (rate of fire), `RecoilForce`, `Sample`, `EmptyClipSample` |
+| `CAnimal`            | `HitPoints`, `Regeneration`, `CriticalHit`, `ReallyDie`, `Type`, and `Head`, `Body`, `Tail` as names of objects |
+| `CMagnet`            | joins two objects: `MasterObject`, `SlaveObject`, `HandPickup`, `ShoulderHold`, `Breakable` |
+| `AI Command`         | `Dinosaur`, `Vocal`                                      |
+| `CParticles`         | `Min`, `Max` groups, colour `R`, `G`, `B`, `Solid`       |
+| `Player Settings`    | groups `Ammo`, `AmmoPickup`, `Fall`, `JumpUp`, `Ouch`    |
+| `TerrainPlacement`   | `File`, the name of the terrain                          |
+| `CSky`, `CEntityWater`, `CWaterDisturbance`, `CEntityAttached`, `CBackdrop`, `CLightDirectional`, `CMuzzleFlash`, `Teleport` | further kinds of placements |
+
+A property set without a `Class` is a list of numbers `A00`, `A01`, ... , often
+with `Anim00`, `Anim01`, ...
 
 ## Sounds
 
@@ -206,5 +230,7 @@ every block is read exactly to its end.
 
 ## Open questions
 
-- Why the counter of some value records differs from the running number.
-- Meaning of the properties and of the action numbers.
+- The action numbers and properties are interpreted from their names only. A game
+  test would confirm them, for example 22 (visibility) or 18 (teleport). The
+  numbers 24 and 31 have no parameters, and the lists `A00`, `A01`, ... of
+  property sets without a `Class` are not explained.

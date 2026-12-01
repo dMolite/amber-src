@@ -38,8 +38,9 @@ struct SValue
 {
     // Number of the string that names the value.
     std::uint32_t uName;
-    // Meaning not known. Mostly counts the values with the same name from 1 on.
-    std::uint32_t uUnknown;
+    // Running use counter of the name string, see docs/formats/valuetable.md.
+    // A reader does not need it.
+    std::uint32_t uCounter;
     // Truth value, integer, float, text or group, as stored in the file.
     std::variant<bool, std::int32_t, float, std::string, ValueGroup> content;
 };
