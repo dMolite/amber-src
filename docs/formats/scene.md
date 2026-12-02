@@ -70,7 +70,21 @@ All 134412 nodes of the three blocks fall into these kinds:
 | none of these                                           | 30    |
 
 Each group has a box in the `Partitions` block. The 30 other nodes are leaves of
-`Hierarchy`, three per file, with 8 different numbers.
+`Hierarchy`, three per file, with 8 different numbers:
+
+- The first three nodes of `Hierarchy` are roots without children in all 10 files:
+  the node of the `Player` block (`9FB57F53`, see below), `28D021A3` and a third
+  number. The `Player` node is first in `testscene` and `testscnnght`, second in
+  the other 8 files, and the third number takes the other of the two places. It is
+  `0B1669F4` in `as` and `as2`, `35743AF2` in `be`, `sum`, `testscene` and
+  `testscnnght`, and a different one in each of `ij`, `it`, `jr` and `lab`.
+- `32C8CE54` is in every file a leaf inside a group which has exactly two children;
+  the group is not a placement, and the other child is a different one in every
+  file.
+
+None of the 8 numbers has a block, and none is the CRC32 of a string of the
+`.grf` files, of the names in the containers or of the path in the `Header`
+block. Their names are not known.
 
 ## Partitions block
 
@@ -101,10 +115,46 @@ How this was checked:
   `TerrainHierarchy` it contains them in x and y in all 18650 cases.
 - Many boxes are larger than the models below them, mostly in z.
 
-Flags: bit 4 is set in all records, bit 13 (`0x2000`) exactly in the records of
-`TerrainHierarchy`. In the groups of `Hierarchy` in version 22 (39096 with a
-placement below them), bit 9 is set exactly when at least one placement below the
-group has `CacheIntersecting` = true. The meaning of the other bits is not known.
+The 654 groups of `Hierarchy` whose box misses a model by more than 0.5 units
+(counted again with the vertices of the models) are almost all in one level: 645
+are in `jr` and 9 in `sum`. In all of them the worst model is a clump of
+vegetation (`VClump…`) with a scale of 7 to 17, and it sticks out by 0.11 to
+0.15 times its scale, that is 1 to 2 units. Why the box is smaller there is not
+known.
+
+### Flags
+
+Bit 4 is set in all records, bit 13 (`0x2000`) exactly in the records of
+`TerrainHierarchy`. The other bits are set in the records of `Hierarchy` in
+version 22 only. In these rules, the **leaves** of a group are all nodes below it
+at any depth that are not groups themselves: placements, part names and other
+blocks, and the children of placements. All rules hold in all 39328 groups of
+`Hierarchy` in the 9 files of version 22:
+
+| Bit   | Set when                                                                  |
+|-------|---------------------------------------------------------------------------|
+| 0, 1  | a number 0 to 3: the smallest `Priority` of the leaves, if every leaf is a placement with this property, otherwise 0 |
+| 8     | no placement below has `Anim00`, `NoCache` = true, `AlphaChannel` or the class `CEntityWater` |
+| 9     | at least one placement below has `CacheIntersecting` = true               |
+| 10    | bit 8 is set and the group has at most 20 leaves                          |
+| 12    | see below                                                                 |
+
+`Priority` has the values 1, 2 and 3 in the placements. Bit 12 is set in 1166
+groups. It is set in every one of the 795 groups with a placement whose model name
+contains `cclusion` (`Occlusion01`, `POcclusion02`, `occlusion8` and so on), and
+never in a group of one single placement of another model. 371 further groups have it
+and the reason is not known; many of them contain doors or buildings, but the
+same models are also found in groups without the bit.
+
+Interpretation: bit 8 marks a group of objects which do not change, so that they
+can be handled as a whole, and bit 10 limits that to small groups. Bit 12 would
+mean that a group can hide what is behind it.
+
+In `TriggerHierarchy` (344 groups, all of `CLocationTrigger`), bits 0, 1, 9 and 12
+are 0 as the rules say for bits 0, 1 and 9. Bits 8 and 10 are set together in 61
+groups and bit 8 alone in one, and no property of the triggers tells them apart;
+the rules of the table do not fit there. The records of `TerrainHierarchy` have
+only the bits 4 and 13.
 
 Interpretation: the trees divide the level into nested boxes, so that whole
 groups of objects can be skipped, for example while drawing.
@@ -123,6 +173,11 @@ hierarchy block.
 | a part name, see below      | 651    |
 | a name of the whole level   | 40     |
 | not known                   | 415    |
+
+The 415 blocks with an unknown number are all described below by their size and
+content: 376 transforms of parts of animals (372 of 36 bytes, 4 of 32 bytes),
+10 camera blocks, 10 of `5DF133BB`, 10 of `4C56C6CC` and 9 of `454D9C65`. Only the
+names are not known.
 
 A **part name** is `<part>+<placement>`: the text of a property `Body`, `Head`,
 `Tail`, `Hand` or `Foot` of a placement, a `+` and the name of that placement, for
@@ -311,6 +366,58 @@ were found by trying words of general use with the CRC32.
   `TrrNoTextureDist` and `TrrNoDynTextureDist` of the start trigger of the
   terrain. Other floats of the block do not agree with that trigger in most files.
 
+### Camera block `80A9DC71`
+
+Every file has a block of this name with 124 bytes, 31 floats; the text behind the
+number is not known. It holds the camera at the start of the level.
+
+| Offset | Type    | Value in all files                                      |
+|--------|---------|---------------------------------------------------------|
+| 0      | 3 float | position x, y, z, see below                             |
+| 12     | 4 float | rotation as a unit quaternion w, x, y, z, see below     |
+| 28     | float   | 1.0                                                     |
+| 32     | float   | 5.4e13, the same bytes in all files; probably memory which was never cleared |
+| 36     | 2 float | 512, 384                                                |
+| 44     | 2 float | 0.5, 0.5                                                |
+| 52     | 2 float | 2.0, -2.0                                               |
+| 60     | 3 float | 0                                                       |
+| 72     | 4 float | 256, 0.5, -192, 0.5                                     |
+| 88     | float   | 0                                                       |
+| 92     | float   | 0.025                                                   |
+| 96     | float   | 600, 330 or 750, see below                              |
+| 100    | float   | 1000                                                    |
+| 104    | float   | 0                                                       |
+| 108    | float   | 0.767327 = tan(37.5°)                                   |
+| 112    | float   | 1.3333 = 4/3; 1.4222 = 512/360 in `lab`                 |
+| 116    | float   | 1.0                                                     |
+| 120    | float   | 667.251 = 512 / 0.767327                                |
+
+Position and rotation, measured in all 10 files:
+
+- In the 9 files of version 22 the rotation is the rotation about the z axis of the
+  `Player` placement (the same angle in all 9). In `testscnnght` it holds an
+  angle of -65.6 degrees with small further components; the `Player` placement
+  has no rotation there.
+- The position is that of the `Player` block plus 0.13 in the direction in which
+  the player looks and plus 0.6 in z, with an error below 0.001. In `testscnnght`
+  the offset is (0.093, 0.097, 0.593), not rotated; its `Player` block does not lie
+  at the `Player` placement.
+- The far value at offset 96 is 600 in `as`, `be`, `jr`, `lab` and `testscene`, 330 in
+  `as2`, `ij`, `it` and `sum`, and 750 in `testscnnght`. No property of a placement
+  has these values.
+
+Interpretation: the offset (0.13 forward, 0.6 up) is the same in all files, so it is
+probably the position of the eyes relative to the origin of the player; the
+block then holds the view at the start of the level. This fits the terrain, see
+[terrain.md](terrain.md): in the game the ground lies 1.445 below the position
+which the game shows on screen. In `testscnnght` the camera is 1.440 above the
+surface and the `Player` block 0.847 above it, which is 1.445 - 0.6. In the other
+9 files the camera is 1.15 to 2.55 above the surface, so the start height is set
+by hand and not the height of a standing player. Offset 36 is the size of the window in pixels, 92 and 96 are the
+nearest and the farthest distance that is drawn, 108 is the tangent of half the
+angle of view, 112 the ratio of width to height and 120 the focal length in
+pixels. The rest is not understood.
+
 ### Block `5DF133BB`
 
 Every file has a block of this name; the text behind the number is not known. It
@@ -480,6 +587,26 @@ struct SAnimalRecord
     float flUnknown[3];
 };
 static_assert(sizeof(SAnimalRecord) == 48);
+
+struct SCameraBlock                 // block 80A9DC71
+{
+    float         flPosition[3];
+    float         flRotation[4];    // quaternion w, x, y, z
+    float         flOne0;           // 1.0
+    std::uint32_t uUnknown0;        // the same in all files
+    float         flWindow[2];      // 512, 384
+    float         flUnknown1[5];    // 0.5, 0.5, 2.0, -2.0, 0
+    float         flUnknown2[2];    // 0, 0
+    float         flUnknown3[5];    // 256, 0.5, -192, 0.5, 0
+    float         flNear;           // 0.025
+    float         flFar;            // 600, 330 or 750
+    float         flUnknown4[2];    // 1000, 0
+    float         flTanHalfAngle;   // 0.767327
+    float         flAspect;         // 4 / 3
+    float         flOne1;           // 1.0
+    float         flFocalLength;    // 667.251
+};
+static_assert(sizeof(SCameraBlock) == 124);
 ```
 
 ## Verification
@@ -490,8 +617,12 @@ every parent ID is 0 or the ID of a node of the same block (134412 pairs).
 ## Open questions
 
 - Meaning of the unknown values of the `Header` block.
-- The other flags of `Partitions`, and why some boxes do not contain their models.
+- `Partitions`: why bit 12 is set in 371 groups without an occlusion model, why
+  the bits 8 and 10 of `TriggerHierarchy` differ, and why the boxes around the
+  `VClump…` models of `jr` are too small.
 - Hexadecimal blocks: the other flags, the unknown parts of the animal blocks,
   the class parts of trigger blocks, the blocks of other classes and of most of
-  the level blocks, and the 415 unknown numbers.
-- The names of 30 hierarchy nodes.
+  the level blocks, and the names of the 415 blocks with an unknown number.
+- The camera block: the origin of the far value, the unknown floats, and why
+  `lab` has another ratio of width to height.
+- The names of the 8 hierarchy nodes without a block or placement, see above.
