@@ -275,8 +275,29 @@ than 0:
 | 5   | has not `Visible` = false       | 3516 blocks | none, but only one block lacks the bit |
 
 Bits 8, 10 and 13 are set in almost all blocks; most blocks without them belong to
-the class `CEntityWater`. The meaning of bits 12 and 16 is not known. Blocks of
-parts have the flags `0x510`.
+the class `CEntityWater`. Blocks of parts have the flags `0x510`. Bit 4 is set in
+all blocks of `CInstance`, `CGun`, `CAnimal` and `CEntityWater` and not in the four
+blocks of `CEntityAttached`. The blocks of triggers hold no transform, so their
+bytes at offset 32 are not flags.
+
+Bits 12 and 16 do not follow from the properties of the placement:
+
+- Bit 12 is set in 55 blocks, 54 of them of the class `CInstance`. 46 of these have
+  the property `Type` = `Compound` and a name with `door`; 8 are `Scontrailershore`,
+  `SAdmnDrMn`, `SAdmnDrWmn`, `Scompbuildvault`. 166 other blocks with `door` in the
+  name do not have the bit.
+- Bit 16 is set in 1834 of the 3800 blocks. Within one level it is the same for all
+  placements of one object (1380 pairs of level and object number, none mixed), and
+  for 793 of the 796 base names without the trailing `-NN`; the three exceptions
+  differ between levels. By the first letter of the name: all of `T` (621), `V`
+  (151) and `I`, 368 of 421 with `S`, 647 of 1858 with `P`. It is set in 822 of the
+  830 `CInstance` blocks with `Culling` and in all 770 with `ShadowCulling`, but
+  without `Culling` in 967 of 2228.
+
+Interpretation: both bits describe the object (model) and not the single placement,
+so they cannot be derived from this file alone. Which model data they come from is
+not known. The 16 blocks of `CEntityWater` have the flags `0x10030`, so bit 16 is
+also set there.
 
 ### Weapons
 
@@ -301,7 +322,7 @@ The blocks of the class `CAnimal` start with a transform and continue with:
 | 36 / 32                  | 36 / 32| floats, see below                   |
 | 72 / 64                  | 4      | N: number of records                |
 | 76 / 68                  | 48 * N | records                             |
-| after the records        | 868    | unknown                             |
+| after the records        | 868    | see [Animal tail](#animal-tail)     |
 
 In version 22 the nine floats agree with properties of the placement in all 205
 blocks which have the property:
@@ -322,6 +343,44 @@ A record has twelve floats: a 3 x 3 rotation matrix and three further values. Al
 Interpretation: the records describe the posture of the parts of the animal, and
 the three further values are positions.
 
+#### Animal tail
+
+The 868 bytes are 217 integers, in all 207 animals of version 22 (and in the 2
+animals of `testscnnght`). Offsets below count from the start of the tail.
+
+Flag words. 23 words hold a flag in bit 2 (value 4); in 5 of them (offsets 256,
+468, 552, 776, marked below) bit 9 (`0x200`) is always set as well. Bit 2 is set
+exactly when the placement has the property `Act...` = true of the action, for
+every one of the 207 animals:
+
+| Offset | Action          | Offset | Action        | Offset | Action         |
+|--------|-----------------|--------|---------------|--------|----------------|
+| 128    | `ActNothing`, `ActEat` | 304 | `ActDie`, `ActSnarl` | 568 | `ActApproach` |
+| 144    | `ActBite`       | 320    | `ActCroon`    | 600    | `ActMoveBy`    |
+| 176    | `ActRam`        | 336    | `ActDie`, `ActSnarl` | 648 | `ActSniffTarget` |
+| 192    | `ActDrink`      | 352    | `ActMoveToward` | 680  | `ActRearBack`  |
+| 256    | `ActOuch` (0x200 base) | 416 | `ActWander` | 712   | `ActCower`     |
+| 288    | `ActHowl`       | 468    | `ActStayNear` (0x200 base) | 728 | `ActGlare` |
+| 504    | `ActFlee`       | 520    | `ActPursue`   | 760    | `ActLookAround` |
+| 552    | `ActGetOut` (0x200 base) | 776 | `ActNothing`, `ActEat` (0x200 base) | |  |
+
+Where two actions share a slot, both properties occur together in all blocks.
+The word at 488 is always `0x200`. Interpretation: the actions form a table of
+slots; bit 2 tells which slots are used by the animal. The meaning of bit 9 is not
+known.
+
+Other words:
+
+| Offset  | Content |
+|---------|---------|
+| 0 to 20 | six floats 0.2, 0.2, a, 0.2, b, 0.5. a and b are the property values of `Anger`, `Hunger` and `Bravery` where they are equal (0, 0.5, 1); without the properties a = 0.2 and b = 0.5 |
+| 260, 276, 292, 308, 324, 340, 652, 732, 748 | nine floats which depend on the position of the animal in the `AI System` block, not on the species: for each of the 39 positions there is exactly one set of values in all files |
+| other   | integers and floats of which no one varies with a property found so far |
+
+Interpretation: the table is the saved state of the behaviour of the animal at the
+start of the level. The nine floats depend on the order in which the animals are
+listed in `AI System`; what they contain is not known.
+
 ### Triggers
 
 Blocks of the classes whose name ends in `Trigger` hold no transform. They consist
@@ -329,11 +388,11 @@ of these parts, in this order:
 
 | Size | Present                                     | Content                   |
 |------|---------------------------------------------|---------------------------|
-| 4    | class `CSequenceTrigger` only               | unknown                   |
+| 4    | class `CSequenceTrigger` only               | always 0 (5 blocks)       |
 | 64   | with the property `FireExpression`          | the expression, see below |
 | 28   | always                                      | common part               |
 | N    | depends on the class                        | see below                 |
-| 4    | with an `ActionType` of 22 or 28            | unknown                   |
+| 4    | with an `ActionType` of 22 or 28            | always 0 (32 blocks)      |
 
 The property `ActionType` counts here whether it belongs to the trigger itself or
 to one of its groups `Action00`, `Action01` and so on. All 975 trigger blocks have
@@ -351,6 +410,17 @@ Common part:
 
 The first four values fit all 945 trigger blocks of the files of version 22 and 25
 of the 30 in version 16. The other 5, all of the class `CStartTrigger`, differ.
+
+The exception of the values "0, with one exception" is one `CLocationTrigger`
+(`Trig_Amb_07`) of `testscnnght`: its offset 0 is 1, and offsets 16 and 20 are 1 and
+the float 15.92. The 5 `CStartTrigger` blocks of `testscnnght` have the float 0.2 at
+offset 24, where the others have 0. The extra bytes of the classes below are 0 in
+all blocks but these: the 72 bytes of 720 `CLocationTrigger` blocks of version 22 are
+0 except one block where the first integer is 1; the 4 bytes of 49 `CStartTrigger`
+blocks of version 22 are 0, and 1 in the 5 of version 16; of 21 `CLocationTrigger`
+blocks of version 16, 2 have the integer `0x9FB57F53` at offset 8 (the CRC32 of
+`Player`). Interpretation: these are fields of the running state of the trigger
+(counters, a target), which are saved with their values at the start of the level.
 
 | Class              | N  |
 |--------------------|----|
@@ -410,7 +480,13 @@ were found by trying words of general use with the CRC32.
 - **`Player`** is laid out like the block of an animal, with 22 records. 236 bytes
   follow the records (176 in version 16). Its position is that of the placement of
   the class `Player` in 8 files; it differs by 0.005 in `testscene` and by 3.8 in
-  `testscnnght`.
+  `testscnnght`. The 59 integers of the tail are the same in all 9 files of
+  version 22. 48 are 0. The others are `0x100` at offset 0, 1 at offsets 8, 12, 40,
+  68, 104, 132, 160 and 188, the float 0.13 at offset 32 and the float 0.6 at
+  offset 36. Interpretation: the two floats are the offset of the camera of the
+  player, see the camera block below (0.13 forward, 0.6 up). The nine floats
+  before the records are 100, 100, 100, -20, 1, 1, 100, 100, 1 in all files. The
+  tail holds no table of actions as the animal does.
 - **`AI System`** has N at offset 60, followed by N integers from offset 64. The
   word at offset 4 differs in every file and looks like memory which was never
   cleared; the rest before offset 60 is 0, except in `testscnnght`, where the
@@ -689,9 +765,10 @@ every parent ID is 0 or the ID of a node of the same block (134412 pairs).
 - `Partitions`: why bit 12 is set in 371 groups without an occlusion model, why
   the bits 8 and 10 of `TriggerHierarchy` differ, and why the boxes around the
   `VClump…` models of `jr` are too small.
-- Hexadecimal blocks: the other flags, the unknown parts of the animal blocks,
-  the class parts of trigger blocks, the blocks of other classes and of most of
-  the level blocks, and the names of the 415 blocks with an unknown number.
+- Hexadecimal blocks: the model data behind transform flag bits 12 and 16, bit 9
+  and the nine rank-dependent floats of the animal tail, the blocks of other
+  classes and of most of the level blocks, and the names of the 415 blocks with
+  an unknown number.
 - The camera block: the origin of the far value, the unknown floats, and why
   `lab` has another ratio of width to height.
 - The names of the 8 hierarchy nodes without a block or placement, see above, and
