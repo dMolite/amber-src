@@ -34,10 +34,23 @@ hexadecimal number.
 The bytes between the path and offset `0x504` are 0 in 7 files. In 3 files they
 hold other values that differ between the files.
 
+What was tried for the values at `0x508` to `0x510` of `testscnnght`, without
+result: the float 3.134 is also in the block `AI System` at the offsets 8 and 12,
+in this file only. The other bytes before offset 60 of that block are 0 in all
+files, except one word at offset 4 which differs in each file and looks like
+memory that was never cleared. Neither value is a property of a placement, a value
+of the camera or `Player` block, or their distance, and 5.679 is nowhere else in
+the file. The counts of blocks, names and entry types do not give 10 or 9.
+
 Interpretations, not confirmed:
 
 - The path field has a fixed size of 1280 bytes. The values behind the path look
-  like memory addresses that were left over when the file was written.
+  like memory addresses that were left over when the file was written: they are
+  in the ranges `0x00A6xxxx`, `0x7FExxxxx`, `0x8xxxxxxx` and `0xBFF7xxxx`, and the
+  3 files which have them (`as`, `be`, `testscene`) share the same pattern of
+  small values between them.
+- The values at `0x508` to `0x510` may be left over from memory in the same way,
+  which would fit that only the older file has them.
 - The value at offset 0 is a version number: the one file with 16 instead of 22
   stores its object blocks without the flags value, see below.
 
@@ -84,7 +97,18 @@ Each group has a box in the `Partitions` block. The 30 other nodes are leaves of
 
 None of the 8 numbers has a block, and none is the CRC32 of a string of the
 `.grf` files, of the names in the containers or of the path in the `Header`
-block. Their names are not known.
+block, nor of two such strings or words of general use joined by a space, `+`,
+`_`, `-` or `/`. Their names are not known.
+
+The box of the group of `32C8CE54` shows where this node is. In all 10 files it
+contains the box x -27.63 to -22.37, y 47.25 to 52.75, z 14.17 to 19.83 (centre
+(-25.0, 50.0, 17.0), half size 2.63, 2.75, 2.83), and on at least one side of
+every axis the sides are the same: the other child of the group is a different
+placement in every file (a palm, a pillar, a light, a trigger), so these sides
+are those of `32C8CE54`. No placement lies there and no model has this size.
+Interpretation: the node is an object which the game creates by itself at a
+fixed position, and the tree put it into a group by its place. The two other
+leaves have no group and no box.
 
 ## Partitions block
 
@@ -158,6 +182,34 @@ only the bits 4 and 13.
 
 Interpretation: the trees divide the level into nested boxes, so that whole
 groups of objects can be skipped, for example while drawing.
+
+### What a group holds
+
+Every group has at least one leaf below it. The leaves are of two kinds:
+
+| Leaves below the group                             | Groups |
+|----------------------------------------------------|--------|
+| placements of the `.grf`, in `Hierarchy`           | 39332  |
+| placements of the `.grf`, in `TerrainHierarchy`    | 18650  |
+| placements of the `.grf`, in `TriggerHierarchy`    | 355    |
+| only blocks of the `.scn`, no placement            | 237    |
+
+The 237 groups of the last row are all in `Hierarchy`. They have 2 to 5 leaves
+(3 in 175 groups) and small boxes with a half size of about 0.1 to 0.8. Their
+leaves are the parts of animals: blocks with a part name such as
+`Head+RaptorB006-01`, and unnamed transforms of 36 bytes, see
+[Transform](#transform). 184 of the 207 animals have such a group.
+
+A group of parts is not a child of its animal: the placements of the class
+`CAnimal` have no children in `Hierarchy` in any file, and the parent of the group
+is in all but 16 cases another group. The group stands in the tree by its place,
+like any other. The placement of the animal is somewhere else in the tree.
+
+Interpretation: a group is a box around a part of the level, and it describes all
+nodes below it, since its flags and its box sum up what is below, see
+[Flags](#flags). It may be filled with placements of the level file, or with
+objects which exist while the game runs and which the `.scn` stores as blocks.
+A tool can tell the two apart by the leaves of the group.
 
 ## Blocks with hexadecimal names
 
@@ -359,12 +411,29 @@ were found by trying words of general use with the CRC32.
   follow the records (176 in version 16). Its position is that of the placement of
   the class `Player` in 8 files; it differs by 0.005 in `testscene` and by 3.8 in
   `testscnnght`.
-- **`AI System`** has N at offset 60, followed by N integers from offset 64. In
+- **`AI System`** has N at offset 60, followed by N integers from offset 64. The
+  word at offset 4 differs in every file and looks like memory which was never
+  cleared; the rest before offset 60 is 0, except in `testscnnght`, where the
+  float 3.134 is at the offsets 8 and 12, as in the `Header` block. In
   all 10 files they are the CRC32 of the names of all placements of the class
   `CAnimal`, 207 together.
-- **`Terrain`** holds the float 230.0 at the offsets 36 and 40, the value of
-  `TrrNoTextureDist` and `TrrNoDynTextureDist` of the start trigger of the
-  terrain. Other floats of the block do not agree with that trigger in most files.
+- **`Terrain`** has 18 values of 4 bytes, the same in all files with these
+  exceptions:
+
+  | Offset | Value                | Property of the start trigger of the terrain      |
+  |--------|----------------------|---------------------------------------------------|
+  | 4      | float 8; 10 in `testscnnght` | `TrrPixelTol` (10)                        |
+  | 8      | float 20; 50 in `testscnnght` | `TrrPixelTolFar` (50)                    |
+  | 40, 44 | float 230            | `TrrNoTextureDist`, `TrrNoDynTextureDist` (230)   |
+
+  So the block agrees with the trigger in `testscnnght` for all four values, and
+  in the 9 other files only for the two distances. Interpretation: the block is
+  the state of the terrain settings; the 9 files hold the values from before the
+  start trigger was applied, `testscnnght` those from after. The other values are
+  the same in all files and have no property: integer 1 at offset 0, 48 and 52;
+  floats 8 at 12, 2 at 16, 0.2 at 28, 32 at 36 and 1.0 at 68; integers 8 at 20 and
+  3 at 24. Only the float at offset 32 differs besides the two above: 0.2, and
+  0.05 in `testscnnght`.
 
 ### Camera block `80A9DC71`
 
@@ -625,4 +694,5 @@ every parent ID is 0 or the ID of a node of the same block (134412 pairs).
   the level blocks, and the names of the 415 blocks with an unknown number.
 - The camera block: the origin of the far value, the unknown floats, and why
   `lab` has another ratio of width to height.
-- The names of the 8 hierarchy nodes without a block or placement, see above.
+- The names of the 8 hierarchy nodes without a block or placement, see above, and
+  what `32C8CE54` is.
