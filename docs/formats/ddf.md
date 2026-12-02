@@ -5,6 +5,8 @@ No third-party documentation of the game was used.
 
 The 18 `.ddf` files in the `menu` folder describe the dialogs of the menus: size, buttons, texts and lists. They are plain ASCII text with CRLF line ends. The images they name are `.tga` files in the same folder. `ngi.ddf` is not a dialog, see below.
 
+A `.ddf` file is a dialog template, comparable to a `DIALOG` resource of Windows. It does not style something, it lists the controls of a dialog with their type, id, position and images. The game reads it with its own code and builds the controls from it. The behaviour of a control is not in the file. It is in the game code, which finds the control by its id. Only the text drawing is known to use Windows GDI, see the text flags. How the images are drawn is not known.
+
 The engine does not read these files. It builds its own menus, so this page only records what the files contain.
 
 ## Layout of the text
@@ -87,7 +89,19 @@ The comments of the files carry the names of the fields, for example `; DT Flags
 
 ### Text flags
 
-The names in a comment (`DT_WORDBREAK | DT_CENTER` for `0x11` and `0x15`) show that the flags are those of the Windows text drawing function. Used are `0x0`, `0x11`, `0x15`, `0x21`, `0x24`, `0x26` and `0x2015`. Only the combination named in the comment was checked against it.
+The flags are the `DT_*` flags of the Windows GDI text drawing function (`DrawText`). The comment `DT_WORDBREAK | DT_CENTER` in two files points to it, and the values and the way the texts are placed in the dialogs agree:
+
+| Flags    | Bits                                                | Used for |
+|----------|-----------------------------------------------------|----------|
+| `0x0`    | top, left                                           | labels of the check boxes, simple texts |
+| `0x11`   | `WORDBREAK` (0x10), `CENTER` (0x01)                 | `hint` text, as the comment says |
+| `0x15`   | `WORDBREAK`, `CENTER`, `VCENTER` (0x04)             | `okdlg` and `yesno` text |
+| `0x21`   | `SINGLELINE` (0x20), `CENTER`                       | headings of the loading screen |
+| `0x24`   | `SINGLELINE`, `VCENTER`                             | edit boxes and the key binding fields, left aligned |
+| `0x26`   | `SINGLELINE`, `VCENTER`, `RIGHT` (0x02)             | labels left of the key binding fields |
+| `0x2015` | `EDITCONTROL` (0x2000), `WORDBREAK`, `CENTER`, `VCENTER` | video driver name |
+
+The meaning of each bit is from the general documentation of the Windows API. It was not tested in the game.
 
 ## `ngi.ddf`
 
@@ -111,4 +125,3 @@ A text of 25 lines, each in `"..."`. It is the introduction of the InGen Lab lev
 
 - The meaning of the number before the image of a `static`, and of the 3rd and 4th image of a `checkbox`.
 - Which values of the file the game replaces. Whether it also changes position, visibility or the enabled flag is not known.
-- The exact text flags.
