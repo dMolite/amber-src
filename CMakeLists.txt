@@ -45,6 +45,7 @@ add_library(amber_formats STATIC
   src/formats/mapping.cpp
   src/formats/material.cpp
   src/formats/region.cpp
+  src/formats/scene.cpp
   src/formats/szdd.cpp
   src/formats/terrain.cpp
   src/formats/texture.cpp
@@ -103,6 +104,11 @@ if(AMBER_BUILD_TOOLS)
     tools/container_list.cpp)
   target_link_libraries(amber_container_list PRIVATE amber_formats)
   amber_set_warnings(amber_container_list)
+
+  add_executable(amber_scene_check
+    tools/scene_check.cpp)
+  target_link_libraries(amber_scene_check PRIVATE amber_formats)
+  amber_set_warnings(amber_scene_check)
 endif()
 
 if(AMBER_BUILD_TESTS)
