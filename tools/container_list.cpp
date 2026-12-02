@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -254,5 +255,13 @@ int main(int iArgumentCount, char** pArguments)
         std::fprintf(stderr, "Usage: amber_container_list <file.scn|file.grf> [--entries]\n");
         return 2;
     }
-    return amber::ListContainer(pArguments[1], bShowEntries);
+    try
+    {
+        return amber::ListContainer(pArguments[1], bShowEntries);
+    }
+    catch (const std::exception& error)
+    {
+        std::fprintf(stderr, "%s: %s\n", pArguments[1], error.what());
+        return 1;
+    }
 }
