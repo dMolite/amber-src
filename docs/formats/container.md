@@ -10,6 +10,15 @@ A `.grf` file is a container compressed with Microsoft's SZDD format, a general
 standard (LZSS, 4 KiB window). A `.scn` file is stored without compression.
 Verified on 10 `.grf` files: each unpacks to exactly the announced size.
 
+The files were made by a packer of the usual binary search tree kind (the public
+domain LZSS by Haruhiko Okumura): the window is 4096 bytes, it starts filled with
+spaces, writing begins at position 4080 and a match is at most 16 bytes long
+(the length field would allow 18). The packer takes the longest match, never
+writes a literal where a match of 3 or more exists, and among equal matches the
+one its tree finds first. With these rules `PackSzdd` produces all 10 `.grf`
+files again byte for byte, including the byte after the mode `A`, which is 0 in
+all of them (the last character of the original file name).
+
 ## Header (48 bytes)
 
 | Offset | Meaning                         |

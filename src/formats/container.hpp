@@ -2,8 +2,9 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    container.hpp
- * Purpose: Reads the container used by the level files (.scn, and .grf after
- *          unpacking): a directory of keyed data blocks plus a name table.
+ * Purpose: Reads and writes the container used by the level files (.scn, and
+ *          .grf after unpacking): a directory of keyed data blocks plus a name
+ *          table.
  * Source:  Format derived from our own analysis, see docs/formats/container.md
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -56,12 +57,33 @@ struct SContainerName
     std::string strName;
 };
 
+// One block to write. Offset and size of its directory entry follow from the
+// position and the size of the data.
+struct SContainerBlock
+{
+    std::uint32_t uKey;
+    std::uint32_t uType;
+    std::uint32_t uId;
+    std::vector<std::uint8_t> vecData;
+};
+
+// Builds the unpacked file from blocks and names. The blocks are stored in the
+// given order directly behind the directory, followed by the name table. The
+// result is what CContainer::Parse reads. Returns nothing and a reason in
+// strError if the content does not fit the format.
+std::optional<std::vector<std::uint8_t>> BuildContainer(std::span<const SContainerBlock> blocks,
+                                                        std::span<const SContainerName> names, std::string& strError);
+
 class CContainer
 {
 public:
     // Takes over the data. Everything is validated, so that all returned
     // entries lie inside it. Returns nothing and a reason in strError otherwise.
     static std::optional<CContainer> Parse(std::vector<std::uint8_t> vecData, std::string& strError);
+
+    // Copies all entries with their data, in the order of the directory. Passed
+    // to BuildContainer with GetNames() this gives the file again.
+    std::vector<SContainerBlock> GetBlocks() const;
 
     const std::vector<SContainerEntry>& GetEntries() const
     {

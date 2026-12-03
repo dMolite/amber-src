@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    szdd.cpp
- * Purpose: SZDD decompression: LZSS with a 4 KiB window.
+ * Purpose: SZDD compression and decompression: LZSS with a 4 KiB window.
  * Source:  General knowledge of the standard, see szdd.hpp
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -11,6 +11,7 @@
 #include "formats/szdd.hpp"
 
 #include "formats/binary_read.hpp"
+#include "formats/binary_write.hpp"
 
 #include <algorithm>
 #include <array>
@@ -62,6 +63,30 @@ std::optional<std::vector<std::uint8_t>> UnpackSzdd(std::span<const std::uint8_t
         strError = "SZDD data ends too early";
     }
     return output;
+}
+
+std::optional<std::vector<std::uint8_t>> PackSzdd(std::span<const std::uint8_t> data, std::string& strError)
+{
+    if (data.size() > MAX_UNPACKED_SIZE)
+    {
+        strError = "data is too large for SZDD";
+        return std::nullopt;
+    }
+    auto stream = PackLzss(data, {WINDOW_START, WINDOW_FILL});
+    if (!stream)
+    {
+        strError = "SZDD window setup does not fit the packer";
+        return std::nullopt;
+    }
+
+    std::vector<std::uint8_t> vecOutput(SIGNATURE.begin(), SIGNATURE.end());
+    vecOutput.reserve(HEADER_SIZE + stream->size());
+    vecOutput.push_back(MODE_LZSS);
+    // The last character of the original file name, all game files have 0.
+    vecOutput.push_back(0);
+    AppendU32(vecOutput, static_cast<std::uint32_t>(data.size()));
+    vecOutput.insert(vecOutput.end(), stream->begin(), stream->end());
+    return vecOutput;
 }
 
 } // namespace amber::formats

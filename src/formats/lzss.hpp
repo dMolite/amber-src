@@ -2,10 +2,12 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    lzss.hpp
- * Purpose: LZSS decompression with a 4 KiB window, as used by two of the file
- *          formats. They differ in their headers and in how the window starts.
- * Source:  General knowledge of the method; its use by the game is described in
- *          docs/formats/container.md and docs/formats/texture.md
+ * Purpose: LZSS compression and decompression with a 4 KiB window, as used by
+ *          two of the file formats. They differ in their headers and in how the
+ *          window starts.
+ * Source:  General knowledge of the method (the binary tree search of the
+ *          public domain LZSS by Haruhiko Okumura); its use by the game is
+ *          described in docs/formats/container.md and docs/formats/texture.md
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -37,5 +39,13 @@ struct SLzssWindow
 // before. uExpected must not exceed MAX_UNPACKED_SIZE.
 std::optional<std::vector<std::uint8_t>> UnpackLzss(std::span<const std::uint8_t> stream, std::size_t uExpected,
                                                     SLzssWindow windowSetup);
+
+// Packs the data so that UnpackLzss restores it with the same window setup.
+// The window starts a few bytes before its end. That distance is the longest
+// match, because the look-ahead fills the rest of the window. The choices are
+// those of the packer the game files were made with: the longest match, and
+// among equal ones the one found first in a binary search tree. Returns nothing
+// if the start leaves less than 3 or more than 18 bytes.
+std::optional<std::vector<std::uint8_t>> PackLzss(std::span<const std::uint8_t> data, SLzssWindow windowSetup);
 
 } // namespace amber::formats

@@ -2,7 +2,8 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    container_test.cpp
- * Purpose: Tests of the level container parser with synthetic containers.
+ * Purpose: Tests of the level container parser and writer with synthetic
+ *          containers.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -14,7 +15,10 @@
 
 #include <string>
 
+using amber::formats::BuildContainer;
 using amber::formats::CContainer;
+using amber::formats::SContainerBlock;
+using amber::formats::SContainerName;
 using amber::tests::AppendText;
 using amber::tests::AppendU32;
 using amber::tests::SetU32;
@@ -36,7 +40,12 @@ std::vector<std::uint8_t> MakeContainer()
     AppendU32(vecData, 2); // names
     AppendU32(vecData, 0); // name table size, set below
     AppendU32(vecData, NAME_TABLE);
-    vecData.resize(FIRST_ENTRY);
+    // The six constant header values.
+    for (const std::uint32_t uValue : {0U, 12U, 10U, 0U, 0U, 0U})
+    {
+        AppendU32(vecData, uValue);
+    }
+    REQUIRE(vecData.size() == FIRST_ENTRY);
 
     const std::uint32_t uSizes[] = {3, 2};
     std::uint32_t uOffset = DATA_START;
@@ -106,6 +115,63 @@ TEST_CASE("container delivers entries, data and names")
     REQUIRE(container->FindName(9) != nullptr);
     CHECK(container->FindName(9)->empty());
     CHECK(container->FindName(8) == nullptr);
+}
+
+TEST_CASE("container is written again byte for byte")
+{
+    const auto vecOriginal = MakeContainer();
+    std::string strError;
+    const auto container = CContainer::Parse(vecOriginal, strError);
+    REQUIRE(container.has_value());
+
+    const auto vecBlocks = container->GetBlocks();
+    REQUIRE(vecBlocks.size() == 2);
+    CHECK(vecBlocks[0].uId == 0x80000000);
+    CHECK(vecBlocks[1].vecData == std::vector<std::uint8_t>{'d', 'e'});
+
+    const auto built = BuildContainer(vecBlocks, container->GetNames(), strError);
+    REQUIRE(built.has_value());
+    CHECK(*built == vecOriginal);
+}
+
+TEST_CASE("container is built from scratch")
+{
+    const std::vector<SContainerBlock> vecBlocks = {{5, 0x0008, 0x80000000, {1, 2, 3}}, {6, 0x0010, 0x80000001, {}}};
+    const std::vector<SContainerName> vecNames = {{5, 1, ".geometry"}, {6, 1, ""}};
+
+    std::string strError;
+    const auto built = BuildContainer(vecBlocks, vecNames, strError);
+    REQUIRE(built.has_value());
+
+    const auto container = CContainer::Parse(*built, strError);
+    REQUIRE(container.has_value());
+    REQUIRE(container->GetEntries().size() == 2);
+    CHECK(container->GetEntries()[0].uOffset == 48 + 2 * 32);
+    CHECK(container->GetEntries()[0].uSize == 3);
+    CHECK(container->GetEntries()[1].uOffset == 48 + 2 * 32 + 3);
+    CHECK(container->GetEntries()[1].uSize == 0);
+    CHECK(container->GetEntries()[1].uId == 0x80000001);
+    REQUIRE(container->FindName(5) != nullptr);
+    CHECK(*container->FindName(5) == ".geometry");
+    CHECK(container->GetNames()[0].uUnknown8 == 1);
+    CHECK(container->FindName(6)->empty());
+}
+
+TEST_CASE("container writer handles an empty container")
+{
+    std::string strError;
+    const auto built = BuildContainer({}, {}, strError);
+    REQUIRE(built.has_value());
+    CHECK(built->size() == 48);
+    CHECK(CContainer::Parse(*built, strError).has_value());
+}
+
+TEST_CASE("container writer rejects a name with a zero byte")
+{
+    const std::vector<SContainerName> vecNames = {{1, 1, std::string("a\0b", 3)}};
+    std::string strError;
+    CHECK_FALSE(BuildContainer({}, vecNames, strError).has_value());
+    CHECK(strError == "name contains a zero byte");
 }
 
 TEST_CASE("container rejects a damaged header")

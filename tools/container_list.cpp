@@ -16,14 +16,12 @@
 #include "formats/szdd.hpp"
 #include "formats/triangle_model.hpp"
 #include "formats/value_table.hpp"
+#include "read_file.hpp"
 
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <exception>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <span>
 #include <string>
 #include <unordered_set>
@@ -81,17 +79,13 @@ static void ListValueTable(std::span<const std::uint8_t> data, const formats::SR
 
 static int ListContainer(const char* szPath, bool bShowEntries)
 {
-    std::ifstream file(std::filesystem::path(szPath), std::ios::binary);
-    std::vector<std::uint8_t> vecData;
-    if (file)
-    {
-        vecData.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
-    }
-    if (!file && !file.eof())
+    auto data = tools::ReadFile(szPath);
+    if (!data)
     {
         std::fprintf(stderr, "Cannot read '%s'\n", szPath);
         return 1;
     }
+    std::vector<std::uint8_t> vecData = std::move(*data);
 
     std::string strError;
     const bool bPacked = formats::IsSzdd(vecData);

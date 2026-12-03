@@ -105,6 +105,19 @@ if(AMBER_BUILD_TOOLS)
   target_link_libraries(amber_container_list PRIVATE amber_formats)
   amber_set_warnings(amber_container_list)
 
+  add_executable(amber_container_roundtrip
+    tools/container_roundtrip.cpp)
+  target_link_libraries(amber_container_roundtrip PRIVATE amber_formats)
+  amber_set_warnings(amber_container_roundtrip)
+
+  # amber_extract <file.scn|file.grf> [--write <directory>]
+  # Lists the blocks of a level file. With --write it also writes the unpacked
+  # container, a names.txt and one file per block into the directory.
+  add_executable(amber_extract
+    tools/extract.cpp)
+  target_link_libraries(amber_extract PRIVATE amber_formats)
+  amber_set_warnings(amber_extract)
+
   add_executable(amber_scene_check
     tools/scene_check.cpp)
   target_link_libraries(amber_scene_check PRIVATE amber_formats)
