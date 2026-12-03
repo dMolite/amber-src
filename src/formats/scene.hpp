@@ -307,8 +307,7 @@ std::optional<SScene> ParseScene(const CContainer& container, std::string& strEr
 // the CRC32 of all placement names of the level file and the numbers of the
 // blocks of the scene; a node with children that is not one of them is a group.
 // Returns nothing if the number of groups differs from the number of boxes.
-std::optional<std::vector<SSceneGroup>> FindGroups(const SScene& scene,
-                                                   const std::unordered_set<std::uint32_t>& leafIds,
-                                                   std::string& strError);
+std::optional<std::vector<SSceneGroup>>
+FindGroups(const SScene& scene, const std::unordered_set<std::uint32_t>& leafIds, std::string& strError);
 
 } // namespace amber::formats

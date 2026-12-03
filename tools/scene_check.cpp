@@ -70,7 +70,8 @@ struct SPlacementInfo
     bool bActionTail = false;
 };
 
-static const formats::SValue* Member(const formats::SValueTable& table, std::uint32_t uGroup, const std::string& strName)
+static const formats::SValue* Member(const formats::SValueTable& table, std::uint32_t uGroup,
+                                     const std::string& strName)
 {
     return formats::FindMember(table, uGroup, strName);
 }
@@ -80,7 +81,8 @@ static bool HasActionTail(const formats::SValueTable& table, std::uint32_t uGrou
 {
     if (const formats::SValue* pType = Member(table, uGroup, "ActionType"))
     {
-        if (const auto* pInt = std::get_if<std::int32_t>(&pType->content); pInt != nullptr && (*pInt == 22 || *pInt == 28))
+        if (const auto* pInt = std::get_if<std::int32_t>(&pType->content);
+            pInt != nullptr && (*pInt == 22 || *pInt == 28))
         {
             return true;
         }
@@ -194,7 +196,7 @@ static int Check(const std::filesystem::path& scnPath)
     const auto groups = formats::FindGroups(*scene, leafIds, strGroupError);
     std::printf("  groups: %s\n", groups ? std::to_string(groups->size()).c_str() : strGroupError.c_str());
 
-    std::map<std::string, std::pair<std::size_t, std::size_t>> counts;   // kind -> read, failed
+    std::map<std::string, std::pair<std::size_t, std::size_t>> counts; // kind -> read, failed
     std::map<std::string, std::string> firstError;
     const std::uint32_t uPlayer = CrcOf("Player");
     for (const formats::SSceneBlock& block : scene->vecBlocks)

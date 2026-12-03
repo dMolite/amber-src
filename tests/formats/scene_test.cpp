@@ -114,7 +114,8 @@ TEST_CASE("hierarchy gives the pairs and checks the parents")
     CHECK(Error([&](std::string& e) { return ParseHierarchy(vecTwice, e); }) == "hierarchy has a node ID twice");
     Bytes vecUnknown = vecData;
     SetU32(vecUnknown, 12, 99);
-    CHECK(Error([&](std::string& e) { return ParseHierarchy(vecUnknown, e); }) == "hierarchy node has an unknown parent");
+    CHECK(Error([&](std::string& e) { return ParseHierarchy(vecUnknown, e); }) ==
+          "hierarchy node has an unknown parent");
 }
 
 TEST_CASE("partitions read the boxes of both versions")
@@ -166,7 +167,8 @@ TEST_CASE("transform has 36 bytes in version 22 and 32 in version 16")
           "block does not have the size of a transform");
     Bytes vecBad = MakeTransform(22);
     SetU32(vecBad, 4, 0x7FC00000);
-    CHECK(Error([&](std::string& e) { return ParseTransformBlock(vecBad, 22, e); }) == "transform has an invalid value");
+    CHECK(Error([&](std::string& e) { return ParseTransformBlock(vecBad, 22, e); }) ==
+          "transform has an invalid value");
 }
 
 TEST_CASE("gun block holds the ammunition")
@@ -182,7 +184,8 @@ TEST_CASE("gun block holds the ammunition")
 
     SetU32(vecData, 40, 1);
     CHECK(Error([&](std::string& e) { return ParseGunBlock(vecData, 22, e); }) == "gun block does not end in 0");
-    CHECK(Error([&](std::string& e) { return ParseGunBlock(MakeTransform(22), 22, e); }) == "gun block has the wrong size");
+    CHECK(Error([&](std::string& e) { return ParseGunBlock(MakeTransform(22), 22, e); }) ==
+          "gun block has the wrong size");
 }
 
 TEST_CASE("attached block has no flags")
@@ -196,7 +199,8 @@ TEST_CASE("attached block has no flags")
     CHECK(block->offset.flZ == -0.5F);
     CHECK(block->offsetRotation.flW == 1.0F);
     CHECK(block->uTargetName == 0xCAFEF00D);
-    CHECK(Error([](std::string& e) { return ParseAttachedBlock(Bytes(60), 22, e); }) == "attached block has the wrong size");
+    CHECK(Error([](std::string& e) { return ParseAttachedBlock(Bytes(60), 22, e); }) ==
+          "attached block has the wrong size");
 }
 
 TEST_CASE("creature block gives head, records and tail")
@@ -286,7 +290,8 @@ TEST_CASE("trigger block reads all of its parts")
     REQUIRE(block->vecClassData.size() == 8);
     CHECK(block->uActionTail == 7);
 
-    CHECK(Error([&](std::string& e) { return ParseTriggerBlock(Bytes(vecData.begin(), vecData.end() - 4), *layout, e); }) ==
+    CHECK(Error([&](std::string& e)
+                { return ParseTriggerBlock(Bytes(vecData.begin(), vecData.end() - 4), *layout, e); }) ==
           "trigger block does not have the size of its layout");
 
     const auto sequence = TriggerLayoutForClass("CSequenceTrigger", false, false);
@@ -340,7 +345,8 @@ TEST_CASE("AI system lists the animals")
     REQUIRE(names->size() == 2);
     CHECK((*names)[1] == 0xBBBB0002);
     SetU32(vecData, 60, 3);
-    CHECK(Error([&](std::string& e) { return ParseAiSystem(vecData, e); }) == "AI system size does not match its count");
+    CHECK(Error([&](std::string& e) { return ParseAiSystem(vecData, e); }) ==
+          "AI system size does not match its count");
     CHECK(Error([](std::string& e) { return ParseAiSystem(Bytes(10), e); }) == "AI system block is too small");
 }
 

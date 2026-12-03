@@ -76,12 +76,10 @@ bool IsKnownVersion(std::uint32_t uVersion)
 
 bool EqualsIgnoreCase(std::string_view strA, std::string_view strB)
 {
-    return strA.size() == strB.size() && std::equal(strA.begin(), strA.end(), strB.begin(),
-                                                    [](char a, char b)
-                                                    {
-                                                        return std::tolower(static_cast<unsigned char>(a)) ==
-                                                               std::tolower(static_cast<unsigned char>(b));
-                                                    });
+    return strA.size() == strB.size() &&
+           std::equal(
+               strA.begin(), strA.end(), strB.begin(), [](char a, char b)
+               { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); });
 }
 
 // Parses 1 to 8 hexadecimal digits.
@@ -123,29 +121,14 @@ std::uint32_t Crc32OfText(std::string_view strText)
 
 // The slots are those found in the tail of the animals, see scene.md.
 constexpr std::array<SAnimalActionSlot, 23> ANIMAL_ACTION_SLOTS = {{
-    {128, "ActNothing ActEat"},
-    {144, "ActBite"},
-    {176, "ActRam"},
-    {192, "ActDrink"},
-    {256, "ActOuch"},
-    {288, "ActHowl"},
-    {304, "ActDie ActSnarl"},
-    {320, "ActCroon"},
-    {336, "ActDie ActSnarl"},
-    {352, "ActMoveToward"},
-    {416, "ActWander"},
-    {468, "ActStayNear"},
-    {504, "ActFlee"},
-    {520, "ActPursue"},
-    {552, "ActGetOut"},
-    {568, "ActApproach"},
-    {600, "ActMoveBy"},
-    {648, "ActSniffTarget"},
-    {680, "ActRearBack"},
-    {712, "ActCower"},
-    {728, "ActGlare"},
-    {760, "ActLookAround"},
-    {776, "ActNothing ActEat"},
+    {128, "ActNothing ActEat"}, {144, "ActBite"},           {176, "ActRam"},
+    {192, "ActDrink"},          {256, "ActOuch"},           {288, "ActHowl"},
+    {304, "ActDie ActSnarl"},   {320, "ActCroon"},          {336, "ActDie ActSnarl"},
+    {352, "ActMoveToward"},     {416, "ActWander"},         {468, "ActStayNear"},
+    {504, "ActFlee"},           {520, "ActPursue"},         {552, "ActGetOut"},
+    {568, "ActApproach"},       {600, "ActMoveBy"},         {648, "ActSniffTarget"},
+    {680, "ActRearBack"},       {712, "ActCower"},          {728, "ActGlare"},
+    {760, "ActLookAround"},     {776, "ActNothing ActEat"},
 }};
 
 } // namespace
@@ -654,9 +637,8 @@ std::optional<SScene> ParseScene(const CContainer& container, std::string& strEr
     return scene;
 }
 
-std::optional<std::vector<SSceneGroup>> FindGroups(const SScene& scene,
-                                                   const std::unordered_set<std::uint32_t>& leafIds,
-                                                   std::string& strError)
+std::optional<std::vector<SSceneGroup>>
+FindGroups(const SScene& scene, const std::unordered_set<std::uint32_t>& leafIds, std::string& strError)
 {
     struct STreeRef
     {
