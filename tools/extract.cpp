@@ -4,7 +4,8 @@
  * File:    extract.cpp
  * Purpose: Command line tool that unpacks a .scn or .grf file. Without --write
  *          it only lists the blocks. With --write it writes the unpacked
- *          container, every block and the name table into a directory.
+ *          container, the name table and every block, named after its object,
+ *          into a directory.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -13,6 +14,7 @@
 #include "formats/szdd.hpp"
 #include "read_file.hpp"
 
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -23,6 +25,7 @@
 #include <span>
 #include <string>
 #include <system_error>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -37,7 +40,12 @@ static void PrintUsage()
                          "  With --write the directory is created and receives:\n"
                          "    container.bin           the unpacked container (a .grf is unpacked from SZDD)\n"
                          "    names.txt               key, use count and name of every name record\n"
-                         "    NNNNN_TTTT_KKKKKKKK.bin one file per block: index, type, key (hexadecimal)\n"
+                         "    blocks.txt              index, type, key, size and file of every block\n"
+                         "    blocks/                 one file per block, named after its object, for example\n"
+                         "                            rex_head.object.bin, rex_head.geometry.bin; a name\n"
+                         "                            used twice gets _2, _3, ...\n"
+                         "  Names with a path (Map\\as\\x.bmp) are texture names without data in the container.\n"
+                         "  They only appear in names.txt, the pixels are in the .pid and .spz files.\n"
                          "  The directory must not exist or must be empty, otherwise nothing is written.\n"
                          "  --force writes into it anyway and overwrites files of the same name.\n");
 }
@@ -56,11 +64,110 @@ static bool WriteFile(const std::filesystem::path& path, std::span<const std::ui
     return true;
 }
 
+// Makes a name usable as a file name on Windows and Linux. Characters that are
+// not allowed become '_', a leading dot is dropped (no hidden files), trailing
+// dots and spaces are dropped, and names of Windows devices are changed.
+static std::string MakeSafeName(const std::string& strName)
+{
+    std::string strSafe;
+    for (const char c : strName)
+    {
+        const bool bBad = static_cast<unsigned char>(c) < 0x20 || std::strchr("<>:\"/\\|?*", c) != nullptr;
+        strSafe += bBad ? '_' : c;
+    }
+    const std::size_t uFirst = strSafe.find_first_not_of('.');
+    const std::size_t uLast = strSafe.find_last_not_of(". ");
+    strSafe = uFirst == std::string::npos || uLast == std::string::npos || uFirst > uLast
+                  ? std::string()
+                  : strSafe.substr(uFirst, uLast - uFirst + 1);
+    constexpr std::size_t MAX_LENGTH = 100;
+    if (strSafe.size() > MAX_LENGTH)
+    {
+        strSafe.resize(MAX_LENGTH);
+    }
+
+    std::string strStem = strSafe.substr(0, strSafe.find('.'));
+    for (char& c : strStem)
+    {
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+    const bool bDevice = strStem == "CON" || strStem == "PRN" || strStem == "AUX" || strStem == "NUL" ||
+                         ((strStem.starts_with("COM") || strStem.starts_with("LPT")) && strStem.size() == 4 &&
+                          strStem[3] >= '1' && strStem[3] <= '9');
+    return bDevice ? "_" + strSafe : strSafe;
+}
+
+// One file name for every entry, in the order of the directory:
+// - an object is named like the object and gets ".object",
+// - the blocks behind an object (geometry, mapping, material) belong to it and
+//   are named "<object>.<kind>", for example "rex_head.geometry",
+// - every other block is named by its key, for example "valuetable".
+// A name that was already used (compared without case) gets "_2", "_3", ...
+// A name with a path such as "Map\as\x.bmp" is a name like any other here. It
+// becomes one file name, no folders are made, because the container has none.
+static std::vector<std::string> MakeFileNames(const formats::CContainer& container)
+{
+    using formats::EBlockType;
+    const auto uObject = static_cast<std::uint32_t>(EBlockType::OBJECT);
+    const auto uGeometry = static_cast<std::uint32_t>(EBlockType::GEOMETRY);
+    const auto uMapping = static_cast<std::uint32_t>(EBlockType::MAPPING);
+    const auto uMaterial = static_cast<std::uint32_t>(EBlockType::MATERIAL);
+
+    std::vector<std::string> vecResult;
+    std::unordered_set<std::string> used;
+    std::string strOwner;
+    for (const auto& entry : container.GetEntries())
+    {
+        const std::uint32_t uType = entry.uType & 0xFFFFU;
+        const std::string* pName = container.FindName(entry.uKey);
+        char szKey[16];
+        std::snprintf(szKey, sizeof(szKey), "%08X", entry.uKey);
+        const std::string strKeyName = pName != nullptr ? *pName : szKey;
+
+        std::string strBase;
+        if (uType == uObject)
+        {
+            strOwner = MakeSafeName(strKeyName);
+            strBase = strOwner + ".object";
+        }
+        else if ((uType == uGeometry || uType == uMapping || uType == uMaterial) && !strOwner.empty())
+        {
+            strBase = strOwner + "." + MakeSafeName(strKeyName);
+        }
+        else
+        {
+            strOwner.clear();
+            strBase = MakeSafeName(strKeyName);
+        }
+        if (strBase.empty())
+        {
+            strBase = szKey;
+        }
+
+        std::string strFile = strBase;
+        for (unsigned uCount = 2;; ++uCount)
+        {
+            std::string strLower = strFile;
+            for (char& c : strLower)
+            {
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            }
+            if (used.insert(strLower).second)
+            {
+                break;
+            }
+            strFile = strBase + "_" + std::to_string(uCount);
+        }
+        vecResult.push_back(strFile + ".bin");
+    }
+    return vecResult;
+}
+
 static bool WriteAll(const formats::CContainer& container, std::span<const std::uint8_t> unpacked,
                      const std::filesystem::path& directory)
 {
     std::error_code error;
-    std::filesystem::create_directories(directory, error);
+    std::filesystem::create_directories(directory / "blocks", error);
     if (error)
     {
         std::fprintf(stderr, "Cannot create '%s': %s\n", directory.string().c_str(), error.message().c_str());
@@ -85,17 +192,25 @@ static bool WriteAll(const formats::CContainer& container, std::span<const std::
         return false;
     }
 
+    // The file names do not tell the order, type or key of a block, so
+    // blocks.txt lists them: index, type, key, size and file.
+    const std::vector<std::string> vecFiles = MakeFileNames(container);
+    std::string strBlocks;
     std::size_t uIndex = 0;
     for (const auto& entry : container.GetEntries())
     {
-        char szFile[64];
-        std::snprintf(szFile, sizeof(szFile), "%05zu_%04X_%08X.bin", uIndex++, entry.uType & 0xFFFFU, entry.uKey);
-        if (!WriteFile(directory / szFile, container.GetData(entry)))
+        char szLine[64];
+        std::snprintf(szLine, sizeof(szLine), "%zu\t%04X\t%08X\t%u\t", uIndex, entry.uType & 0xFFFFU, entry.uKey,
+                      entry.uSize);
+        strBlocks += szLine + vecFiles[uIndex] + "\n";
+        if (!WriteFile(directory / "blocks" / vecFiles[uIndex], container.GetData(entry)))
         {
             return false;
         }
+        ++uIndex;
     }
-    return true;
+    return WriteFile(directory / "blocks.txt",
+                     {reinterpret_cast<const std::uint8_t*>(strBlocks.data()), strBlocks.size()});
 }
 
 // True if the path can receive the files: it does not exist, is an empty
