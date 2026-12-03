@@ -110,9 +110,10 @@ if(AMBER_BUILD_TOOLS)
   target_link_libraries(amber_container_roundtrip PRIVATE amber_formats)
   amber_set_warnings(amber_container_roundtrip)
 
-  # amber_extract <file.scn|file.grf> [--write <directory>]
+  # amber_extract <file.scn|file.grf> [--write <directory> [--force]]
   # Lists the blocks of a level file. With --write it also writes the unpacked
-  # container, a names.txt and one file per block into the directory.
+  # container, a names.txt and one file per block into the directory. A
+  # directory that is not empty is only used with --force.
   add_executable(amber_extract
     tools/extract.cpp)
   target_link_libraries(amber_extract PRIVATE amber_formats)
