@@ -53,6 +53,12 @@ std::vector<STextureSlot> CollectTextureSlots(const formats::CContainer& contain
 // textures of the level are numbered.
 std::vector<std::string> PlainTextureNames(std::span<const STextureSlot> slots);
 
+// The bump maps which slots combine with each first texture, found by the first
+// name in lower case, each bump map once and in the order of the slots. For some
+// names the combination without a bump map has no texture in the files (see
+// docs/formats/texture.md); a combination with one of these bump maps has.
+std::map<std::string, std::vector<std::string>> BumpMapsByFirstName(std::span<const STextureSlot> slots);
+
 // All values of the property "Diffuse" in the value table of the level.
 std::vector<float> CollectDiffuseValues(const formats::CContainer& container);
 

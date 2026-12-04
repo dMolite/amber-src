@@ -138,6 +138,22 @@ TEST_CASE("texture slots of the materials and their plain names")
     CHECK(toolkit::PlainTextureNames(vecMixed) == std::vector<std::string>{"A.bmp", "C.bmp"});
 }
 
+TEST_CASE("bump maps are listed by the first name in lower case")
+{
+    const std::vector<toolkit::STextureSlot> vecSlots = {{"Map\\Rex.BMP", "Map\\Rex_b.bmp"},
+                                                         {"Map\\Leaf.bmp", ""},
+                                                         {"map\\rex.bmp", "Map\\Rex_b.bmp"},
+                                                         {"MAP\\REX.bmp", "Map\\Rex_c.bmp"},
+                                                         {"Map\\Stone.bmp", "Stone_b.bmp"}};
+
+    const auto bumpMaps = toolkit::BumpMapsByFirstName(vecSlots);
+    // A name without a bump map is not listed, and each bump map only once.
+    REQUIRE(bumpMaps.size() == 2);
+    CHECK(bumpMaps.at("map\\rex.bmp") == std::vector<std::string>{"Map\\Rex_b.bmp", "Map\\Rex_c.bmp"});
+    CHECK(bumpMaps.at("map\\stone.bmp") == std::vector<std::string>{"Stone_b.bmp"});
+    CHECK(toolkit::BumpMapsByFirstName({}).empty());
+}
+
 TEST_CASE("textures are named through every suffix")
 {
     constexpr std::uint32_t START = 0x1234;

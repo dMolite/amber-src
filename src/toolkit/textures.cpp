@@ -16,6 +16,7 @@
 #include "toolkit/file_names.hpp"
 #include "toolkit/files.hpp"
 #include "toolkit/png.hpp"
+#include "toolkit/text.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -107,6 +108,24 @@ std::vector<std::string> PlainTextureNames(std::span<const STextureSlot> slots)
         }
     }
     return vecNames;
+}
+
+std::map<std::string, std::vector<std::string>> BumpMapsByFirstName(std::span<const STextureSlot> slots)
+{
+    std::map<std::string, std::vector<std::string>> bumpMaps;
+    for (const STextureSlot& slot : slots)
+    {
+        if (slot.strThird.empty())
+        {
+            continue;
+        }
+        std::vector<std::string>& vecNames = bumpMaps[ToLower(slot.strFirst)];
+        if (std::find(vecNames.begin(), vecNames.end(), slot.strThird) == vecNames.end())
+        {
+            vecNames.push_back(slot.strThird);
+        }
+    }
+    return bumpMaps;
 }
 
 std::vector<float> CollectDiffuseValues(const formats::CContainer& container)
