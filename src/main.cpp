@@ -11,6 +11,7 @@
 #include "core/config.hpp"
 #include "core/engine.hpp"
 #include "core/log.hpp"
+#include "platform/paths.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -20,16 +21,6 @@
 
 namespace amber
 {
-
-// Folder of the executable, with trailing separator. Config and log live there,
-// so it has to be writable. Falls back to the working directory if the platform
-// cannot report it.
-static std::string GetBaseDirectory()
-{
-    // The string is owned by SDL and must not be freed.
-    const char* szPath = SDL_GetBasePath();
-    return szPath != nullptr ? std::string(szPath) : std::string();
-}
 
 static void CheckGameDataPath(const std::string& strPath)
 {

@@ -82,6 +82,7 @@ add_library(amber_engine STATIC
   src/input/input.cpp
   src/math/matrix.cpp
   src/math/placement.cpp
+  src/platform/paths.cpp
   src/platform/window.cpp
   src/render/gl/gl_loader.cpp
   src/render/mesh_data.cpp
@@ -157,6 +158,7 @@ if(AMBER_BUILD_TOOLS)
   # The graphical tool to look into the files of the game, built with Dear
   # ImGui. It never writes over the original files.
   add_executable(amber_explorer
+    tools/amber_explorer/explorer.cpp
     tools/amber_explorer/main.cpp)
   target_link_libraries(amber_explorer PRIVATE amber_engine imgui)
   amber_set_warnings(amber_explorer)

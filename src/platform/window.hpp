@@ -46,6 +46,18 @@ public:
     bool IsMouseCaptured() const;
     bool IsMinimized() const;
 
+    // For libraries that work on SDL and OpenGL directly, such as the backends
+    // of Dear ImGui in the explorer. Null before Create.
+    SDL_Window* GetSdlWindow() const
+    {
+        return m_pWindow;
+    }
+
+    SDL_GLContext GetGlContext() const
+    {
+        return m_pGlContext;
+    }
+
 private:
     SDL_Window* m_pWindow = nullptr;
     SDL_GLContext m_pGlContext = nullptr;
