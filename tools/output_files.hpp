@@ -119,4 +119,18 @@ inline std::string MakeSafeName(const std::string& strName)
     return bDevice ? "_" + strSafe : strSafe;
 }
 
+// "Map\as\X.bmp" becomes "X": the part after the last separator, without the
+// extension, usable as a file name.
+inline std::string TextureFileBase(const std::string& strName)
+{
+    const std::size_t uSeparator = strName.find_last_of("/\\");
+    std::string strFile = uSeparator == std::string::npos ? strName : strName.substr(uSeparator + 1);
+    const std::size_t uDot = strFile.find_last_of('.');
+    if (uDot != std::string::npos && uDot > 0)
+    {
+        strFile.resize(uDot);
+    }
+    return MakeSafeName(strFile);
+}
+
 } // namespace amber::tools

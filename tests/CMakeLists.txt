@@ -14,6 +14,7 @@ add_executable(amber_tests
   formats/geometry_test.cpp
   formats/mapping_test.cpp
   formats/material_test.cpp
+  formats/obj_export_test.cpp
   formats/png_write_test.cpp
   formats/region_test.cpp
   formats/scene_test.cpp

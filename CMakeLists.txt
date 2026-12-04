@@ -44,6 +44,7 @@ add_library(amber_formats STATIC
   src/formats/geometry.cpp
   src/formats/mapping.cpp
   src/formats/material.cpp
+  src/formats/obj_export.cpp
   src/formats/png_write.cpp
   src/formats/region.cpp
   src/formats/scene.cpp
@@ -128,6 +129,15 @@ if(AMBER_BUILD_TOOLS)
     tools/export_textures.cpp)
   target_link_libraries(amber_export_textures PRIVATE amber_formats)
   amber_set_warnings(amber_export_textures)
+
+  # amber_export_obj <file.grf> [--write <directory> [--force]] [--object <name>]
+  #                  [--textures <path>]
+  # Writes the models of a level as OBJ and MTL files into <directory>/models.
+  # The MTL files point to the pictures of amber_export_textures.
+  add_executable(amber_export_obj
+    tools/export_obj.cpp)
+  target_link_libraries(amber_export_obj PRIVATE amber_formats)
+  amber_set_warnings(amber_export_obj)
 
   add_executable(amber_scene_check
     tools/scene_check.cpp)

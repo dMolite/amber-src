@@ -181,20 +181,6 @@ NameTextures(const SMaterialNames& names, const std::unordered_set<std::uint32_t
     return result;
 }
 
-// "Map\as\X.bmp" becomes "X": the part after the last separator, without the
-// extension, usable as a file name.
-static std::string TextureFileBase(const std::string& strName)
-{
-    const std::size_t uSeparator = strName.find_last_of("/\\");
-    std::string strFile = uSeparator == std::string::npos ? strName : strName.substr(uSeparator + 1);
-    const std::size_t uDot = strFile.find_last_of('.');
-    if (uDot != std::string::npos && uDot > 0)
-    {
-        strFile.resize(uDot);
-    }
-    return tools::MakeSafeName(strFile);
-}
-
 static std::string HexId(std::uint32_t uId)
 {
     char szId[16];
@@ -346,7 +332,7 @@ static int Run(const char* szLevelPath, const char* szWriteTo, bool bForce)
     {
         const auto itName = idNames.find(pRecord->uTextureId);
         const std::string strName = itName != idNames.end() ? itName->second : std::string();
-        std::string strFile = strName.empty() ? HexId(pRecord->uTextureId) : TextureFileBase(strName);
+        std::string strFile = strName.empty() ? HexId(pRecord->uTextureId) : tools::TextureFileBase(strName);
         if (strFile.empty() || !usedFiles.insert(ToLower(strFile)).second)
         {
             if (!strFile.empty())
