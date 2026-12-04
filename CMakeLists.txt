@@ -156,7 +156,7 @@ if(AMBER_BUILD_TOOLS)
 
   add_executable(amber_scene_check
     tools/scene_check.cpp)
-  target_link_libraries(amber_scene_check PRIVATE amber_formats)
+  target_link_libraries(amber_scene_check PRIVATE amber_toolkit)
   amber_set_warnings(amber_scene_check)
 endif()
 

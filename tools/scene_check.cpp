@@ -13,15 +13,14 @@
 #include "formats/crc32.hpp"
 #include "formats/region.hpp"
 #include "formats/scene.hpp"
-#include "formats/szdd.hpp"
 #include "formats/value_table.hpp"
+#include "toolkit/files.hpp"
+#include "toolkit/level.hpp"
 
 #include <cstdint>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <map>
 #include <optional>
 #include <string>
@@ -36,25 +35,27 @@ namespace amber
 
 using formats::SContainerEntry;
 
-static std::optional<formats::CContainer> LoadContainer(const std::filesystem::path& path, std::string& strError)
+// The scene names its level file with a Windows path of the developers, such
+// as "M:\Island\Beach\Candidate\be.grf". The file lies next to the scene file,
+// its name possibly in another case.
+static std::optional<formats::CContainer> OpenSceneLevel(const std::filesystem::path& scnPath,
+                                                         const std::string& strLevelPath, std::string& strError)
 {
-    std::ifstream file(path, std::ios::binary);
-    if (!file)
+    const std::size_t uSeparator = strLevelPath.find_last_of("/\\");
+    const std::string strFileName =
+        uSeparator == std::string::npos ? strLevelPath : strLevelPath.substr(uSeparator + 1);
+    const auto path = toolkit::FindFileIgnoringCase(toolkit::FolderOf(scnPath), strFileName);
+    if (!path)
     {
-        strError = "cannot read " + path.string();
+        strError = "'" + strFileName + "' is not next to the scene file";
         return std::nullopt;
     }
-    std::vector<std::uint8_t> vecData((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    if (formats::IsSzdd(vecData))
+    auto level = toolkit::OpenLevel(*path, strError);
+    if (!level)
     {
-        auto unpacked = formats::UnpackSzdd(vecData, strError);
-        if (!unpacked)
-        {
-            return std::nullopt;
-        }
-        vecData = std::move(*unpacked);
+        strError = path->filename().string() + ": " + strError;
     }
-    return formats::CContainer::Parse(std::move(vecData), strError);
+    return level;
 }
 
 static std::uint32_t CrcOf(const std::string& strText)
@@ -70,16 +71,10 @@ struct SPlacementInfo
     bool bActionTail = false;
 };
 
-static const formats::SValue* Member(const formats::SValueTable& table, std::uint32_t uGroup,
-                                     const std::string& strName)
-{
-    return formats::FindMember(table, uGroup, strName);
-}
-
 // True if this group or one of its Action groups has an ActionType of 22 or 28.
 static bool HasActionTail(const formats::SValueTable& table, std::uint32_t uGroup)
 {
-    if (const formats::SValue* pType = Member(table, uGroup, "ActionType"))
+    if (const formats::SValue* pType = formats::FindMember(table, uGroup, "ActionType"))
     {
         if (const auto* pInt = std::get_if<std::int32_t>(&pType->content);
             pInt != nullptr && (*pInt == 22 || *pInt == 28))
@@ -109,7 +104,7 @@ static bool HasActionTail(const formats::SValueTable& table, std::uint32_t uGrou
 static int Check(const std::filesystem::path& scnPath)
 {
     std::string strError;
-    const auto container = LoadContainer(scnPath, strError);
+    const auto container = toolkit::OpenLevel(scnPath, strError);
     if (!container)
     {
         std::fprintf(stderr, "%s: %s\n", scnPath.string().c_str(), strError.c_str());
@@ -128,10 +123,7 @@ static int Check(const std::filesystem::path& scnPath)
                 scene->vecPartitions.size(), scene->vecBlocks.size(), scene->vecAnimalNames.size(),
                 scene->camera ? "yes" : "no", scene->terrain ? "yes" : "no");
 
-    // The level file lies next to the scene file.
-    const std::filesystem::path grfPath =
-        scnPath.parent_path() / std::filesystem::path(scene->header.strLevelPath).filename();
-    const auto grf = LoadContainer(grfPath, strError);
+    const auto grf = OpenSceneLevel(scnPath, scene->header.strLevelPath, strError);
     if (!grf)
     {
         std::printf("  level file: %s\n", strError.c_str());
@@ -175,14 +167,14 @@ static int Check(const std::filesystem::path& scnPath)
         SPlacementInfo info;
         if (placement.uPropertySet != 0)
         {
-            if (const formats::SValue* pClass = Member(*table, placement.uPropertySet, "Class"))
+            if (const formats::SValue* pClass = formats::FindMember(*table, placement.uPropertySet, "Class"))
             {
                 if (const auto* pText = std::get_if<std::string>(&pClass->content))
                 {
                     info.strClass = *pText;
                 }
             }
-            info.bFireExpression = Member(*table, placement.uPropertySet, "FireExpression") != nullptr;
+            info.bFireExpression = formats::FindMember(*table, placement.uPropertySet, "FireExpression") != nullptr;
             info.bActionTail = HasActionTail(*table, placement.uPropertySet);
         }
         placements.emplace(uCrc, std::move(info));
