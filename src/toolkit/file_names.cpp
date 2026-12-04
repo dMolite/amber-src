@@ -11,6 +11,7 @@
 
 #include "toolkit/text.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 
@@ -63,6 +64,13 @@ std::string MakeSafeName(std::string_view strName)
     return IsDevice(strSafe) ? "_" + strSafe : strSafe;
 }
 
+std::string MakeReferenceName(std::string_view strName)
+{
+    std::string strSafe = MakeSafeName(strName);
+    std::replace(strSafe.begin(), strSafe.end(), ' ', '_');
+    return strSafe;
+}
+
 std::string TextureFileBase(std::string_view strTextureName)
 {
     const std::size_t uSeparator = strTextureName.find_last_of("/\\");
@@ -73,7 +81,7 @@ std::string TextureFileBase(std::string_view strTextureName)
     {
         strFile = strFile.substr(0, uDot);
     }
-    return MakeSafeName(strFile);
+    return MakeReferenceName(strFile);
 }
 
 bool CUniqueNames::TryClaim(const std::string& strName)

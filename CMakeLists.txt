@@ -146,7 +146,8 @@ if(AMBER_BUILD_TOOLS)
   # amber_export_obj <file.grf> [--write <directory> [--force]] [--object <name>]
   #                  [--textures <path>]
   # Writes the models of a level as OBJ and MTL files into <directory>/models.
-  # The MTL files point to the pictures of amber_export_textures.
+  # The MTL files point to the pictures of amber_export_textures. Spaces in
+  # object names become '_' in the file names.
   add_executable(amber_export_obj
     tools/export_obj.cpp)
   target_link_libraries(amber_export_obj PRIVATE amber_toolkit)

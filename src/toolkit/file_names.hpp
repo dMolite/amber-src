@@ -23,8 +23,12 @@ namespace amber::toolkit
 // return an empty text.
 std::string MakeSafeName(std::string_view strName);
 
-// The picture name of a texture as a file name without ending:
-// "Map\as\AAlberto01b8.bmp" becomes "AAlberto01b8".
+// Like MakeSafeName, and spaces become '_' as well. For files that other files
+// name: OBJ and MTL separate the names in a line by spaces.
+std::string MakeReferenceName(std::string_view strName);
+
+// The picture name of a texture as a file name without ending, without spaces
+// like MakeReferenceName: "Map\as\AAlberto01b8.bmp" becomes "AAlberto01b8".
 std::string TextureFileBase(std::string_view strTextureName);
 
 // Remembers the file names given out, compared without case as Windows does.

@@ -43,8 +43,17 @@ TEST_CASE("safe names do not hit device names")
     CHECK(MakeSafeName("console") == "console");
 }
 
+TEST_CASE("reference names have no spaces")
+{
+    CHECK(MakeSafeName("$FVGiant Felled Tree00-00") == "$FVGiant Felled Tree00-00");
+    CHECK(amber::toolkit::MakeReferenceName("$FVGiant Felled Tree00-00") == "$FVGiant_Felled_Tree00-00");
+    CHECK(amber::toolkit::MakeReferenceName("TrnObj_ Dirt01-00 ") == "TrnObj__Dirt01-00");
+    CHECK(amber::toolkit::MakeReferenceName("a:b") == "a_b");
+}
+
 TEST_CASE("texture file base is the picture name without folder and ending")
 {
+    CHECK(TextureFileBase("Map\\it\\Old Door.bmp") == "Old_Door");
     CHECK(TextureFileBase("Map\\as\\AAlberto01b8.bmp") == "AAlberto01b8");
     CHECK(TextureFileBase("Map/be/Rock.bmp") == "Rock");
     CHECK(TextureFileBase("NoEnding") == "NoEnding");

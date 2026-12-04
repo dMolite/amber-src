@@ -40,8 +40,10 @@ static void PrintUsage()
                  "  <object>.obj and one <object>.mtl for every object whose model is understood.\n"
                  "  --object only writes the object of this name (compared without case).\n"
                  "  --textures is the folder the MTL files name for the pictures (default %s,\n"
-                 "  as seen from the models folder). Write the pictures there with\n"
+                 "  as seen from the models folder, without spaces). Write the pictures there with\n"
                  "      amber_export_textures <file.grf> --write <directory>/textures\n"
+                 "  Spaces in object names become '_' in the file names, as OBJ and MTL files\n"
+                 "  cannot name files with spaces.\n"
                  "  The coordinates keep the axes of the game (Z up) and are not scaled. The faces\n"
                  "  keep their order of corners and the texture coordinates are not changed.\n"
                  "  The directory must not exist or must be empty, otherwise nothing is written.\n"
@@ -131,6 +133,15 @@ static int Run(const tools::SArguments& arguments)
     {
         strTextureFolder.pop_back();
     }
+    // The MTL file cannot name a picture whose path has a space.
+    if (strTextureFolder.find(' ') != std::string::npos)
+    {
+        std::fprintf(stderr,
+                     "The texture path '%s' contains a space. MTL files cannot name such paths, choose one "
+                     "without spaces, nothing written.\n",
+                     strTextureFolder.c_str());
+        return 2;
+    }
     const char* szObject = arguments.Get("--object");
     const std::string strWanted = szObject != nullptr ? toolkit::ToLower(szObject) : std::string();
     const std::filesystem::path modelsFolder =
@@ -158,7 +169,7 @@ static int Run(const tools::SArguments& arguments)
 
         // The file name is chosen before the conversion, so that it stays the same
         // for an object whatever is written.
-        const std::string strSafe = toolkit::MakeSafeName(strName);
+        const std::string strSafe = toolkit::MakeReferenceName(strName);
         const std::string strFileBase = fileNames.Claim(strSafe.empty() ? szKey : strSafe);
         const auto files = ConvertObject(*container, entry, strName, strFileBase, strTextureFolder);
         if (!files)
