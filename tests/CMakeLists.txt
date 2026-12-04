@@ -9,7 +9,9 @@
 #*****************************************************************************
 
 add_executable(amber_tests
+  core/config_test.cpp
   core/frame_timer_test.cpp
+  core/log_test.cpp
   formats/container_test.cpp
   formats/geometry_test.cpp
   formats/mapping_test.cpp
@@ -24,6 +26,7 @@ add_executable(amber_tests
   formats/triangle_model_test.cpp
   formats/value_table_test.cpp
   game/player_controller_test.cpp
+  input/input_test.cpp
   main.cpp
   math/matrix_test.cpp
   math/placement_test.cpp
