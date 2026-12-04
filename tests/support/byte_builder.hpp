@@ -9,8 +9,10 @@
 
 #pragma once
 
+#include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <string_view>
 #include <vector>
 
@@ -22,6 +24,19 @@ inline void AppendU32(std::vector<std::uint8_t>& vecData, std::uint32_t uValue)
     for (unsigned uShift = 0; uShift < 32; uShift += 8)
     {
         vecData.push_back(static_cast<std::uint8_t>(uValue >> uShift));
+    }
+}
+
+inline void AppendF32(std::vector<std::uint8_t>& vecData, float flValue)
+{
+    AppendU32(vecData, std::bit_cast<std::uint32_t>(flValue));
+}
+
+inline void AppendFloats(std::vector<std::uint8_t>& vecData, std::initializer_list<float> flValues)
+{
+    for (const float flValue : flValues)
+    {
+        AppendF32(vecData, flValue);
     }
 }
 

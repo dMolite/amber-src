@@ -12,9 +12,9 @@
 
 #include "formats/binary_read.hpp"
 #include "formats/crc32.hpp"
+#include "formats/text.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <unordered_map>
 
@@ -72,14 +72,6 @@ bool IsFinite(const SQuaternion& q)
 bool IsKnownVersion(std::uint32_t uVersion)
 {
     return uVersion == SCENE_VERSION_NEW || uVersion == SCENE_VERSION_OLD;
-}
-
-bool EqualsIgnoreCase(std::string_view strA, std::string_view strB)
-{
-    return strA.size() == strB.size() &&
-           std::equal(
-               strA.begin(), strA.end(), strB.begin(), [](char a, char b)
-               { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); });
 }
 
 // Parses 1 to 8 hexadecimal digits.
@@ -540,23 +532,23 @@ std::optional<SScene> ParseScene(const CContainer& container, std::string& strEr
         {
             return Fail("scene block has no name");
         }
-        if (EqualsIgnoreCase(*pName, "Header"))
+        if (EqualsIgnoringCase(*pName, "Header"))
         {
             pHeader = &entry;
         }
-        else if (EqualsIgnoreCase(*pName, "Partitions"))
+        else if (EqualsIgnoringCase(*pName, "Partitions"))
         {
             pPartitions = &entry;
         }
-        else if (EqualsIgnoreCase(*pName, "Hierarchy"))
+        else if (EqualsIgnoringCase(*pName, "Hierarchy"))
         {
             pHierarchy = &entry;
         }
-        else if (EqualsIgnoreCase(*pName, "TerrainHierarchy"))
+        else if (EqualsIgnoringCase(*pName, "TerrainHierarchy"))
         {
             pTerrainHierarchy = &entry;
         }
-        else if (EqualsIgnoreCase(*pName, "TriggerHierarchy"))
+        else if (EqualsIgnoringCase(*pName, "TriggerHierarchy"))
         {
             pTriggerHierarchy = &entry;
         }

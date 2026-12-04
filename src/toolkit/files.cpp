@@ -49,13 +49,12 @@ std::optional<std::filesystem::path> FindFileIgnoringCase(const std::filesystem:
                                                           std::string_view strFileName)
 {
     const std::filesystem::path searched = folder.empty() ? std::filesystem::path(".") : folder;
-    const std::string strWanted = formats::ToLower(strFileName);
     std::error_code error;
     for (const auto& entry : std::filesystem::directory_iterator(searched, error))
     {
         const std::u8string strName = entry.path().filename().u8string();
-        if (formats::ToLower(std::string_view(reinterpret_cast<const char*>(strName.data()), strName.size())) ==
-            strWanted)
+        if (formats::EqualsIgnoringCase(std::string_view(reinterpret_cast<const char*>(strName.data()), strName.size()),
+                                        strFileName))
         {
             return entry.path();
         }

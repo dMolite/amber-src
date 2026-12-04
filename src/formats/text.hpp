@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <string>
 #include <string_view>
 
@@ -16,17 +17,26 @@ namespace amber::formats
 {
 
 // Only A to Z are changed, so that UTF-8 text stays intact.
+inline char ToLower(char cCharacter)
+{
+    return cCharacter >= 'A' && cCharacter <= 'Z' ? static_cast<char>(cCharacter - 'A' + 'a') : cCharacter;
+}
+
 inline std::string ToLower(std::string_view strText)
 {
     std::string strResult(strText);
     for (char& cCharacter : strResult)
     {
-        if (cCharacter >= 'A' && cCharacter <= 'Z')
-        {
-            cCharacter = static_cast<char>(cCharacter - 'A' + 'a');
-        }
+        cCharacter = ToLower(cCharacter);
     }
     return strResult;
+}
+
+// Compares like ToLower, without building new texts.
+inline bool EqualsIgnoringCase(std::string_view strA, std::string_view strB)
+{
+    return strA.size() == strB.size() && std::equal(strA.begin(), strA.end(), strB.begin(),
+                                                    [](char cA, char cB) { return ToLower(cA) == ToLower(cB); });
 }
 
 } // namespace amber::formats

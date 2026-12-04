@@ -7,6 +7,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
+#include "support/temporary_folder.hpp"
 #include "toolkit/files.hpp"
 
 #include <doctest/doctest.h>
@@ -14,49 +15,14 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
-#include <system_error>
 #include <vector>
 
-namespace
-{
-
-// A new empty folder that is removed again at the end of the test.
-class CTemporaryFolder
-{
-public:
-    CTemporaryFolder() : m_path(std::filesystem::temp_directory_path() / "amber_files_test")
-    {
-        std::error_code error;
-        std::filesystem::remove_all(m_path, error);
-    }
-
-    ~CTemporaryFolder()
-    {
-        std::error_code error;
-        std::filesystem::remove_all(m_path, error);
-    }
-
-    CTemporaryFolder(const CTemporaryFolder&) = delete;
-    CTemporaryFolder& operator=(const CTemporaryFolder&) = delete;
-    CTemporaryFolder(CTemporaryFolder&&) = delete;
-    CTemporaryFolder& operator=(CTemporaryFolder&&) = delete;
-
-    const std::filesystem::path& Get() const
-    {
-        return m_path;
-    }
-
-private:
-    std::filesystem::path m_path;
-};
-
-} // namespace
-
+using amber::tests::CTemporaryFolder;
 using amber::toolkit::EFolderState;
 
 TEST_CASE("folder states from missing to content")
 {
-    const CTemporaryFolder temporary;
+    const CTemporaryFolder temporary("files_state");
     const std::filesystem::path folder = temporary.Get() / "out";
     std::string strError;
     CHECK(amber::toolkit::GetFolderState(folder, strError) == EFolderState::MISSING);
@@ -71,7 +37,7 @@ TEST_CASE("folder states from missing to content")
 
 TEST_CASE("written files are read back unchanged")
 {
-    const CTemporaryFolder temporary;
+    const CTemporaryFolder temporary("files_roundtrip");
     std::string strError;
     REQUIRE(amber::toolkit::CreateFolders(temporary.Get(), strError));
     const std::vector<std::uint8_t> vecData = {0, 1, 2, 255, 10, 13};
@@ -84,7 +50,7 @@ TEST_CASE("written files are read back unchanged")
 
 TEST_CASE("files are found whatever the case of their names")
 {
-    const CTemporaryFolder temporary;
+    const CTemporaryFolder temporary("files_case");
     std::string strError;
     REQUIRE(amber::toolkit::CreateFolders(temporary.Get(), strError));
     REQUIRE(amber::toolkit::WriteTextFile(temporary.Get() / "AS-130.PID", "", strError));

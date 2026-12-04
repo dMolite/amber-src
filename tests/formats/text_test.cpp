@@ -16,4 +16,14 @@ TEST_CASE("ToLower changes only ASCII letters")
     CHECK(amber::formats::ToLower("AbC-9_Ä") == "abc-9_Ä");
     CHECK(amber::formats::ToLower("").empty());
     CHECK(amber::formats::ToLower("Map\\AS\\Rock.BMP") == "map\\as\\rock.bmp");
+    CHECK(amber::formats::ToLower('Q') == 'q');
+    CHECK(amber::formats::ToLower('7') == '7');
+}
+
+TEST_CASE("EqualsIgnoringCase compares like ToLower")
+{
+    CHECK(amber::formats::EqualsIgnoringCase("TestScene.GRF", "testscene.grf"));
+    CHECK(amber::formats::EqualsIgnoringCase("", ""));
+    CHECK_FALSE(amber::formats::EqualsIgnoringCase("as.grf", "as2.grf"));
+    CHECK_FALSE(amber::formats::EqualsIgnoringCase("Ä", "ä"));
 }

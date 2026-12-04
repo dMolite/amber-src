@@ -10,56 +10,23 @@
 #include "formats/triangle_model.hpp"
 #include "render/mesh_data.hpp"
 #include "support/byte_builder.hpp"
+#include "support/triangle_block.hpp"
 
 #include <doctest/doctest.h>
 
-#include <bit>
 #include <string>
 
-using amber::tests::AppendU32;
+using amber::tests::MakeTriangleBlock;
 using amber::tests::SetU32;
 
 namespace
 {
 
-constexpr std::size_t INDICES = 40 + 3 * 12;
-
-void AppendVector(std::vector<std::uint8_t>& vecData, float flX, float flY, float flZ)
-{
-    for (const float flValue : {flX, flY, flZ})
-    {
-        AppendU32(vecData, std::bit_cast<std::uint32_t>(flValue));
-    }
-}
-
-// One triangle: 3 points, 3 indices and 1 extra point. The second corner has no
-// normal of its own.
-std::vector<std::uint8_t> MakeTriangle()
-{
-    std::vector<std::uint8_t> vecData;
-    // three unknown words, then P, F, I, E and three unknown words
-    for (const std::uint32_t uValue : {1U, 2U, 3U, 3U, 1U, 3U, 1U, 128U, 128U, 129U})
-    {
-        AppendU32(vecData, uValue);
-    }
-    AppendVector(vecData, 0.0F, 0.0F, 0.0F);
-    AppendVector(vecData, 1.0F, 0.0F, 0.0F);
-    AppendVector(vecData, 0.0F, 1.0F, 0.0F);
-    for (const std::uint32_t uIndex : {0U, 1U, 2U})
-    {
-        AppendU32(vecData, uIndex);
-    }
-    AppendVector(vecData, 0.0F, 0.0F, 1.0F);
-    AppendVector(vecData, 1.0F, 0.0F, 0.0F);
-    AppendVector(vecData, 0.0F, 0.0F, 0.0F);
-    AppendVector(vecData, 0.0F, 1.0F, 0.0F);
-    AppendVector(vecData, 7.0F, 8.0F, 9.0F);
-    return vecData;
-}
+constexpr std::size_t INDICES = amber::tests::TRIANGLE_BLOCK_INDICES;
 
 std::string ErrorWith(std::size_t uOffset, std::uint32_t uValue)
 {
-    auto vecData = MakeTriangle();
+    auto vecData = MakeTriangleBlock();
     SetU32(vecData, uOffset, uValue);
     std::string strError;
     return amber::formats::ParseTriangleModel(vecData, strError) ? "" : strError;
@@ -70,7 +37,7 @@ std::string ErrorWith(std::size_t uOffset, std::uint32_t uValue)
 TEST_CASE("triangle model delivers all sections")
 {
     std::string strError;
-    const auto model = amber::formats::ParseTriangleModel(MakeTriangle(), strError);
+    const auto model = amber::formats::ParseTriangleModel(MakeTriangleBlock(), strError);
     REQUIRE(model.has_value());
     CHECK(model->uUnknownHeader[0] == 1);
     CHECK(model->uUnknownHeader[5] == 129);

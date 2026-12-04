@@ -66,5 +66,6 @@ if(AMBER_BUILD_TESTS)
   FetchContent_MakeAvailable(doctest)
 endif()
 
+# SYSTEM: the compilers do not warn about code inside the stb headers.
 add_library(stb INTERFACE)
-target_include_directories(stb INTERFACE "${stb_SOURCE_DIR}")
+target_include_directories(stb SYSTEM INTERFACE "${stb_SOURCE_DIR}")

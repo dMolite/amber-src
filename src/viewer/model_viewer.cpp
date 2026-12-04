@@ -59,8 +59,8 @@ bool CModelViewer::Load(const std::string& strPath, const std::string& strObject
     {
         const std::string strWanted = ToLower(strObject);
         // A name that matches completely wins over one that only contains it.
-        auto it = std::find_if(vecModels.begin(), vecModels.end(),
-                               [&strWanted](const SLevelModel& model) { return ToLower(model.strName) == strWanted; });
+        auto it = std::find_if(vecModels.begin(), vecModels.end(), [&strObject](const SLevelModel& model)
+                               { return formats::EqualsIgnoringCase(model.strName, strObject); });
         if (it == vecModels.end())
         {
             it = std::find_if(vecModels.begin(), vecModels.end(), [&strWanted](const SLevelModel& model)

@@ -11,13 +11,13 @@
 #include "formats/container.hpp"
 #include "formats/texture.hpp"
 #include "support/byte_builder.hpp"
+#include "support/triangle_block.hpp"
 #include "toolkit/level.hpp"
 #include "toolkit/png.hpp"
 #include "toolkit/textures.hpp"
 
 #include <doctest/doctest.h>
 
-#include <bit>
 #include <cstdint>
 #include <string>
 #include <unordered_set>
@@ -46,33 +46,6 @@ std::vector<std::uint8_t> Words(std::initializer_list<std::uint32_t> values)
     return vecData;
 }
 
-void AppendVector(std::vector<std::uint8_t>& vecData, float flX, float flY, float flZ)
-{
-    for (const float flValue : {flX, flY, flZ})
-    {
-        AppendU32(vecData, std::bit_cast<std::uint32_t>(flValue));
-    }
-}
-
-// The same triangle as in triangle_model_test.cpp.
-std::vector<std::uint8_t> MakeTriangle()
-{
-    auto vecData = Words({1U, 2U, 3U, 3U, 1U, 3U, 1U, 128U, 128U, 129U});
-    AppendVector(vecData, 0.0F, 0.0F, 0.0F);
-    AppendVector(vecData, 1.0F, 0.0F, 0.0F);
-    AppendVector(vecData, 0.0F, 1.0F, 0.0F);
-    for (const std::uint32_t uIndex : {0U, 1U, 2U})
-    {
-        AppendU32(vecData, uIndex);
-    }
-    AppendVector(vecData, 0.0F, 0.0F, 1.0F);
-    AppendVector(vecData, 1.0F, 0.0F, 0.0F);
-    AppendVector(vecData, 0.0F, 0.0F, 0.0F);
-    AppendVector(vecData, 0.0F, 1.0F, 0.0F);
-    AppendVector(vecData, 7.0F, 8.0F, 9.0F);
-    return vecData;
-}
-
 // An object with a triangle model, one whose geometry ID names the material,
 // and a material with one slot that names a texture.
 formats::CContainer MakeLevel()
@@ -82,7 +55,7 @@ formats::CContainer MakeLevel()
     const std::vector<formats::SContainerBlock> vecBlocks = {
         {5, static_cast<std::uint32_t>(formats::EBlockType::OBJECT), OBJECT_ID,
          Words({5U, GEOMETRY_ID, 0U, 0U, 0U, 0U, 0U})},
-        {6, static_cast<std::uint32_t>(formats::EBlockType::GEOMETRY), GEOMETRY_ID, MakeTriangle()},
+        {6, static_cast<std::uint32_t>(formats::EBlockType::GEOMETRY), GEOMETRY_ID, amber::tests::MakeTriangleBlock()},
         {7, static_cast<std::uint32_t>(formats::EBlockType::MATERIAL), MATERIAL_ID, vecMaterial},
         {8, static_cast<std::uint32_t>(formats::EBlockType::OBJECT), BROKEN_OBJECT_ID,
          Words({8U, MATERIAL_ID, 0U, 0U, 0U, 0U, 0U})},

@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -143,7 +144,7 @@ static int Run(const tools::SArguments& arguments)
         return 2;
     }
     const char* szObject = arguments.Get("--object");
-    const std::string strWanted = szObject != nullptr ? formats::ToLower(szObject) : std::string();
+    const std::string_view strWanted = szObject != nullptr ? szObject : "";
     const std::filesystem::path modelsFolder =
         std::filesystem::path(arguments.szWriteTo != nullptr ? arguments.szWriteTo : "") / "models";
 
@@ -161,7 +162,7 @@ static int Run(const tools::SArguments& arguments)
         char szKey[16];
         std::snprintf(szKey, sizeof(szKey), "%08X", entry.uKey);
         const std::string strName = pName != nullptr ? *pName : szKey;
-        if (!strWanted.empty() && formats::ToLower(strName) != strWanted)
+        if (!strWanted.empty() && !formats::EqualsIgnoringCase(strName, strWanted))
         {
             continue;
         }

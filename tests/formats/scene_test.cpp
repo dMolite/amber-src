@@ -12,11 +12,11 @@
 
 #include <doctest/doctest.h>
 
-#include <bit>
-#include <initializer_list>
 #include <string>
 
 using namespace amber::formats;
+using amber::tests::AppendF32;
+using amber::tests::AppendFloats;
 using amber::tests::AppendU32;
 using amber::tests::SetU32;
 
@@ -24,19 +24,6 @@ namespace
 {
 
 using Bytes = std::vector<std::uint8_t>;
-
-void AppendF32(Bytes& vecData, float flValue)
-{
-    AppendU32(vecData, std::bit_cast<std::uint32_t>(flValue));
-}
-
-void AppendFloats(Bytes& vecData, std::initializer_list<float> flValues)
-{
-    for (const float flValue : flValues)
-    {
-        AppendF32(vecData, flValue);
-    }
-}
 
 void AppendZeros(Bytes& vecData, std::size_t uCount)
 {
