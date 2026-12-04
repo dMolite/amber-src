@@ -11,49 +11,23 @@
 #include "viewer/level_textures.hpp"
 
 #include "core/log.hpp"
-#include "viewer/level_files.hpp"
+#include "toolkit/files.hpp"
+#include "toolkit/textures.hpp"
 
 namespace amber
 {
 
-namespace
-{
-
-// The texture files of a level are named after it.
-constexpr std::string_view FILE_SUFFIX = "-130";
-
-} // namespace
-
 bool CLevelTextures::Load(const std::string& strLevelPath)
 {
-    const std::size_t uSeparator = strLevelPath.find_last_of("/\\");
-    const std::string strDirectory = GetDirectory(strLevelPath);
-    const std::string strFile = strLevelPath.substr(uSeparator == std::string::npos ? 0 : uSeparator + 1);
-    const std::string strLevel = strFile.substr(0, strFile.find_last_of('.'));
-
-    const std::string strBase = strLevel + std::string(FILE_SUFFIX);
-    const auto directoryFile = ReadSibling(strDirectory, strBase + ".pid");
-    const auto pixelFile = ReadSibling(strDirectory, strBase + ".spz");
-    if (!directoryFile || !pixelFile)
-    {
-        return false;
-    }
-
     std::string strError;
-    auto directory = formats::ParseTextureDirectory(*directoryFile, strError);
-    if (!directory)
+    auto files = toolkit::LoadTextureFiles(toolkit::PathFromUtf8(strLevelPath), strError);
+    if (!files)
     {
-        LogWarning("Cannot load the texture directory: {}", strError);
+        LogWarning("Cannot load the textures: {}", strError);
         return false;
     }
-    auto pixels = formats::UnpackTextureData(*pixelFile, strError);
-    if (!pixels)
-    {
-        LogWarning("Cannot unpack the texture data: {}", strError);
-        return false;
-    }
-    m_directory = std::move(*directory);
-    m_vecPixels = std::move(*pixels);
+    m_directory = std::move(files->directory);
+    m_vecPixels = std::move(files->vecPixels);
 
     m_uStartValue.reset();
     m_baseRecords.clear();
@@ -64,7 +38,7 @@ bool CLevelTextures::Load(const std::string& strLevelPath)
             m_baseRecords.emplace(m_directory.vecRecords[i].uTextureId, i);
         }
     }
-    LogInfo("Textures: {} images in '{}'", m_baseRecords.size(), strBase);
+    LogInfo("Textures: {} images", m_baseRecords.size());
     return true;
 }
 

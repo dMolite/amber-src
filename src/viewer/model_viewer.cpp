@@ -13,9 +13,9 @@
 #include "core/frame_timer.hpp"
 #include "core/log.hpp"
 #include "input/input.hpp"
+#include "toolkit/text.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <format>
 
@@ -33,12 +33,7 @@ constexpr float MIN_DISTANCE = 1.2F;
 constexpr float MAX_DISTANCE = 20.0F;
 constexpr float VERTICAL_FOV = 0.8F;
 
-std::string ToLower(std::string strText)
-{
-    std::transform(strText.begin(), strText.end(), strText.begin(),
-                   [](unsigned char uCharacter) { return static_cast<char>(std::tolower(uCharacter)); });
-    return strText;
-}
+using toolkit::ToLower;
 
 } // namespace
 

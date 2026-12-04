@@ -1,0 +1,58 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    files.hpp
+ * Purpose: Reading and writing whole files, finding files whatever the case of
+ *          their names, and checking an output folder before writing into it.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace amber::toolkit
+{
+
+// A path from UTF-8 text, as SDL and the configuration deliver it.
+std::filesystem::path PathFromUtf8(std::string_view strPath);
+
+// The folder of a file, "." for a path without one.
+std::filesystem::path FolderOf(const std::filesystem::path& file);
+
+// Returns nothing if the file cannot be opened or read completely.
+std::optional<std::vector<std::uint8_t>> ReadWholeFile(const std::filesystem::path& path);
+
+// Finds a file in the folder whatever its case, as the files of the game differ
+// in it and other systems than Windows tell the cases apart.
+std::optional<std::filesystem::path> FindFileIgnoringCase(const std::filesystem::path& folder,
+                                                          std::string_view strFileName);
+
+enum class EFolderState
+{
+    MISSING,
+    EMPTY,
+    HAS_CONTENT,
+    NOT_A_FOLDER,
+    UNREADABLE,
+};
+
+// What lies at the path. strError holds the reason for UNREADABLE.
+EFolderState GetFolderState(const std::filesystem::path& path, std::string& strError);
+
+// Creates the folder and its parents. Returns false and a reason in strError.
+bool CreateFolders(const std::filesystem::path& folder, std::string& strError);
+
+// Returns false and a reason in strError if the file cannot be written
+// completely.
+bool WriteWholeFile(const std::filesystem::path& path, std::span<const std::uint8_t> data, std::string& strError);
+bool WriteTextFile(const std::filesystem::path& path, std::string_view strText, std::string& strError);
+
+} // namespace amber::toolkit

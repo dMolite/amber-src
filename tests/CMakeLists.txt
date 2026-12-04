@@ -15,6 +15,7 @@ add_executable(amber_tests
   formats/mapping_test.cpp
   formats/material_test.cpp
   formats/obj_export_test.cpp
+  formats/object_test.cpp
   formats/png_write_test.cpp
   formats/region_test.cpp
   formats/scene_test.cpp
@@ -28,6 +29,9 @@ add_executable(amber_tests
   math/matrix_test.cpp
   math/placement_test.cpp
   render/mesh_data_test.cpp
+  toolkit/file_names_test.cpp
+  toolkit/files_test.cpp
+  toolkit/level_test.cpp
   viewer/picking_test.cpp
   viewer/terrain_surface_test.cpp)
 

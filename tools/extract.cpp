@@ -10,21 +10,16 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
+#include "cli.hpp"
 #include "formats/container.hpp"
-#include "formats/szdd.hpp"
-#include "output_files.hpp"
-#include "read_file.hpp"
+#include "toolkit/file_names.hpp"
+#include "toolkit/level.hpp"
 
-#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <cstring>
-#include <exception>
 #include <filesystem>
-#include <span>
 #include <string>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -54,19 +49,15 @@ static void PrintUsage()
 // - the blocks behind an object (geometry, mapping, material) belong to it and
 //   are named "<object>.<kind>", for example "rex_head.geometry",
 // - every other block is named by its key, for example "valuetable".
-// A name that was already used (compared without case) gets "_2", "_3", ...
 // A name with a path such as "Map\as\x.bmp" is a name like any other here. It
 // becomes one file name, no folders are made, because the container has none.
 static std::vector<std::string> MakeFileNames(const formats::CContainer& container)
 {
     using formats::EBlockType;
-    const auto uObject = static_cast<std::uint32_t>(EBlockType::OBJECT);
-    const auto uGeometry = static_cast<std::uint32_t>(EBlockType::GEOMETRY);
-    const auto uMapping = static_cast<std::uint32_t>(EBlockType::MAPPING);
-    const auto uMaterial = static_cast<std::uint32_t>(EBlockType::MATERIAL);
+    const auto IsType = [](std::uint32_t uType, EBlockType type) { return uType == static_cast<std::uint32_t>(type); };
 
     std::vector<std::string> vecResult;
-    std::unordered_set<std::string> used;
+    toolkit::CUniqueNames names;
     std::string strOwner;
     for (const auto& entry : container.GetEntries())
     {
@@ -74,43 +65,28 @@ static std::vector<std::string> MakeFileNames(const formats::CContainer& contain
         const std::string* pName = container.FindName(entry.uKey);
         char szKey[16];
         std::snprintf(szKey, sizeof(szKey), "%08X", entry.uKey);
-        const std::string strKeyName = pName != nullptr ? *pName : szKey;
+        const std::string strKeyName = toolkit::MakeSafeName(pName != nullptr ? *pName : szKey);
 
         std::string strBase;
-        if (uType == uObject)
+        if (IsType(uType, EBlockType::OBJECT))
         {
-            strOwner = tools::MakeSafeName(strKeyName);
+            strOwner = strKeyName;
             strBase = strOwner + ".object";
         }
-        else if ((uType == uGeometry || uType == uMapping || uType == uMaterial) && !strOwner.empty())
+        else if ((IsType(uType, EBlockType::GEOMETRY) || IsType(uType, EBlockType::MAPPING) ||
+                  IsType(uType, EBlockType::MATERIAL)) &&
+                 !strOwner.empty())
         {
-            strBase = strOwner + "." + tools::MakeSafeName(strKeyName);
+            strBase = strOwner;
+            strBase += '.';
+            strBase += strKeyName;
         }
         else
         {
             strOwner.clear();
-            strBase = tools::MakeSafeName(strKeyName);
+            strBase = strKeyName;
         }
-        if (strBase.empty())
-        {
-            strBase = szKey;
-        }
-
-        std::string strFile = strBase;
-        for (unsigned uCount = 2;; ++uCount)
-        {
-            std::string strLower = strFile;
-            for (char& c : strLower)
-            {
-                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            }
-            if (used.insert(strLower).second)
-            {
-                break;
-            }
-            strFile = strBase + "_" + std::to_string(uCount);
-        }
-        vecResult.push_back(strFile + ".bin");
+        vecResult.push_back(names.Claim(strBase.empty() ? szKey : strBase) + ".bin");
     }
     return vecResult;
 }
@@ -118,13 +94,7 @@ static std::vector<std::string> MakeFileNames(const formats::CContainer& contain
 static bool WriteAll(const formats::CContainer& container, std::span<const std::uint8_t> unpacked,
                      const std::filesystem::path& directory)
 {
-    if (!tools::CreateDirectories(directory / "blocks"))
-    {
-        return false;
-    }
-    // The first failure ends the run, so that a full disk or a read-only
-    // directory gives one message and not thousands.
-    if (!tools::WriteFile(directory / "container.bin", unpacked))
+    if (!tools::CreateFolder(directory / "blocks") || !tools::WriteFile(directory / "container.bin", unpacked))
     {
         return false;
     }
@@ -161,39 +131,24 @@ static bool WriteAll(const formats::CContainer& container, std::span<const std::
     return tools::WriteText(directory / "blocks.txt", strBlocks);
 }
 
-static int Run(const char* szPath, const char* szWriteTo, bool bForce)
+static int Run(const tools::SArguments& arguments)
 {
-    if (szWriteTo != nullptr)
+    if (arguments.szWriteTo != nullptr && !tools::CheckOutputFolder(arguments.szWriteTo, arguments.bForce))
     {
-        std::string strReason;
-        if (!tools::IsUsableTarget(std::filesystem::path(szWriteTo), bForce, strReason))
-        {
-            std::fprintf(stderr, "'%s' %s, nothing written.\n", szWriteTo, strReason.c_str());
-            return 1;
-        }
-    }
-    auto data = tools::ReadFile(szPath);
-    if (!data)
-    {
-        std::fprintf(stderr, "Cannot read '%s'\n", szPath);
         return 1;
     }
     std::string strError;
-    if (formats::IsSzdd(*data))
+    auto data = toolkit::ReadLevelData(arguments.szInput, strError);
+    if (!data)
     {
-        auto unpacked = formats::UnpackSzdd(*data, strError);
-        if (!unpacked)
-        {
-            std::fprintf(stderr, "%s: %s\n", szPath, strError.c_str());
-            return 1;
-        }
-        data = std::move(unpacked);
+        std::fprintf(stderr, "%s: %s\n", arguments.szInput, strError.c_str());
+        return 1;
     }
     const std::vector<std::uint8_t> vecUnpacked = *data;
     const auto container = formats::CContainer::Parse(std::move(*data), strError);
     if (!container)
     {
-        std::fprintf(stderr, "%s: %s\n", szPath, strError.c_str());
+        std::fprintf(stderr, "%s: %s\n", arguments.szInput, strError.c_str());
         return 1;
     }
 
@@ -206,16 +161,15 @@ static int Run(const char* szPath, const char* szWriteTo, bool bForce)
     }
     std::printf("%zu blocks, %zu names\n", container->GetEntries().size(), container->GetNames().size());
 
-    if (szWriteTo == nullptr)
+    if (arguments.szWriteTo == nullptr)
     {
         return 0;
     }
-    if (!WriteAll(*container, vecUnpacked, std::filesystem::path(szWriteTo)))
+    if (!WriteAll(*container, vecUnpacked, std::filesystem::path(arguments.szWriteTo)))
     {
-        // WriteAll has already said what went wrong.
         return 1;
     }
-    std::printf("Written to %s\n", szWriteTo);
+    std::printf("Written to %s\n", arguments.szWriteTo);
     return 0;
 }
 
@@ -223,41 +177,15 @@ static int Run(const char* szPath, const char* szWriteTo, bool bForce)
 
 int main(int iArgumentCount, char** pArguments)
 {
-    const char* szPath = nullptr;
-    const char* szWriteTo = nullptr;
-    bool bForce = false;
-    for (int i = 1; i < iArgumentCount; ++i)
-    {
-        if (std::strcmp(pArguments[i], "--write") == 0 && i + 1 < iArgumentCount && szWriteTo == nullptr)
+    return amber::tools::RunGuarded(
+        [&]
         {
-            szWriteTo = pArguments[++i];
-        }
-        else if (std::strcmp(pArguments[i], "--force") == 0)
-        {
-            bForce = true;
-        }
-        else if (szPath == nullptr && pArguments[i][0] != '-')
-        {
-            szPath = pArguments[i];
-        }
-        else
-        {
-            amber::PrintUsage();
-            return 2;
-        }
-    }
-    if (szPath == nullptr)
-    {
-        amber::PrintUsage();
-        return 2;
-    }
-    try
-    {
-        return amber::Run(szPath, szWriteTo, bForce);
-    }
-    catch (const std::exception& error)
-    {
-        std::fprintf(stderr, "%s\n", error.what());
-        return 1;
-    }
+            amber::tools::SArguments arguments;
+            if (!amber::tools::ParseArguments({pArguments, static_cast<std::size_t>(iArgumentCount)}, {}, arguments))
+            {
+                amber::PrintUsage();
+                return 2;
+            }
+            return amber::Run(arguments);
+        });
 }

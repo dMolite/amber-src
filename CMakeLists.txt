@@ -45,6 +45,7 @@ add_library(amber_formats STATIC
   src/formats/mapping.cpp
   src/formats/material.cpp
   src/formats/obj_export.cpp
+  src/formats/object.cpp
   src/formats/png_write.cpp
   src/formats/region.cpp
   src/formats/scene.cpp
@@ -57,6 +58,19 @@ add_library(amber_formats STATIC
 
 target_include_directories(amber_formats PUBLIC src)
 amber_set_warnings(amber_formats)
+
+# The work on the files of the game that the tools, the viewer and the explorer
+# share: opening levels, reading their objects, naming textures, writing files.
+# Plain C++ like amber_formats, without SDL or OpenGL.
+add_library(amber_toolkit STATIC
+  src/toolkit/file_names.cpp
+  src/toolkit/files.cpp
+  src/toolkit/level.cpp
+  src/toolkit/text.cpp
+  src/toolkit/textures.cpp)
+
+target_link_libraries(amber_toolkit PUBLIC amber_formats)
+amber_set_warnings(amber_toolkit)
 
 # Everything except the entry point, shared by the game, the tools and the tests.
 add_library(amber_engine STATIC
@@ -73,7 +87,6 @@ add_library(amber_engine STATIC
   src/render/mesh_data.cpp
   src/render/scene_renderer.cpp
   src/viewer/level.cpp
-  src/viewer/level_files.cpp
   src/viewer/level_textures.cpp
   src/viewer/model_viewer.cpp
   src/viewer/picking.cpp
@@ -83,7 +96,7 @@ add_library(amber_engine STATIC
 target_include_directories(amber_engine PUBLIC src)
 target_link_libraries(amber_engine
   PUBLIC
-    amber_formats
+    amber_toolkit
     SDL3::SDL3
   PRIVATE
     Jolt
@@ -104,12 +117,12 @@ add_custom_command(TARGET amber_render POST_BUILD
 if(AMBER_BUILD_TOOLS)
   add_executable(amber_container_list
     tools/container_list.cpp)
-  target_link_libraries(amber_container_list PRIVATE amber_formats)
+  target_link_libraries(amber_container_list PRIVATE amber_toolkit)
   amber_set_warnings(amber_container_list)
 
   add_executable(amber_container_roundtrip
     tools/container_roundtrip.cpp)
-  target_link_libraries(amber_container_roundtrip PRIVATE amber_formats)
+  target_link_libraries(amber_container_roundtrip PRIVATE amber_toolkit)
   amber_set_warnings(amber_container_roundtrip)
 
   # amber_extract <file.scn|file.grf> [--write <directory> [--force]]
@@ -119,7 +132,7 @@ if(AMBER_BUILD_TOOLS)
   # used with --force.
   add_executable(amber_extract
     tools/extract.cpp)
-  target_link_libraries(amber_extract PRIVATE amber_formats)
+  target_link_libraries(amber_extract PRIVATE amber_toolkit)
   amber_set_warnings(amber_extract)
 
   # amber_export_textures <file.grf> [--write <directory> [--force]]
@@ -127,7 +140,7 @@ if(AMBER_BUILD_TOOLS)
   # next to it. Textures that a material names get that name.
   add_executable(amber_export_textures
     tools/export_textures.cpp)
-  target_link_libraries(amber_export_textures PRIVATE amber_formats)
+  target_link_libraries(amber_export_textures PRIVATE amber_toolkit)
   amber_set_warnings(amber_export_textures)
 
   # amber_export_obj <file.grf> [--write <directory> [--force]] [--object <name>]
@@ -136,7 +149,7 @@ if(AMBER_BUILD_TOOLS)
   # The MTL files point to the pictures of amber_export_textures.
   add_executable(amber_export_obj
     tools/export_obj.cpp)
-  target_link_libraries(amber_export_obj PRIVATE amber_formats)
+  target_link_libraries(amber_export_obj PRIVATE amber_toolkit)
   amber_set_warnings(amber_export_obj)
 
   add_executable(amber_scene_check

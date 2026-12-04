@@ -12,7 +12,7 @@
 
 #include "formats/container.hpp"
 #include "formats/szdd.hpp"
-#include "read_file.hpp"
+#include "toolkit/files.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -45,7 +45,8 @@ static bool Compare(const char* szPath, const char* szWhat, const std::vector<st
 // Returns true if the file was built identically, a packed file also packed.
 static bool CheckFile(const char* szPath)
 {
-    auto data = tools::ReadFile(szPath);
+    // Read without unpacking: the packed file is compared as well.
+    auto data = toolkit::ReadWholeFile(szPath);
     if (!data)
     {
         std::fprintf(stderr, "%s: cannot read\n", szPath);

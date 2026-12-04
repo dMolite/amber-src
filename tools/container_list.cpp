@@ -13,10 +13,9 @@
 #include "formats/mapping.hpp"
 #include "formats/material.hpp"
 #include "formats/region.hpp"
-#include "formats/szdd.hpp"
 #include "formats/triangle_model.hpp"
 #include "formats/value_table.hpp"
-#include "read_file.hpp"
+#include "toolkit/level.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -79,26 +78,15 @@ static void ListValueTable(std::span<const std::uint8_t> data, const formats::SR
 
 static int ListContainer(const char* szPath, bool bShowEntries)
 {
-    auto data = tools::ReadFile(szPath);
+    std::string strError;
+    bool bPacked = false;
+    auto data = toolkit::ReadLevelData(szPath, strError, &bPacked);
     if (!data)
     {
-        std::fprintf(stderr, "Cannot read '%s'\n", szPath);
+        std::fprintf(stderr, "%s: %s\n", szPath, strError.c_str());
         return 1;
     }
     std::vector<std::uint8_t> vecData = std::move(*data);
-
-    std::string strError;
-    const bool bPacked = formats::IsSzdd(vecData);
-    if (bPacked)
-    {
-        auto unpacked = formats::UnpackSzdd(vecData, strError);
-        if (!unpacked)
-        {
-            std::fprintf(stderr, "%s: %s\n", szPath, strError.c_str());
-            return 1;
-        }
-        vecData = std::move(*unpacked);
-    }
 
     const std::size_t uUnpackedSize = vecData.size();
     const auto container = formats::CContainer::Parse(std::move(vecData), strError);

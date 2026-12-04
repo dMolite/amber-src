@@ -14,12 +14,12 @@
 #include "core/log.hpp"
 #include "input/input.hpp"
 #include "math/placement.hpp"
+#include "toolkit/text.hpp"
 #include "viewer/picking.hpp"
 #include "viewer/terrain_surface.hpp"
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <format>
 #include <limits>
@@ -65,12 +65,7 @@ constexpr float FLAT_THICKNESS = 0.05F;
 constexpr float TERRAIN_OBJECT_LIFT = 0.01F;
 constexpr SMatrix4 IDENTITY = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
 
-std::string ToLower(std::string strText)
-{
-    std::transform(strText.begin(), strText.end(), strText.begin(),
-                   [](unsigned char uCharacter) { return static_cast<char>(std::tolower(uCharacter)); });
-    return strText;
-}
+using toolkit::ToLower;
 
 // The middle value, which single placements far away do not move.
 float Median(std::vector<float> vecValues)

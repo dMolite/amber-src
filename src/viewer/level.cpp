@@ -11,21 +11,17 @@
 #include "viewer/level.hpp"
 
 #include "core/log.hpp"
-#include "formats/binary_read.hpp"
 #include "formats/container.hpp"
-#include "formats/geometry.hpp"
-#include "formats/mapping.hpp"
 #include "formats/material.hpp"
 #include "formats/region.hpp"
-#include "formats/szdd.hpp"
-#include "formats/triangle_model.hpp"
 #include "formats/value_table.hpp"
-#include "viewer/level_files.hpp"
-
-#include <SDL3/SDL.h>
+#include "toolkit/files.hpp"
+#include "toolkit/level.hpp"
+#include "toolkit/text.hpp"
+#include "toolkit/textures.hpp"
 
 #include <algorithm>
-#include <cctype>
+#include <filesystem>
 #include <string_view>
 #include <variant>
 
@@ -35,10 +31,8 @@ namespace amber
 namespace
 {
 
-// An object block refers to its geometry with its second value and to its
-// mapping with its third.
-constexpr std::size_t OBJECT_GEOMETRY_OFFSET = 4;
-constexpr std::size_t OBJECT_MAPPING_OFFSET = 8;
+using toolkit::FindBlock;
+using toolkit::ToLower;
 
 // Shown for models without a material.
 constexpr SVector3 GREY = {128.0F / 255.0F, 128.0F / 255.0F, 128.0F / 255.0F};
@@ -63,20 +57,6 @@ struct SProperties
     // Name of the terrain file without ending, empty if the level names none.
     std::string strTerrainName;
 };
-
-const formats::SContainerEntry* FindBlock(const formats::CContainer& container, std::uint32_t uId,
-                                          formats::EBlockType eType)
-{
-    const formats::SContainerEntry* pEntry = container.FindById(uId);
-    return pEntry != nullptr && pEntry->uType == static_cast<std::uint32_t>(eType) ? pEntry : nullptr;
-}
-
-std::string ToLower(std::string strText)
-{
-    std::transform(strText.begin(), strText.end(), strText.begin(),
-                   [](unsigned char uCharacter) { return static_cast<char>(std::tolower(uCharacter)); });
-    return strText;
-}
 
 // A property holding an integer or a float.
 std::optional<float> FindNumber(const formats::SValueTable& table, std::uint32_t uSet, std::string_view strName)
@@ -213,13 +193,7 @@ std::vector<SLevelSlot> ReadSlots(const formats::CContainer& container, std::uin
                                   const CLevelTextures& textures, const std::vector<float>& vecDiffuse)
 {
     std::vector<SLevelSlot> vecSlots;
-    const formats::SContainerEntry* pEntry = FindBlock(container, uMaterialId, formats::EBlockType::MATERIAL);
-    if (pEntry == nullptr)
-    {
-        return vecSlots;
-    }
-    std::string strError;
-    const auto material = formats::ParseMaterial(container.GetData(*pEntry), strError);
+    const auto material = toolkit::ReadMaterial(container, uMaterialId);
     if (!material)
     {
         return vecSlots;
@@ -247,39 +221,22 @@ std::vector<SLevelSlot> ReadSlots(const formats::CContainer& container, std::uin
 std::optional<SLevelModel> ReadModel(const formats::CContainer& container, const formats::SContainerEntry& object,
                                      const CLevelTextures& textures, const SProperties& properties)
 {
-    if (object.uSize < OBJECT_MAPPING_OFFSET + 4)
-    {
-        return std::nullopt;
-    }
-    const std::span<const std::uint8_t> objectData = container.GetData(object);
-    const formats::SContainerEntry* pGeometry =
-        container.FindById(formats::ReadU32(objectData, OBJECT_GEOMETRY_OFFSET));
     const std::string* pName = container.FindName(object.uKey);
-    if (pGeometry == nullptr || pName == nullptr)
+    const auto objectModel = pName != nullptr ? toolkit::ReadObjectModel(container, object) : std::nullopt;
+    if (!objectModel)
     {
         return std::nullopt;
     }
-
-    // Objects without a mapping have no material, for example trigger volumes.
-    std::string strError;
-    std::optional<formats::SMapping> mapping;
-    const formats::SContainerEntry* pMapping =
-        FindBlock(container, formats::ReadU32(objectData, OBJECT_MAPPING_OFFSET), formats::EBlockType::MAPPING);
-    if (pMapping != nullptr)
-    {
-        mapping = formats::ParseMapping(container.GetData(*pMapping), strError);
-    }
+    const std::optional<formats::SMapping>& mapping = objectModel->mapping;
 
     SLevelModel model{*pName, {}, {}, mapping.has_value()};
-    // A block is exactly one of the two kinds of model.
-    const std::span<const std::uint8_t> data = container.GetData(*pGeometry);
-    if (const auto polygons = formats::ParseGeometry(data, strError))
+    if (objectModel->polygons)
     {
-        model.mesh = BuildMesh(*polygons);
+        model.mesh = BuildMesh(*objectModel->polygons);
     }
-    else if (const auto triangles = formats::ParseTriangleModel(data, strError))
+    else
     {
-        model.mesh = BuildMesh(*triangles, mapping ? &*mapping : nullptr);
+        model.mesh = BuildMesh(*objectModel->triangles, mapping ? &*mapping : nullptr);
     }
     if (model.mesh.vecVertices.empty())
     {
@@ -296,75 +253,15 @@ std::optional<SLevelModel> ReadModel(const formats::CContainer& container, const
     return model;
 }
 
-// The names which show how the textures of the level are numbered: first
-// textures of slots without a third one.
-std::vector<std::string> CollectPlainTextureNames(const formats::CContainer& container)
-{
-    std::vector<std::string> vecNames;
-    for (const formats::SContainerEntry& entry : container.GetEntries())
-    {
-        if (entry.uType != static_cast<std::uint32_t>(formats::EBlockType::MATERIAL))
-        {
-            continue;
-        }
-        std::string strError;
-        const auto material = formats::ParseMaterial(container.GetData(entry), strError);
-        if (!material)
-        {
-            continue;
-        }
-        for (const formats::SMaterialSlot& slot : material->vecSlots)
-        {
-            const std::string* pFirst = container.FindName(slot.uTextureKeys[0]);
-            const std::string* pThird = container.FindName(slot.uTextureKeys[2]);
-            if (pFirst != nullptr && !pFirst->empty() && (pThird == nullptr || pThird->empty()))
-            {
-                vecNames.push_back(*pFirst);
-            }
-        }
-    }
-    return vecNames;
-}
-
-std::optional<formats::CContainer> OpenContainer(const std::string& strPath)
-{
-    std::size_t uSize = 0;
-    void* pFile = SDL_LoadFile(strPath.c_str(), &uSize);
-    if (pFile == nullptr)
-    {
-        LogError("Cannot read '{}': {}", strPath, SDL_GetError());
-        return std::nullopt;
-    }
-    const auto* pBytes = static_cast<const std::uint8_t*>(pFile);
-    std::vector<std::uint8_t> vecData(pBytes, pBytes + uSize);
-    SDL_free(pFile);
-
-    std::string strError;
-    if (formats::IsSzdd(vecData))
-    {
-        auto unpacked = formats::UnpackSzdd(vecData, strError);
-        if (!unpacked)
-        {
-            LogError("Cannot unpack '{}': {}", strPath, strError);
-            return std::nullopt;
-        }
-        vecData = std::move(*unpacked);
-    }
-
-    auto container = formats::CContainer::Parse(std::move(vecData), strError);
-    if (!container)
-    {
-        LogError("Cannot load '{}': {}", strPath, strError);
-    }
-    return container;
-}
-
 // Returns nothing and logs the reason.
 std::optional<formats::STerrain> LoadTerrain(const std::string& strLevelPath, const std::string& strName)
 {
-    const auto file = ReadSibling(GetDirectory(strLevelPath), strName + ".wtd");
+    const std::filesystem::path folder = toolkit::FolderOf(toolkit::PathFromUtf8(strLevelPath));
+    const auto path = toolkit::FindFileIgnoringCase(folder, strName + ".wtd");
+    const auto file = path ? toolkit::ReadWholeFile(*path) : std::nullopt;
     if (!file)
     {
+        LogWarning("Cannot read the terrain '{}.wtd' in '{}'", strName, folder.string());
         return std::nullopt;
     }
     std::string strError;
@@ -383,12 +280,14 @@ std::optional<formats::STerrain> LoadTerrain(const std::string& strLevelPath, co
 
 std::optional<SLevel> LoadLevel(const std::string& strPath, CLevelTextures& textures)
 {
-    const auto container = OpenContainer(strPath);
+    std::string strError;
+    const auto container = toolkit::OpenLevel(toolkit::PathFromUtf8(strPath), strError);
     if (!container)
     {
+        LogError("Cannot load '{}': {}", strPath, strError);
         return std::nullopt;
     }
-    textures.Identify(CollectPlainTextureNames(*container));
+    textures.Identify(toolkit::PlainTextureNames(toolkit::CollectTextureSlots(*container)));
     SProperties properties;
     ReadProperties(*container, properties);
 

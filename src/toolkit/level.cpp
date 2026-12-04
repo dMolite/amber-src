@@ -1,0 +1,105 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    level.cpp
+ * Purpose: Opening level files and reading their objects, see level.hpp.
+ * Source:  Format derived from our own analysis, see docs/formats/container.md
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#include "toolkit/level.hpp"
+
+#include "formats/object.hpp"
+#include "formats/szdd.hpp"
+#include "toolkit/files.hpp"
+
+#include <utility>
+
+namespace amber::toolkit
+{
+
+std::optional<std::vector<std::uint8_t>> ReadLevelData(const std::filesystem::path& path, std::string& strError,
+                                                       bool* pbPacked)
+{
+    auto data = ReadWholeFile(path);
+    if (!data)
+    {
+        strError = "cannot be read";
+        return std::nullopt;
+    }
+    const bool bPacked = formats::IsSzdd(*data);
+    if (pbPacked != nullptr)
+    {
+        *pbPacked = bPacked;
+    }
+    if (bPacked)
+    {
+        return formats::UnpackSzdd(*data, strError);
+    }
+    return data;
+}
+
+std::optional<formats::CContainer> OpenLevel(const std::filesystem::path& path, std::string& strError)
+{
+    auto data = ReadLevelData(path, strError);
+    if (!data)
+    {
+        return std::nullopt;
+    }
+    return formats::CContainer::Parse(std::move(*data), strError);
+}
+
+const formats::SContainerEntry* FindBlock(const formats::CContainer& container, std::uint32_t uId,
+                                          formats::EBlockType type)
+{
+    const formats::SContainerEntry* pEntry = container.FindById(uId);
+    return pEntry != nullptr && pEntry->uType == static_cast<std::uint32_t>(type) ? pEntry : nullptr;
+}
+
+std::optional<SObjectModel> ReadObjectModel(const formats::CContainer& container,
+                                            const formats::SContainerEntry& object)
+{
+    std::string strError;
+    const auto block = formats::ParseObject(container.GetData(object), strError);
+    if (!block)
+    {
+        return std::nullopt;
+    }
+    const formats::SContainerEntry* pGeometry = FindBlock(container, block->uGeometryId, formats::EBlockType::GEOMETRY);
+    if (pGeometry == nullptr)
+    {
+        return std::nullopt;
+    }
+
+    SObjectModel model;
+    if (const formats::SContainerEntry* pMapping =
+            FindBlock(container, block->uMappingId, formats::EBlockType::MAPPING))
+    {
+        model.mapping = formats::ParseMapping(container.GetData(*pMapping), strError);
+    }
+    const std::span<const std::uint8_t> data = container.GetData(*pGeometry);
+    model.polygons = formats::ParseGeometry(data, strError);
+    if (!model.polygons)
+    {
+        model.triangles = formats::ParseTriangleModel(data, strError);
+        if (!model.triangles)
+        {
+            return std::nullopt;
+        }
+    }
+    return model;
+}
+
+std::optional<formats::SMaterial> ReadMaterial(const formats::CContainer& container, std::uint32_t uMaterialId)
+{
+    const formats::SContainerEntry* pEntry = FindBlock(container, uMaterialId, formats::EBlockType::MATERIAL);
+    if (pEntry == nullptr)
+    {
+        return std::nullopt;
+    }
+    std::string strError;
+    return formats::ParseMaterial(container.GetData(*pEntry), strError);
+}
+
+} // namespace amber::toolkit
