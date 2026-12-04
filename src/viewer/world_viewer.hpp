@@ -48,6 +48,9 @@ public:
 private:
     // Hands the transformations of the shown placements to the renderer.
     void UpdateInstances();
+    // Gives every model which has a placement that is not drawn a second copy in
+    // the colour of helper objects.
+    void UploadHelperModels();
     // What of the terrain is drawn.
     enum class ETerrainView
     {
@@ -97,6 +100,8 @@ private:
     SLevel m_level;
     // Number of every level model in the renderer.
     std::vector<std::size_t> m_vecRendererModels;
+    // Per level model: the copy for placements which are not drawn, or no model.
+    std::vector<std::size_t> m_vecHelperModels;
     std::size_t m_uShownPlacements = 0;
     ERenderStyle m_eStyle = ERenderStyle::TEXTURED;
     // Position in ROTATION_CONVENTIONS.

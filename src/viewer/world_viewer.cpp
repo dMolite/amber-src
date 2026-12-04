@@ -55,6 +55,12 @@ constexpr float SKY_DRIFT_PER_WIND = 5.0F;
 // Narrows the haze above the horizon.
 constexpr float SKY_HAZE_PER_FOG = 0.45F;
 constexpr SVector3 TERRAIN_GRID_COLOUR = {0.2F, 1.0F, 0.35F};
+// Objects which are not drawn in the game (volumes, bodies for collisions, hidden
+// surfaces) are shown in this colour and opacity when asked for, whatever their
+// material says. Grey stays for surfaces whose texture is missing.
+constexpr SVector3 HELPER_COLOUR = {0.25F, 0.85F, 1.0F};
+constexpr float HELPER_OPACITY = 0.35F;
+constexpr std::size_t NO_MODEL = static_cast<std::size_t>(-1);
 constexpr SVector3 TERRAIN_COLOUR = {0.42F, 0.40F, 0.28F};
 // Name part of the flat objects which, by our interpretation, belong onto the
 // terrain, and how thick one may be to count as flat.
@@ -131,6 +137,7 @@ bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject
     }
     LogInfo("World viewer: {} textures, {} material slots without their texture", uploader.GetTextureCount(),
             uploader.GetMissingCount());
+    UploadHelperModels();
 
     if (m_level.uSkyTextureId)
     {
@@ -649,9 +656,33 @@ void CWorldViewer::UploadTerrain(CLevelUploader& uploader)
     m_renderer.SetLines(BuildTerrainGrid(*m_level.terrain, vecZ.empty() ? 0.0F : Median(vecZ)));
 }
 
+void CWorldViewer::UploadHelperModels()
+{
+    std::vector<bool> vecHasHidden(m_level.vecModels.size(), false);
+    for (const SLevelPlacement& placement : m_level.vecPlacements)
+    {
+        if (placement.bHidden)
+        {
+            vecHasHidden[placement.uModel] = true;
+        }
+    }
+    m_vecHelperModels.assign(m_level.vecModels.size(), NO_MODEL);
+    for (std::size_t i = 0; i < m_level.vecModels.size(); ++i)
+    {
+        if (!vecHasHidden[i])
+        {
+            continue;
+        }
+        const SMesh& mesh = m_level.vecModels[i].mesh;
+        const std::vector<SSurface> vecSurfaces(mesh.vecParts.size(), {HELPER_COLOUR, NO_TEXTURE, HELPER_OPACITY});
+        m_vecHelperModels[i] = m_renderer.AddModel(mesh, vecSurfaces);
+    }
+}
+
 void CWorldViewer::UpdateInstances()
 {
     std::vector<std::vector<SMatrix4>> vecTransforms(m_level.vecModels.size());
+    std::vector<std::vector<SMatrix4>> vecHelperTransforms(m_level.vecModels.size());
     m_uShownPlacements = 0;
     for (const SLevelPlacement& placement : m_level.vecPlacements)
     {
@@ -665,13 +696,18 @@ void CWorldViewer::UpdateInstances()
             ++m_uShownPlacements;
             continue;
         }
-        vecTransforms[placement.uModel].push_back(PlacementMatrix(
-            placement.position, placement.rotation, placement.flScale, ROTATION_CONVENTIONS[m_uConvention]));
+        const SMatrix4 transform = PlacementMatrix(placement.position, placement.rotation, placement.flScale,
+                                                   ROTATION_CONVENTIONS[m_uConvention]);
+        (placement.bHidden ? vecHelperTransforms : vecTransforms)[placement.uModel].push_back(transform);
         ++m_uShownPlacements;
     }
     for (std::size_t i = 0; i < vecTransforms.size(); ++i)
     {
         m_renderer.SetInstances(m_vecRendererModels[i], vecTransforms[i]);
+        if (m_vecHelperModels[i] != NO_MODEL)
+        {
+            m_renderer.SetInstances(m_vecHelperModels[i], vecHelperTransforms[i]);
+        }
     }
 }
 

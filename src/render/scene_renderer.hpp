@@ -30,6 +30,9 @@ struct SSurface
     SVector3 colour;
     // Number returned by AddTexture, or NO_TEXTURE.
     std::size_t uTexture = NO_TEXTURE;
+    // Below 1 the surface lets what lies behind it shine through. Only for
+    // surfaces without a texture.
+    float flOpacity = 1.0F;
 };
 
 // Things fade into the fog colour with their distance from the eye.
@@ -156,6 +159,7 @@ private:
     GLint m_iEyeLocation = -1;
     GLint m_iReliefLocation = -1;
     GLint m_iBlendedLocation = -1;
+    GLint m_iOpacityLocation = -1;
 
     GLuint m_uSkyProgram = 0;
     // The sky needs no vertex data, but OpenGL wants a vertex array.

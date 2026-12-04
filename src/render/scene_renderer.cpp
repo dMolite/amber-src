@@ -56,6 +56,7 @@ uniform float uFogHalf;
 uniform vec3 uEye;
 uniform bool uRelief;
 uniform bool uBlended;
+uniform float uOpacity;
 layout(binding = 0) uniform sampler2D uTexture;
 layout(binding = 1) uniform sampler2D uNormals;
 out vec4 fragmentColor;
@@ -90,7 +91,7 @@ float ReliefLight(vec3 surface)
 void main()
 {
     vec3 color = uColor;
-    float opacity = 1.0;
+    float opacity = uOpacity;
     if (uTextured)
     {
         vec4 texel = texture(uTexture, vTextureCoordinate);
@@ -330,6 +331,7 @@ bool CSceneRenderer::Create()
     m_iEyeLocation = gl::GetUniformLocation(m_uProgram, "uEye");
     m_iReliefLocation = gl::GetUniformLocation(m_uProgram, "uRelief");
     m_iBlendedLocation = gl::GetUniformLocation(m_uProgram, "uBlended");
+    m_iOpacityLocation = gl::GetUniformLocation(m_uProgram, "uOpacity");
     return true;
 }
 
@@ -491,7 +493,10 @@ void CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRelief, bo
     {
         const SSurface& surface = model.vecSurfaces[i];
         const bool bTextured = !bFlat && surface.uTexture < m_vecTextures.size();
-        if ((bTextured && m_vecBlendedTextures[surface.uTexture]) != bBlended)
+        // A colour with an opacity below 1 is mixed with what lies behind, like a
+        // texture with opacities.
+        const bool bPartBlended = bTextured ? m_vecBlendedTextures[surface.uTexture] : surface.flOpacity < 1.0F;
+        if (bPartBlended != bBlended)
         {
             continue;
         }
@@ -499,6 +504,7 @@ void CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRelief, bo
         gl::Uniform3f(m_iColorLocation, colour.flX, colour.flY, colour.flZ);
         gl::Uniform1i(m_iTexturedLocation, bTextured ? 1 : 0);
         gl::Uniform1i(m_iBlendedLocation, bBlended ? 1 : 0);
+        gl::Uniform1f(m_iOpacityLocation, bTextured ? 1.0F : surface.flOpacity);
         if (bTextured)
         {
             gl::BindTextureUnit(0, m_vecTextures[surface.uTexture]);
