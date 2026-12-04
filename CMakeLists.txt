@@ -67,7 +67,6 @@ add_library(amber_toolkit STATIC
   src/toolkit/files.cpp
   src/toolkit/level.cpp
   src/toolkit/png.cpp
-  src/toolkit/text.cpp
   src/toolkit/textures.cpp)
 
 target_link_libraries(amber_toolkit PUBLIC amber_formats PRIVATE stb)

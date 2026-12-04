@@ -1,0 +1,19 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    text_test.cpp
+ * Purpose: Tests of the text helpers.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#include "formats/text.hpp"
+
+#include <doctest/doctest.h>
+
+TEST_CASE("ToLower changes only ASCII letters")
+{
+    CHECK(amber::formats::ToLower("AbC-9_Ä") == "abc-9_Ä");
+    CHECK(amber::formats::ToLower("").empty());
+    CHECK(amber::formats::ToLower("Map\\AS\\Rock.BMP") == "map\\as\\rock.bmp");
+}

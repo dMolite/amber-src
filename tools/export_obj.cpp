@@ -11,9 +11,9 @@
 
 #include "cli.hpp"
 #include "formats/obj_export.hpp"
+#include "formats/text.hpp"
 #include "toolkit/file_names.hpp"
 #include "toolkit/level.hpp"
-#include "toolkit/text.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -143,7 +143,7 @@ static int Run(const tools::SArguments& arguments)
         return 2;
     }
     const char* szObject = arguments.Get("--object");
-    const std::string strWanted = szObject != nullptr ? toolkit::ToLower(szObject) : std::string();
+    const std::string strWanted = szObject != nullptr ? formats::ToLower(szObject) : std::string();
     const std::filesystem::path modelsFolder =
         std::filesystem::path(arguments.szWriteTo != nullptr ? arguments.szWriteTo : "") / "models";
 
@@ -161,7 +161,7 @@ static int Run(const tools::SArguments& arguments)
         char szKey[16];
         std::snprintf(szKey, sizeof(szKey), "%08X", entry.uKey);
         const std::string strName = pName != nullptr ? *pName : szKey;
-        if (!strWanted.empty() && toolkit::ToLower(strName) != strWanted)
+        if (!strWanted.empty() && formats::ToLower(strName) != strWanted)
         {
             continue;
         }

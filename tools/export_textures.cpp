@@ -10,9 +10,9 @@
  *****************************************************************************/
 
 #include "cli.hpp"
+#include "formats/text.hpp"
 #include "formats/texture.hpp"
 #include "toolkit/level.hpp"
-#include "toolkit/text.hpp"
 #include "toolkit/textures.hpp"
 
 #include <cstddef>
@@ -54,7 +54,7 @@ static int Run(const tools::SArguments& arguments)
     const char* szLevelPath = arguments.szInput;
     // The texture files are found by themselves; handing one over is a mistake
     // that would only end in a confusing message about missing files.
-    const std::string strExtension = toolkit::ToLower(std::filesystem::path(szLevelPath).extension().string());
+    const std::string strExtension = formats::ToLower(std::filesystem::path(szLevelPath).extension().string());
     if (strExtension == ".pid" || strExtension == ".spz")
     {
         std::fprintf(stderr,

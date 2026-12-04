@@ -12,8 +12,8 @@
 
 #include "core/frame_timer.hpp"
 #include "core/log.hpp"
+#include "formats/text.hpp"
 #include "input/input.hpp"
-#include "toolkit/text.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -33,7 +33,7 @@ constexpr float MIN_DISTANCE = 1.2F;
 constexpr float MAX_DISTANCE = 20.0F;
 constexpr float VERTICAL_FOV = 0.8F;
 
-using toolkit::ToLower;
+using formats::ToLower;
 
 } // namespace
 

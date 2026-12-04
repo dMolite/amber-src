@@ -14,10 +14,10 @@
 #include "formats/container.hpp"
 #include "formats/material.hpp"
 #include "formats/region.hpp"
+#include "formats/text.hpp"
 #include "formats/value_table.hpp"
 #include "toolkit/files.hpp"
 #include "toolkit/level.hpp"
-#include "toolkit/text.hpp"
 #include "toolkit/textures.hpp"
 
 #include <algorithm>
@@ -32,8 +32,8 @@ namespace amber
 namespace
 {
 
+using formats::ToLower;
 using toolkit::FindBlock;
-using toolkit::ToLower;
 
 // Shown for models without a material.
 constexpr SVector3 GREY = {128.0F / 255.0F, 128.0F / 255.0F, 128.0F / 255.0F};

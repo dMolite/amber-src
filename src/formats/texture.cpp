@@ -13,6 +13,7 @@
 #include "formats/binary_read.hpp"
 #include "formats/crc32.hpp"
 #include "formats/lzss.hpp"
+#include "formats/text.hpp"
 
 #include <algorithm>
 #include <array>
@@ -46,18 +47,6 @@ constexpr std::size_t MAX_RECOVERY_NAMES = 64;
 // with all names, and fewer matches than this prove nothing.
 constexpr std::size_t MAX_CANDIDATES = 16;
 constexpr std::size_t MIN_MATCHES = 3;
-
-char ToLowerAscii(char cCharacter)
-{
-    return cCharacter >= 'A' && cCharacter <= 'Z' ? static_cast<char>(cCharacter - 'A' + 'a') : cCharacter;
-}
-
-std::string ToLower(std::string_view strText)
-{
-    std::string strResult(strText);
-    std::transform(strResult.begin(), strResult.end(), strResult.begin(), ToLowerAscii);
-    return strResult;
-}
 
 // Bits 0 to 3 of a 16 bit texel are the inclination, 15 is flat. Bits 4 to 9
 // are the direction in which the normal leans.

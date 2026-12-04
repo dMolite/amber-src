@@ -12,9 +12,9 @@
 
 #include "core/frame_timer.hpp"
 #include "core/log.hpp"
+#include "formats/text.hpp"
 #include "input/input.hpp"
 #include "math/placement.hpp"
-#include "toolkit/text.hpp"
 #include "viewer/picking.hpp"
 #include "viewer/terrain_surface.hpp"
 
@@ -71,7 +71,7 @@ constexpr float FLAT_THICKNESS = 0.05F;
 constexpr float TERRAIN_OBJECT_LIFT = 0.01F;
 constexpr SMatrix4 IDENTITY = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
 
-using toolkit::ToLower;
+using formats::ToLower;
 
 // The middle value, which single placements far away do not move.
 float Median(std::vector<float> vecValues)

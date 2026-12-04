@@ -2,13 +2,12 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    file_names_test.cpp
- * Purpose: Tests of the file names the tools write and of ToLower.
+ * Purpose: Tests of the file names the tools write.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
 #include "toolkit/file_names.hpp"
-#include "toolkit/text.hpp"
 
 #include <doctest/doctest.h>
 
@@ -16,11 +15,6 @@
 
 using amber::toolkit::MakeSafeName;
 using amber::toolkit::TextureFileBase;
-
-TEST_CASE("ToLower changes only ASCII letters")
-{
-    CHECK(amber::toolkit::ToLower("AbC-9_Ä") == "abc-9_Ä");
-}
 
 TEST_CASE("safe names replace what Windows forbids")
 {

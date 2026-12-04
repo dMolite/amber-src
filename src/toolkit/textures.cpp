@@ -12,11 +12,11 @@
 #include "toolkit/textures.hpp"
 
 #include "formats/material.hpp"
+#include "formats/text.hpp"
 #include "formats/value_table.hpp"
 #include "toolkit/file_names.hpp"
 #include "toolkit/files.hpp"
 #include "toolkit/png.hpp"
-#include "toolkit/text.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -119,7 +119,7 @@ std::map<std::string, std::vector<std::string>> BumpMapsByFirstName(std::span<co
         {
             continue;
         }
-        std::vector<std::string>& vecNames = bumpMaps[ToLower(slot.strFirst)];
+        std::vector<std::string>& vecNames = bumpMaps[formats::ToLower(slot.strFirst)];
         if (std::find(vecNames.begin(), vecNames.end(), slot.strThird) == vecNames.end())
         {
             vecNames.push_back(slot.strThird);

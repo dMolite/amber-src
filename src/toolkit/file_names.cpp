@@ -9,7 +9,7 @@
 
 #include "toolkit/file_names.hpp"
 
-#include "toolkit/text.hpp"
+#include "formats/text.hpp"
 
 #include <algorithm>
 #include <array>
@@ -27,7 +27,7 @@ constexpr std::array<std::string_view, 4> DEVICES = {"con", "prn", "aux", "nul"}
 
 bool IsDevice(std::string_view strName)
 {
-    const std::string strStem = ToLower(strName.substr(0, strName.find('.')));
+    const std::string strStem = formats::ToLower(strName.substr(0, strName.find('.')));
     for (const std::string_view strDevice : DEVICES)
     {
         if (strStem == strDevice)
@@ -86,7 +86,7 @@ std::string TextureFileBase(std::string_view strTextureName)
 
 bool CUniqueNames::TryClaim(const std::string& strName)
 {
-    return m_used.insert(ToLower(strName)).second;
+    return m_used.insert(formats::ToLower(strName)).second;
 }
 
 std::string CUniqueNames::Claim(const std::string& strBase)

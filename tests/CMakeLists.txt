@@ -21,6 +21,7 @@ add_executable(amber_tests
   formats/region_test.cpp
   formats/scene_test.cpp
   formats/szdd_test.cpp
+  formats/text_test.cpp
   formats/terrain_test.cpp
   formats/texture_test.cpp
   formats/triangle_model_test.cpp
