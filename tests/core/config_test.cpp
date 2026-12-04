@@ -9,6 +9,7 @@
 
 #include "core/config.hpp"
 #include "support/temporary_folder.hpp"
+#include "toolkit/files.hpp"
 
 #include <doctest/doctest.h>
 
@@ -17,8 +18,8 @@
 
 using amber::tests::CTemporaryFolder;
 using amber::tests::ReadText;
-using amber::tests::ToUtf8;
 using amber::tests::WriteText;
+using amber::toolkit::PathToUtf8;
 
 namespace
 {
@@ -28,7 +29,7 @@ bool LoadText(const CTemporaryFolder& folder, const std::string& strText, amber:
 {
     const std::filesystem::path path = folder.Get() / "amber.toml";
     WriteText(path, strText);
-    return config.Load(ToUtf8(path));
+    return config.Load(PathToUtf8(path));
 }
 
 void CheckDefaults(const amber::CConfig& config)
@@ -48,7 +49,7 @@ TEST_CASE("a missing file is created with the default settings")
     const std::filesystem::path path = folder.Get() / "amber.toml";
 
     amber::CConfig config;
-    CHECK(config.Load(ToUtf8(path)));
+    CHECK(config.Load(PathToUtf8(path)));
     CheckDefaults(config);
     REQUIRE(std::filesystem::exists(path));
     const std::string strText = ReadText(path);
@@ -57,7 +58,7 @@ TEST_CASE("a missing file is created with the default settings")
 
     // The created file loads again without a change.
     amber::CConfig again;
-    CHECK(again.Load(ToUtf8(path)));
+    CHECK(again.Load(PathToUtf8(path)));
     CheckDefaults(again);
 }
 
@@ -125,12 +126,12 @@ TEST_CASE("a path with non-ASCII characters works")
     const std::filesystem::path path = subfolder / "amber.toml";
 
     amber::CConfig created;
-    CHECK(created.Load(ToUtf8(path)));
+    CHECK(created.Load(PathToUtf8(path)));
     CHECK(std::filesystem::exists(path));
 
     WriteText(path, "[window]\nwidth = 800\n");
     amber::CConfig config;
-    CHECK(config.Load(ToUtf8(path)));
+    CHECK(config.Load(PathToUtf8(path)));
     CHECK(config.GetWindowWidth() == 800);
 }
 
@@ -138,6 +139,6 @@ TEST_CASE("a file in a folder which does not exist cannot be created")
 {
     const CTemporaryFolder folder("config_nofolder");
     amber::CConfig config;
-    CHECK_FALSE(config.Load(ToUtf8(folder.Get() / "missing" / "amber.toml")));
+    CHECK_FALSE(config.Load(PathToUtf8(folder.Get() / "missing" / "amber.toml")));
     CheckDefaults(config);
 }

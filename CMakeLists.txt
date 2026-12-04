@@ -67,6 +67,7 @@ add_library(amber_toolkit STATIC
   src/toolkit/files.cpp
   src/toolkit/level.cpp
   src/toolkit/png.cpp
+  src/toolkit/recent_files.cpp
   src/toolkit/textures.cpp)
 
 target_link_libraries(amber_toolkit PUBLIC amber_formats PRIVATE stb)
@@ -154,14 +155,16 @@ if(AMBER_BUILD_TOOLS)
   target_link_libraries(amber_export_obj PRIVATE amber_toolkit)
   amber_set_warnings(amber_export_obj)
 
-  # amber_explorer
+  # amber_explorer [file.grf|file.scn]
   # The graphical tool to look into the files of the game, built with Dear
   # ImGui. It never writes over the original files.
   add_executable(amber_explorer
     tools/amber_explorer/explorer.cpp
     tools/amber_explorer/main.cpp
+    tools/amber_explorer/menu.cpp
     tools/amber_explorer/theme.cpp)
   target_link_libraries(amber_explorer PRIVATE amber_engine imgui)
+  target_compile_definitions(amber_explorer PRIVATE AMBER_VERSION="${PROJECT_VERSION}")
   amber_set_warnings(amber_explorer)
 
   add_executable(amber_scene_check

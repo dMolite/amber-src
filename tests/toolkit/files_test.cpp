@@ -60,6 +60,13 @@ TEST_CASE("files are found whatever the case of their names")
     CHECK_FALSE(amber::toolkit::FindFileIgnoringCase(temporary.Get(), "as-130.spz").has_value());
 }
 
+TEST_CASE("UTF-8 paths keep their characters both ways")
+{
+    const std::string strPath = "Spielstände/Jurassic Park/Größe.grf";
+    CHECK(amber::toolkit::PathToUtf8(amber::toolkit::PathFromUtf8(strPath)) == strPath);
+    CHECK(amber::toolkit::PathToUtf8(amber::toolkit::PathFromUtf8(strPath).filename()) == "Größe.grf");
+}
+
 TEST_CASE("folder of a file without folder is the current one")
 {
     CHECK(amber::toolkit::FolderOf("as.grf") == ".");

@@ -10,13 +10,19 @@
 #include "explorer.hpp"
 
 #include "core/log.hpp"
+#include "menu.hpp"
 #include "render/gl/gl_loader.hpp"
 #include "theme.hpp"
+#include "toolkit/files.hpp"
+#include "toolkit/level.hpp"
 
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl3.h>
+#include <imgui_internal.h>
 
+#include <array>
+#include <cstring>
 #include <utility>
 
 namespace amber::explorer
@@ -30,6 +36,16 @@ constexpr const char* GLSL_VERSION = "#version 460 core";
 // While minimised the loop only waits for events, at most this long.
 constexpr Sint32 MINIMIZED_WAIT_MS = 100;
 
+// The file dialog may read the filters until it reports the choice.
+constexpr std::array<SDL_DialogFileFilter, 2> FILE_FILTERS = {{
+    {"Levels and scenes (*.grf, *.scn)", "grf;scn"},
+    {"All files", "*"},
+}};
+
+// The section of the layout file that holds the recent files.
+constexpr const char* SETTINGS_TYPE = "AmberRecentFiles";
+constexpr const char* SETTINGS_FILE_KEY = "File=";
+
 } // namespace
 
 CExplorer::CExplorer(const CConfig& config, std::string strBaseDirectory)
@@ -42,11 +58,15 @@ CExplorer::~CExplorer()
     Shutdown();
 }
 
-int CExplorer::Run()
+int CExplorer::Run(const std::string& strStartFile)
 {
     if (!Initialize())
     {
         return 1;
+    }
+    if (!strStartFile.empty())
+    {
+        OpenLevel(strStartFile);
     }
     m_bRunning = true;
     while (m_bRunning)
@@ -81,6 +101,7 @@ bool CExplorer::Initialize()
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     m_bImGuiStarted = true;
+    RegisterSettings();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
     io.IniFilename = m_strLayoutFile.c_str();
@@ -149,8 +170,20 @@ void CExplorer::DrawFrame()
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
+    OpenChosenFile();
 
-    DrawTestWindow();
+    SMenuState menu;
+    menu.bLevelOpen = m_level.has_value();
+    menu.pRecentFiles = &m_recentFiles.Get();
+    menu.pShowTestWindow = &m_bShowTestWindow;
+    menu.pShowDemoWindow = &m_bShowDemo;
+    HandleMenu(DrawMainMenuBar(menu));
+    DrawAboutWindow();
+
+    if (m_bShowTestWindow)
+    {
+        DrawTestWindow();
+    }
     if (m_bShowDemo)
     {
         ImGui::ShowDemoWindow(&m_bShowDemo);
@@ -173,14 +206,22 @@ void CExplorer::DrawFrame()
 void CExplorer::DrawTestWindow()
 {
     ImGui::SetNextWindowPos(ImVec2(40.0F, 40.0F), ImGuiCond_FirstUseEver);
-    ImGui::Begin("Render test", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::Begin("Render test", &m_bShowTestWindow, ImGuiWindowFlags_AlwaysAutoResize);
     ImGui::Text("Amber Explorer");
     ImGui::Separator();
     ImGui::Text("Dear ImGui %s", ImGui::GetVersion());
     ImGui::Text("OpenGL %s", reinterpret_cast<const char*>(gl::GetString(GL_VERSION)));
     ImGui::Text("%.1f frames per second (%.2f ms)", static_cast<double>(ImGui::GetIO().Framerate),
                 static_cast<double>(1000.0F / ImGui::GetIO().Framerate));
-    ImGui::Checkbox("Show the Dear ImGui demo", &m_bShowDemo);
+    if (m_level)
+    {
+        ImGui::Text("Open: %s", toolkit::PathToUtf8(toolkit::PathFromUtf8(m_strLevelPath).filename()).c_str());
+        ImGui::Text("%zu entries, %zu names", m_level->GetEntries().size(), m_level->GetNames().size());
+    }
+    else
+    {
+        ImGui::TextColored(palette::TEXT_MUTED, "No file open (File > Open, Ctrl+O)");
+    }
 
     // A few elements in the colours of the theme, until the panels show them.
     ImGui::SeparatorText("Theme");
@@ -211,6 +252,138 @@ void CExplorer::DrawTestWindow()
         ImGui::EndTable();
     }
     ImGui::End();
+}
+
+// The recent files are stored in the layout file of Dear ImGui, in a section
+// of their own:
+//   [AmberRecentFiles][Data]
+//   File=F:\TrespasserCD\as.GRF
+void CExplorer::RegisterSettings()
+{
+    ImGuiSettingsHandler handler;
+    handler.TypeName = SETTINGS_TYPE;
+    handler.TypeHash = ImHashStr(SETTINGS_TYPE);
+    handler.UserData = this;
+    handler.ReadOpenFn = [](ImGuiContext*, ImGuiSettingsHandler* pHandler, const char*) -> void*
+    { return pHandler->UserData; };
+    handler.ReadLineFn = [](ImGuiContext*, ImGuiSettingsHandler* pHandler, void*, const char* szLine)
+    {
+        const std::size_t uKeyLength = std::strlen(SETTINGS_FILE_KEY);
+        if (std::strncmp(szLine, SETTINGS_FILE_KEY, uKeyLength) == 0)
+        {
+            static_cast<CExplorer*>(pHandler->UserData)->m_recentFiles.Append(szLine + uKeyLength);
+        }
+    };
+    handler.WriteAllFn = [](ImGuiContext*, ImGuiSettingsHandler* pHandler, ImGuiTextBuffer* pBuffer)
+    {
+        pBuffer->appendf("[%s][Data]\n", pHandler->TypeName);
+        for (const std::string& strPath : static_cast<CExplorer*>(pHandler->UserData)->m_recentFiles.Get())
+        {
+            pBuffer->appendf("%s%s\n", SETTINGS_FILE_KEY, strPath.c_str());
+        }
+        pBuffer->append("\n");
+    };
+    ImGui::AddSettingsHandler(&handler);
+}
+
+void CExplorer::HandleMenu(const SMenuRequest& request)
+{
+    if (request.bQuit)
+    {
+        m_bRunning = false;
+        return;
+    }
+    if (request.bOpen)
+    {
+        ShowOpenDialog();
+    }
+    if (!request.strRecentFile.empty())
+    {
+        OpenLevel(request.strRecentFile);
+    }
+    if (request.bClose)
+    {
+        CloseLevel();
+    }
+    if (request.bClearRecent)
+    {
+        m_recentFiles.Clear();
+        ImGui::MarkIniSettingsDirty();
+    }
+}
+
+void CExplorer::ShowOpenDialog()
+{
+    // Starts in the folder of the open file, else in the game data folder.
+    std::string strStart = m_config.GetGameDataPath();
+    if (!m_strLevelPath.empty())
+    {
+        strStart = toolkit::PathToUtf8(toolkit::FolderOf(toolkit::PathFromUtf8(m_strLevelPath)));
+    }
+    SDL_ShowOpenFileDialog(&CExplorer::OnFileChosen, this, m_window.GetSdlWindow(), FILE_FILTERS.data(),
+                           static_cast<int>(FILE_FILTERS.size()), strStart.empty() ? nullptr : strStart.c_str(), false);
+}
+
+void CExplorer::OnFileChosen(void* pUserData, const char* const* pFiles, int /*iFilter*/)
+{
+    auto* pExplorer = static_cast<CExplorer*>(pUserData);
+    if (pFiles == nullptr)
+    {
+        LogError("File dialog failed: {}", SDL_GetError());
+        return;
+    }
+    // An empty list means the dialog was cancelled.
+    if (pFiles[0] != nullptr)
+    {
+        const std::lock_guard<std::mutex> lock(pExplorer->m_chosenMutex);
+        pExplorer->m_strChosenFile = pFiles[0];
+    }
+}
+
+void CExplorer::OpenChosenFile()
+{
+    std::string strFile;
+    {
+        const std::lock_guard<std::mutex> lock(m_chosenMutex);
+        strFile.swap(m_strChosenFile);
+    }
+    if (!strFile.empty())
+    {
+        OpenLevel(strFile);
+    }
+}
+
+void CExplorer::OpenLevel(const std::string& strPath)
+{
+    std::string strError;
+    auto level = toolkit::OpenLevel(toolkit::PathFromUtf8(strPath), strError);
+    if (!level)
+    {
+        LogError("Cannot open '{}': {}", strPath, strError);
+        // A file that cannot be opened is no help in the recent list.
+        m_recentFiles.Remove(strPath);
+        ImGui::MarkIniSettingsDirty();
+        return;
+    }
+    m_level = std::move(level);
+    m_strLevelPath = strPath;
+    m_recentFiles.Add(strPath);
+    ImGui::MarkIniSettingsDirty();
+    const std::string strName = toolkit::PathToUtf8(toolkit::PathFromUtf8(strPath).filename());
+    m_window.SetTitle("Amber Explorer - " + strName);
+    LogInfo("Opened '{}': {} entries, {} names", strPath, m_level->GetEntries().size(), m_level->GetNames().size());
+}
+
+void CExplorer::CloseLevel()
+{
+    if (!m_level)
+    {
+        return;
+    }
+    LogInfo("Closed '{}'", m_strLevelPath);
+    m_level.reset();
+    m_strLevelPath.clear();
+    m_window.SetTitle("Amber Explorer");
 }
 
 } // namespace amber::explorer

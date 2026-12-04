@@ -23,6 +23,12 @@ std::filesystem::path PathFromUtf8(std::string_view strPath)
     return {std::u8string(strPath.begin(), strPath.end())};
 }
 
+std::string PathToUtf8(const std::filesystem::path& path)
+{
+    const std::u8string strUtf8 = path.u8string();
+    return {strUtf8.begin(), strUtf8.end()};
+}
+
 std::filesystem::path FolderOf(const std::filesystem::path& file)
 {
     std::filesystem::path folder = file.parent_path();
@@ -52,9 +58,7 @@ std::optional<std::filesystem::path> FindFileIgnoringCase(const std::filesystem:
     std::error_code error;
     for (const auto& entry : std::filesystem::directory_iterator(searched, error))
     {
-        const std::u8string strName = entry.path().filename().u8string();
-        if (formats::EqualsIgnoringCase(std::string_view(reinterpret_cast<const char*>(strName.data()), strName.size()),
-                                        strFileName))
+        if (formats::EqualsIgnoringCase(PathToUtf8(entry.path().filename()), strFileName))
         {
             return entry.path();
         }

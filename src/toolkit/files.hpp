@@ -24,6 +24,9 @@ namespace amber::toolkit
 // A path from UTF-8 text, as SDL and the configuration deliver it.
 std::filesystem::path PathFromUtf8(std::string_view strPath);
 
+// The path as UTF-8 text, the opposite of PathFromUtf8.
+std::string PathToUtf8(const std::filesystem::path& path);
+
 // The folder of a file, "." for a path without one.
 std::filesystem::path FolderOf(const std::filesystem::path& file);
 

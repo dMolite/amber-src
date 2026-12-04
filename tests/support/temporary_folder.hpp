@@ -56,13 +56,6 @@ private:
     std::filesystem::path m_path;
 };
 
-// The path as UTF-8, which is what the engine takes.
-inline std::string ToUtf8(const std::filesystem::path& path)
-{
-    const std::u8string strUtf8 = path.u8string();
-    return std::string(strUtf8.begin(), strUtf8.end());
-}
-
 inline void WriteText(const std::filesystem::path& path, const std::string& strText)
 {
     std::ofstream file(path, std::ios::binary);

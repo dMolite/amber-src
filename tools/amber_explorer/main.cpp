@@ -23,7 +23,8 @@
 namespace amber::explorer
 {
 
-static int RunApplication()
+// strStartFile: a file to open at once, empty for none.
+static int RunApplication(const std::string& strStartFile)
 {
     const std::string strBaseDirectory = GetBaseDirectory();
     InitLogging(strBaseDirectory + "amber_explorer.log");
@@ -39,7 +40,7 @@ static int RunApplication()
     int iResult = 0;
     {
         CExplorer explorer(config, strBaseDirectory);
-        iResult = explorer.Run();
+        iResult = explorer.Run(strStartFile);
     }
     LogInfo("Amber Explorer exiting with code {}", iResult);
     ShutdownLogging();
@@ -48,11 +49,13 @@ static int RunApplication()
 
 } // namespace amber::explorer
 
-int main(int /*iArgumentCount*/, char** /*pArguments*/)
+// amber_explorer [file.grf|file.scn]
+// SDL hands the arguments over as UTF-8 on every system.
+int main(int iArgumentCount, char** pArguments)
 {
     try
     {
-        return amber::explorer::RunApplication();
+        return amber::explorer::RunApplication(iArgumentCount > 1 ? pArguments[1] : "");
     }
     catch (const std::exception& error)
     {

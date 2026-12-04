@@ -9,6 +9,7 @@
 
 #include "core/log.hpp"
 #include "support/temporary_folder.hpp"
+#include "toolkit/files.hpp"
 
 #include <doctest/doctest.h>
 
@@ -16,15 +17,15 @@
 
 using amber::tests::CTemporaryFolder;
 using amber::tests::ReadText;
-using amber::tests::ToUtf8;
 using amber::tests::WriteText;
+using amber::toolkit::PathToUtf8;
 
 TEST_CASE("the log file holds level and text of every message")
 {
     const CTemporaryFolder folder("log_levels");
     const std::filesystem::path path = folder.Get() / "amber.log";
 
-    REQUIRE(amber::InitLogging(ToUtf8(path)));
+    REQUIRE(amber::InitLogging(PathToUtf8(path)));
     amber::LogInfo("started {} times", 3);
     amber::LogWarning("careful with {}", "this");
     amber::LogError("failed: {}", 42);
@@ -43,7 +44,7 @@ TEST_CASE("messages after the shutdown are not written to the file")
     const CTemporaryFolder folder("log_shutdown");
     const std::filesystem::path path = folder.Get() / "amber.log";
 
-    REQUIRE(amber::InitLogging(ToUtf8(path)));
+    REQUIRE(amber::InitLogging(PathToUtf8(path)));
     amber::LogInfo("before");
     amber::ShutdownLogging();
     amber::LogInfo("after");
@@ -59,7 +60,7 @@ TEST_CASE("the log file is emptied at the start")
     const std::filesystem::path path = folder.Get() / "amber.log";
     WriteText(path, "an old line from an earlier run\n");
 
-    REQUIRE(amber::InitLogging(ToUtf8(path)));
+    REQUIRE(amber::InitLogging(PathToUtf8(path)));
     amber::LogInfo("new line");
     amber::ShutdownLogging();
 
@@ -72,11 +73,11 @@ TEST_CASE("a log file which cannot be opened is reported and logging goes on")
 {
     const CTemporaryFolder folder("log_failure");
     // The folder does not exist.
-    CHECK_FALSE(amber::InitLogging(ToUtf8(folder.Get() / "missing" / "amber.log")));
+    CHECK_FALSE(amber::InitLogging(PathToUtf8(folder.Get() / "missing" / "amber.log")));
     amber::ShutdownLogging();
 
     // The folder itself is no file.
-    CHECK_FALSE(amber::InitLogging(ToUtf8(folder.Get())));
+    CHECK_FALSE(amber::InitLogging(PathToUtf8(folder.Get())));
     amber::LogInfo("still works");
     amber::ShutdownLogging();
 }
@@ -88,7 +89,7 @@ TEST_CASE("a path with non-ASCII characters works")
     std::filesystem::create_directories(subfolder);
     const std::filesystem::path path = subfolder / "amber.log";
 
-    REQUIRE(amber::InitLogging(ToUtf8(path)));
+    REQUIRE(amber::InitLogging(PathToUtf8(path)));
     amber::LogInfo("grüße");
     amber::ShutdownLogging();
     CHECK(ReadText(path).find("[INFO]") != std::string::npos);

@@ -1,0 +1,45 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    menu.hpp
+ * Purpose: The main menu of the explorer and the windows it opens directly
+ *          (About). The menu only reports what was chosen; the explorer acts.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#pragma once
+
+#include <string>
+#include <vector>
+
+namespace amber::explorer
+{
+
+// What the menu shows.
+struct SMenuState
+{
+    bool bLevelOpen = false;
+    const std::vector<std::string>* pRecentFiles = nullptr;
+    // Windows that the View menu switches on and off.
+    bool* pShowTestWindow = nullptr;
+    bool* pShowDemoWindow = nullptr;
+};
+
+// What the user chose in this frame, by menu or keyboard shortcut.
+struct SMenuRequest
+{
+    bool bOpen = false;
+    bool bClose = false;
+    bool bQuit = false;
+    bool bClearRecent = false;
+    // A file of the recent list, empty if none was chosen.
+    std::string strRecentFile;
+};
+
+SMenuRequest DrawMainMenuBar(const SMenuState& state);
+
+// The About window, shown while it is open. DrawMainMenuBar opens it.
+void DrawAboutWindow();
+
+} // namespace amber::explorer

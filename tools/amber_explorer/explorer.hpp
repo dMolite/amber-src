@@ -11,12 +11,18 @@
 #pragma once
 
 #include "core/config.hpp"
+#include "formats/container.hpp"
 #include "platform/window.hpp"
+#include "toolkit/recent_files.hpp"
 
+#include <mutex>
+#include <optional>
 #include <string>
 
 namespace amber::explorer
 {
+
+struct SMenuRequest;
 
 class CExplorer
 {
@@ -31,15 +37,27 @@ public:
     CExplorer(CExplorer&&) = delete;
     CExplorer& operator=(CExplorer&&) = delete;
 
-    // Runs until the window is closed. Returns the exit code of the program.
-    int Run();
+    // Runs until the window is closed. strStartFile (UTF-8, may be empty) is
+    // opened first. Returns the exit code of the program.
+    int Run(const std::string& strStartFile);
 
 private:
     bool Initialize();
+    void RegisterSettings();
     void Shutdown();
     void ProcessEvents();
     void DrawFrame();
     void DrawTestWindow();
+    void HandleMenu(const SMenuRequest& request);
+
+    // Shows the file dialog of the system; the choice arrives later through
+    // OnFileChosen, possibly on another thread.
+    void ShowOpenDialog();
+    static void OnFileChosen(void* pUserData, const char* const* pFiles, int iFilter);
+    void OpenChosenFile();
+
+    void OpenLevel(const std::string& strPath);
+    void CloseLevel();
 
     const CConfig& m_config;
     CWindow m_window;
@@ -48,7 +66,17 @@ private:
     bool m_bSdlStarted = false;
     bool m_bImGuiStarted = false;
     bool m_bRunning = false;
+    bool m_bShowTestWindow = true;
     bool m_bShowDemo = false;
+
+    toolkit::CRecentFiles m_recentFiles;
+    std::optional<formats::CContainer> m_level;
+    // UTF-8 path of the open level, empty if none is open.
+    std::string m_strLevelPath;
+
+    // Filled by OnFileChosen, emptied by the frame loop.
+    std::mutex m_chosenMutex;
+    std::string m_strChosenFile;
 };
 
 } // namespace amber::explorer

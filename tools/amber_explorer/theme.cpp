@@ -20,7 +20,7 @@ namespace
 {
 
 // Size of the interface text in pixels at 100 %.
-constexpr float FONT_SIZE = 16.0F;
+constexpr float FONT_SIZE = 18.0F;
 
 // Fonts of the systems, the first one found is used. No font file is part of the
 // project.
