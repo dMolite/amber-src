@@ -9,10 +9,10 @@
  *****************************************************************************/
 
 #include "formats/container.hpp"
-#include "formats/png_write.hpp"
 #include "formats/texture.hpp"
 #include "support/byte_builder.hpp"
 #include "toolkit/level.hpp"
+#include "toolkit/png.hpp"
 #include "toolkit/textures.hpp"
 
 #include <doctest/doctest.h>
@@ -160,6 +160,6 @@ TEST_CASE("texture PNG starts with the last row of the game")
     image.uHeight = 2;
     const std::vector<std::uint8_t> vecBottomUp = {1, 2, 3, 4, 5, 6, 7, 8};
     const std::vector<std::uint8_t> vecTopDown = {5, 6, 7, 8, 1, 2, 3, 4};
-    CHECK(toolkit::TextureToPng(image, vecBottomUp) == formats::BuildPng(1, 2, vecTopDown));
+    CHECK(toolkit::TextureToPng(image, vecBottomUp) == toolkit::BuildPng(1, 2, vecTopDown));
     CHECK_FALSE(toolkit::TextureToPng(image, std::vector<std::uint8_t>(4)).has_value());
 }

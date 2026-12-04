@@ -12,10 +12,10 @@
 #include "toolkit/textures.hpp"
 
 #include "formats/material.hpp"
-#include "formats/png_write.hpp"
 #include "formats/value_table.hpp"
 #include "toolkit/file_names.hpp"
 #include "toolkit/files.hpp"
+#include "toolkit/png.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -221,7 +221,7 @@ std::optional<std::vector<std::uint8_t>> TextureToPng(const formats::SImage& ima
         const auto itRow = vecPixels.begin() + static_cast<std::ptrdiff_t>((uRow - 1) * uRowBytes);
         vecTopDown.insert(vecTopDown.end(), itRow, itRow + static_cast<std::ptrdiff_t>(uRowBytes));
     }
-    return formats::BuildPng(image.uWidth, image.uHeight, vecTopDown);
+    return BuildPng(image.uWidth, image.uHeight, vecTopDown);
 }
 
 } // namespace amber::toolkit

@@ -46,7 +46,6 @@ add_library(amber_formats STATIC
   src/formats/material.cpp
   src/formats/obj_export.cpp
   src/formats/object.cpp
-  src/formats/png_write.cpp
   src/formats/region.cpp
   src/formats/scene.cpp
   src/formats/szdd.cpp
@@ -61,15 +60,17 @@ amber_set_warnings(amber_formats)
 
 # The work on the files of the game that the tools, the viewer and the explorer
 # share: opening levels, reading their objects, naming textures, writing files.
-# Plain C++ like amber_formats, without SDL or OpenGL.
+# Plain C++ like amber_formats, without SDL or OpenGL. PNG files are written
+# by stb_image_write.
 add_library(amber_toolkit STATIC
   src/toolkit/file_names.cpp
   src/toolkit/files.cpp
   src/toolkit/level.cpp
+  src/toolkit/png.cpp
   src/toolkit/text.cpp
   src/toolkit/textures.cpp)
 
-target_link_libraries(amber_toolkit PUBLIC amber_formats)
+target_link_libraries(amber_toolkit PUBLIC amber_formats PRIVATE stb)
 amber_set_warnings(amber_toolkit)
 
 # Everything except the entry point, shared by the game, the tools and the tests.

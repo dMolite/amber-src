@@ -16,7 +16,6 @@ add_executable(amber_tests
   formats/material_test.cpp
   formats/obj_export_test.cpp
   formats/object_test.cpp
-  formats/png_write_test.cpp
   formats/region_test.cpp
   formats/scene_test.cpp
   formats/szdd_test.cpp
@@ -32,11 +31,13 @@ add_executable(amber_tests
   toolkit/file_names_test.cpp
   toolkit/files_test.cpp
   toolkit/level_test.cpp
+  toolkit/png_test.cpp
   viewer/picking_test.cpp
   viewer/terrain_surface_test.cpp)
 
 target_include_directories(amber_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(amber_tests PRIVATE amber_engine doctest::doctest)
+# stb_image reads the written PNG files back.
+target_link_libraries(amber_tests PRIVATE amber_engine doctest::doctest stb)
 amber_set_warnings(amber_tests)
 
 # Next to SDL3.dll.

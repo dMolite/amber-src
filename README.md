@@ -35,7 +35,7 @@ experienced again.
 
 [SDL3](https://libsdl.org), OpenGL 4.6, [Jolt Physics](https://github.com/jrouwe/JoltPhysics),
 [toml++](https://github.com/marzer/tomlplusplus) and
-[stb_truetype](https://github.com/nothings/stb). Built with C++20 and CMake.
+[stb_truetype and stb_image_write](https://github.com/nothings/stb). Built with C++20 and CMake.
 Dependencies are fetched at configure time and are not part of this repository.
 
 ## Status
