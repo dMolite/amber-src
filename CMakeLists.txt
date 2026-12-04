@@ -44,6 +44,7 @@ add_library(amber_formats STATIC
   src/formats/geometry.cpp
   src/formats/mapping.cpp
   src/formats/material.cpp
+  src/formats/png_write.cpp
   src/formats/region.cpp
   src/formats/scene.cpp
   src/formats/szdd.cpp
@@ -119,6 +120,14 @@ if(AMBER_BUILD_TOOLS)
     tools/extract.cpp)
   target_link_libraries(amber_extract PRIVATE amber_formats)
   amber_set_warnings(amber_extract)
+
+  # amber_export_textures <file.grf> [--write <directory> [--force]]
+  # Writes the textures of a level as PNG files, from the .pid and .spz files
+  # next to it. Textures that a material names get that name.
+  add_executable(amber_export_textures
+    tools/export_textures.cpp)
+  target_link_libraries(amber_export_textures PRIVATE amber_formats)
+  amber_set_warnings(amber_export_textures)
 
   add_executable(amber_scene_check
     tools/scene_check.cpp)

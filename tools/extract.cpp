@@ -12,6 +12,7 @@
 
 #include "formats/container.hpp"
 #include "formats/szdd.hpp"
+#include "output_files.hpp"
 #include "read_file.hpp"
 
 #include <cctype>
@@ -21,10 +22,8 @@
 #include <cstring>
 #include <exception>
 #include <filesystem>
-#include <fstream>
 #include <span>
 #include <string>
-#include <system_error>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -48,53 +47,6 @@ static void PrintUsage()
                          "  They only appear in names.txt, the pixels are in the .pid and .spz files.\n"
                          "  The directory must not exist or must be empty, otherwise nothing is written.\n"
                          "  --force writes into it anyway and overwrites files of the same name.\n");
-}
-
-// Reports the file on stderr if it cannot be written completely.
-static bool WriteFile(const std::filesystem::path& path, std::span<const std::uint8_t> data)
-{
-    std::ofstream file(path, std::ios::binary | std::ios::trunc);
-    file.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
-    file.close();
-    if (!file)
-    {
-        std::fprintf(stderr, "Cannot write '%s', the directory may be incomplete\n", path.string().c_str());
-        return false;
-    }
-    return true;
-}
-
-// Makes a name usable as a file name on Windows and Linux. Characters that are
-// not allowed become '_', a leading dot is dropped (no hidden files), trailing
-// dots and spaces are dropped, and names of Windows devices are changed.
-static std::string MakeSafeName(const std::string& strName)
-{
-    std::string strSafe;
-    for (const char c : strName)
-    {
-        const bool bBad = static_cast<unsigned char>(c) < 0x20 || std::strchr("<>:\"/\\|?*", c) != nullptr;
-        strSafe += bBad ? '_' : c;
-    }
-    const std::size_t uFirst = strSafe.find_first_not_of('.');
-    const std::size_t uLast = strSafe.find_last_not_of(". ");
-    strSafe = uFirst == std::string::npos || uLast == std::string::npos || uFirst > uLast
-                  ? std::string()
-                  : strSafe.substr(uFirst, uLast - uFirst + 1);
-    constexpr std::size_t MAX_LENGTH = 100;
-    if (strSafe.size() > MAX_LENGTH)
-    {
-        strSafe.resize(MAX_LENGTH);
-    }
-
-    std::string strStem = strSafe.substr(0, strSafe.find('.'));
-    for (char& c : strStem)
-    {
-        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-    }
-    const bool bDevice = strStem == "CON" || strStem == "PRN" || strStem == "AUX" || strStem == "NUL" ||
-                         ((strStem.starts_with("COM") || strStem.starts_with("LPT")) && strStem.size() == 4 &&
-                          strStem[3] >= '1' && strStem[3] <= '9');
-    return bDevice ? "_" + strSafe : strSafe;
 }
 
 // One file name for every entry, in the order of the directory:
@@ -127,17 +79,17 @@ static std::vector<std::string> MakeFileNames(const formats::CContainer& contain
         std::string strBase;
         if (uType == uObject)
         {
-            strOwner = MakeSafeName(strKeyName);
+            strOwner = tools::MakeSafeName(strKeyName);
             strBase = strOwner + ".object";
         }
         else if ((uType == uGeometry || uType == uMapping || uType == uMaterial) && !strOwner.empty())
         {
-            strBase = strOwner + "." + MakeSafeName(strKeyName);
+            strBase = strOwner + "." + tools::MakeSafeName(strKeyName);
         }
         else
         {
             strOwner.clear();
-            strBase = MakeSafeName(strKeyName);
+            strBase = tools::MakeSafeName(strKeyName);
         }
         if (strBase.empty())
         {
@@ -166,16 +118,13 @@ static std::vector<std::string> MakeFileNames(const formats::CContainer& contain
 static bool WriteAll(const formats::CContainer& container, std::span<const std::uint8_t> unpacked,
                      const std::filesystem::path& directory)
 {
-    std::error_code error;
-    std::filesystem::create_directories(directory / "blocks", error);
-    if (error)
+    if (!tools::CreateDirectories(directory / "blocks"))
     {
-        std::fprintf(stderr, "Cannot create '%s': %s\n", directory.string().c_str(), error.message().c_str());
         return false;
     }
     // The first failure ends the run, so that a full disk or a read-only
     // directory gives one message and not thousands.
-    if (!WriteFile(directory / "container.bin", unpacked))
+    if (!tools::WriteFile(directory / "container.bin", unpacked))
     {
         return false;
     }
@@ -187,7 +136,7 @@ static bool WriteAll(const formats::CContainer& container, std::span<const std::
         std::snprintf(szLine, sizeof(szLine), "%08X\t%u\t", name.uKey, name.uUnknown8);
         strNames += szLine + name.strName + "\n";
     }
-    if (!WriteFile(directory / "names.txt", {reinterpret_cast<const std::uint8_t*>(strNames.data()), strNames.size()}))
+    if (!tools::WriteText(directory / "names.txt", strNames))
     {
         return false;
     }
@@ -203,43 +152,13 @@ static bool WriteAll(const formats::CContainer& container, std::span<const std::
         std::snprintf(szLine, sizeof(szLine), "%zu\t%04X\t%08X\t%u\t", uIndex, entry.uType & 0xFFFFU, entry.uKey,
                       entry.uSize);
         strBlocks += szLine + vecFiles[uIndex] + "\n";
-        if (!WriteFile(directory / "blocks" / vecFiles[uIndex], container.GetData(entry)))
+        if (!tools::WriteFile(directory / "blocks" / vecFiles[uIndex], container.GetData(entry)))
         {
             return false;
         }
         ++uIndex;
     }
-    return WriteFile(directory / "blocks.txt",
-                     {reinterpret_cast<const std::uint8_t*>(strBlocks.data()), strBlocks.size()});
-}
-
-// True if the path can receive the files: it does not exist, is an empty
-// directory, or (only with bForce) a directory with content. Says why not in
-// strReason.
-static bool IsUsableTarget(const std::filesystem::path& path, bool bForce, std::string& strReason)
-{
-    std::error_code error;
-    if (!std::filesystem::exists(path, error))
-    {
-        return true;
-    }
-    if (!std::filesystem::is_directory(path, error))
-    {
-        strReason = "exists and is not a directory";
-        return false;
-    }
-    const bool bEmpty = std::filesystem::is_empty(path, error);
-    if (error)
-    {
-        strReason = "cannot be read: " + error.message();
-        return false;
-    }
-    if (!bEmpty && !bForce)
-    {
-        strReason = "is not empty (--force writes into it anyway)";
-        return false;
-    }
-    return true;
+    return tools::WriteText(directory / "blocks.txt", strBlocks);
 }
 
 static int Run(const char* szPath, const char* szWriteTo, bool bForce)
@@ -247,7 +166,7 @@ static int Run(const char* szPath, const char* szWriteTo, bool bForce)
     if (szWriteTo != nullptr)
     {
         std::string strReason;
-        if (!IsUsableTarget(std::filesystem::path(szWriteTo), bForce, strReason))
+        if (!tools::IsUsableTarget(std::filesystem::path(szWriteTo), bForce, strReason))
         {
             std::fprintf(stderr, "'%s' %s, nothing written.\n", szWriteTo, strReason.c_str());
             return 1;
