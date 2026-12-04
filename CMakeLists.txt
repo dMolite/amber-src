@@ -157,7 +157,7 @@ if(AMBER_BUILD_TOOLS)
 
   # amber_explorer [file.grf|file.scn]
   # The graphical tool to look into the files of the game, built with Dear
-  # ImGui. It never writes over the original files.
+  # ImGui. It writes files only when the user asks for it.
   add_executable(amber_explorer
     tools/amber_explorer/explorer.cpp
     tools/amber_explorer/layout.cpp

@@ -20,7 +20,7 @@ namespace amber::explorer
 namespace
 {
 
-constexpr const char* ABOUT_POPUP = "About Amber Explorer";
+constexpr const char* ABOUT_POPUP = "About";
 
 // The name of the file, the whole path is shown as tooltip.
 void DrawRecentFiles(const SMenuState& state, SMenuRequest& request)
@@ -90,7 +90,7 @@ bool DrawHelpMenu()
     bool bAbout = false;
     if (ImGui::BeginMenu("Help"))
     {
-        bAbout = ImGui::MenuItem("About Amber Explorer");
+        bAbout = ImGui::MenuItem("About");
         ImGui::EndMenu();
     }
     return bAbout;
@@ -134,7 +134,8 @@ void DrawAboutWindow()
     ImGui::TextUnformatted("Part of Amber Render, licensed under GPL-3.0-or-later.");
     ImGui::Spacing();
     ImGui::TextColored(palette::TEXT_MUTED, "No game data is included. The explorer reads the files of your");
-    ImGui::TextColored(palette::TEXT_MUTED, "own copy of the game and never writes over them. Files you");
+    ImGui::TextColored(palette::TEXT_MUTED, "own copy of the game. It only writes files when you tell it to;");
+    ImGui::TextColored(palette::TEXT_MUTED, "keep a backup before you save over original files. Files you");
     ImGui::TextColored(palette::TEXT_MUTED, "export from it are for your own use only.");
     ImGui::Spacing();
     ImGui::TextColored(palette::TEXT_DISABLED, "Dear ImGui %s (MIT)", ImGui::GetVersion());
