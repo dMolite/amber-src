@@ -34,8 +34,9 @@ experienced again.
 ## Technology
 
 [SDL3](https://libsdl.org), OpenGL 4.6, [Jolt Physics](https://github.com/jrouwe/JoltPhysics),
-[toml++](https://github.com/marzer/tomlplusplus) and
-[stb_truetype and stb_image_write](https://github.com/nothings/stb). Built with C++20 and CMake.
+[toml++](https://github.com/marzer/tomlplusplus),
+[stb_truetype and stb_image_write](https://github.com/nothings/stb) and, for the explorer,
+[Dear ImGui](https://github.com/ocornut/imgui). Built with C++20 and CMake.
 Dependencies are fetched at configure time and are not part of this repository.
 
 ## Status

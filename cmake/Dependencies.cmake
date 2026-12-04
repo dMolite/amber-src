@@ -69,3 +69,27 @@ endif()
 # SYSTEM: the compilers do not warn about code inside the stb headers.
 add_library(stb INTERFACE)
 target_include_directories(stb SYSTEM INTERFACE "${stb_SOURCE_DIR}")
+
+# --- Dear ImGui (only for the Amber Explorer) -------------------------------
+# The docking branch: the users arrange the panels of the explorer themselves.
+# ImGui has no CMake project; the library is built here from its core and the
+# SDL3 and OpenGL 3 backends.
+if(AMBER_BUILD_TOOLS)
+  FetchContent_Declare(imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG        v1.93.1-docking
+    GIT_SHALLOW    TRUE)
+  FetchContent_MakeAvailable(imgui)
+
+  add_library(imgui STATIC
+    "${imgui_SOURCE_DIR}/imgui.cpp"
+    "${imgui_SOURCE_DIR}/imgui_demo.cpp"
+    "${imgui_SOURCE_DIR}/imgui_draw.cpp"
+    "${imgui_SOURCE_DIR}/imgui_tables.cpp"
+    "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
+    "${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp"
+    "${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp")
+  # SYSTEM: the compilers and clang-tidy do not report findings inside ImGui.
+  target_include_directories(imgui SYSTEM PUBLIC "${imgui_SOURCE_DIR}" "${imgui_SOURCE_DIR}/backends")
+  target_link_libraries(imgui PUBLIC SDL3::SDL3)
+endif()

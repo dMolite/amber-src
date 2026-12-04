@@ -153,6 +153,14 @@ if(AMBER_BUILD_TOOLS)
   target_link_libraries(amber_export_obj PRIVATE amber_toolkit)
   amber_set_warnings(amber_export_obj)
 
+  # amber_explorer
+  # The graphical tool to look into the files of the game, built with Dear
+  # ImGui. It never writes over the original files.
+  add_executable(amber_explorer
+    tools/amber_explorer/main.cpp)
+  target_link_libraries(amber_explorer PRIVATE amber_engine imgui)
+  amber_set_warnings(amber_explorer)
+
   add_executable(amber_scene_check
     tools/scene_check.cpp)
   target_link_libraries(amber_scene_check PRIVATE amber_toolkit)
