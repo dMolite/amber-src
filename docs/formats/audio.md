@@ -48,7 +48,8 @@ stand in the game files), one to `plastic crate small` and three to sounds
 without a name. The values are mostly between 0.25 and 2. They differ by kind of
 creature and of sound, for example 0.25 for `trex-bite-01`, 0.3 for
 `trex-roar-01` and 1.75 for `rapt-roar-02`. They do not follow loudness, length
-(correlation -0.08) or pitch of the sound.
+(correlation -0.08) or pitch of the sound. The footsteps of creatures, for example
+`trex-foot-dirt`, have no value.
 
 The level files hold property sets of the class `AI Command` whose names start
 with `Vocal`, such as `VocalTrexBite`. They name 141 sounds in `A00`, `A01` and
@@ -67,38 +68,59 @@ The level files give volumes of sounds in the same range, in properties such as
 
 ## Sound ID
 
-Many IDs are the CRC32 (as in zlib) of a name in lower case. Names for 961 of the
+Many IDs are the CRC32 (as in zlib) of a name in lower case. Names for 1012 of the
 1248 different IDs are known:
 
 | Archive       | IDs with a name |
 |---------------|-----------------|
 | `ambient.tpa` | 137 of 159      |
-| `Effects.tpa` | 434 of 628      |
+| `Effects.tpa` | 446 of 628      |
 | `Menu.tpa`    | 0 of 16         |
-| `Stream.tpa`  | 394 of 455      |
+| `Stream.tpa`  | 433 of 455      |
 
 687 of these names stand in the game files, nearly all as text values of the value
-table, see [valuetable.md](valuetable.md). The other 274 were found by completing
+table, see [valuetable.md](valuetable.md). The other 325 were found by completing
 the patterns of the known names and comparing the CRC32. By the number of names
-tried, single ones of them may be chance matches: a name of a contact sound found
-this way for a spoken line was recognised by listening and is not counted. Two of
-the names, `plastic crate metal` and `wood hard metal`, are supported by the
-sound material table: the records which use these sounds are pairs of such
-materials with metal. The same ID may occur in more than one archive.
+tried, single ones of them may be chance matches. A name found this way for a
+contact sound belonged to a spoken line; it was recognised by listening and
+replaced by the name `vc h98 - a180`. Two of the names, `plastic crate metal` and
+`wood hard metal`, are supported by the sound material table: the records which
+use these sounds are pairs of such materials with metal. The names of the
+speech and tutorial sounds below are supported by their texts. The same ID may
+occur in more than one archive.
 
-| Pattern                        | Example                      | Sounds                       |
-|--------------------------------|------------------------------|------------------------------|
-| `va<n>`                        | `va128`                      | speech, see below            |
-| `vh<n>`                        | `vh146`                      | speech, see below            |
-| `anne<action><n>`              | `anneusegun2`                | remarks of the player figure |
-| `anneammonumeral<n><letter>`   | `anneammonumeral1a`          | spoken numbers               |
-| `<creature>-<action>-<n>`      | `trex-call-01`               | creatures                    |
-| `amb-<place>-<letter><n>`      | `amb-pv-a01`                 | surroundings                 |
-| `music - <name> #<n>`          | `music - trex encounter #3`  | music                        |
-| `<material> <letter>`          | `metal pinging a`            | contact sounds               |
+| Pattern                            | Example                       | Sounds                       |
+|------------------------------------|-------------------------------|------------------------------|
+| `va<n>`                            | `va128`                       | speech, see below            |
+| `vh<n>`                            | `vh146`                       | speech, see below            |
+| `vc h<n> - a<m>`, `vc a<m> - h<n>` | `vc h98 - a180`               | speech of both, see below    |
+| `anne<kind><n>`                    | `anneusegun2`, `annecaution1` | remarks of the player figure |
+| `anneammonumeral<n><letter>`       | `anneammonumeral1a`           | spoken numbers               |
+| `tutorial-<action>`                | `tutorial-pickup`             | hints, silent with a text    |
+| `<creature>-<action>-<n>`          | `trex-call-01`                | creatures                    |
+| `<creature>-foot-<terrain>`        | `trex-foot-dirt`              | footsteps                    |
+| `amb-<place>-<letter><n>`          | `amb-pv-a01`                  | surroundings                 |
+| `music - <name> #<n>`              | `music - trex encounter #3`   | music                        |
+| `<material> <letter>`              | `metal pinging a`             | contact sounds               |
+| `<material> <material>`            | `plastic crate metal`         | contact sounds of a pair     |
 
 Names of the forms `va<n>` (164) and `vh<n>` (153) all belong to sounds of
-`Stream.tpa` with text data.
+`Stream.tpa` with text data. So do 6 of the 7 names `vc h<n> - a<m>` and
+`vc a<m> - h<n>`; the 7th has no text. In the 5 cases where both parts exist as sounds of their own,
+the lines of the `vc` sound are exactly those of `vh<n>` followed by those of
+`va<m>`, or the other way round as the name says. What `vc` stands for is not
+known.
+
+The kinds of `anne<kind><n>` are `caution`, `dinoflee`, `dinokill`, `dinoshoot`,
+`fear`, `general`, `idle`, `effort` and a few more. Sounds with the same kind
+have numbered lines of the same sort: those of `annecaution` are `Listen` and
+`Watch the corners`, those of `annedinoflee` are `Gone` and `Scared it off.` The
+10 names `tutorial-<action>` belong to sounds which are silent (0.5 s, all samples
+0) and only carry a text such as `To pick up an item...`.
+
+The ID `F0A07BD9` is silent in `Effects.tpa`, `Stream.tpa` and `ambient.tpa`
+(0.75 s, 11025 Hz, mono, all samples 0) and the sound of 1 s with two channels
+in `Menu.tpa`. Its name is not known.
 
 Interpretation, not confirmed: `v` stands for voice, `a` for Anne, the player
 figure, and `h` for John Hammond, followed by a number. In samples of the texts
@@ -202,7 +224,11 @@ samples, 1 to 2049. It is cut short (all divisions rounded down):
 | 2        | `8 + 8 * ((r - 2) / 8)`      |
 
 So the codes of the last 1 or 2 samples (two channels: 1 to 8) are not stored.
-What the game plays in their place is not known.
+What the game plays in their place is not known. Of the 891 compressed sounds with
+one channel, 445 lack 1 sample and 446 lack 2. That is 0.1 ms at most. These
+sounds end close to silence, as the uncompressed ones do: the last sample is below
+2 % of the root mean square of the sound in 78 % of them (86 % of the uncompressed
+sounds), so the loss is not audible.
 
 ### Text data
 
@@ -218,9 +244,12 @@ Present when the header is longer than 36 bytes.
 The sizes are given in bytes. The texts are spoken sentences.
 
 Interpretation: the texts are subtitles. The integer of a line (3 to 43) is the
-time from the start of the line to the start of the next one, in units of about
-0.22 s. Evidence:
+time from the start of the line to the start of the next one, in units of 0.21 s
+to 0.22 s. Evidence:
 
+- the integer grows with the length of its text (correlation 0.80 over 975
+  lines) but varies much: for texts of up to 9 characters it is 3 to 28, so it is
+  not computed from the text,
 - the sum over a block grows with the length of the sound (correlation 0.93),
 - in blocks with several lines, the pauses of the speech were compared with the
   sums of the preceding integers (289 line breaks). Speech starts again after the
@@ -229,11 +258,20 @@ time from the start of the line to the start of the next one, in units of about
 - in three sounds the starts of the spoken lines were noted by listening. In 11
   clearly audible starts, the start divided by the sum of the preceding integers
   is 0.20 s to 0.22 s; the best common unit is 0.217 s, and no start differs from
-  it by more than 0.3 s.
+  it by more than 0.3 s,
+- a line fit of the ends of the pauses on the sums gives 0.208 s (offset -0.02 s;
+  168 of the 289 breaks, the others lie far off).
 
 The exact unit is not known. When the game shows the lines was not observed; it
-may show them before they are spoken. The integer after the last line is 0 in 235
-of the 478 blocks; otherwise it looks arbitrary.
+may show them before they are spoken. The sum of all integers of a block times
+0.217 s is 1.2 times the length of the sound (median), so the last line seems to
+stay longer than it is spoken.
+
+The 4 bytes after the last line are 0 in 235 of the 478 blocks. In the other 243
+they have 242 different values, 189 of them with all four bytes set, such as
+`33 00 0b 00` after `One`. About half of the blocks of every group (`va`, `vh`,
+`anne...`, the unnamed ones) have them, regardless of length or number of lines.
+Interpretation: these bytes are no value but memory which was never cleared.
 
 ## Sound material table
 
@@ -252,7 +290,11 @@ pair of **sound materials** and names up to three sounds.
 
 A sound material is the CRC32 (as in zlib) of a name in lower case. 81 of the 84
 different numbers are the text of a property `SoundMaterial` of the level files,
-for example `Metal Soft` or `Terrain - Grass`. Every pair occurs once.
+for example `Metal Soft` or `Terrain - Grass`. A further one is the CRC32 of
+`bullet`, found by trying words: its 72 records pair it with almost every other
+material. Two numbers have no name: `64205f14` (4 records, with `anne-body`,
+`cattle prod`, `bullet` and itself) and `e3c52b3b` (3 records, with `anne-foot`,
+`terrain - wood loose` and `metal resonate 2`). Every pair occurs once.
 
 The lowest 7 bits of the flags are 1 or 2: slot 0, or the slots 0 and 1, are
 used. Bit 7 (`0x80`) says that slot 2 is used. Every used slot names a sound of
@@ -281,6 +323,9 @@ the same archive. An unused slot has the ID 0; its values are meaningless.
 - The slot 2 is used in 160 records, mostly of a terrain and an object. It has 12
   different sounds of 0.75 to 2.6 s, none of them with a known name; one of
   them is the silent sound.
+- None of the 9 values which vary follows the loudness, the length or the peak of
+  the sound of its slot (correlations between -0.11 and 0.16 over 4604 slots of
+  sounds with one channel).
 - Six of the slot 2 sounds, which 148 of these records use, were checked by
   listening. Five sound like something scraping or being pushed, or like metal
   which moves, clatters or creaks; for one of the five this was heard with some
@@ -398,8 +443,8 @@ All 2598 table records have the flags, the zero and the slot IDs as described.
 
 ## Open questions
 
-- The samples whose codes are not stored.
 - Meaning of the first float of a directory entry.
-- Names of the other sound IDs.
-- Meaning of the values of the table, and of the three numbers without a name.
-- Exact unit of the integer of a text line, and the integer after the last line.
+- Names of the other 236 sound IDs, among them all 16 of `Menu.tpa`, and of the
+  two sound materials without a name.
+- Meaning of the values of the table.
+- Exact unit of the integer of a text line.
