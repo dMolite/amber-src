@@ -12,6 +12,7 @@
 
 #include "core/config.hpp"
 #include "formats/container.hpp"
+#include "layout.hpp"
 #include "platform/window.hpp"
 #include "toolkit/recent_files.hpp"
 
@@ -47,6 +48,9 @@ private:
     void Shutdown();
     void ProcessEvents();
     void DrawFrame();
+    void DrawPanels();
+    void DrawEntriesPanel();
+    void DrawStartPanel();
     void DrawTestWindow();
     void HandleMenu(const SMenuRequest& request);
 
@@ -66,8 +70,9 @@ private:
     bool m_bSdlStarted = false;
     bool m_bImGuiStarted = false;
     bool m_bRunning = false;
-    bool m_bShowTestWindow = true;
-    bool m_bShowDemo = false;
+    SPanelVisibility m_panels;
+    // Set by the View menu, the dock space builds the default layout again.
+    bool m_bResetLayout = false;
 
     toolkit::CRecentFiles m_recentFiles;
     std::optional<formats::CContainer> m_level;

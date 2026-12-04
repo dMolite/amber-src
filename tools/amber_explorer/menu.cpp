@@ -64,14 +64,22 @@ void DrawFileMenu(const SMenuState& state, SMenuRequest& request)
     ImGui::EndMenu();
 }
 
-void DrawViewMenu(const SMenuState& state)
+void DrawViewMenu(const SMenuState& state, SMenuRequest& request)
 {
     if (!ImGui::BeginMenu("View"))
     {
         return;
     }
-    ImGui::MenuItem("Render Test", nullptr, state.pShowTestWindow);
-    ImGui::MenuItem("Dear ImGui Demo", nullptr, state.pShowDemoWindow);
+    SPanelVisibility& panels = *state.pPanels;
+    ImGui::MenuItem(panel::ENTRIES, nullptr, &panels.bEntries);
+    ImGui::MenuItem(panel::START, nullptr, &panels.bStart);
+    ImGui::MenuItem(panel::PROPERTIES, nullptr, &panels.bProperties);
+    ImGui::MenuItem(panel::LOG, nullptr, &panels.bLog);
+    ImGui::Separator();
+    request.bResetLayout |= ImGui::MenuItem("Reset Layout");
+    ImGui::Separator();
+    ImGui::MenuItem("Render Test", nullptr, &panels.bRenderTest);
+    ImGui::MenuItem("Dear ImGui Demo", nullptr, &panels.bDemo);
     ImGui::EndMenu();
 }
 
@@ -102,7 +110,7 @@ SMenuRequest DrawMainMenuBar(const SMenuState& state)
     if (ImGui::BeginMainMenuBar())
     {
         DrawFileMenu(state, request);
-        DrawViewMenu(state);
+        DrawViewMenu(state, request);
         bAbout = DrawHelpMenu();
         ImGui::EndMainMenuBar();
     }

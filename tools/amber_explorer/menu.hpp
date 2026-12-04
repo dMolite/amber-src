@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include "layout.hpp"
+
 #include <string>
 #include <vector>
 
@@ -21,9 +23,8 @@ struct SMenuState
 {
     bool bLevelOpen = false;
     const std::vector<std::string>* pRecentFiles = nullptr;
-    // Windows that the View menu switches on and off.
-    bool* pShowTestWindow = nullptr;
-    bool* pShowDemoWindow = nullptr;
+    // The panels that the View menu switches on and off.
+    SPanelVisibility* pPanels = nullptr;
 };
 
 // What the user chose in this frame, by menu or keyboard shortcut.
@@ -33,6 +34,7 @@ struct SMenuRequest
     bool bClose = false;
     bool bQuit = false;
     bool bClearRecent = false;
+    bool bResetLayout = false;
     // A file of the recent list, empty if none was chosen.
     std::string strRecentFile;
 };

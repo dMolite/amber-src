@@ -175,19 +175,13 @@ void CExplorer::DrawFrame()
     SMenuState menu;
     menu.bLevelOpen = m_level.has_value();
     menu.pRecentFiles = &m_recentFiles.Get();
-    menu.pShowTestWindow = &m_bShowTestWindow;
-    menu.pShowDemoWindow = &m_bShowDemo;
+    menu.pPanels = &m_panels;
     HandleMenu(DrawMainMenuBar(menu));
+    // After the menu bar, so that the dock space starts below it.
+    DrawDockSpace(m_bResetLayout);
+    m_bResetLayout = false;
+    DrawPanels();
     DrawAboutWindow();
-
-    if (m_bShowTestWindow)
-    {
-        DrawTestWindow();
-    }
-    if (m_bShowDemo)
-    {
-        ImGui::ShowDemoWindow(&m_bShowDemo);
-    }
 
     ImGui::Render();
     int iWidth = 0;
@@ -201,12 +195,84 @@ void CExplorer::DrawFrame()
     m_window.SwapBuffers();
 }
 
-// Shows that the window, OpenGL and Dear ImGui work together. The panels of the
-// explorer replace it.
+void CExplorer::DrawPanels()
+{
+    if (m_panels.bEntries)
+    {
+        DrawEntriesPanel();
+    }
+    if (m_panels.bStart)
+    {
+        DrawStartPanel();
+    }
+    if (m_panels.bProperties)
+    {
+        if (ImGui::Begin(panel::PROPERTIES, &m_panels.bProperties))
+        {
+            ImGui::TextColored(palette::TEXT_MUTED, "No entry selected");
+        }
+        ImGui::End();
+    }
+    if (m_panels.bLog)
+    {
+        if (ImGui::Begin(panel::LOG, &m_panels.bLog))
+        {
+            ImGui::TextColored(palette::TEXT_MUTED, "No messages");
+        }
+        ImGui::End();
+    }
+    if (m_panels.bRenderTest)
+    {
+        DrawTestWindow();
+    }
+    if (m_panels.bDemo)
+    {
+        ImGui::ShowDemoWindow(&m_panels.bDemo);
+    }
+}
+
+void CExplorer::DrawEntriesPanel()
+{
+    if (ImGui::Begin(panel::ENTRIES, &m_panels.bEntries))
+    {
+        if (m_level)
+        {
+            ImGui::TextUnformatted(toolkit::PathToUtf8(toolkit::PathFromUtf8(m_strLevelPath).filename()).c_str());
+            ImGui::TextColored(palette::TEXT_MUTED, "%zu entries, %zu names", m_level->GetEntries().size(),
+                               m_level->GetNames().size());
+        }
+        else
+        {
+            ImGui::TextColored(palette::TEXT_MUTED, "No file open");
+        }
+    }
+    ImGui::End();
+}
+
+// The first tab in the middle. The views of the entries open beside it.
+void CExplorer::DrawStartPanel()
+{
+    if (ImGui::Begin(panel::START, &m_panels.bStart))
+    {
+        ImGui::TextColored(palette::AMBER, "Amber Explorer");
+        ImGui::TextUnformatted("Looks into the levels and scenes of Trespasser.");
+        ImGui::Spacing();
+        if (ImGui::Button("Open..."))
+        {
+            ShowOpenDialog();
+        }
+        ImGui::SameLine();
+        ImGui::TextColored(palette::TEXT_MUTED, "a .grf or .scn file (Ctrl+O)");
+    }
+    ImGui::End();
+}
+
+// Shows that the window, OpenGL and Dear ImGui work together, and a few
+// elements in the colours of the theme.
 void CExplorer::DrawTestWindow()
 {
     ImGui::SetNextWindowPos(ImVec2(40.0F, 40.0F), ImGuiCond_FirstUseEver);
-    ImGui::Begin("Render test", &m_bShowTestWindow, ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::Begin("Render test", &m_panels.bRenderTest, ImGuiWindowFlags_AlwaysAutoResize);
     ImGui::Text("Amber Explorer");
     ImGui::Separator();
     ImGui::Text("Dear ImGui %s", ImGui::GetVersion());
@@ -223,7 +289,7 @@ void CExplorer::DrawTestWindow()
         ImGui::TextColored(palette::TEXT_MUTED, "No file open (File > Open, Ctrl+O)");
     }
 
-    // A few elements in the colours of the theme, until the panels show them.
+    // Elements in the colours of the theme.
     ImGui::SeparatorText("Theme");
     ImGui::TextColored(palette::AMBER, "Amber");
     ImGui::SameLine();
@@ -309,6 +375,16 @@ void CExplorer::HandleMenu(const SMenuRequest& request)
     {
         m_recentFiles.Clear();
         ImGui::MarkIniSettingsDirty();
+    }
+    if (request.bResetLayout)
+    {
+        // Closed panels come back, at their default place.
+        const SPanelVisibility defaults;
+        m_panels.bEntries = defaults.bEntries;
+        m_panels.bStart = defaults.bStart;
+        m_panels.bProperties = defaults.bProperties;
+        m_panels.bLog = defaults.bLog;
+        m_bResetLayout = true;
     }
 }
 

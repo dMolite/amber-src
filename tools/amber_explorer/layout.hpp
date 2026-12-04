@@ -1,0 +1,43 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    layout.hpp
+ * Purpose: The panels of the explorer and their default arrangement: the list
+ *          of entries on the left, the views as tabs in the middle, the
+ *          properties on the right and the log at the bottom. The user may
+ *          move, dock and stack the panels; Dear ImGui keeps that layout.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#pragma once
+
+namespace amber::explorer
+{
+
+// Window names of the panels. Dear ImGui stores the layout by these names, so
+// they must not change.
+namespace panel
+{
+constexpr const char* ENTRIES = "Entries";
+constexpr const char* START = "Start";
+constexpr const char* PROPERTIES = "Properties";
+constexpr const char* LOG = "Log";
+} // namespace panel
+
+// Which panels are shown. The View menu switches them.
+struct SPanelVisibility
+{
+    bool bEntries = true;
+    bool bStart = true;
+    bool bProperties = true;
+    bool bLog = true;
+    bool bRenderTest = false;
+    bool bDemo = false;
+};
+
+// Covers the main window below the menu with the dock space. Builds the
+// default arrangement when bReset is set or when the layout file holds none.
+void DrawDockSpace(bool bReset);
+
+} // namespace amber::explorer

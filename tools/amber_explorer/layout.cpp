@@ -1,0 +1,65 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    layout.cpp
+ * Purpose: Dock space and default arrangement of the panels, see layout.hpp.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#include "layout.hpp"
+
+#include <imgui.h>
+#include <imgui_internal.h>
+
+namespace amber::explorer
+{
+
+namespace
+{
+
+constexpr const char* DOCK_SPACE_NAME = "AmberDockSpace";
+
+// Shares of the window the side panels take at first.
+constexpr float LEFT_SHARE = 0.22F;
+constexpr float RIGHT_SHARE = 0.26F;
+constexpr float BOTTOM_SHARE = 0.25F;
+
+// The entries and the properties run the full height, the log lies below the
+// views in the middle.
+void BuildDefaultLayout(ImGuiID dockSpaceId, const ImGuiViewport& viewport)
+{
+    ImGui::DockBuilderRemoveNode(dockSpaceId);
+    ImGui::DockBuilderAddNode(dockSpaceId, ImGuiDockNodeFlags_DockSpace);
+    ImGui::DockBuilderSetNodeSize(dockSpaceId, viewport.WorkSize);
+
+    ImGuiID center = dockSpaceId;
+    const ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, LEFT_SHARE, nullptr, &center);
+    // The right share is taken from what the left panel leaves.
+    const ImGuiID right =
+        ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, RIGHT_SHARE / (1.0F - LEFT_SHARE), nullptr, &center);
+    const ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, BOTTOM_SHARE, nullptr, &center);
+
+    ImGui::DockBuilderDockWindow(panel::ENTRIES, left);
+    ImGui::DockBuilderDockWindow(panel::START, center);
+    ImGui::DockBuilderDockWindow(panel::PROPERTIES, right);
+    ImGui::DockBuilderDockWindow(panel::LOG, bottom);
+    ImGui::DockBuilderFinish(dockSpaceId);
+}
+
+} // namespace
+
+void DrawDockSpace(bool bReset)
+{
+    const ImGuiViewport* pViewport = ImGui::GetMainViewport();
+    const ImGuiID dockSpaceId = ImHashStr(DOCK_SPACE_NAME);
+    if (bReset || ImGui::DockBuilderGetNode(dockSpaceId) == nullptr)
+    {
+        BuildDefaultLayout(dockSpaceId, *pViewport);
+    }
+    // Each tab has its own close button; the one of the whole area would be a
+    // second one beside it.
+    ImGui::DockSpaceOverViewport(dockSpaceId, pViewport, ImGuiDockNodeFlags_NoCloseButton);
+}
+
+} // namespace amber::explorer
