@@ -11,6 +11,7 @@
 
 #include "core/log.hpp"
 #include "render/gl/gl_loader.hpp"
+#include "theme.hpp"
 
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
@@ -90,6 +91,17 @@ bool CExplorer::Initialize()
         return false;
     }
     LogInfo("Dear ImGui {}", ImGui::GetVersion());
+
+    const float flScale = SDL_GetWindowDisplayScale(m_window.GetSdlWindow());
+    ApplyTheme(flScale > 0.0F ? flScale : 1.0F);
+    if (const char* szFont = LoadInterfaceFont())
+    {
+        LogInfo("Interface font: {}", szFont);
+    }
+    else
+    {
+        LogWarning("No interface font found, using the built-in font of Dear ImGui");
+    }
     return true;
 }
 
@@ -149,7 +161,8 @@ void CExplorer::DrawFrame()
     int iHeight = 0;
     m_window.GetPixelSize(iWidth, iHeight);
     gl::Viewport(0, 0, iWidth, iHeight);
-    gl::ClearColor(0.08F, 0.07F, 0.06F, 1.0F);
+    const ImVec4& background = palette::WOOD_DEEP;
+    gl::ClearColor(background.x, background.y, background.z, 1.0F);
     gl::Clear(GL_COLOR_BUFFER_BIT);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     m_window.SwapBuffers();
@@ -160,7 +173,7 @@ void CExplorer::DrawFrame()
 void CExplorer::DrawTestWindow()
 {
     ImGui::SetNextWindowPos(ImVec2(40.0F, 40.0F), ImGuiCond_FirstUseEver);
-    ImGui::Begin("Render test");
+    ImGui::Begin("Render test", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
     ImGui::Text("Amber Explorer");
     ImGui::Separator();
     ImGui::Text("Dear ImGui %s", ImGui::GetVersion());
@@ -168,6 +181,35 @@ void CExplorer::DrawTestWindow()
     ImGui::Text("%.1f frames per second (%.2f ms)", static_cast<double>(ImGui::GetIO().Framerate),
                 static_cast<double>(1000.0F / ImGui::GetIO().Framerate));
     ImGui::Checkbox("Show the Dear ImGui demo", &m_bShowDemo);
+
+    // A few elements in the colours of the theme, until the panels show them.
+    ImGui::SeparatorText("Theme");
+    ImGui::TextColored(palette::AMBER, "Amber");
+    ImGui::SameLine();
+    ImGui::TextColored(palette::TEXT_MUTED, "muted");
+    ImGui::SameLine();
+    ImGui::TextColored(palette::RUST_LIGHT, "warning");
+    ImGui::Button("Button");
+    ImGui::SameLine();
+    ImGui::Selectable("Selected entry", true, ImGuiSelectableFlags_None, ImVec2(160.0F, 0.0F));
+    if (ImGui::BeginTable("sample", 3, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
+    {
+        ImGui::TableSetupColumn("ID");
+        ImGui::TableSetupColumn("Type");
+        ImGui::TableSetupColumn("Name");
+        ImGui::TableHeadersRow();
+        for (const char* szName : {"SMayanHead-00", "TrnPlacement-00", "Pbarrett50cal-00"})
+        {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted("80000002");
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted("object");
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(szName);
+        }
+        ImGui::EndTable();
+    }
     ImGui::End();
 }
 

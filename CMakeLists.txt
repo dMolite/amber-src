@@ -159,7 +159,8 @@ if(AMBER_BUILD_TOOLS)
   # ImGui. It never writes over the original files.
   add_executable(amber_explorer
     tools/amber_explorer/explorer.cpp
-    tools/amber_explorer/main.cpp)
+    tools/amber_explorer/main.cpp
+    tools/amber_explorer/theme.cpp)
   target_link_libraries(amber_explorer PRIVATE amber_engine imgui)
   amber_set_warnings(amber_explorer)
 
