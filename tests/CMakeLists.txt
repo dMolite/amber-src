@@ -11,6 +11,7 @@
 add_executable(amber_tests
   core/config_test.cpp
   core/frame_timer_test.cpp
+  core/log_history_test.cpp
   core/log_test.cpp
   formats/container_test.cpp
   formats/geometry_test.cpp

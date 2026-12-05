@@ -11,11 +11,13 @@
 
 #include "core/config.hpp"
 #include "core/log.hpp"
+#include "core/log_history.hpp"
 #include "explorer.hpp"
 #include "platform/paths.hpp"
 
 #include <SDL3/SDL_main.h>
 
+#include <cstddef>
 #include <cstdio>
 #include <exception>
 #include <string>
@@ -23,11 +25,17 @@
 namespace amber::explorer
 {
 
+// Messages the Log panel keeps; the log file holds all.
+constexpr std::size_t LOG_HISTORY_SIZE = 5000;
+
 // strStartFile: a file to open at once, empty for none.
 static int RunApplication(const std::string& strStartFile)
 {
+    // The Log panel also shows the messages from before the window opens.
+    CLogHistory logHistory(LOG_HISTORY_SIZE);
     const std::string strBaseDirectory = GetBaseDirectory();
     InitLogging(strBaseDirectory + "amber_explorer.log");
+    SetLogHistory(&logHistory);
     LogInfo("Amber Explorer starting");
 
     // The same settings as the game: window size, V-Sync, game data folder.
@@ -39,7 +47,7 @@ static int RunApplication(const std::string& strStartFile)
 
     int iResult = 0;
     {
-        CExplorer explorer(config, strBaseDirectory);
+        CExplorer explorer(config, strBaseDirectory, logHistory);
         iResult = explorer.Run(strStartFile);
     }
     LogInfo("Amber Explorer exiting with code {}", iResult);

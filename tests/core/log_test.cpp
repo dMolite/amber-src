@@ -2,12 +2,14 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    log_test.cpp
- * Purpose: Tests of the log file: levels, texts, truncation and failure.
+ * Purpose: Tests of the log file (levels, texts, truncation, failure) and of
+ *          passing the messages to a CLogHistory.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
 #include "core/log.hpp"
+#include "core/log_history.hpp"
 #include "support/temporary_folder.hpp"
 #include "toolkit/files.hpp"
 
@@ -80,6 +82,57 @@ TEST_CASE("a log file which cannot be opened is reported and logging goes on")
     CHECK_FALSE(amber::InitLogging(PathToUtf8(folder.Get())));
     amber::LogInfo("still works");
     amber::ShutdownLogging();
+}
+
+TEST_CASE("the level names match the log file")
+{
+    CHECK(std::string(amber::LogLevelName(amber::ELogLevel::LEVEL_DEBUG)) == "DEBUG");
+    CHECK(std::string(amber::LogLevelName(amber::ELogLevel::LEVEL_INFO)) == "INFO");
+    CHECK(std::string(amber::LogLevelName(amber::ELogLevel::LEVEL_WARNING)) == "WARNING");
+    CHECK(std::string(amber::LogLevelName(amber::ELogLevel::LEVEL_ERROR)) == "ERROR");
+}
+
+TEST_CASE("a log line holds time, level and text")
+{
+    CHECK(amber::FormatLogLine(965, amber::ELogLevel::LEVEL_INFO, "Opened") == "     965 ms [INFO] Opened\n");
+    CHECK(amber::FormatLogLine(123456789, amber::ELogLevel::LEVEL_ERROR, "") == "123456789 ms [ERROR] \n");
+}
+
+TEST_CASE("the history receives the messages until the shutdown")
+{
+    const CTemporaryFolder folder("log_history");
+    amber::CLogHistory history(10);
+
+    REQUIRE(amber::InitLogging(PathToUtf8(folder.Get() / "amber.log")));
+    amber::SetLogHistory(&history);
+    amber::LogWarning("careful with {}", "this");
+    amber::LogError("failed: {}", 42);
+    amber::ShutdownLogging();
+    amber::LogInfo("after");
+
+    history.Update();
+    REQUIRE(history.Get().size() == 2);
+    CHECK(history.Get()[0].eLevel == amber::ELogLevel::LEVEL_WARNING);
+    CHECK(history.Get()[0].strText == "careful with this");
+    CHECK(history.Get()[1].eLevel == amber::ELogLevel::LEVEL_ERROR);
+    CHECK(history.Get()[1].strText == "failed: 42");
+    CHECK(history.Get()[0].iMilliseconds <= history.Get()[1].iMilliseconds);
+}
+
+TEST_CASE("the history receives the messages also without a log file")
+{
+    const CTemporaryFolder folder("log_history_no_file");
+    amber::CLogHistory history(10);
+
+    // The folder itself is no file.
+    CHECK_FALSE(amber::InitLogging(PathToUtf8(folder.Get())));
+    amber::SetLogHistory(&history);
+    amber::LogInfo("still shown");
+    amber::ShutdownLogging();
+
+    history.Update();
+    REQUIRE(history.Get().size() == 1);
+    CHECK(history.Get()[0].strText == "still shown");
 }
 
 TEST_CASE("a path with non-ASCII characters works")

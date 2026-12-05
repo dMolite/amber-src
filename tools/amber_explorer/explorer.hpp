@@ -13,6 +13,7 @@
 #include "core/config.hpp"
 #include "formats/container.hpp"
 #include "layout.hpp"
+#include "log_panel.hpp"
 #include "platform/window.hpp"
 #include "toolkit/recent_files.hpp"
 
@@ -29,8 +30,9 @@ class CExplorer
 {
 public:
     // strBaseDirectory is the folder for the layout file, with trailing
-    // separator or empty for the working directory.
-    CExplorer(const CConfig& config, std::string strBaseDirectory);
+    // separator or empty for the working directory. logHistory receives the
+    // log messages and is shown in the Log panel.
+    CExplorer(const CConfig& config, std::string strBaseDirectory, CLogHistory& logHistory);
     ~CExplorer();
 
     CExplorer(const CExplorer&) = delete;
@@ -71,6 +73,7 @@ private:
     bool m_bImGuiStarted = false;
     bool m_bRunning = false;
     SPanelVisibility m_panels;
+    CLogPanel m_logPanel;
     // Set by the View menu, the dock space builds the default layout again.
     bool m_bResetLayout = false;
 

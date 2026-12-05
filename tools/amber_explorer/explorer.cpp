@@ -48,8 +48,8 @@ constexpr const char* SETTINGS_FILE_KEY = "File=";
 
 } // namespace
 
-CExplorer::CExplorer(const CConfig& config, std::string strBaseDirectory)
-    : m_config(config), m_strLayoutFile(std::move(strBaseDirectory) + "amber_explorer.ini")
+CExplorer::CExplorer(const CConfig& config, std::string strBaseDirectory, CLogHistory& logHistory)
+    : m_config(config), m_strLayoutFile(std::move(strBaseDirectory) + "amber_explorer.ini"), m_logPanel(logHistory)
 {
 }
 
@@ -213,13 +213,10 @@ void CExplorer::DrawPanels()
         }
         ImGui::End();
     }
+    m_logPanel.Update();
     if (m_panels.bLog)
     {
-        if (ImGui::Begin(panel::LOG, &m_panels.bLog))
-        {
-            ImGui::TextColored(palette::TEXT_MUTED, "No messages");
-        }
-        ImGui::End();
+        m_logPanel.Draw(panel::LOG, &m_panels.bLog);
     }
     if (m_panels.bRenderTest)
     {

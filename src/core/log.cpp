@@ -9,9 +9,13 @@
 
 #include "core/log.hpp"
 
+#include "core/log_history.hpp"
+
 #include <SDL3/SDL.h>
 
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 
 namespace amber
 {
@@ -20,6 +24,8 @@ namespace
 {
 
 SDL_IOStream* g_pLogFile = nullptr;
+// Set and read on different threads.
+std::atomic<CLogHistory*> g_pHistory = nullptr;
 // Own clock for the timestamps, because SDL_Quit resets SDL_GetTicks.
 std::chrono::steady_clock::time_point g_startTime;
 
@@ -39,19 +45,20 @@ SDL_LogPriority ToSdlPriority(ELogLevel eLevel)
     return SDL_LOG_PRIORITY_INFO;
 }
 
-const char* PriorityName(SDL_LogPriority ePriority)
+// Messages of SDL itself use all priorities of SDL.
+ELogLevel FromSdlPriority(SDL_LogPriority ePriority)
 {
     switch (ePriority)
     {
         case SDL_LOG_PRIORITY_WARN:
-            return "WARNING";
+            return ELogLevel::LEVEL_WARNING;
         case SDL_LOG_PRIORITY_ERROR:
         case SDL_LOG_PRIORITY_CRITICAL:
-            return "ERROR";
+            return ELogLevel::LEVEL_ERROR;
         case SDL_LOG_PRIORITY_INFO:
-            return "INFO";
+            return ELogLevel::LEVEL_INFO;
         default:
-            return "DEBUG";
+            return ELogLevel::LEVEL_DEBUG;
     }
 }
 
@@ -59,19 +66,45 @@ const char* PriorityName(SDL_LogPriority ePriority)
 // SDL serialises calls to the output function, no extra locking needed.
 void SDLCALL LogOutput(void* /*pUserData*/, int iCategory, SDL_LogPriority ePriority, const char* szMessage)
 {
+    const ELogLevel eLevel = FromSdlPriority(ePriority);
+    const std::int64_t iMilliseconds =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - g_startTime).count();
     if (g_pLogFile != nullptr)
     {
-        const auto elapsed =
-            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - g_startTime);
-        SDL_IOprintf(g_pLogFile, "%8lld ms [%s] %s\n", static_cast<long long>(elapsed.count()), PriorityName(ePriority),
-                     szMessage);
+        const std::string strLine = FormatLogLine(iMilliseconds, eLevel, szMessage);
+        SDL_WriteIO(g_pLogFile, strLine.data(), strLine.size());
         // Flush every line so the log is complete even after a crash.
         SDL_FlushIO(g_pLogFile);
+    }
+    if (CLogHistory* pHistory = g_pHistory.load())
+    {
+        pHistory->Add({iMilliseconds, eLevel, szMessage});
     }
     SDL_GetDefaultLogOutputFunction()(nullptr, iCategory, ePriority, szMessage);
 }
 
 } // namespace
+
+const char* LogLevelName(ELogLevel eLevel)
+{
+    switch (eLevel)
+    {
+        case ELogLevel::LEVEL_DEBUG:
+            return "DEBUG";
+        case ELogLevel::LEVEL_INFO:
+            return "INFO";
+        case ELogLevel::LEVEL_WARNING:
+            return "WARNING";
+        case ELogLevel::LEVEL_ERROR:
+            return "ERROR";
+    }
+    return "INFO";
+}
+
+std::string FormatLogLine(std::int64_t iMilliseconds, ELogLevel eLevel, std::string_view strText)
+{
+    return std::format("{:>8} ms [{}] {}\n", iMilliseconds, LogLevelName(eLevel), strText);
+}
 
 bool InitLogging(const std::string& strPath)
 {
@@ -80,19 +113,25 @@ bool InitLogging(const std::string& strPath)
 #endif
 
     g_startTime = std::chrono::steady_clock::now();
+    // Also without a file, so that the history receives the messages.
+    SDL_SetLogOutputFunction(LogOutput, nullptr);
     g_pLogFile = SDL_IOFromFile(strPath.c_str(), "w");
     if (g_pLogFile == nullptr)
     {
         LogWarning("Cannot open log file '{}': {}", strPath, SDL_GetError());
         return false;
     }
-
-    SDL_SetLogOutputFunction(LogOutput, nullptr);
     return true;
+}
+
+void SetLogHistory(CLogHistory* pHistory)
+{
+    g_pHistory.store(pHistory);
 }
 
 void ShutdownLogging()
 {
+    g_pHistory.store(nullptr);
     SDL_SetLogOutputFunction(SDL_GetDefaultLogOutputFunction(), nullptr);
     if (g_pLogFile != nullptr)
     {
