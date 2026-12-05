@@ -55,9 +55,20 @@ constexpr ImVec4 TEXT_DISABLED = FromRgb(0x7C705C);
 // content scale of the display (1 at 100 %).
 void ApplyTheme(float flScale);
 
-// Loads the font of the interface from the system, if one of the expected
-// files is there; otherwise the built-in font of Dear ImGui stays. Returns the
-// file that was loaded, or nullptr.
-const char* LoadInterfaceFont();
+// A font loaded from the system: its file and the font, both nullptr when none
+// of the expected files is there.
+struct SFont
+{
+    const char* szPath = nullptr;
+    ImFont* pFont = nullptr;
+};
+
+// Loads the font of the interface. The first font loaded is the default; when
+// none is found the built-in font of Dear ImGui stays.
+SFont LoadInterfaceFont();
+
+// Loads a font with one width for every character, for the hex view. Call it
+// after LoadInterfaceFont, so that it does not become the default.
+SFont LoadMonospaceFont();
 
 } // namespace amber::explorer

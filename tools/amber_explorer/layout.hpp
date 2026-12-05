@@ -21,6 +21,7 @@ namespace panel
 {
 constexpr const char* ENTRIES = "Entries";
 constexpr const char* START = "Start";
+constexpr const char* HEX = "Hex";
 constexpr const char* PROPERTIES = "Properties";
 constexpr const char* LOG = "Log";
 } // namespace panel
@@ -30,6 +31,7 @@ struct SPanelVisibility
 {
     bool bEntries = true;
     bool bStart = true;
+    bool bHex = true;
     bool bProperties = true;
     bool bLog = true;
     bool bRenderTest = false;
@@ -39,5 +41,10 @@ struct SPanelVisibility
 // Covers the main window below the menu with the dock space. Builds the
 // default arrangement when bReset is set or when the layout file holds none.
 void DrawDockSpace(bool bReset);
+
+// Call before Begin of a panel: when the layout file does not know the panel
+// yet (it came with a later version), it joins szPanel as a tab instead of
+// floating. Does nothing once the panel has a place.
+void DockNextBeside(const char* szPanel);
 
 } // namespace amber::explorer

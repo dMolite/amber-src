@@ -11,6 +11,7 @@
 
 #include <array>
 #include <filesystem>
+#include <span>
 #include <system_error>
 
 namespace amber::explorer
@@ -30,6 +31,32 @@ constexpr std::array<const char*, 4> INTERFACE_FONTS = {
     "/usr/share/fonts/TTF/DejaVuSans.ttf",
     "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
 };
+
+// Fonts with one width for every character, for the hex view.
+constexpr std::array<const char*, 4> MONOSPACE_FONTS = {
+    "C:/Windows/Fonts/consola.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+    "/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono.ttf",
+};
+
+// Adds the first of the fonts that exists to the atlas.
+SFont LoadFirstFont(std::span<const char* const> fonts)
+{
+    for (const char* szPath : fonts)
+    {
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(szPath, error))
+        {
+            continue;
+        }
+        if (ImFont* pFont = ImGui::GetIO().Fonts->AddFontFromFileTTF(szPath, FONT_SIZE))
+        {
+            return {szPath, pFont};
+        }
+    }
+    return {};
+}
 
 void SetColours(ImGuiStyle& style)
 {
@@ -147,18 +174,14 @@ void ApplyTheme(float flScale)
     style.FontScaleDpi = flScale;
 }
 
-const char* LoadInterfaceFont()
+SFont LoadInterfaceFont()
 {
-    for (const char* szPath : INTERFACE_FONTS)
-    {
-        std::error_code error;
-        if (std::filesystem::is_regular_file(szPath, error) &&
-            ImGui::GetIO().Fonts->AddFontFromFileTTF(szPath, FONT_SIZE) != nullptr)
-        {
-            return szPath;
-        }
-    }
-    return nullptr;
+    return LoadFirstFont(INTERFACE_FONTS);
+}
+
+SFont LoadMonospaceFont()
+{
+    return LoadFirstFont(MONOSPACE_FONTS);
 }
 
 } // namespace amber::explorer

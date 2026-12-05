@@ -13,6 +13,7 @@
 #include "core/config.hpp"
 #include "entries_panel.hpp"
 #include "formats/container.hpp"
+#include "hex_panel.hpp"
 #include "layout.hpp"
 #include "log_panel.hpp"
 #include "platform/window.hpp"
@@ -74,6 +75,7 @@ private:
     bool m_bRunning = false;
     SPanelVisibility m_panels;
     CEntriesPanel m_entriesPanel;
+    CHexPanel m_hexPanel;
     CLogPanel m_logPanel;
     // Set by the View menu, the dock space builds the default layout again.
     bool m_bResetLayout = false;

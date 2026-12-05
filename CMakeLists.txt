@@ -117,6 +117,7 @@ add_library(amber_toolkit STATIC
   src/toolkit/entry_list.cpp
   src/toolkit/file_names.cpp
   src/toolkit/files.cpp
+  src/toolkit/hex_dump.cpp
   src/toolkit/level.cpp
   src/toolkit/png.cpp
   src/toolkit/recent_files.cpp
@@ -214,6 +215,7 @@ if(AMBER_BUILD_TOOLS)
   add_executable(amber_explorer
     tools/amber_explorer/entries_panel.cpp
     tools/amber_explorer/explorer.cpp
+    tools/amber_explorer/hex_panel.cpp
     tools/amber_explorer/layout.cpp
     tools/amber_explorer/log_panel.cpp
     tools/amber_explorer/main.cpp

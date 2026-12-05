@@ -44,6 +44,7 @@ void BuildDefaultLayout(ImGuiID dockSpaceId, const ImGuiViewport& viewport)
 
     ImGui::DockBuilderDockWindow(panel::ENTRIES, left);
     ImGui::DockBuilderDockWindow(panel::START, center);
+    ImGui::DockBuilderDockWindow(panel::HEX, center);
     ImGui::DockBuilderDockWindow(panel::PROPERTIES, right);
     ImGui::DockBuilderDockWindow(panel::LOG, bottom);
     ImGui::DockBuilderFinish(dockSpaceId);
@@ -63,6 +64,15 @@ void DrawDockSpace(bool bReset)
     // Each tab has its own close button; the one of the whole area would be a
     // second one beside it.
     ImGui::DockSpaceOverViewport(dockSpaceId, pViewport, ImGuiDockNodeFlags_NoCloseButton);
+}
+
+void DockNextBeside(const char* szPanel)
+{
+    const ImGuiWindow* pPanel = ImGui::FindWindowByName(szPanel);
+    if (pPanel != nullptr && pPanel->DockId != 0)
+    {
+        ImGui::SetNextWindowDockID(pPanel->DockId, ImGuiCond_FirstUseEver);
+    }
 }
 
 } // namespace amber::explorer

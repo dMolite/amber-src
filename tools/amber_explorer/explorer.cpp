@@ -117,13 +117,24 @@ bool CExplorer::Initialize()
     const float flScale = SDL_GetWindowDisplayScale(m_window.GetSdlWindow());
     ApplyTheme(flScale > 0.0F ? flScale : 1.0F);
     LogDebug("Display scale {:.2f}, layout file '{}'", flScale, m_strLayoutFile);
-    if (const char* szFont = LoadInterfaceFont())
+    if (const SFont font = LoadInterfaceFont(); font.pFont != nullptr)
     {
-        LogInfo("Interface font: {}", szFont);
+        LogInfo("Interface font: {}", font.szPath);
     }
     else
     {
+        // Added first, so that it stays the default before the monospace font.
+        ImGui::GetIO().Fonts->AddFontDefault();
         LogWarning("No interface font found, using the built-in font of Dear ImGui");
+    }
+    if (const SFont font = LoadMonospaceFont(); font.pFont != nullptr)
+    {
+        m_hexPanel.SetFont(font.pFont);
+        LogInfo("Monospace font: {}", font.szPath);
+    }
+    else
+    {
+        LogWarning("No monospace font found, the hex view uses the interface font");
     }
     return true;
 }
@@ -206,6 +217,11 @@ void CExplorer::DrawPanels()
     if (m_panels.bStart)
     {
         DrawStartPanel();
+    }
+    if (m_panels.bHex)
+    {
+        DockNextBeside(panel::START);
+        m_hexPanel.Draw(panel::HEX, &m_panels.bHex, m_level ? &*m_level : nullptr, m_entriesPanel.GetSelected());
     }
     if (m_panels.bProperties)
     {
@@ -370,6 +386,7 @@ void CExplorer::HandleMenu(const SMenuRequest& request)
         const SPanelVisibility defaults;
         m_panels.bEntries = defaults.bEntries;
         m_panels.bStart = defaults.bStart;
+        m_panels.bHex = defaults.bHex;
         m_panels.bProperties = defaults.bProperties;
         m_panels.bLog = defaults.bLog;
         m_bResetLayout = true;

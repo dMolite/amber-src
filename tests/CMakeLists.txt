@@ -37,6 +37,7 @@ add_executable(amber_tests
   toolkit/entry_list_test.cpp
   toolkit/file_names_test.cpp
   toolkit/files_test.cpp
+  toolkit/hex_dump_test.cpp
   toolkit/level_test.cpp
   toolkit/png_test.cpp
   toolkit/recent_files_test.cpp
