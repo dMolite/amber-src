@@ -22,8 +22,11 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_internal.h>
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstring>
+#include <filesystem>
 #include <utility>
 
 namespace amber::explorer
@@ -43,6 +46,34 @@ constexpr std::array<SDL_DialogFileFilter, 2> FILE_FILTERS = {{
     {"All files", "*"},
 }};
 
+// The picture of the Start panel, beside the program (copied there by CMake),
+// and its size on the screen at 100 %.
+constexpr const char* START_PICTURE = "resources/amber-explorer.png";
+constexpr float START_PICTURE_SIZE = 160.0F;
+
+// The steps on the Start panel: a word and what it means.
+constexpr std::array<std::array<const char*, 2>, 3> START_STEPS = {{
+    {"Uncover", "open a .grf or .scn level"},
+    {"Catalogue", "search and sort its specimens"},
+    {"Examine", "read bytes and fields under the lens"},
+}};
+
+// Moves the cursor so that an item of this width is centred in the window.
+void CentreNext(float flWidth)
+{
+    const float flFree = ImGui::GetContentRegionAvail().x - flWidth;
+    if (flFree > 0.0F)
+    {
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (flFree * 0.5F));
+    }
+}
+
+void CentredText(const ImVec4& colour, const char* szText)
+{
+    CentreNext(ImGui::CalcTextSize(szText).x);
+    ImGui::TextColored(colour, "%s", szText);
+}
+
 // The section of the layout file that holds the recent files.
 constexpr const char* SETTINGS_TYPE = "AmberRecentFiles";
 constexpr const char* SETTINGS_FILE_KEY = "File=";
@@ -50,7 +81,8 @@ constexpr const char* SETTINGS_FILE_KEY = "File=";
 } // namespace
 
 CExplorer::CExplorer(const CConfig& config, std::string strBaseDirectory, CLogHistory& logHistory)
-    : m_config(config), m_strLayoutFile(std::move(strBaseDirectory) + "amber_explorer.ini"), m_logPanel(logHistory)
+    : m_config(config), m_strBaseDirectory(std::move(strBaseDirectory)),
+      m_strLayoutFile(m_strBaseDirectory + "amber_explorer.ini"), m_logPanel(logHistory)
 {
 }
 
@@ -136,11 +168,24 @@ bool CExplorer::Initialize()
     {
         LogWarning("No monospace font found, the hex view uses the interface font");
     }
+    std::filesystem::path picturePath = toolkit::PathFromUtf8(m_strBaseDirectory + START_PICTURE);
+    picturePath.make_preferred();
+    if (std::string strError; m_startPicture.LoadPng(picturePath, strError))
+    {
+        LogDebug("Start picture '{}', {} x {}", toolkit::PathToUtf8(picturePath), m_startPicture.GetWidth(),
+                 m_startPicture.GetHeight());
+    }
+    else
+    {
+        LogWarning("No picture for the Start panel: {} ({})", toolkit::PathToUtf8(picturePath), strError);
+    }
     return true;
 }
 
 void CExplorer::Shutdown()
 {
+    // Before the window takes the OpenGL context with it.
+    m_startPicture.Reset();
     if (m_bImGuiStarted)
     {
         // The backends report whether they were started, so this is safe after a
@@ -246,20 +291,67 @@ void CExplorer::DrawPanels()
     }
 }
 
-// The first tab in the middle. The views of the entries open beside it.
+// The first tab in the middle, a title page in the style of a dig site. The
+// views of the entries open beside it.
 void CExplorer::DrawStartPanel()
 {
     if (ImGui::Begin(panel::START, &m_panels.bStart))
     {
-        ImGui::TextColored(palette::AMBER, "Amber Explorer");
-        ImGui::TextUnformatted("Looks into the levels and scenes of Trespasser.");
         ImGui::Spacing();
+        if (m_startPicture.GetId() != 0)
+        {
+            // The style holds the display scale since ApplyTheme.
+            const float flSize = START_PICTURE_SIZE * ImGui::GetStyle().FontScaleDpi;
+            CentreNext(flSize);
+            ImGui::Image(ImTextureRef(static_cast<ImTextureID>(m_startPicture.GetId())), ImVec2(flSize, flSize));
+        }
+        ImGui::Spacing();
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.4F);
+        CentredText(palette::AMBER, "Amber Explorer");
+        ImGui::PopFont();
+        CentredText(palette::TEXT_MUTED, "Site B, preserved in amber");
+        ImGui::Spacing();
+        ImGui::Spacing();
+
+        // Number, word and meaning in three columns, the table centred.
+        constexpr ImGuiTableFlags STEP_FLAGS = ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings;
+        float flWordWidth = 0.0F;
+        float flMeaningWidth = 0.0F;
+        for (const auto& step : START_STEPS)
+        {
+            flWordWidth = std::max(flWordWidth, ImGui::CalcTextSize(step[0]).x);
+            flMeaningWidth = std::max(flMeaningWidth, ImGui::CalcTextSize(step[1]).x);
+        }
+        const float flTableWidth =
+            ImGui::CalcTextSize("0").x + flWordWidth + flMeaningWidth + (ImGui::GetStyle().CellPadding.x * 6.0F);
+        CentreNext(flTableWidth);
+        if (ImGui::BeginTable("steps", 3, STEP_FLAGS, ImVec2(flTableWidth, 0.0F)))
+        {
+            for (std::size_t uStep = 0; uStep < START_STEPS.size(); ++uStep)
+            {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::TextColored(palette::AMBER, "%zu", uStep + 1);
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(START_STEPS[uStep][0]);
+                ImGui::TableNextColumn();
+                ImGui::TextColored(palette::TEXT_MUTED, "%s", START_STEPS[uStep][1]);
+            }
+            ImGui::EndTable();
+        }
+        ImGui::Spacing();
+        ImGui::Spacing();
+
+        const char* szHint = "a .grf or .scn file (Ctrl+O)";
+        const float flRowWidth = ImGui::CalcTextSize("Open...").x + (ImGui::GetStyle().FramePadding.x * 2.0F) +
+                                 ImGui::GetStyle().ItemSpacing.x + ImGui::CalcTextSize(szHint).x;
+        CentreNext(flRowWidth);
         if (ImGui::Button("Open..."))
         {
             ShowOpenDialog();
         }
         ImGui::SameLine();
-        ImGui::TextColored(palette::TEXT_MUTED, "a .grf or .scn file (Ctrl+O)");
+        ImGui::TextColored(palette::TEXT_MUTED, "%s", szHint);
     }
     ImGui::End();
 }

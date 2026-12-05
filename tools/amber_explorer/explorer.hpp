@@ -17,6 +17,7 @@
 #include "layout.hpp"
 #include "log_panel.hpp"
 #include "platform/window.hpp"
+#include "render/texture.hpp"
 #include "toolkit/recent_files.hpp"
 
 #include <mutex>
@@ -68,8 +69,12 @@ private:
 
     const CConfig& m_config;
     CWindow m_window;
+    // Folder of the program, with trailing separator or empty.
+    std::string m_strBaseDirectory;
     // Dear ImGui keeps the panel layout in this file; it must outlive the context.
     std::string m_strLayoutFile;
+    // The picture on the Start panel; empty if it could not be loaded.
+    CTexture m_startPicture;
     bool m_bSdlStarted = false;
     bool m_bImGuiStarted = false;
     bool m_bRunning = false;

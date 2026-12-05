@@ -10,6 +10,7 @@
 #include "render/scene_renderer.hpp"
 
 #include "core/log.hpp"
+#include "render/texture.hpp"
 
 #include <algorithm>
 #include <array>
@@ -251,23 +252,6 @@ void SetVector(GLuint uProgram, const char* szName, const SVector3& value)
 }
 
 // A texture with all its smaller versions from four bytes per texel.
-GLuint CreateTexture(std::uint32_t uWidth, std::uint32_t uHeight, const std::vector<std::uint8_t>& vecTexels)
-{
-    const auto iWidth = static_cast<GLsizei>(uWidth);
-    const auto iHeight = static_cast<GLsizei>(uHeight);
-    // Down to the level with 1 x 1 texel.
-    const auto iLevels = static_cast<GLsizei>(std::bit_width(std::max(uWidth, uHeight)));
-
-    GLuint uTexture = 0;
-    gl::CreateTextures(GL_TEXTURE_2D, 1, &uTexture);
-    gl::TextureStorage2D(uTexture, iLevels, GL_RGBA8, iWidth, iHeight);
-    gl::TextureSubImage2D(uTexture, 0, 0, 0, iWidth, iHeight, GL_RGBA, GL_UNSIGNED_BYTE, vecTexels.data());
-    gl::GenerateTextureMipmap(uTexture);
-    gl::TextureParameteri(uTexture, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    gl::TextureParameteri(uTexture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    return uTexture;
-}
-
 void AddAttribute(GLuint uVertexArray, GLuint uLocation, GLint iComponents, std::size_t uOffset, GLuint uBinding)
 {
     gl::EnableVertexArrayAttrib(uVertexArray, uLocation);

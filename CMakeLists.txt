@@ -142,6 +142,7 @@ add_library(amber_engine STATIC
   src/render/gl/gl_loader.cpp
   src/render/mesh_data.cpp
   src/render/scene_renderer.cpp
+  src/render/texture.cpp
   src/viewer/level.cpp
   src/viewer/level_textures.cpp
   src/viewer/model_viewer.cpp
@@ -228,6 +229,12 @@ if(AMBER_BUILD_TOOLS)
   amber_add_resources(amber_explorer "Amber Explorer"
     "Browse and inspect the game files of Trespasser"
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/amber-explorer.ico")
+  # The picture of the Start panel, read at run time from beside the program.
+  add_custom_command(TARGET amber_explorer POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_explorer>/resources"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/png/amber-explorer_256.png"
+      "$<TARGET_FILE_DIR:amber_explorer>/resources/amber-explorer.png")
 
   add_executable(amber_scene_check
     tools/scene_check.cpp)
