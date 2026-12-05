@@ -34,14 +34,53 @@ function(amber_set_warnings target)
   endif()
 endfunction()
 
-# Puts an icon (.ico from resources/icons, made by tools/make_icons.py) into a
-# Windows executable. Explorer and taskbar show it, and SDL uses the first icon
-# of the executable for its windows. The resource script is written into the
+# Gives a Windows executable its icon (.ico from resources/icons, made by
+# tools/make_icons.py) and the version information that Explorer shows under
+# Properties > Details: product name, description of what the program does,
+# file and product version, copyright and language. SDL uses the first icon of
+# the executable for its windows. The resource script is written into the
 # build folder, so no .rc file lives in the repository.
-function(amber_add_icon target icon_file)
+set(AMBER_COPYRIGHT "© 2026 Isla Sorna Preservation")
+
+function(amber_add_resources target product description icon_file)
   if(WIN32)
-    set(resource_file "${CMAKE_CURRENT_BINARY_DIR}/${target}_icon.rc")
-    file(WRITE "${resource_file}" "1 ICON \"${icon_file}\"\n")
+    set(version_numbers "${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0")
+    set(resource_file "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc")
+    # 0x0409 is English (United States), 1200 the Unicode code page; the
+    # strings are written as UTF-8, which the pragma tells the compiler.
+    file(WRITE "${resource_file}"
+"#pragma code_page(65001)
+#include <winver.h>
+
+1 ICON \"${icon_file}\"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION ${version_numbers}
+PRODUCTVERSION ${version_numbers}
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK \"StringFileInfo\"
+  BEGIN
+    BLOCK \"040904B0\"
+    BEGIN
+      VALUE \"CompanyName\", \"Isla Sorna Preservation\"
+      VALUE \"FileDescription\", \"${description}\"
+      VALUE \"FileVersion\", \"${PROJECT_VERSION}\"
+      VALUE \"InternalName\", \"${target}\"
+      VALUE \"LegalCopyright\", \"${AMBER_COPYRIGHT}\"
+      VALUE \"OriginalFilename\", \"${target}.exe\"
+      VALUE \"ProductName\", \"${product}\"
+      VALUE \"ProductVersion\", \"${PROJECT_VERSION}\"
+    END
+  END
+  BLOCK \"VarFileInfo\"
+  BEGIN
+    VALUE \"Translation\", 0x0409, 1200
+  END
+END
+")
     target_sources(${target} PRIVATE "${resource_file}")
   endif()
 endfunction()
@@ -183,7 +222,9 @@ if(AMBER_BUILD_TOOLS)
   target_link_libraries(amber_explorer PRIVATE amber_engine imgui)
   target_compile_definitions(amber_explorer PRIVATE AMBER_VERSION="${PROJECT_VERSION}")
   amber_set_warnings(amber_explorer)
-  amber_add_icon(amber_explorer "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/amber-explorer.ico")
+  amber_add_resources(amber_explorer "Amber Explorer"
+    "Browse and inspect the game files of Trespasser"
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/amber-explorer.ico")
 
   add_executable(amber_scene_check
     tools/scene_check.cpp)
