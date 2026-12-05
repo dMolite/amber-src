@@ -9,6 +9,8 @@
 
 #include "entries_panel.hpp"
 
+#include "core/log.hpp"
+#include "core/stopwatch.hpp"
 #include "theme.hpp"
 
 #include <imgui.h>
@@ -44,6 +46,18 @@ constexpr SColumn COLUMNS[] = {
     {"Offset", EEntryColumn::OFFSET, ImGuiTableColumnFlags_DefaultHide, "000000000"},
     {"Size", EEntryColumn::SIZE, ImGuiTableColumnFlags_None, "000000000"},
 };
+
+const char* ColumnName(EEntryColumn eColumn)
+{
+    for (const SColumn& column : COLUMNS)
+    {
+        if (column.eColumn == eColumn)
+        {
+            return column.szName;
+        }
+    }
+    return "index";
+}
 
 void DrawCell(const toolkit::SEntryRow& row, EEntryColumn eColumn)
 {
@@ -129,8 +143,12 @@ void CEntriesPanel::SortIfNeeded()
     }
     m_bSortPending = false;
     const ImGuiTableColumnSortSpecs& spec = pSpecs->Specs[0];
-    toolkit::SortEntryRows(m_rows, static_cast<EEntryColumn>(spec.ColumnUserID),
-                           spec.SortDirection != ImGuiSortDirection_Descending);
+    const auto eColumn = static_cast<EEntryColumn>(spec.ColumnUserID);
+    const bool bAscending = spec.SortDirection != ImGuiSortDirection_Descending;
+    const CStopwatch sortTime;
+    toolkit::SortEntryRows(m_rows, eColumn, bAscending);
+    LogDebug("Sorted {} entries by {}, {}, in {:.1f} ms", m_rows.size(), ColumnName(eColumn),
+             bAscending ? "ascending" : "descending", sortTime.GetMilliseconds());
     pSpecs->SpecsDirty = false;
 }
 
@@ -176,9 +194,12 @@ void CEntriesPanel::DrawTable()
                 char szId[16];
                 std::snprintf(szId, sizeof(szId), "%08X", row.uId);
                 const bool bSelected = m_selected == row.uIndex;
-                if (ImGui::Selectable(szId, bSelected, ImGuiSelectableFlags_SpanAllColumns))
+                if (ImGui::Selectable(szId, bSelected, ImGuiSelectableFlags_SpanAllColumns) && !bSelected)
                 {
                     m_selected = row.uIndex;
+                    const char* szType = formats::BlockTypeName(row.uType);
+                    LogDebug("Selected entry {} ({}, '{}', {} bytes)", szId,
+                             szType != nullptr ? szType : "unknown type", row.strName, row.uSize);
                 }
             }
         }

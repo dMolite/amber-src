@@ -9,6 +9,8 @@
 
 #include "layout.hpp"
 
+#include "core/log.hpp"
+
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -56,6 +58,7 @@ void DrawDockSpace(bool bReset)
     if (bReset || ImGui::DockBuilderGetNode(dockSpaceId) == nullptr)
     {
         BuildDefaultLayout(dockSpaceId, *pViewport);
+        LogDebug("Built the default panel layout ({})", bReset ? "reset" : "none saved");
     }
     // Each tab has its own close button; the one of the whole area would be a
     // second one beside it.

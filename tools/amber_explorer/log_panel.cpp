@@ -107,6 +107,8 @@ void CLogPanel::DrawToolbar()
     if (ImGui::SmallButton("Clear"))
     {
         m_history.Clear();
+        // Becomes the first line of the emptied list.
+        LogDebug("Log panel cleared");
     }
     ImGui::SameLine();
     if (ImGui::SmallButton("Copy"))
@@ -187,14 +189,17 @@ void CLogPanel::DrawMessages()
 void CLogPanel::CopyShown() const
 {
     std::string strText;
+    std::size_t uCount = 0;
     for (const SLogMessage& message : m_history.Get())
     {
         if (IsShown(message.eLevel))
         {
             strText += FormatLogLine(message.iMilliseconds, message.eLevel, message.strText);
+            ++uCount;
         }
     }
     ImGui::SetClipboardText(strText.c_str());
+    LogDebug("Copied {} log messages to the clipboard", uCount);
 }
 
 } // namespace amber::explorer

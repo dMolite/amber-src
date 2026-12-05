@@ -10,6 +10,7 @@
 #include "explorer.hpp"
 
 #include "core/log.hpp"
+#include "core/stopwatch.hpp"
 #include "menu.hpp"
 #include "render/gl/gl_loader.hpp"
 #include "theme.hpp"
@@ -115,6 +116,7 @@ bool CExplorer::Initialize()
 
     const float flScale = SDL_GetWindowDisplayScale(m_window.GetSdlWindow());
     ApplyTheme(flScale > 0.0F ? flScale : 1.0F);
+    LogDebug("Display scale {:.2f}, layout file '{}'", flScale, m_strLayoutFile);
     if (const char* szFont = LoadInterfaceFont())
     {
         LogInfo("Interface font: {}", szFont);
@@ -328,6 +330,12 @@ void CExplorer::RegisterSettings()
         }
         pBuffer->append("\n");
     };
+    // Called once after the layout file was read.
+    handler.ApplyAllFn = [](ImGuiContext*, ImGuiSettingsHandler* pHandler)
+    {
+        LogDebug("Loaded {} recent files from the layout file",
+                 static_cast<CExplorer*>(pHandler->UserData)->m_recentFiles.Get().size());
+    };
     ImGui::AddSettingsHandler(&handler);
 }
 
@@ -352,6 +360,7 @@ void CExplorer::HandleMenu(const SMenuRequest& request)
     }
     if (request.bClearRecent)
     {
+        LogDebug("Cleared the list of recent files");
         m_recentFiles.Clear();
         ImGui::MarkIniSettingsDirty();
     }
@@ -364,6 +373,7 @@ void CExplorer::HandleMenu(const SMenuRequest& request)
         m_panels.bProperties = defaults.bProperties;
         m_panels.bLog = defaults.bLog;
         m_bResetLayout = true;
+        LogDebug("Layout reset requested");
     }
 }
 
@@ -375,6 +385,7 @@ void CExplorer::ShowOpenDialog()
     {
         strStart = toolkit::PathToUtf8(toolkit::FolderOf(toolkit::PathFromUtf8(m_strLevelPath)));
     }
+    LogDebug("File dialog opens in '{}'", strStart);
     SDL_ShowOpenFileDialog(&CExplorer::OnFileChosen, this, m_window.GetSdlWindow(), FILE_FILTERS.data(),
                            static_cast<int>(FILE_FILTERS.size()), strStart.empty() ? nullptr : strStart.c_str(), false);
 }
@@ -388,11 +399,14 @@ void CExplorer::OnFileChosen(void* pUserData, const char* const* pFiles, int /*i
         return;
     }
     // An empty list means the dialog was cancelled.
-    if (pFiles[0] != nullptr)
+    if (pFiles[0] == nullptr)
     {
-        const std::lock_guard<std::mutex> lock(pExplorer->m_chosenMutex);
-        pExplorer->m_strChosenFile = pFiles[0];
+        LogDebug("File dialog cancelled");
+        return;
     }
+    LogDebug("File dialog chose '{}'", pFiles[0]);
+    const std::lock_guard<std::mutex> lock(pExplorer->m_chosenMutex);
+    pExplorer->m_strChosenFile = pFiles[0];
 }
 
 void CExplorer::OpenChosenFile()
@@ -411,11 +425,14 @@ void CExplorer::OpenChosenFile()
 void CExplorer::OpenLevel(const std::string& strPath)
 {
     std::string strError;
+    const CStopwatch readTime;
     auto level = toolkit::OpenLevel(toolkit::PathFromUtf8(strPath), strError);
+    const double dReadMilliseconds = readTime.GetMilliseconds();
     if (!level)
     {
         LogError("Cannot open '{}': {}", strPath, strError);
         // A file that cannot be opened is no help in the recent list.
+        LogDebug("Removed '{}' from the recent files", strPath);
         m_recentFiles.Remove(strPath);
         ImGui::MarkIniSettingsDirty();
         return;
@@ -426,7 +443,10 @@ void CExplorer::OpenLevel(const std::string& strPath)
     ImGui::MarkIniSettingsDirty();
     const std::string strName = toolkit::PathToUtf8(toolkit::PathFromUtf8(strPath).filename());
     m_window.SetTitle("Amber Explorer - " + strName);
+    const CStopwatch listTime;
     m_entriesPanel.SetContainer(&*m_level, strName);
+    LogDebug("Read, unpacked and parsed in {:.1f} ms, entry list built in {:.1f} ms", dReadMilliseconds,
+             listTime.GetMilliseconds());
     LogInfo("Opened '{}': {} entries, {} names", strPath, m_level->GetEntries().size(), m_level->GetNames().size());
 }
 
