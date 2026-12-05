@@ -34,6 +34,7 @@ add_executable(amber_tests
   math/matrix_test.cpp
   math/placement_test.cpp
   render/mesh_data_test.cpp
+  toolkit/entry_details_test.cpp
   toolkit/entry_list_test.cpp
   toolkit/file_names_test.cpp
   toolkit/files_test.cpp

@@ -114,6 +114,7 @@ amber_set_warnings(amber_formats)
 # Plain C++ like amber_formats, without SDL or OpenGL. PNG files are written
 # by stb_image_write.
 add_library(amber_toolkit STATIC
+  src/toolkit/entry_details.cpp
   src/toolkit/entry_list.cpp
   src/toolkit/file_names.cpp
   src/toolkit/files.cpp
@@ -221,6 +222,7 @@ if(AMBER_BUILD_TOOLS)
     tools/amber_explorer/log_panel.cpp
     tools/amber_explorer/main.cpp
     tools/amber_explorer/menu.cpp
+    tools/amber_explorer/properties_panel.cpp
     tools/amber_explorer/theme.cpp
     tools/amber_explorer/widgets.cpp)
   target_link_libraries(amber_explorer PRIVATE amber_engine imgui)

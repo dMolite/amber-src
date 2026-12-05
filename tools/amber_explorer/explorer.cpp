@@ -270,11 +270,11 @@ void CExplorer::DrawPanels()
     }
     if (m_panels.bProperties)
     {
-        if (ImGui::Begin(panel::PROPERTIES, &m_panels.bProperties))
+        if (const auto target =
+                m_propertiesPanel.Draw(panel::PROPERTIES, &m_panels.bProperties, m_entriesPanel.GetSelected()))
         {
-            ImGui::TextColored(palette::TEXT_MUTED, "No entry selected");
+            m_entriesPanel.SelectById(*target);
         }
-        ImGui::End();
     }
     m_logPanel.Update();
     if (m_panels.bLog)
@@ -554,6 +554,7 @@ void CExplorer::OpenLevel(const std::string& strPath)
     m_window.SetTitle("Amber Explorer - " + strName);
     const CStopwatch listTime;
     m_entriesPanel.SetContainer(&*m_level, strName);
+    m_propertiesPanel.SetContainer(&*m_level);
     LogDebug("Read, unpacked and parsed in {:.1f} ms, entry list built in {:.1f} ms", dReadMilliseconds,
              listTime.GetMilliseconds());
     LogInfo("Opened '{}': {} entries, {} names", strPath, m_level->GetEntries().size(), m_level->GetNames().size());
@@ -567,6 +568,7 @@ void CExplorer::CloseLevel()
     }
     LogInfo("Closed '{}'", m_strLevelPath);
     m_entriesPanel.SetContainer(nullptr, "");
+    m_propertiesPanel.SetContainer(nullptr);
     m_level.reset();
     m_strLevelPath.clear();
     m_window.SetTitle("Amber Explorer");

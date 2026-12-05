@@ -16,6 +16,7 @@
 #include "toolkit/entry_list.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -39,6 +40,11 @@ public:
         return m_selected;
     }
 
+    // Selects the entry with this block ID and scrolls the table to it. Clears
+    // the search and shows all types if the filter hides it. Returns false if
+    // the file has no such entry.
+    bool SelectById(std::uint32_t uId);
+
 private:
     void DrawFilter();
     void DrawTable();
@@ -53,6 +59,8 @@ private:
     // Positions in m_rows of the rows that pass the filter.
     std::vector<std::size_t> m_visible;
     std::optional<std::size_t> m_selected;
+    // Set by SelectById; the table scrolls to the selected row once.
+    bool m_bScrollToSelected = false;
     // The order of m_rows; a new file gets the same order right away.
     toolkit::EEntryColumn m_eSortColumn = toolkit::EEntryColumn::ID;
     bool m_bSortAscending = true;

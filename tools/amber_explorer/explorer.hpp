@@ -17,6 +17,7 @@
 #include "layout.hpp"
 #include "log_panel.hpp"
 #include "platform/window.hpp"
+#include "properties_panel.hpp"
 #include "render/texture.hpp"
 #include "toolkit/recent_files.hpp"
 
@@ -81,6 +82,7 @@ private:
     SPanelVisibility m_panels;
     CEntriesPanel m_entriesPanel;
     CHexPanel m_hexPanel;
+    CPropertiesPanel m_propertiesPanel;
     CLogPanel m_logPanel;
     // Set by the View menu, the dock space builds the default layout again.
     bool m_bResetLayout = false;

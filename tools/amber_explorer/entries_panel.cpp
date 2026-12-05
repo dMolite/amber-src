@@ -16,9 +16,12 @@
 
 #include <imgui.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <format>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -105,6 +108,13 @@ void DrawCell(const toolkit::SEntryRow& row, EEntryColumn eColumn)
     }
 }
 
+void LogSelection(const toolkit::SEntryRow& row)
+{
+    const char* szType = formats::BlockTypeName(row.uType);
+    LogDebug("Selected entry {:08X} ({}, '{}', {} bytes)", row.uId, szType != nullptr ? szType : "unknown type",
+             row.strName, row.uSize);
+}
+
 } // namespace
 
 void CEntriesPanel::SetContainer(const formats::CContainer* pContainer, std::string strFileName)
@@ -154,6 +164,33 @@ void CEntriesPanel::Draw(const char* szName, bool* pOpen)
         }
     }
     ImGui::End();
+}
+
+bool CEntriesPanel::SelectById(std::uint32_t uId)
+{
+    const auto found =
+        std::find_if(m_rows.begin(), m_rows.end(), [uId](const toolkit::SEntryRow& row) { return row.uId == uId; });
+    if (found == m_rows.end())
+    {
+        LogDebug("Entry {:08X} is not in the file", uId);
+        return false;
+    }
+    if (m_bFilterDirty)
+    {
+        UpdateVisible();
+    }
+    const auto uPosition = static_cast<std::size_t>(found - m_rows.begin());
+    if (std::find(m_visible.begin(), m_visible.end(), uPosition) == m_visible.end())
+    {
+        m_szSearch[0] = '\0';
+        m_typeShown.assign(m_typeShown.size(), true);
+        m_bFilterDirty = true;
+        LogDebug("Cleared the filter to show entry {:08X}", uId);
+    }
+    m_selected = found->uIndex;
+    m_bScrollToSelected = true;
+    LogSelection(*found);
+    return true;
 }
 
 // The search box, then one toggle button per block type with its count.
@@ -298,6 +335,21 @@ void CEntriesPanel::DrawTable()
 
     ImGuiListClipper clipper;
     clipper.Begin(static_cast<int>(m_visible.size()));
+    // The row to scroll to must be drawn even while it is outside the view.
+    std::optional<int> scrollRow;
+    if (m_bScrollToSelected)
+    {
+        for (std::size_t uRow = 0; uRow < m_visible.size(); ++uRow)
+        {
+            if (m_rows[m_visible[uRow]].uIndex == m_selected)
+            {
+                scrollRow = static_cast<int>(uRow);
+                clipper.IncludeItemByIndex(*scrollRow);
+                break;
+            }
+        }
+        m_bScrollToSelected = false;
+    }
     while (clipper.Step())
     {
         for (int iRow = clipper.DisplayStart; iRow < clipper.DisplayEnd; ++iRow)
@@ -322,9 +374,11 @@ void CEntriesPanel::DrawTable()
                 if (ImGui::Selectable(szId, bSelected, ImGuiSelectableFlags_SpanAllColumns) && !bSelected)
                 {
                     m_selected = row.uIndex;
-                    const char* szType = formats::BlockTypeName(row.uType);
-                    LogDebug("Selected entry {} ({}, '{}', {} bytes)", szId,
-                             szType != nullptr ? szType : "unknown type", row.strName, row.uSize);
+                    LogSelection(row);
+                }
+                if (scrollRow == iRow)
+                {
+                    ImGui::SetScrollHereY(0.5F);
                 }
             }
         }

@@ -1,0 +1,217 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    entry_details_test.cpp
+ * Purpose: Tests of the fields of an entry and of the references between
+ *          blocks.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#include "formats/binary_write.hpp"
+#include "formats/container.hpp"
+#include "toolkit/entry_details.hpp"
+
+#include <doctest/doctest.h>
+
+#include <bit>
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace formats = amber::formats;
+using amber::toolkit::CReferenceIndex;
+using amber::toolkit::DescribeEntry;
+using amber::toolkit::SEntryDetails;
+using amber::toolkit::SEntryField;
+using amber::toolkit::SEntrySection;
+
+namespace
+{
+
+constexpr auto REGION = static_cast<std::uint32_t>(formats::EBlockType::REGION);
+constexpr auto OBJECT = static_cast<std::uint32_t>(formats::EBlockType::OBJECT);
+constexpr auto GEOMETRY = static_cast<std::uint32_t>(formats::EBlockType::GEOMETRY);
+constexpr auto MAPPING = static_cast<std::uint32_t>(formats::EBlockType::MAPPING);
+constexpr auto MATERIAL = static_cast<std::uint32_t>(formats::EBlockType::MATERIAL);
+
+constexpr std::uint32_t REGION_ID = 0x80000001;
+constexpr std::uint32_t OBJECT_ID = 0x80000002;
+constexpr std::uint32_t GEOMETRY_ID = 0x80000003;
+constexpr std::uint32_t MAPPING_ID = 0x80000004;
+constexpr std::uint32_t MATERIAL_ID = 0x80000005;
+constexpr std::uint32_t LOST_OBJECT_ID = 0x80000006;
+constexpr std::uint32_t MISSING_ID = 0x80000099;
+
+constexpr std::uint32_t ROCK_KEY = 10;
+constexpr std::uint32_t TEXTURE_KEY = 11;
+constexpr std::uint32_t NO_TEXTURE_KEY = 12;
+
+std::vector<std::uint8_t> Words(const std::vector<std::uint32_t>& vecWords)
+{
+    std::vector<std::uint8_t> data;
+    for (const std::uint32_t uWord : vecWords)
+    {
+        formats::AppendU32(data, uWord);
+    }
+    return data;
+}
+
+// One placement of the object, at the origin with scale 1.
+void AddPlacement(std::vector<std::uint32_t>& vecWords, std::uint32_t uObjectId)
+{
+    const std::vector<std::uint32_t> vecRecord = {
+        uObjectId, ROCK_KEY, 0, 0, 0, 0, 0, 0, std::bit_cast<std::uint32_t>(1.0F), 0, 0};
+    vecWords.insert(vecWords.end(), vecRecord.begin(), vecRecord.end());
+}
+
+// A region that places the rock twice, the rock with its geometry (which no
+// parser understands) and mapping, the material of the mapping with one slot,
+// and an object whose geometry is missing.
+formats::CContainer MakeContainer()
+{
+    std::vector<std::uint32_t> vecRegion = {2};
+    AddPlacement(vecRegion, OBJECT_ID);
+    AddPlacement(vecRegion, OBJECT_ID);
+    vecRegion.push_back(0);
+
+    // Slot count, three texture keys, three colour channels, then the rest of
+    // the size, which is a multiple of 24 bytes.
+    std::vector<std::uint32_t> vecMaterial = {1, TEXTURE_KEY, NO_TEXTURE_KEY, NO_TEXTURE_KEY, 128, 64, 32};
+    vecMaterial.resize(12, 0);
+
+    const std::vector<formats::SContainerBlock> vecBlocks = {
+        {1, REGION, REGION_ID, Words(vecRegion)},
+        {ROCK_KEY, OBJECT, OBJECT_ID, Words({ROCK_KEY, GEOMETRY_ID, MAPPING_ID, 0, 0, 0, 0})},
+        {ROCK_KEY, GEOMETRY, GEOMETRY_ID, Words({0})},
+        {ROCK_KEY, MAPPING, MAPPING_ID, Words({MATERIAL_ID})},
+        {ROCK_KEY, MATERIAL, MATERIAL_ID, Words(vecMaterial)},
+        {2, OBJECT, LOST_OBJECT_ID, Words({2, MISSING_ID, 0, 0, 0, 0, 0})},
+    };
+    const std::vector<formats::SContainerName> vecNames = {
+        {ROCK_KEY, 0, "Rock"}, {TEXTURE_KEY, 0, "rock.bmp"}, {NO_TEXTURE_KEY, 0, ""}};
+    std::string strError;
+    auto data = formats::BuildContainer(vecBlocks, vecNames, strError);
+    REQUIRE_MESSAGE(data.has_value(), strError);
+    auto container = formats::CContainer::Parse(std::move(*data), strError);
+    REQUIRE_MESSAGE(container.has_value(), strError);
+    return std::move(*container);
+}
+
+SEntryDetails Describe(const formats::CContainer& container, std::uint32_t uId)
+{
+    const formats::SContainerEntry* pEntry = container.FindById(uId);
+    REQUIRE(pEntry != nullptr);
+    return DescribeEntry(container, *pEntry, CReferenceIndex(container));
+}
+
+const SEntrySection* FindSection(const SEntryDetails& details, const std::string& strTitle)
+{
+    for (const SEntrySection& section : details.vecSections)
+    {
+        if (section.strTitle == strTitle)
+        {
+            return &section;
+        }
+    }
+    return nullptr;
+}
+
+const SEntryField* FindField(const SEntryDetails& details, const std::string& strLabel)
+{
+    for (const SEntrySection& section : details.vecSections)
+    {
+        for (const SEntryField& field : section.vecFields)
+        {
+            if (field.strLabel == strLabel)
+            {
+                return &field;
+            }
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
+TEST_CASE("every entry starts with its directory fields")
+{
+    const formats::CContainer container = MakeContainer();
+    const SEntryDetails details = Describe(container, OBJECT_ID);
+    REQUIRE(!details.vecSections.empty());
+    CHECK(details.vecSections[0].strTitle == "Entry");
+    CHECK(FindField(details, "ID")->strValue == "80000002");
+    CHECK(FindField(details, "Type")->strValue == "object");
+    CHECK(FindField(details, "Name")->strValue == "Rock");
+    CHECK(FindField(details, "Size")->strValue == "28");
+    CHECK(details.strError.empty());
+}
+
+TEST_CASE("an object refers to its geometry and mapping")
+{
+    const formats::CContainer container = MakeContainer();
+    const SEntryDetails details = Describe(container, OBJECT_ID);
+    const SEntryField* pGeometry = FindField(details, "Geometry");
+    REQUIRE(pGeometry != nullptr);
+    CHECK(pGeometry->target == GEOMETRY_ID);
+    CHECK(pGeometry->strValue == "80000003 geometry Rock");
+    const SEntryField* pMapping = FindField(details, "Mapping");
+    REQUIRE(pMapping != nullptr);
+    CHECK(pMapping->target == MAPPING_ID);
+}
+
+TEST_CASE("a reference to a block that is not in the file has no target")
+{
+    const formats::CContainer container = MakeContainer();
+    const SEntryDetails details = Describe(container, LOST_OBJECT_ID);
+    const SEntryField* pGeometry = FindField(details, "Geometry");
+    REQUIRE(pGeometry != nullptr);
+    CHECK_FALSE(pGeometry->target.has_value());
+    CHECK(pGeometry->strValue == "80000099 (not in the file)");
+    const SEntryField* pMapping = FindField(details, "Mapping");
+    REQUIRE(pMapping != nullptr);
+    CHECK_FALSE(pMapping->target.has_value());
+    CHECK(pMapping->strValue == "none");
+}
+
+TEST_CASE("a material lists its slots with texture names and colour")
+{
+    const formats::CContainer container = MakeContainer();
+    const SEntryDetails details = Describe(container, MATERIAL_ID);
+    CHECK(FindField(details, "Slots")->strValue == "1");
+    CHECK(FindField(details, "Slot 0 texture")->strValue == "rock.bmp");
+    CHECK(FindField(details, "Slot 0 opacity")->strValue == "none");
+    CHECK(FindField(details, "Slot 0 bump map")->strValue == "none");
+    CHECK(FindField(details, "Slot 0 colour")->strValue == "128 64 32");
+}
+
+TEST_CASE("a block that cannot be read keeps its directory fields and the reason")
+{
+    const formats::CContainer container = MakeContainer();
+    const SEntryDetails details = Describe(container, GEOMETRY_ID);
+    CHECK(FindSection(details, "Entry") != nullptr);
+    CHECK(FindSection(details, "Content") == nullptr);
+    CHECK_FALSE(details.strError.empty());
+}
+
+TEST_CASE("the blocks that refer to an entry are listed once each")
+{
+    const formats::CContainer container = MakeContainer();
+    const CReferenceIndex references(container);
+    CHECK(references.GetReferrers(OBJECT_ID).size() == 1);
+    CHECK(references.GetReferrers(OBJECT_ID)[0] == REGION_ID);
+    REQUIRE(references.GetReferrers(GEOMETRY_ID).size() == 1);
+    CHECK(references.GetReferrers(GEOMETRY_ID)[0] == OBJECT_ID);
+    REQUIRE(references.GetReferrers(MATERIAL_ID).size() == 1);
+    CHECK(references.GetReferrers(MATERIAL_ID)[0] == MAPPING_ID);
+    CHECK(references.GetReferrers(REGION_ID).empty());
+    CHECK(references.GetReferrers(MISSING_ID).size() == 1);
+
+    const SEntryDetails details = Describe(container, MATERIAL_ID);
+    const SEntrySection* pUsedBy = FindSection(details, "Used by");
+    REQUIRE(pUsedBy != nullptr);
+    REQUIRE(pUsedBy->vecFields.size() == 1);
+    CHECK(pUsedBy->vecFields[0].strLabel == "mapping");
+    CHECK(pUsedBy->vecFields[0].target == MAPPING_ID);
+}
