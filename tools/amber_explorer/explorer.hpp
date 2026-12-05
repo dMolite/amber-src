@@ -80,6 +80,8 @@ private:
     bool m_bImGuiStarted = false;
     bool m_bRunning = false;
     SPanelVisibility m_panels;
+    // Whether the Hex panel was drawn in the last frame.
+    bool m_bHexShown = false;
     CEntriesPanel m_entriesPanel;
     CHexPanel m_hexPanel;
     CPropertiesPanel m_propertiesPanel;

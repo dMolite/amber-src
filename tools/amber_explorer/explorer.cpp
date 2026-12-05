@@ -265,9 +265,16 @@ void CExplorer::DrawPanels()
     }
     if (m_panels.bHex)
     {
+        // Switched on in the View menu: comes to the front of its area.
+        if (!m_bHexShown)
+        {
+            ImGui::SetNextWindowFocus();
+            LogDebug("Hex panel shown");
+        }
         DockNextBeside(panel::START);
         m_hexPanel.Draw(panel::HEX, &m_panels.bHex, m_level ? &*m_level : nullptr, m_entriesPanel.GetSelected());
     }
+    m_bHexShown = m_panels.bHex;
     if (m_panels.bProperties)
     {
         if (const auto target =

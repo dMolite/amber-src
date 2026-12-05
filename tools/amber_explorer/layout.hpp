@@ -31,7 +31,8 @@ struct SPanelVisibility
 {
     bool bEntries = true;
     bool bStart = true;
-    bool bHex = true;
+    // Opened by the user from the View menu when needed.
+    bool bHex = false;
     bool bProperties = true;
     bool bLog = true;
     bool bRenderTest = false;
