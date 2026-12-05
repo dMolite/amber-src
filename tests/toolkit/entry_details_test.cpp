@@ -14,6 +14,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <bit>
 #include <cstdint>
 #include <string>
@@ -183,7 +184,12 @@ TEST_CASE("a material lists its slots with texture names and colour")
     CHECK(FindField(details, "Slot 0 texture")->strValue == "rock.bmp");
     CHECK(FindField(details, "Slot 0 opacity")->strValue == "none");
     CHECK(FindField(details, "Slot 0 bump map")->strValue == "none");
-    CHECK(FindField(details, "Slot 0 colour")->strValue == "128 64 32");
+    const SEntryField* pColour = FindField(details, "Slot 0 colour");
+    REQUIRE(pColour != nullptr);
+    CHECK(pColour->strValue == "128 64 32");
+    REQUIRE(pColour->colour.has_value());
+    CHECK(*pColour->colour == std::array<std::uint8_t, 3>{128, 64, 32});
+    CHECK_FALSE(FindField(details, "Slot 0 texture")->colour.has_value());
 }
 
 TEST_CASE("a block that cannot be read keeps its directory fields and the reason")

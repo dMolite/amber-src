@@ -15,10 +15,28 @@
 
 #include <imgui.h>
 
+#include <array>
+#include <cstdint>
 #include <string>
 
 namespace amber::explorer
 {
+
+namespace
+{
+
+// A small square of the colour, as high as the text. Only shown for now;
+// changing the colour for tests can come later with a colour picker here.
+void DrawSwatch(const std::array<std::uint8_t, 3>& colour)
+{
+    constexpr float CHANNEL_MAX = 255.0F;
+    const ImVec4 rgba(static_cast<float>(colour[0]) / CHANNEL_MAX, static_cast<float>(colour[1]) / CHANNEL_MAX,
+                      static_cast<float>(colour[2]) / CHANNEL_MAX, 1.0F);
+    const float flSize = ImGui::GetTextLineHeight();
+    ImGui::ColorButton("##colour", rgba, ImGuiColorEditFlags_NoAlpha, ImVec2(flSize, flSize));
+}
+
+} // namespace
 
 void CPropertiesPanel::SetContainer(const formats::CContainer* pContainer)
 {
@@ -99,6 +117,11 @@ std::optional<std::uint32_t> CPropertiesPanel::DrawDetails()
                 }
                 else
                 {
+                    if (field.colour)
+                    {
+                        DrawSwatch(*field.colour);
+                        ImGui::SameLine();
+                    }
                     ImGui::TextWrapped("%s", field.strValue.c_str());
                 }
                 ImGui::PopID();

@@ -17,6 +17,7 @@
 #include "formats/triangle_model.hpp"
 #include "formats/value_table.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <format>
@@ -92,6 +93,12 @@ template <std::size_t COUNT> std::string HexWords(const std::array<std::uint32_t
         strText += Hex(uWord);
     }
     return strText;
+}
+
+// A colour channel of the file, which may be larger than a byte.
+std::uint8_t ColourByte(std::uint32_t uChannel)
+{
+    return static_cast<std::uint8_t>(std::min<std::uint32_t>(uChannel, 255));
 }
 
 // The name of a texture key: the file name, "none" without a texture.
@@ -178,9 +185,11 @@ void DescribeMaterial(const formats::CContainer& container, std::span<const std:
             section.vecFields.push_back({std::format("Slot {} {}", uSlot, SLOT_TEXTURES[uTexture]),
                                          TextureName(container, slot.uTextureKeys[uTexture]), std::nullopt});
         }
-        section.vecFields.push_back({std::format("Slot {} colour", uSlot),
-                                     std::format("{} {} {}", slot.uColour[0], slot.uColour[1], slot.uColour[2]),
-                                     std::nullopt});
+        SEntryField colour{std::format("Slot {} colour", uSlot),
+                           std::format("{} {} {}", slot.uColour[0], slot.uColour[1], slot.uColour[2]), std::nullopt,
+                           std::array<std::uint8_t, 3>{ColourByte(slot.uColour[0]), ColourByte(slot.uColour[1]),
+                                                       ColourByte(slot.uColour[2])}};
+        section.vecFields.push_back(std::move(colour));
     }
 }
 
