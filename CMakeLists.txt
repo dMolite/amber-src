@@ -34,6 +34,18 @@ function(amber_set_warnings target)
   endif()
 endfunction()
 
+# Puts an icon (.ico from resources/icons, made by tools/make_icons.py) into a
+# Windows executable. Explorer and taskbar show it, and SDL uses the first icon
+# of the executable for its windows. The resource script is written into the
+# build folder, so no .rc file lives in the repository.
+function(amber_add_icon target icon_file)
+  if(WIN32)
+    set(resource_file "${CMAKE_CURRENT_BINARY_DIR}/${target}_icon.rc")
+    file(WRITE "${resource_file}" "1 ICON \"${icon_file}\"\n")
+    target_sources(${target} PRIVATE "${resource_file}")
+  endif()
+endfunction()
+
 # The file formats of the original game. Plain C++ without SDL or OpenGL, so the
 # tools and the explorer can use it without the engine. It must not depend on
 # anything outside this library (only the header-only math/vector.hpp).
@@ -169,6 +181,7 @@ if(AMBER_BUILD_TOOLS)
   target_link_libraries(amber_explorer PRIVATE amber_engine imgui)
   target_compile_definitions(amber_explorer PRIVATE AMBER_VERSION="${PROJECT_VERSION}")
   amber_set_warnings(amber_explorer)
+  amber_add_icon(amber_explorer "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/amber-explorer.ico")
 
   add_executable(amber_scene_check
     tools/scene_check.cpp)
