@@ -48,6 +48,29 @@ enum class EEntryColumn
 // One row per entry, in the order of the directory.
 std::vector<SEntryRow> BuildEntryRows(const formats::CContainer& container);
 
+struct SEntryFilter
+{
+    // Part of the name, or of the ID or key as eight hex digits; case does not
+    // matter. Empty matches every row.
+    std::string strText;
+    // Block types to show; empty shows all.
+    std::vector<std::uint32_t> vecTypes;
+};
+
+bool MatchesEntryFilter(const SEntryRow& row, const SEntryFilter& filter);
+
+// Positions in rows of the rows that match, in the order of rows.
+std::vector<std::size_t> FilterEntryRows(const std::vector<SEntryRow>& rows, const SEntryFilter& filter);
+
+struct STypeCount
+{
+    std::uint32_t uType = 0;
+    std::size_t uCount = 0;
+};
+
+// The block types that occur, ordered by their value, with their number.
+std::vector<STypeCount> CountEntryTypes(const std::vector<SEntryRow>& rows);
+
 // Sorts by the column; rows that are equal there keep the order of the
 // directory. Names are compared without case, and entries without a name come
 // after the named ones when ascending.

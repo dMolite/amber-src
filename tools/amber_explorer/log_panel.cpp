@@ -10,6 +10,7 @@
 #include "log_panel.hpp"
 
 #include "theme.hpp"
+#include "widgets.hpp"
 
 #include <imgui.h>
 
@@ -88,17 +89,10 @@ void CLogPanel::DrawToolbar()
     for (const ELogLevel eLevel : LEVELS)
     {
         bool& bShown = m_shownLevels[LevelIndex(eLevel)];
-        // Shown levels are filled and in their colour, hidden ones only grey text.
-        ImGui::PushStyleColor(ImGuiCol_Text, bShown ? LevelColour(eLevel) : palette::TEXT_DISABLED);
-        ImGui::PushStyleColor(ImGuiCol_Button, bShown ? palette::WOOD_RAISED : ImVec4(0.0F, 0.0F, 0.0F, 0.0F));
         // The part after ### keeps the ID when the count changes.
         const std::string strLabel =
             std::format("{} {}###{}", LogLevelName(eLevel), counts[LevelIndex(eLevel)], LogLevelName(eLevel));
-        if (ImGui::SmallButton(strLabel.c_str()))
-        {
-            bShown = !bShown;
-        }
-        ImGui::PopStyleColor(2);
+        ToggleButton(strLabel.c_str(), bShown, LevelColour(eLevel));
         ImGui::SetItemTooltip(bShown ? "Click to hide these messages" : "Click to show these messages");
         ImGui::SameLine();
     }

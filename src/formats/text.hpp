@@ -46,4 +46,13 @@ inline bool LessIgnoringCase(std::string_view strA, std::string_view strB)
                                         [](char cA, char cB) { return ToLower(cA) < ToLower(cB); });
 }
 
+// True if strNeedle appears in strText, compared like ToLower. An empty needle
+// is found everywhere.
+inline bool ContainsIgnoringCase(std::string_view strText, std::string_view strNeedle)
+{
+    return std::search(strText.begin(), strText.end(), strNeedle.begin(), strNeedle.end(),
+                       [](char cA, char cB) { return ToLower(cA) == ToLower(cB); }) != strText.end() ||
+           strNeedle.empty();
+}
+
 } // namespace amber::formats

@@ -218,7 +218,8 @@ if(AMBER_BUILD_TOOLS)
     tools/amber_explorer/log_panel.cpp
     tools/amber_explorer/main.cpp
     tools/amber_explorer/menu.cpp
-    tools/amber_explorer/theme.cpp)
+    tools/amber_explorer/theme.cpp
+    tools/amber_explorer/widgets.cpp)
   target_link_libraries(amber_explorer PRIVATE amber_engine imgui)
   target_compile_definitions(amber_explorer PRIVATE AMBER_VERSION="${PROJECT_VERSION}")
   amber_set_warnings(amber_explorer)

@@ -12,6 +12,8 @@
 #include "formats/text.hpp"
 
 #include <algorithm>
+#include <cstdio>
+#include <map>
 #include <utility>
 
 namespace amber::toolkit
@@ -77,6 +79,58 @@ std::vector<SEntryRow> BuildEntryRows(const formats::CContainer& container)
         rows.push_back(std::move(row));
     }
     return rows;
+}
+
+bool MatchesEntryFilter(const SEntryRow& row, const SEntryFilter& filter)
+{
+    if (!filter.vecTypes.empty() &&
+        std::find(filter.vecTypes.begin(), filter.vecTypes.end(), row.uType) == filter.vecTypes.end())
+    {
+        return false;
+    }
+    if (filter.strText.empty() || formats::ContainsIgnoringCase(row.strName, filter.strText))
+    {
+        return true;
+    }
+    // IDs and keys as the table shows them.
+    char szHex[9];
+    std::snprintf(szHex, sizeof(szHex), "%08X", row.uId);
+    if (formats::ContainsIgnoringCase(szHex, filter.strText))
+    {
+        return true;
+    }
+    std::snprintf(szHex, sizeof(szHex), "%08X", row.uKey);
+    return formats::ContainsIgnoringCase(szHex, filter.strText);
+}
+
+std::vector<std::size_t> FilterEntryRows(const std::vector<SEntryRow>& rows, const SEntryFilter& filter)
+{
+    std::vector<std::size_t> vecMatches;
+    vecMatches.reserve(rows.size());
+    for (std::size_t uPosition = 0; uPosition < rows.size(); ++uPosition)
+    {
+        if (MatchesEntryFilter(rows[uPosition], filter))
+        {
+            vecMatches.push_back(uPosition);
+        }
+    }
+    return vecMatches;
+}
+
+std::vector<STypeCount> CountEntryTypes(const std::vector<SEntryRow>& rows)
+{
+    std::map<std::uint32_t, std::size_t> counts;
+    for (const SEntryRow& row : rows)
+    {
+        ++counts[row.uType];
+    }
+    std::vector<STypeCount> vecCounts;
+    vecCounts.reserve(counts.size());
+    for (const auto& [uType, uCount] : counts)
+    {
+        vecCounts.push_back({uType, uCount});
+    }
+    return vecCounts;
 }
 
 void SortEntryRows(std::vector<SEntryRow>& rows, EEntryColumn eColumn, bool bAscending)

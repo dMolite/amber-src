@@ -12,11 +12,14 @@
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
 #include "theme.hpp"
+#include "widgets.hpp"
 
 #include <imgui.h>
 
 #include <cstdio>
+#include <format>
 #include <iterator>
+#include <string>
 #include <utility>
 
 namespace amber::explorer
@@ -110,8 +113,16 @@ void CEntriesPanel::SetContainer(const formats::CContainer* pContainer, std::str
     m_strFileName = std::move(strFileName);
     m_rows = pContainer != nullptr ? toolkit::BuildEntryRows(*pContainer) : std::vector<toolkit::SEntryRow>();
     m_selected.reset();
-    // The rows come in directory order; the chosen order applies again.
-    m_bSortPending = true;
+    // The rows come in directory order; the chosen order applies again before
+    // the first filter, so the filter runs only once for a new file.
+    if (!m_rows.empty())
+    {
+        SortRows();
+    }
+    // Every file has its own types, all shown at first. The search text stays.
+    m_typeCounts = toolkit::CountEntryTypes(m_rows);
+    m_typeShown.assign(m_typeCounts.size(), true);
+    m_bFilterDirty = true;
 }
 
 void CEntriesPanel::Draw(const char* szName, bool* pOpen)
@@ -124,32 +135,142 @@ void CEntriesPanel::Draw(const char* szName, bool* pOpen)
         }
         else
         {
+            if (m_bFilterDirty)
+            {
+                UpdateVisible();
+            }
             ImGui::TextUnformatted(m_strFileName.c_str());
             ImGui::SameLine();
-            ImGui::TextColored(palette::TEXT_MUTED, "%zu entries", m_rows.size());
+            if (m_visible.size() == m_rows.size())
+            {
+                ImGui::TextColored(palette::TEXT_MUTED, "%zu entries", m_rows.size());
+            }
+            else
+            {
+                ImGui::TextColored(palette::TEXT_MUTED, "%zu of %zu entries", m_visible.size(), m_rows.size());
+            }
+            DrawFilter();
             DrawTable();
         }
     }
     ImGui::End();
 }
 
-// Sorts when the user clicked a header, and once for a new file.
+// The search box, then one toggle button per block type with its count.
+void CEntriesPanel::DrawFilter()
+{
+    // Ctrl+F jumps into the search box from anywhere.
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_F, ImGuiInputFlags_RouteGlobal))
+    {
+        ImGui::SetKeyboardFocusHere();
+    }
+    ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
+    if (ImGui::InputTextWithHint("##search", "Search name, ID or key (Ctrl+F)", m_szSearch, sizeof(m_szSearch)))
+    {
+        m_bFilterDirty = true;
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(m_szSearch[0] == '\0');
+    if (ImGui::Button("X", ImVec2(ImGui::GetFrameHeight(), 0.0F)))
+    {
+        m_szSearch[0] = '\0';
+        m_bFilterDirty = true;
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("Clear the search");
+
+    for (std::size_t uIndex = 0; uIndex < m_typeCounts.size(); ++uIndex)
+    {
+        const toolkit::STypeCount& count = m_typeCounts[uIndex];
+        const char* szType = formats::BlockTypeName(count.uType);
+        // The part after ### keeps the ID, the type alone names the button.
+        const std::string strLabel =
+            szType != nullptr ? std::format("{} {}###type{:08X}", szType, count.uCount, count.uType)
+                              : std::format("{:08X} {}###type{:08X}", count.uType, count.uCount, count.uType);
+        // Wraps into the next line when the panel is narrow.
+        if (uIndex > 0)
+        {
+            const float flNextEnd = ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x +
+                                    ImGui::CalcTextSize(strLabel.c_str(), nullptr, true).x +
+                                    ImGui::GetStyle().FramePadding.x * 2.0F;
+            if (flNextEnd < ImGui::GetWindowPos().x + ImGui::GetContentRegionMax().x)
+            {
+                ImGui::SameLine();
+            }
+        }
+        bool bShown = m_typeShown[uIndex];
+        if (ToggleButton(strLabel.c_str(), bShown, palette::TEXT))
+        {
+            m_typeShown[uIndex] = bShown;
+            m_bFilterDirty = true;
+        }
+        ImGui::SetItemTooltip(bShown ? "Click to hide this type" : "Click to show this type");
+    }
+}
+
+// Builds the list of shown rows again after a change of filter or order.
+void CEntriesPanel::UpdateVisible()
+{
+    toolkit::SEntryFilter filter;
+    filter.strText = m_szSearch;
+    std::size_t uShownTypes = 0;
+    for (std::size_t uIndex = 0; uIndex < m_typeCounts.size(); ++uIndex)
+    {
+        if (m_typeShown[uIndex])
+        {
+            filter.vecTypes.push_back(m_typeCounts[uIndex].uType);
+            ++uShownTypes;
+        }
+    }
+    // All types shown is the same as no type filter; none shown, no rows.
+    if (uShownTypes == m_typeCounts.size())
+    {
+        filter.vecTypes.clear();
+    }
+    const CStopwatch filterTime;
+    if (uShownTypes == 0 && !m_typeCounts.empty())
+    {
+        m_visible.clear();
+    }
+    else
+    {
+        m_visible = toolkit::FilterEntryRows(m_rows, filter);
+    }
+    m_bFilterDirty = false;
+    LogDebug("Filter '{}', {} of {} types: {} of {} entries in {:.1f} ms", filter.strText, uShownTypes,
+             m_typeCounts.size(), m_visible.size(), m_rows.size(), filterTime.GetMilliseconds());
+}
+
+// Sorts when the user picked another column or direction in the header.
 void CEntriesPanel::SortIfNeeded()
 {
     ImGuiTableSortSpecs* pSpecs = ImGui::TableGetSortSpecs();
-    if (pSpecs == nullptr || (!pSpecs->SpecsDirty && !m_bSortPending) || pSpecs->SpecsCount == 0)
+    if (pSpecs == nullptr || !pSpecs->SpecsDirty || pSpecs->SpecsCount == 0)
     {
         return;
     }
-    m_bSortPending = false;
+    pSpecs->SpecsDirty = false;
     const ImGuiTableColumnSortSpecs& spec = pSpecs->Specs[0];
     const auto eColumn = static_cast<EEntryColumn>(spec.ColumnUserID);
     const bool bAscending = spec.SortDirection != ImGuiSortDirection_Descending;
+    // The first frame reports the saved order, which the rows may have already.
+    if (eColumn == m_eSortColumn && bAscending == m_bSortAscending)
+    {
+        return;
+    }
+    m_eSortColumn = eColumn;
+    m_bSortAscending = bAscending;
+    SortRows();
+}
+
+void CEntriesPanel::SortRows()
+{
     const CStopwatch sortTime;
-    toolkit::SortEntryRows(m_rows, eColumn, bAscending);
-    LogDebug("Sorted {} entries by {}, {}, in {:.1f} ms", m_rows.size(), ColumnName(eColumn),
-             bAscending ? "ascending" : "descending", sortTime.GetMilliseconds());
-    pSpecs->SpecsDirty = false;
+    toolkit::SortEntryRows(m_rows, m_eSortColumn, m_bSortAscending);
+    LogDebug("Sorted {} entries by {}, {}, in {:.1f} ms", m_rows.size(), ColumnName(m_eSortColumn),
+             m_bSortAscending ? "ascending" : "descending", sortTime.GetMilliseconds());
+    // The shown rows are positions in m_rows, which changed.
+    m_bFilterDirty = true;
 }
 
 void CEntriesPanel::DrawTable()
@@ -170,14 +291,18 @@ void CEntriesPanel::DrawTable()
     }
     ImGui::TableHeadersRow();
     SortIfNeeded();
+    if (m_bFilterDirty)
+    {
+        UpdateVisible();
+    }
 
     ImGuiListClipper clipper;
-    clipper.Begin(static_cast<int>(m_rows.size()));
+    clipper.Begin(static_cast<int>(m_visible.size()));
     while (clipper.Step())
     {
         for (int iRow = clipper.DisplayStart; iRow < clipper.DisplayEnd; ++iRow)
         {
-            const toolkit::SEntryRow& row = m_rows[static_cast<std::size_t>(iRow)];
+            const toolkit::SEntryRow& row = m_rows[m_visible[static_cast<std::size_t>(iRow)]];
             ImGui::TableNextRow();
             for (const SColumn& column : COLUMNS)
             {

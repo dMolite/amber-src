@@ -4,7 +4,8 @@
  * File:    entries_panel.hpp
  * Purpose: The Entries panel of the explorer: the entries of the open
  *          container as a sortable table (ID, type, name, size; key and
- *          offset on demand). One entry can be selected.
+ *          offset on demand), a search box and a filter by block type. One
+ *          entry can be selected.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -39,14 +40,28 @@ public:
     }
 
 private:
+    void DrawFilter();
     void DrawTable();
     void SortIfNeeded();
+    void SortRows();
+    void UpdateVisible();
 
     const formats::CContainer* m_pContainer = nullptr;
     std::string m_strFileName;
+    // All rows, in the order of the table.
     std::vector<toolkit::SEntryRow> m_rows;
+    // Positions in m_rows of the rows that pass the filter.
+    std::vector<std::size_t> m_visible;
     std::optional<std::size_t> m_selected;
-    bool m_bSortPending = false;
+    // The order of m_rows; a new file gets the same order right away.
+    toolkit::EEntryColumn m_eSortColumn = toolkit::EEntryColumn::ID;
+    bool m_bSortAscending = true;
+
+    char m_szSearch[128] = {};
+    // The types of the file and whether each is shown, in the same order.
+    std::vector<toolkit::STypeCount> m_typeCounts;
+    std::vector<bool> m_typeShown;
+    bool m_bFilterDirty = false;
 };
 
 } // namespace amber::explorer

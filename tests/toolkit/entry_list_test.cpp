@@ -2,7 +2,8 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    entry_list_test.cpp
- * Purpose: Tests of the rows of the entry list and of sorting them.
+ * Purpose: Tests of the rows of the entry list, of sorting and filtering them
+ *          and of counting their types.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -108,4 +109,51 @@ TEST_CASE("sorting by type and back by index")
 
     SortEntryRows(rows, EEntryColumn::INDEX, true);
     CHECK(Indices(rows) == std::vector<std::size_t>{0, 1, 2, 3});
+}
+
+TEST_CASE("the filter text matches name, ID or key without case")
+{
+    const std::vector<SEntryRow> rows = BuildEntryRows(MakeContainer());
+    amber::toolkit::SEntryFilter filter;
+
+    filter.strText = "ROCK";
+    CHECK(amber::toolkit::FilterEntryRows(rows, filter) == std::vector<std::size_t>{0, 1});
+
+    // The ID of the third entry, as the table shows it.
+    filter.strText = "80000002";
+    CHECK(amber::toolkit::FilterEntryRows(rows, filter) == std::vector<std::size_t>{2});
+
+    // Key 30 is 0000001E; only the unnamed entry has it.
+    filter.strText = "1e";
+    CHECK(amber::toolkit::FilterEntryRows(rows, filter) == std::vector<std::size_t>{3});
+
+    filter.strText = "nothing like this";
+    CHECK(amber::toolkit::FilterEntryRows(rows, filter).empty());
+
+    filter.strText.clear();
+    CHECK(amber::toolkit::FilterEntryRows(rows, filter).size() == 4);
+}
+
+TEST_CASE("the filter keeps only the chosen types, together with the text")
+{
+    const std::vector<SEntryRow> rows = BuildEntryRows(MakeContainer());
+    amber::toolkit::SEntryFilter filter;
+    filter.vecTypes = {GEOMETRY};
+    CHECK(amber::toolkit::FilterEntryRows(rows, filter) == std::vector<std::size_t>{1, 3});
+
+    filter.strText = "rock";
+    CHECK(amber::toolkit::FilterEntryRows(rows, filter) == std::vector<std::size_t>{1});
+
+    filter.vecTypes = {OBJECT, GEOMETRY};
+    CHECK(amber::toolkit::FilterEntryRows(rows, filter) == std::vector<std::size_t>{0, 1});
+}
+
+TEST_CASE("the types are counted in the order of their value")
+{
+    const auto counts = amber::toolkit::CountEntryTypes(BuildEntryRows(MakeContainer()));
+    REQUIRE(counts.size() == 2);
+    CHECK(counts[0].uType == OBJECT);
+    CHECK(counts[0].uCount == 2);
+    CHECK(counts[1].uType == GEOMETRY);
+    CHECK(counts[1].uCount == 2);
 }

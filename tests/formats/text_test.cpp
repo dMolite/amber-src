@@ -40,3 +40,14 @@ TEST_CASE("LessIgnoringCase orders like ToLower")
     CHECK(LessIgnoringCase("Rock", "rock01"));
     CHECK(LessIgnoringCase("", "a"));
 }
+
+TEST_CASE("ContainsIgnoringCase finds a part like ToLower")
+{
+    using amber::formats::ContainsIgnoringCase;
+    CHECK(ContainsIgnoringCase("SMayanHead-00", "mayan"));
+    CHECK(ContainsIgnoringCase("SMayanHead-00", "HEAD-00"));
+    CHECK(ContainsIgnoringCase("SMayanHead-00", ""));
+    CHECK(ContainsIgnoringCase("", ""));
+    CHECK_FALSE(ContainsIgnoringCase("SMayanHead-00", "tree"));
+    CHECK_FALSE(ContainsIgnoringCase("", "a"));
+}
