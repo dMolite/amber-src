@@ -75,6 +75,7 @@ amber_set_warnings(amber_formats)
 # Plain C++ like amber_formats, without SDL or OpenGL. PNG files are written
 # by stb_image_write.
 add_library(amber_toolkit STATIC
+  src/toolkit/entry_list.cpp
   src/toolkit/file_names.cpp
   src/toolkit/files.cpp
   src/toolkit/level.cpp
@@ -172,6 +173,7 @@ if(AMBER_BUILD_TOOLS)
   # The graphical tool to look into the files of the game, built with Dear
   # ImGui. It writes files only when the user asks for it.
   add_executable(amber_explorer
+    tools/amber_explorer/entries_panel.cpp
     tools/amber_explorer/explorer.cpp
     tools/amber_explorer/layout.cpp
     tools/amber_explorer/log_panel.cpp

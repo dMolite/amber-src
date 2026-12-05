@@ -11,6 +11,7 @@
 #pragma once
 
 #include "core/config.hpp"
+#include "entries_panel.hpp"
 #include "formats/container.hpp"
 #include "layout.hpp"
 #include "log_panel.hpp"
@@ -51,7 +52,6 @@ private:
     void ProcessEvents();
     void DrawFrame();
     void DrawPanels();
-    void DrawEntriesPanel();
     void DrawStartPanel();
     void DrawTestWindow();
     void HandleMenu(const SMenuRequest& request);
@@ -73,6 +73,7 @@ private:
     bool m_bImGuiStarted = false;
     bool m_bRunning = false;
     SPanelVisibility m_panels;
+    CEntriesPanel m_entriesPanel;
     CLogPanel m_logPanel;
     // Set by the View menu, the dock space builds the default layout again.
     bool m_bResetLayout = false;

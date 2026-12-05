@@ -39,4 +39,11 @@ inline bool EqualsIgnoringCase(std::string_view strA, std::string_view strB)
                                                     [](char cA, char cB) { return ToLower(cA) == ToLower(cB); });
 }
 
+// Order like ToLower, for sorting names: true if strA comes before strB.
+inline bool LessIgnoringCase(std::string_view strA, std::string_view strB)
+{
+    return std::lexicographical_compare(strA.begin(), strA.end(), strB.begin(), strB.end(),
+                                        [](char cA, char cB) { return ToLower(cA) < ToLower(cB); });
+}
+
 } // namespace amber::formats

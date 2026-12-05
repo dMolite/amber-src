@@ -21,8 +21,8 @@ namespace
 constexpr const char* DOCK_SPACE_NAME = "AmberDockSpace";
 
 // Shares of the window the side panels take at first.
-constexpr float LEFT_SHARE = 0.22F;
-constexpr float RIGHT_SHARE = 0.26F;
+constexpr float LEFT_SHARE = 0.32F;
+constexpr float RIGHT_SHARE = 0.24F;
 constexpr float BOTTOM_SHARE = 0.25F;
 
 // The entries and the properties run the full height, the log lies below the

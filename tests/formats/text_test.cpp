@@ -27,3 +27,16 @@ TEST_CASE("EqualsIgnoringCase compares like ToLower")
     CHECK_FALSE(amber::formats::EqualsIgnoringCase("as.grf", "as2.grf"));
     CHECK_FALSE(amber::formats::EqualsIgnoringCase("Ä", "ä"));
 }
+
+TEST_CASE("LessIgnoringCase orders like ToLower")
+{
+    using amber::formats::LessIgnoringCase;
+    CHECK(LessIgnoringCase("apple", "Banana"));
+    CHECK_FALSE(LessIgnoringCase("Banana", "apple"));
+    // Equal apart from case: neither comes first.
+    CHECK_FALSE(LessIgnoringCase("Rock", "rock"));
+    CHECK_FALSE(LessIgnoringCase("rock", "Rock"));
+    // A shorter text comes before a longer one that starts with it.
+    CHECK(LessIgnoringCase("Rock", "rock01"));
+    CHECK(LessIgnoringCase("", "a"));
+}

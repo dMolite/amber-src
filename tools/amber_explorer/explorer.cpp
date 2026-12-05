@@ -199,7 +199,7 @@ void CExplorer::DrawPanels()
 {
     if (m_panels.bEntries)
     {
-        DrawEntriesPanel();
+        m_entriesPanel.Draw(panel::ENTRIES, &m_panels.bEntries);
     }
     if (m_panels.bStart)
     {
@@ -226,24 +226,6 @@ void CExplorer::DrawPanels()
     {
         ImGui::ShowDemoWindow(&m_panels.bDemo);
     }
-}
-
-void CExplorer::DrawEntriesPanel()
-{
-    if (ImGui::Begin(panel::ENTRIES, &m_panels.bEntries))
-    {
-        if (m_level)
-        {
-            ImGui::TextUnformatted(toolkit::PathToUtf8(toolkit::PathFromUtf8(m_strLevelPath).filename()).c_str());
-            ImGui::TextColored(palette::TEXT_MUTED, "%zu entries, %zu names", m_level->GetEntries().size(),
-                               m_level->GetNames().size());
-        }
-        else
-        {
-            ImGui::TextColored(palette::TEXT_MUTED, "No file open");
-        }
-    }
-    ImGui::End();
 }
 
 // The first tab in the middle. The views of the entries open beside it.
@@ -444,6 +426,7 @@ void CExplorer::OpenLevel(const std::string& strPath)
     ImGui::MarkIniSettingsDirty();
     const std::string strName = toolkit::PathToUtf8(toolkit::PathFromUtf8(strPath).filename());
     m_window.SetTitle("Amber Explorer - " + strName);
+    m_entriesPanel.SetContainer(&*m_level, strName);
     LogInfo("Opened '{}': {} entries, {} names", strPath, m_level->GetEntries().size(), m_level->GetNames().size());
 }
 
@@ -454,6 +437,7 @@ void CExplorer::CloseLevel()
         return;
     }
     LogInfo("Closed '{}'", m_strLevelPath);
+    m_entriesPanel.SetContainer(nullptr, "");
     m_level.reset();
     m_strLevelPath.clear();
     m_window.SetTitle("Amber Explorer");
