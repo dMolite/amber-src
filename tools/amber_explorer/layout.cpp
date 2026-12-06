@@ -69,6 +69,17 @@ void DrawDockSpace(bool bReset)
     ImGui::DockSpaceOverViewport(dockSpaceId, pViewport, ImGuiDockNodeFlags_NoCloseButton);
 }
 
+bool ShowDockedTab(const char* szPanel)
+{
+    ImGuiWindow* pPanel = ImGui::FindWindowByName(szPanel);
+    if (pPanel == nullptr || pPanel->DockNode == nullptr || pPanel->DockNode->TabBar == nullptr)
+    {
+        return false;
+    }
+    pPanel->DockNode->TabBar->NextSelectedTabId = pPanel->TabId;
+    return true;
+}
+
 void DockNextBeside(const char* szPanel)
 {
     const ImGuiWindow* pPanel = ImGui::FindWindowByName(szPanel);

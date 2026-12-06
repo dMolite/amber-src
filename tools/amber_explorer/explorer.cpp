@@ -287,7 +287,11 @@ void CExplorer::DrawPanels()
     {
         if (m_bFocusTexture)
         {
-            ImGui::SetNextWindowFocus();
+            // A panel that is not docked yet gets the focus instead.
+            if (!ShowDockedTab(panel::TEXTURE))
+            {
+                ImGui::SetNextWindowFocus();
+            }
             m_bFocusTexture = false;
         }
         DockNextBeside(panel::START);

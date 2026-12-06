@@ -345,11 +345,13 @@ void CTexturesPanel::DrawTable(bool& bClicked)
                     DrawCell(row, column.eColumn);
                     continue;
                 }
-                // The ID cell carries the selection over the whole row.
+                // The ID cell carries the selection over the whole row. The
+                // arrow keys, Page Up and Down, Home and End move it.
                 char szId[16];
                 std::snprintf(szId, sizeof(szId), "%08X", row.uId);
                 const bool bSelected = m_selected == row.uIndex;
-                if (ImGui::Selectable(szId, bSelected, ImGuiSelectableFlags_SpanAllColumns))
+                if (ImGui::Selectable(szId, bSelected,
+                                      ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_SelectOnNav))
                 {
                     bClicked = true;
                     if (!bSelected)

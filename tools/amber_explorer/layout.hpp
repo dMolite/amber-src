@@ -53,4 +53,9 @@ void DrawDockSpace(bool bReset);
 // floating. Does nothing once the panel has a place.
 void DockNextBeside(const char* szPanel);
 
+// Makes the docked panel the front tab of its area without taking the keyboard
+// focus, so that the arrow keys keep working in the list the user is in.
+// Returns false if the panel is not docked yet.
+bool ShowDockedTab(const char* szPanel);
+
 } // namespace amber::explorer
