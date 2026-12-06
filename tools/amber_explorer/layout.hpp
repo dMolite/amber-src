@@ -40,8 +40,6 @@ struct SPanelVisibility
     bool bHex = false;
     bool bProperties = true;
     bool bLog = true;
-    bool bRenderTest = false;
-    bool bDemo = false;
 };
 
 // Covers the main window below the menu with the dock space. Builds the

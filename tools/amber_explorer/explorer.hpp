@@ -61,7 +61,6 @@ private:
     void DrawFrame();
     void DrawPanels();
     void DrawStartPanel();
-    void DrawTestWindow();
     void HandleMenu(const SMenuRequest& request);
 
     // What a file chosen in the dialog is for.

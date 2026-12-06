@@ -80,9 +80,6 @@ void DrawViewMenu(const SMenuState& state, SMenuRequest& request)
     ImGui::MenuItem(panel::LOG, nullptr, &panels.bLog);
     ImGui::Separator();
     request.bResetLayout |= ImGui::MenuItem("Reset Layout");
-    ImGui::Separator();
-    ImGui::MenuItem("Render Test", nullptr, &panels.bRenderTest);
-    ImGui::MenuItem("Dear ImGui Demo", nullptr, &panels.bDemo);
     ImGui::EndMenu();
 }
 

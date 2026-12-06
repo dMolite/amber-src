@@ -338,14 +338,6 @@ void CExplorer::DrawPanels()
     {
         m_logPanel.Draw(panel::LOG, &m_panels.bLog);
     }
-    if (m_panels.bRenderTest)
-    {
-        DrawTestWindow();
-    }
-    if (m_panels.bDemo)
-    {
-        ImGui::ShowDemoWindow(&m_panels.bDemo);
-    }
 }
 
 // The first tab in the middle, a title page in the style of a dig site. The
@@ -409,59 +401,6 @@ void CExplorer::DrawStartPanel()
         }
         ImGui::SameLine();
         ImGui::TextColored(palette::TEXT_MUTED, "%s", szHint);
-    }
-    ImGui::End();
-}
-
-// Shows that the window, OpenGL and Dear ImGui work together, and a few
-// elements in the colours of the theme.
-void CExplorer::DrawTestWindow()
-{
-    ImGui::SetNextWindowPos(ImVec2(40.0F, 40.0F), ImGuiCond_FirstUseEver);
-    ImGui::Begin("Render test", &m_panels.bRenderTest, ImGuiWindowFlags_AlwaysAutoResize);
-    ImGui::Text("Amber Explorer");
-    ImGui::Separator();
-    ImGui::Text("Dear ImGui %s", ImGui::GetVersion());
-    ImGui::Text("OpenGL %s", reinterpret_cast<const char*>(gl::GetString(GL_VERSION)));
-    ImGui::Text("%.1f frames per second (%.2f ms)", static_cast<double>(ImGui::GetIO().Framerate),
-                static_cast<double>(1000.0F / ImGui::GetIO().Framerate));
-    if (m_level)
-    {
-        ImGui::Text("Open: %s", toolkit::PathToUtf8(toolkit::PathFromUtf8(m_strLevelPath).filename()).c_str());
-        ImGui::Text("%zu entries, %zu names", m_level->GetEntries().size(), m_level->GetNames().size());
-    }
-    else
-    {
-        ImGui::TextColored(palette::TEXT_MUTED, "No file open (File > Open, Ctrl+O)");
-    }
-
-    // Elements in the colours of the theme.
-    ImGui::SeparatorText("Theme");
-    ImGui::TextColored(palette::AMBER, "Amber");
-    ImGui::SameLine();
-    ImGui::TextColored(palette::TEXT_MUTED, "muted");
-    ImGui::SameLine();
-    ImGui::TextColored(palette::RUST_LIGHT, "warning");
-    ImGui::Button("Button");
-    ImGui::SameLine();
-    ImGui::Selectable("Selected entry", true, ImGuiSelectableFlags_None, ImVec2(160.0F, 0.0F));
-    if (ImGui::BeginTable("sample", 3, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
-    {
-        ImGui::TableSetupColumn("ID");
-        ImGui::TableSetupColumn("Type");
-        ImGui::TableSetupColumn("Name");
-        ImGui::TableHeadersRow();
-        for (const char* szName : {"SMayanHead-00", "TrnPlacement-00", "Pbarrett50cal-00"})
-        {
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted("80000002");
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted("object");
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(szName);
-        }
-        ImGui::EndTable();
     }
     ImGui::End();
 }
