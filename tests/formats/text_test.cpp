@@ -41,6 +41,14 @@ TEST_CASE("LessIgnoringCase orders like ToLower")
     CHECK(LessIgnoringCase("", "a"));
 }
 
+TEST_CASE("CompareIgnoringCase gives the order of LessIgnoringCase")
+{
+    using amber::formats::CompareIgnoringCase;
+    CHECK(CompareIgnoringCase("apple", "Banana") == -1);
+    CHECK(CompareIgnoringCase("Banana", "apple") == 1);
+    CHECK(CompareIgnoringCase("Rock", "rock") == 0);
+}
+
 TEST_CASE("ContainsIgnoringCase finds a part like ToLower")
 {
     using amber::formats::ContainsIgnoringCase;

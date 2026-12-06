@@ -2,8 +2,8 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    textures.hpp
- * Purpose: Loads the texture files of a level and finds which texture a name
- *          of a material stands for.
+ * Purpose: Loads the texture files of a level, finds which texture a name of
+ *          a material stands for and lights a texture through its relief.
  * Source:  Format derived from our own analysis, see docs/formats/texture.md
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -15,12 +15,15 @@
 #include "formats/texture.hpp"
 #include "formats/texture_directory.hpp"
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -62,8 +65,12 @@ std::map<std::string, std::vector<std::string>> BumpMapsByFirstName(std::span<co
 // All values of the property "Diffuse" in the value table of the level.
 std::vector<float> CollectDiffuseValues(const formats::CContainer& container);
 
+// The suffixes tried for the texture of a slot: the values of vecDiffuse, then
+// 1.0 and 0.0.
+std::vector<float> TextureSuffixes(std::span<const float> vecDiffuse);
+
 // Texture ID to the first name of the first slot that leads to it, trying every
-// value of vecDiffuse, 1.0 and 0.0 as suffix. Only IDs in ids are taken.
+// suffix of TextureSuffixes(vecDiffuse). Only IDs in ids are taken.
 std::map<std::uint32_t, std::string> NameTextures(std::span<const STextureSlot> slots,
                                                   std::span<const float> vecDiffuse,
                                                   const std::unordered_set<std::uint32_t>& ids,
@@ -86,13 +93,73 @@ struct SLevelTextureList
 {
     // In the order of the directory. Mipmaps are left out.
     std::vector<SLevelTexture> vecTextures;
-    // False if the textures cannot be matched to the materials at all.
-    bool bMatched = false;
+    // The value the checksums of the level start with; nothing if the textures
+    // cannot be matched to the materials at all.
+    std::optional<std::uint32_t> startValue;
     std::size_t uNamed = 0;
 };
 
 SLevelTextureList ListLevelTextures(const STextureFiles& files, std::span<const STextureSlot> slots,
                                     std::span<const float> vecDiffuse);
+
+// Finds the texture of a material slot among the base images of a level.
+class CTextureFinder
+{
+public:
+    // ids are the texture IDs of the base images, slots all slots of the level
+    // and vecDiffuse all values of the property "Diffuse" in it.
+    CTextureFinder(std::unordered_set<std::uint32_t> ids, std::uint32_t uStartValue,
+                   std::span<const STextureSlot> slots, std::vector<float> vecDiffuse);
+
+    // The names are the complete names of the first and third texture of the
+    // slot, the third one empty without a bump map. vecSuffixes holds the values
+    // of "Diffuse" of the placements that use the material; 1.0 and 0.0 are tried
+    // after them. For some names the files have no texture without bump map,
+    // but one with a bump map that other slots combine with the same first name;
+    // that one is taken then (our interpretation, see docs/formats/texture.md).
+    std::optional<std::uint32_t> Find(std::string_view strFirstName, std::string_view strThirdName,
+                                      std::span<const float> vecSuffixes) const;
+
+    // Like Find with every value of "Diffuse" in the level, for a material
+    // without a placement in mind.
+    std::optional<std::uint32_t> FindInLevel(std::string_view strFirstName, std::string_view strThirdName) const;
+
+private:
+    std::optional<std::uint32_t> FindExactly(std::string_view strFirstName, std::string_view strThirdName,
+                                             std::span<const float> vecSuffixes) const;
+
+    std::unordered_set<std::uint32_t> m_ids;
+    std::uint32_t m_uStartValue;
+    std::map<std::string, std::vector<std::string>> m_bumpMaps;
+    std::vector<float> m_vecDiffuse;
+};
+
+// The textures of a level as the explorer shows them. The list points into the
+// files, so the whole is kept behind a pointer and never copied.
+struct SLevelTextures
+{
+    STextureFiles files;
+    SLevelTextureList list;
+    // Nothing if the textures cannot be matched to the materials.
+    std::optional<CTextureFinder> finder;
+};
+
+// Loads the texture files beside levelFile and matches them to the materials of
+// container. Returns nullptr and a reason in strError if the files cannot be
+// read.
+std::unique_ptr<SLevelTextures> LoadLevelTextures(const std::filesystem::path& levelFile,
+                                                  const formats::CContainer& container, std::string& strError);
+
+// A direction of light: x along the columns, y along the rows of the texture and
+// z out of its surface. It needs not have the length 1.
+using CLightDirection = std::array<float, 3>;
+
+// The colours of image (image.vecRgba, rows as in the file) lit like the
+// renderer lights a surface with relief that faces the light: brightness
+// 0.25 + 0.75 times the cosine between the light and the normal of the texel,
+// with the surface itself as normal without relief. A light behind the surface
+// counts like its mirror image in front of it. Alpha stays as it is.
+std::vector<std::uint8_t> LightTexture(const formats::SImage& image, const CLightDirection& light);
 
 // A PNG file of the colours (vecPixels = image.vecRgba) or of the relief
 // (image.vecNormals). The game stores the rows from bottom to top, a PNG starts

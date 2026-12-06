@@ -30,7 +30,8 @@ constexpr std::size_t BYTES_PER_TEXEL = 4;
 
 } // namespace
 
-GLuint CreateTexture(std::uint32_t uWidth, std::uint32_t uHeight, std::span<const std::uint8_t> texels)
+GLuint CreateTexture(std::uint32_t uWidth, std::uint32_t uHeight, std::span<const std::uint8_t> texels,
+                     ETextureFilter eFilter)
 {
     const auto iWidth = static_cast<GLsizei>(uWidth);
     const auto iHeight = static_cast<GLsizei>(uHeight);
@@ -43,7 +44,7 @@ GLuint CreateTexture(std::uint32_t uWidth, std::uint32_t uHeight, std::span<cons
     gl::TextureSubImage2D(uTexture, 0, 0, 0, iWidth, iHeight, GL_RGBA, GL_UNSIGNED_BYTE, texels.data());
     gl::GenerateTextureMipmap(uTexture);
     gl::TextureParameteri(uTexture, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    gl::TextureParameteri(uTexture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    gl::TextureParameteri(uTexture, GL_TEXTURE_MAG_FILTER, eFilter == ETextureFilter::SHARP ? GL_NEAREST : GL_LINEAR);
     return uTexture;
 }
 
@@ -105,10 +106,17 @@ bool CTexture::LoadPng(const std::filesystem::path& path, std::string& strError)
         strError = "the picture is empty";
         return false;
     }
-    m_uId = CreateTexture(uWidth, uHeight, vecTexels);
+    Create(uWidth, uHeight, vecTexels);
+    return true;
+}
+
+void CTexture::Create(std::uint32_t uWidth, std::uint32_t uHeight, std::span<const std::uint8_t> texels,
+                      ETextureFilter eFilter)
+{
+    Reset();
+    m_uId = CreateTexture(uWidth, uHeight, texels, eFilter);
     m_uWidth = uWidth;
     m_uHeight = uHeight;
-    return true;
 }
 
 void CTexture::Reset()

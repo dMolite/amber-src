@@ -19,8 +19,13 @@
 #include "platform/window.hpp"
 #include "properties_panel.hpp"
 #include "render/texture.hpp"
+#include "texture_panel.hpp"
+#include "textures_panel.hpp"
 #include "toolkit/recent_files.hpp"
+#include "toolkit/textures.hpp"
 
+#include <cstdint>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -66,7 +71,14 @@ private:
     void OpenChosenFile();
 
     void OpenLevel(const std::string& strPath);
+    void LoadTextures(const std::string& strPath);
     void CloseLevel();
+    // Brings the Texture panel to the front, opening it if needed.
+    void ShowTexturePanel();
+    void ShowTexture(std::uint32_t uTextureId);
+    // Make the selected entry or texture the subject of the Properties panel.
+    void SelectEntryForProperties();
+    void SelectTextureForProperties();
 
     const CConfig& m_config;
     CWindow m_window;
@@ -82,7 +94,18 @@ private:
     SPanelVisibility m_panels;
     // Whether the Hex panel was drawn in the last frame.
     bool m_bHexShown = false;
+    // Set when the Texture or Start panel is to come to the front in the next
+    // frame.
+    bool m_bFocusTexture = false;
+    bool m_bFocusStart = false;
+    // The entry or texture chosen last, which the Properties panel describes.
+    SPropertiesSubject m_subject;
+    // Whether the open level has shown a texture yet; the first one closes the
+    // Start panel.
+    bool m_bFirstViewShown = false;
     CEntriesPanel m_entriesPanel;
+    CTexturesPanel m_texturesPanel;
+    CTexturePanel m_texturePanel;
     CHexPanel m_hexPanel;
     CPropertiesPanel m_propertiesPanel;
     CLogPanel m_logPanel;
@@ -91,6 +114,8 @@ private:
 
     toolkit::CRecentFiles m_recentFiles;
     std::optional<formats::CContainer> m_level;
+    // The texture files beside the level; nullptr if it has none.
+    std::unique_ptr<toolkit::SLevelTextures> m_textures;
     // UTF-8 path of the open level, empty if none is open.
     std::string m_strLevelPath;
 

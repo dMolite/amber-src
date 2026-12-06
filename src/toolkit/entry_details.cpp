@@ -168,8 +168,40 @@ void DescribeMapping(const formats::CContainer& container, std::span<const std::
     section.vecFields.push_back(Number("Triangles", mapping->vecMaterialSlots.size()));
 }
 
+// The texture a slot shows; nothing if it names none or it is not in the files.
+std::optional<std::uint32_t> FindSlotTexture(const formats::CContainer& container, const formats::SMaterialSlot& slot,
+                                             const CTextureFinder& finder)
+{
+    const std::string* pFirst = container.FindName(slot.uTextureKeys[0]);
+    if (pFirst == nullptr || pFirst->empty())
+    {
+        return std::nullopt;
+    }
+    const std::string* pThird = container.FindName(slot.uTextureKeys[2]);
+    return finder.FindInLevel(*pFirst, pThird != nullptr ? *pThird : std::string());
+}
+
+// The field of the first texture of a slot, with the texture ID if pTextures
+// finds it.
+SEntryField SlotTexture(const formats::CContainer& container, const formats::SMaterialSlot& slot, std::string strLabel,
+                        const CTextureFinder* pTextures)
+{
+    SEntryField field{std::move(strLabel), TextureName(container, slot.uTextureKeys[0]), std::nullopt};
+    const std::string* pFirst = container.FindName(slot.uTextureKeys[0]);
+    if (pTextures == nullptr || pFirst == nullptr || pFirst->empty())
+    {
+        return field;
+    }
+    field.texture = FindSlotTexture(container, slot, *pTextures);
+    if (!field.texture)
+    {
+        field.strValue += " (not in the texture files)";
+    }
+    return field;
+}
+
 void DescribeMaterial(const formats::CContainer& container, std::span<const std::uint8_t> data, SEntrySection& section,
-                      std::string& strError)
+                      const CTextureFinder* pTextures, std::string& strError)
 {
     const auto material = formats::ParseMaterial(data, strError);
     if (!material)
@@ -180,7 +212,9 @@ void DescribeMaterial(const formats::CContainer& container, std::span<const std:
     for (std::size_t uSlot = 0; uSlot < material->vecSlots.size(); ++uSlot)
     {
         const formats::SMaterialSlot& slot = material->vecSlots[uSlot];
-        for (std::size_t uTexture = 0; uTexture < SLOT_TEXTURES.size(); ++uTexture)
+        section.vecFields.push_back(
+            SlotTexture(container, slot, std::format("Slot {} {}", uSlot, SLOT_TEXTURES[0]), pTextures));
+        for (std::size_t uTexture = 1; uTexture < SLOT_TEXTURES.size(); ++uTexture)
         {
             section.vecFields.push_back({std::format("Slot {} {}", uSlot, SLOT_TEXTURES[uTexture]),
                                          TextureName(container, slot.uTextureKeys[uTexture]), std::nullopt});
@@ -274,6 +308,94 @@ CReferenceIndex::CReferenceIndex(const formats::CContainer& container)
     }
 }
 
+CTextureUseIndex::CTextureUseIndex(const formats::CContainer& container, const CTextureFinder& finder)
+{
+    std::string strError;
+    for (const formats::SContainerEntry& entry : container.GetEntries())
+    {
+        if (!HasType(entry, EBlockType::MATERIAL))
+        {
+            continue;
+        }
+        const auto material = formats::ParseMaterial(container.GetData(entry), strError);
+        if (!material)
+        {
+            continue;
+        }
+        for (std::size_t uSlot = 0; uSlot < material->vecSlots.size(); ++uSlot)
+        {
+            if (const auto uTexture = FindSlotTexture(container, material->vecSlots[uSlot], finder))
+            {
+                m_uses[*uTexture].push_back({entry.uId, uSlot});
+            }
+        }
+    }
+}
+
+std::span<const STextureUse> CTextureUseIndex::GetUses(std::uint32_t uTextureId) const
+{
+    const auto it = m_uses.find(uTextureId);
+    if (it == m_uses.end())
+    {
+        return {};
+    }
+    return it->second;
+}
+
+SEntryDetails DescribeTexture(const formats::CContainer& container, const SLevelTextures& textures, std::size_t uIndex,
+                              const CTextureUseIndex* pUses, const formats::SImage* pImage)
+{
+    SEntryDetails details;
+    if (uIndex >= textures.list.vecTextures.size())
+    {
+        return details;
+    }
+    const SLevelTexture& texture = textures.list.vecTextures[uIndex];
+    const formats::STextureRecord& record = *texture.pRecord;
+
+    SEntrySection& section = details.vecSections.emplace_back();
+    section.strTitle = "Texture";
+    section.vecFields.push_back({"ID", Hex(record.uTextureId), std::nullopt});
+    section.vecFields.push_back({"Name", texture.strName.empty() ? "(no name)" : texture.strName, std::nullopt});
+    section.vecFields.push_back({"Export name", texture.strFileBase, std::nullopt});
+    section.vecFields.push_back({"Size", std::format("{} x {}", record.uWidth, record.uHeight), std::nullopt});
+    section.vecFields.push_back(Number("Bits per texel", record.uBitsPerTexel));
+    section.vecFields.push_back(
+        {"Palette", record.uPalette == formats::NO_PALETTE ? "none" : std::to_string(record.uPalette), std::nullopt});
+    const auto uMipmaps =
+        std::count_if(textures.files.directory.vecRecords.begin(), textures.files.directory.vecRecords.end(),
+                      [&record](const formats::STextureRecord& other)
+                      { return other.uTextureId == record.uTextureId && other.uMipSize != 0; });
+    section.vecFields.push_back(Number("Mipmaps", static_cast<std::size_t>(uMipmaps)));
+    if (pImage != nullptr)
+    {
+        section.vecFields.push_back({"Relief", pImage->vecNormals.empty() ? "no" : "yes", std::nullopt});
+        const char* szTransparency = "none";
+        if (pImage->bTransparent)
+        {
+            szTransparency = pImage->bBlended ? "blended" : "cut out";
+        }
+        section.vecFields.push_back({"Transparency", szTransparency, std::nullopt});
+    }
+
+    SEntrySection usedBy;
+    usedBy.strTitle = "Used by";
+    if (pUses != nullptr)
+    {
+        for (const STextureUse& use : pUses->GetUses(record.uTextureId))
+        {
+            SEntryField field = Reference(container, "material", use.uMaterialId);
+            field.strValue += std::format(", slot {}", use.uSlot);
+            usedBy.vecFields.push_back(std::move(field));
+        }
+    }
+    if (!usedBy.vecFields.empty())
+    {
+        details.vecSections.push_back(std::move(usedBy));
+    }
+    return details;
+}
+
 std::span<const std::uint32_t> CReferenceIndex::GetReferrers(std::uint32_t uId) const
 {
     const auto found = m_referrers.find(uId);
@@ -285,7 +407,7 @@ std::span<const std::uint32_t> CReferenceIndex::GetReferrers(std::uint32_t uId) 
 }
 
 SEntryDetails DescribeEntry(const formats::CContainer& container, const formats::SContainerEntry& entry,
-                            const CReferenceIndex& references)
+                            const CReferenceIndex& references, const CTextureFinder* pTextures)
 {
     SEntryDetails details;
 
@@ -316,7 +438,7 @@ SEntryDetails DescribeEntry(const formats::CContainer& container, const formats:
     }
     else if (HasType(entry, EBlockType::MATERIAL))
     {
-        DescribeMaterial(container, data, content, details.strError);
+        DescribeMaterial(container, data, content, pTextures, details.strError);
     }
     else if (HasType(entry, EBlockType::REGION))
     {

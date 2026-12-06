@@ -46,6 +46,16 @@ inline bool LessIgnoringCase(std::string_view strA, std::string_view strB)
                                         [](char cA, char cB) { return ToLower(cA) < ToLower(cB); });
 }
 
+// -1, 0 or 1 like a three-way comparison, in the order of LessIgnoringCase.
+inline int CompareIgnoringCase(std::string_view strA, std::string_view strB)
+{
+    if (LessIgnoringCase(strA, strB))
+    {
+        return -1;
+    }
+    return LessIgnoringCase(strB, strA) ? 1 : 0;
+}
+
 // True if strNeedle appears in strText, compared like ToLower. An empty needle
 // is found everywhere.
 inline bool ContainsIgnoringCase(std::string_view strText, std::string_view strNeedle)

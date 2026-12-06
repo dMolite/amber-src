@@ -3,7 +3,8 @@
  *
  * File:    level_test.cpp
  * Purpose: Tests of reading objects, materials and texture names from a small
- *          synthetic container, and of the PNG files of textures.
+ *          synthetic container, of finding the texture of a slot, of lighting
+ *          a texture through its relief and of the PNG files of textures.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -140,6 +141,54 @@ TEST_CASE("textures are named through every suffix")
     REQUIRE(names.size() == 2);
     CHECK(names.at(uIdA) == "A.bmp");
     CHECK(names.at(uIdB) == "B.bmp");
+}
+
+TEST_CASE("the texture of a slot is found through its suffixes and bump maps")
+{
+    constexpr std::uint32_t START = 0x1234;
+    // Leaf has a texture only with the bump map another slot combines it with.
+    const std::vector<toolkit::STextureSlot> vecSlots = {
+        {"Rock.bmp", ""}, {"Leaf.bmp", "Leaf_b.bmp"}, {"leaf.bmp", ""}, {"Bark.bmp", "Bark_b.bmp"}};
+    const std::uint32_t uRock = formats::ComputeTextureId("Rock.bmp", "", 0.5F, START);
+    const std::uint32_t uRockPlain = formats::ComputeTextureId("Rock.bmp", "", 1.0F, START);
+    const std::uint32_t uLeaf = formats::ComputeTextureId("Leaf.bmp", "Leaf_b.bmp", 0.0F, START);
+    const toolkit::CTextureFinder finder({uRock, uRockPlain, uLeaf}, START, vecSlots, {0.5F});
+
+    // The suffixes of the placement come first, then 1.0 and 0.0.
+    CHECK(finder.Find("Rock.bmp", "", std::vector<float>{0.5F}) == uRock);
+    CHECK(finder.Find("Rock.bmp", "", std::vector<float>{}) == uRockPlain);
+    CHECK(finder.FindInLevel("Rock.bmp", "") == uRock);
+    // Without a texture of its own the slot takes the one with the bump map.
+    CHECK(finder.Find("Leaf.bmp", "", std::vector<float>{}) == uLeaf);
+    // A slot with a bump map is not given another one.
+    CHECK_FALSE(finder.Find("Bark.bmp", "Bark_b.bmp", std::vector<float>{}).has_value());
+    CHECK_FALSE(finder.FindInLevel("", "").has_value());
+    CHECK_FALSE(finder.FindInLevel("Stone.bmp", "").has_value());
+}
+
+TEST_CASE("a texture is lit through its relief")
+{
+    formats::SImage image;
+    image.uWidth = 2;
+    image.uHeight = 1;
+    image.vecRgba = {200, 100, 40, 255, 200, 100, 40, 7};
+    // A flat texel and one turned fully towards x.
+    image.vecNormals = {128, 128, 255, 255, 255, 128, 128, 255};
+
+    // Light from the front: the flat texel keeps its colour, the turned one gets
+    // the ambient part only.
+    CHECK(toolkit::LightTexture(image, {0.0F, 0.0F, 2.0F}) ==
+          std::vector<std::uint8_t>{200, 100, 40, 255, 50, 25, 10, 7});
+    // Light from x: the other way round. A light behind the surface counts
+    // like its mirror image.
+    CHECK(toolkit::LightTexture(image, {1.0F, 0.0F, 0.0F}) ==
+          std::vector<std::uint8_t>{50, 25, 10, 255, 200, 100, 40, 7});
+    CHECK(toolkit::LightTexture(image, {0.0F, 0.0F, -1.0F}) == toolkit::LightTexture(image, {0.0F, 0.0F, 1.0F}));
+
+    // Without relief the whole texture is lit like the surface.
+    image.vecNormals.clear();
+    CHECK(toolkit::LightTexture(image, {1.0F, 0.0F, 0.0F}) ==
+          std::vector<std::uint8_t>{50, 25, 10, 255, 50, 25, 10, 7});
 }
 
 TEST_CASE("texture PNG starts with the last row of the game")

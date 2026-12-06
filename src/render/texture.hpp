@@ -21,9 +21,18 @@
 namespace amber
 {
 
+// How a texture looks when it is drawn larger than it is: smooth for models,
+// sharp to see the single texels.
+enum class ETextureFilter
+{
+    SMOOTH,
+    SHARP,
+};
+
 // Creates a texture with all mipmap levels from four bytes per texel (red,
 // green, blue, alpha), rows from top to bottom. The caller deletes it.
-GLuint CreateTexture(std::uint32_t uWidth, std::uint32_t uHeight, std::span<const std::uint8_t> texels);
+GLuint CreateTexture(std::uint32_t uWidth, std::uint32_t uHeight, std::span<const std::uint8_t> texels,
+                     ETextureFilter eFilter = ETextureFilter::SMOOTH);
 
 // Owns one texture; deletes it with Reset or when destroyed, so it must not
 // outlive the OpenGL context.
@@ -41,6 +50,11 @@ public:
     // Replaces the texture by the picture of a PNG file. Returns false and a
     // reason in strError; the texture is then empty.
     bool LoadPng(const std::filesystem::path& path, std::string& strError);
+
+    // Replaces the texture by texels as for CreateTexture; texels must hold
+    // four bytes for each of them.
+    void Create(std::uint32_t uWidth, std::uint32_t uHeight, std::span<const std::uint8_t> texels,
+                ETextureFilter eFilter = ETextureFilter::SMOOTH);
 
     void Reset();
 

@@ -190,40 +190,8 @@ void ReadProperties(const formats::CContainer& container, SProperties& propertie
     }
 }
 
-// What lets a texture be found in another way if the combination of the names
-// has none.
-struct SSubstitutes
-{
-    // The bump maps used with each first name, by the first name in lower case.
-    std::map<std::string, std::vector<std::string>> bumpMaps;
-    // All values of the property "Diffuse" in the level.
-    std::vector<float> vecDiffuse;
-};
-
-// For some names the files have no texture without bump map, but one with a bump
-// map which the level uses on other objects. Our interpretation: that one is
-// meant, see docs/formats/texture.md.
-std::optional<std::uint32_t> FindWithBumpMap(const CLevelTextures& textures, const std::string& strFirst,
-                                             const SSubstitutes& substitutes)
-{
-    const auto it = substitutes.bumpMaps.find(ToLower(strFirst));
-    if (it == substitutes.bumpMaps.end())
-    {
-        return std::nullopt;
-    }
-    for (const std::string& strBumpMap : it->second)
-    {
-        if (const auto uId = textures.Find(strFirst, strBumpMap, substitutes.vecDiffuse))
-        {
-            return uId;
-        }
-    }
-    return std::nullopt;
-}
-
 std::vector<SLevelSlot> ReadSlots(const formats::CContainer& container, std::uint32_t uMaterialId,
-                                  const CLevelTextures& textures, const std::vector<float>& vecDiffuse,
-                                  const SSubstitutes& substitutes)
+                                  const CLevelTextures& textures, const std::vector<float>& vecDiffuse)
 {
     std::vector<SLevelSlot> vecSlots;
     const auto material = toolkit::ReadMaterial(container, uMaterialId);
@@ -242,12 +210,7 @@ std::vector<SLevelSlot> ReadSlots(const formats::CContainer& container, std::uin
         std::optional<std::uint32_t> uTextureId;
         if (bNamesTexture)
         {
-            const bool bHasBumpMap = pThird != nullptr && !pThird->empty();
-            uTextureId = textures.Find(*pFirst, bHasBumpMap ? *pThird : std::string(), vecDiffuse);
-            if (!uTextureId && !bHasBumpMap)
-            {
-                uTextureId = FindWithBumpMap(textures, *pFirst, substitutes);
-            }
+            uTextureId = textures.Find(*pFirst, pThird != nullptr ? *pThird : std::string(), vecDiffuse);
         }
         const bool bOccluder = bNamesTexture && ToLower(*pFirst).find(OCCLUDER_TEXTURE) != std::string::npos;
         vecSlots.push_back({colour, uTextureId, bNamesTexture, bOccluder});
@@ -257,8 +220,7 @@ std::vector<SLevelSlot> ReadSlots(const formats::CContainer& container, std::uin
 
 // Returns nothing if the object has no geometry that can be shown.
 std::optional<SLevelModel> ReadModel(const formats::CContainer& container, const formats::SContainerEntry& object,
-                                     const CLevelTextures& textures, const SProperties& properties,
-                                     const SSubstitutes& substitutes)
+                                     const CLevelTextures& textures, const SProperties& properties)
 {
     const std::string* pName = container.FindName(object.uKey);
     const auto objectModel = pName != nullptr ? toolkit::ReadObjectModel(container, object) : std::nullopt;
@@ -285,7 +247,7 @@ std::optional<SLevelModel> ReadModel(const formats::CContainer& container, const
     {
         const auto it = properties.diffuse.find(object.uId);
         model.vecSlots = ReadSlots(container, mapping->uMaterialId, textures,
-                                   it != properties.diffuse.end() ? it->second : std::vector<float>(), substitutes);
+                                   it != properties.diffuse.end() ? it->second : std::vector<float>());
         model.bOccluder = !model.vecSlots.empty() && std::all_of(model.vecSlots.begin(), model.vecSlots.end(),
                                                                  [](const SLevelSlot& slot) { return slot.bOccluder; });
     }
@@ -327,9 +289,7 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, CLevelTextures& text
         return std::nullopt;
     }
     const std::vector<toolkit::STextureSlot> vecTextureSlots = toolkit::CollectTextureSlots(*container);
-    textures.Identify(toolkit::PlainTextureNames(vecTextureSlots));
-    const SSubstitutes substitutes = {toolkit::BumpMapsByFirstName(vecTextureSlots),
-                                      toolkit::CollectDiffuseValues(*container)};
+    textures.Identify(vecTextureSlots, toolkit::CollectDiffuseValues(*container));
     SProperties properties;
     ReadProperties(*container, properties);
 
@@ -342,7 +302,7 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, CLevelTextures& text
         {
             continue;
         }
-        if (auto model = ReadModel(*container, entry, textures, properties, substitutes))
+        if (auto model = ReadModel(*container, entry, textures, properties))
         {
             modelNumbers.emplace(entry.uId, level.vecModels.size());
             level.vecModels.push_back(std::move(*model));

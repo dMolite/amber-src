@@ -37,8 +37,6 @@ constexpr SLzssWindow WINDOW = {4078, 0};
 constexpr std::uint32_t MAX_EDGE = 4096;
 constexpr std::size_t MAX_PALETTE_SIZE = 65536;
 constexpr std::uint32_t TRANSPARENT_COLOUR = 0x0000FF;
-// Palette number of a record without a palette.
-constexpr std::uint32_t NO_PALETTE = 0xFFFFFFFF;
 
 // Enough names to make the start value of a level stand out clearly.
 constexpr std::size_t MAX_RECOVERY_NAMES = 64;

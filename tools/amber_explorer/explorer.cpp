@@ -186,6 +186,7 @@ void CExplorer::Shutdown()
 {
     // Before the window takes the OpenGL context with it.
     m_startPicture.Reset();
+    m_texturePanel.Reset();
     if (m_bImGuiStarted)
     {
         // The backends report whether they were started, so this is safe after a
@@ -255,13 +256,48 @@ void CExplorer::DrawFrame()
 
 void CExplorer::DrawPanels()
 {
-    if (m_panels.bEntries)
+    if (m_panels.bEntries && m_entriesPanel.Draw(panel::ENTRIES, &m_panels.bEntries))
     {
-        m_entriesPanel.Draw(panel::ENTRIES, &m_panels.bEntries);
+        SelectEntryForProperties();
+    }
+    if (m_panels.bTextures)
+    {
+        DockNextBeside(panel::ENTRIES);
+        if (m_texturesPanel.Draw(panel::TEXTURES, &m_panels.bTextures))
+        {
+            SelectTextureForProperties();
+            ShowTexturePanel();
+        }
     }
     if (m_panels.bStart)
     {
+        if (m_bFocusStart)
+        {
+            ImGui::SetNextWindowFocus();
+            m_bFocusStart = false;
+        }
         DrawStartPanel();
+    }
+    m_texturePanel.Show(m_texturesPanel.GetSelected());
+    if (m_panels.bTexture)
+    {
+        if (m_bFocusTexture)
+        {
+            ImGui::SetNextWindowFocus();
+            m_bFocusTexture = false;
+        }
+        DockNextBeside(panel::START);
+        m_texturePanel.Draw(panel::TEXTURE, &m_panels.bTexture);
+        // The first texture of a level takes the place of the Start panel.
+        if (m_texturePanel.HasImage() && !m_bFirstViewShown)
+        {
+            m_bFirstViewShown = true;
+            if (m_panels.bStart)
+            {
+                m_panels.bStart = false;
+                LogDebug("Start panel closed for the first texture");
+            }
+        }
     }
     if (m_panels.bHex)
     {
@@ -277,10 +313,16 @@ void CExplorer::DrawPanels()
     m_bHexShown = m_panels.bHex;
     if (m_panels.bProperties)
     {
-        if (const auto target =
-                m_propertiesPanel.Draw(panel::PROPERTIES, &m_panels.bProperties, m_entriesPanel.GetSelected()))
+        const SPropertiesLink link = m_propertiesPanel.Draw(
+            panel::PROPERTIES, &m_panels.bProperties, m_subject,
+            m_subject.eKind == SPropertiesSubject::EKind::TEXTURE ? m_texturePanel.GetImage() : nullptr);
+        if (link.entry && m_entriesPanel.SelectById(*link.entry))
         {
-            m_entriesPanel.SelectById(*target);
+            SelectEntryForProperties();
+        }
+        if (link.texture)
+        {
+            ShowTexture(*link.texture);
         }
     }
     m_logPanel.Update();
@@ -484,6 +526,7 @@ void CExplorer::HandleMenu(const SMenuRequest& request)
         // Closed panels come back, at their default place.
         const SPanelVisibility defaults;
         m_panels.bEntries = defaults.bEntries;
+        m_panels.bTextures = defaults.bTextures;
         m_panels.bStart = defaults.bStart;
         m_panels.bHex = defaults.bHex;
         m_panels.bProperties = defaults.bProperties;
@@ -562,9 +605,75 @@ void CExplorer::OpenLevel(const std::string& strPath)
     const CStopwatch listTime;
     m_entriesPanel.SetContainer(&*m_level, strName);
     m_propertiesPanel.SetContainer(&*m_level);
+    m_subject = {};
     LogDebug("Read, unpacked and parsed in {:.1f} ms, entry list built in {:.1f} ms", dReadMilliseconds,
              listTime.GetMilliseconds());
     LogInfo("Opened '{}': {} entries, {} names", strPath, m_level->GetEntries().size(), m_level->GetNames().size());
+    LoadTextures(strPath);
+    m_bFirstViewShown = false;
+}
+
+// The texture files lie beside a .grf level; a .scn has none.
+void CExplorer::LoadTextures(const std::string& strPath)
+{
+    // The panels let go of the old textures first.
+    m_texturePanel.SetTextures(nullptr);
+    m_texturesPanel.SetTextures(nullptr, "");
+    m_propertiesPanel.SetTextures(nullptr);
+    std::string strError;
+    const CStopwatch loadTime;
+    m_textures = toolkit::LoadLevelTextures(toolkit::PathFromUtf8(strPath), *m_level, strError);
+    if (!m_textures)
+    {
+        LogInfo("No textures: {}", strError);
+        m_texturesPanel.SetTextures(nullptr, "No texture files beside this file");
+        return;
+    }
+    const toolkit::SLevelTextureList& list = m_textures->list;
+    if (!m_textures->finder)
+    {
+        LogWarning("The textures of the level cannot be matched to its materials");
+    }
+    LogInfo("Textures: {} images, {} named", list.vecTextures.size(), list.uNamed);
+    LogDebug("Texture files read, unpacked and matched in {:.1f} ms", loadTime.GetMilliseconds());
+    m_texturesPanel.SetTextures(m_textures.get(), "");
+    m_texturePanel.SetTextures(m_textures.get());
+    m_propertiesPanel.SetTextures(m_textures.get());
+}
+
+void CExplorer::ShowTexturePanel()
+{
+    if (!m_panels.bTexture)
+    {
+        LogDebug("Texture panel shown");
+    }
+    m_panels.bTexture = true;
+    m_bFocusTexture = true;
+}
+
+void CExplorer::ShowTexture(std::uint32_t uTextureId)
+{
+    if (m_texturesPanel.SelectById(uTextureId))
+    {
+        SelectTextureForProperties();
+        ShowTexturePanel();
+    }
+}
+
+void CExplorer::SelectEntryForProperties()
+{
+    if (const auto selected = m_entriesPanel.GetSelected())
+    {
+        m_subject = {SPropertiesSubject::EKind::ENTRY, *selected};
+    }
+}
+
+void CExplorer::SelectTextureForProperties()
+{
+    if (const auto selected = m_texturesPanel.GetSelected())
+    {
+        m_subject = {SPropertiesSubject::EKind::TEXTURE, *selected};
+    }
 }
 
 void CExplorer::CloseLevel()
@@ -575,8 +684,18 @@ void CExplorer::CloseLevel()
     }
     LogInfo("Closed '{}'", m_strLevelPath);
     m_entriesPanel.SetContainer(nullptr, "");
+    m_propertiesPanel.SetTextures(nullptr);
     m_propertiesPanel.SetContainer(nullptr);
+    m_texturesPanel.SetTextures(nullptr, "");
+    m_texturePanel.SetTextures(nullptr);
+    m_textures.reset();
     m_level.reset();
+    m_subject = {};
+    // Without a file the views have nothing to show: Start comes back in front.
+    m_panels.bTexture = false;
+    m_panels.bStart = true;
+    m_bFocusStart = true;
+    LogDebug("Texture panel closed, Start panel shown");
     m_strLevelPath.clear();
     m_window.SetTitle("Amber Explorer");
 }

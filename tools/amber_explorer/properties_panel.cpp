@@ -44,6 +44,7 @@ void CPropertiesPanel::SetContainer(const formats::CContainer* pContainer)
     m_shown.reset();
     m_details = {};
     m_references.reset();
+    m_textureUses.reset();
     if (pContainer != nullptr)
     {
         const CStopwatch indexTime;
@@ -52,41 +53,77 @@ void CPropertiesPanel::SetContainer(const formats::CContainer* pContainer)
     }
 }
 
-std::optional<std::uint32_t> CPropertiesPanel::Draw(const char* szName, bool* pOpen,
-                                                    std::optional<std::size_t> selected)
+void CPropertiesPanel::SetTextures(const toolkit::SLevelTextures* pTextures)
 {
-    std::optional<std::uint32_t> target;
+    m_pTextures = pTextures;
+    m_textureUses.reset();
+    // The texture links of the entry shown change with it.
+    m_shown.reset();
+    if (m_pContainer != nullptr && pTextures != nullptr && pTextures->finder)
+    {
+        const CStopwatch indexTime;
+        m_textureUses.emplace(*m_pContainer, *pTextures->finder);
+        LogDebug("Texture use index built in {:.1f} ms", indexTime.GetMilliseconds());
+    }
+}
+
+SPropertiesLink CPropertiesPanel::Draw(const char* szName, bool* pOpen, const SPropertiesSubject& subject,
+                                       const formats::SImage* pImage)
+{
+    SPropertiesLink link;
     if (ImGui::Begin(szName, pOpen))
     {
+        const bool bEntry = subject.eKind == SPropertiesSubject::EKind::ENTRY && m_pContainer != nullptr &&
+                            subject.uIndex < m_pContainer->GetEntries().size();
+        const bool bTexture = subject.eKind == SPropertiesSubject::EKind::TEXTURE && m_pContainer != nullptr &&
+                              m_pTextures != nullptr && subject.uIndex < m_pTextures->list.vecTextures.size();
         if (m_pContainer == nullptr || !m_references)
         {
             ImGui::TextColored(palette::TEXT_MUTED, "No file open");
         }
-        else if (!selected || *selected >= m_pContainer->GetEntries().size())
+        else if (!bEntry && !bTexture)
         {
-            ImGui::TextColored(palette::TEXT_MUTED, "No entry selected");
+            ImGui::TextColored(palette::TEXT_MUTED, "Nothing selected");
         }
         else
         {
-            if (selected != m_shown)
-            {
-                const formats::SContainerEntry& entry = m_pContainer->GetEntries()[*selected];
-                m_details = toolkit::DescribeEntry(*m_pContainer, entry, *m_references);
-                m_shown = selected;
-                LogDebug("Properties of entry {:08X}: {} sections{}", entry.uId, m_details.vecSections.size(),
-                         m_details.strError.empty() ? "" : ", content not readable");
-            }
-            target = DrawDetails();
+            UpdateDetails(subject, pImage);
+            link = DrawDetails();
         }
     }
     ImGui::End();
-    return target;
+    return link;
+}
+
+void CPropertiesPanel::UpdateDetails(const SPropertiesSubject& subject, const formats::SImage* pImage)
+{
+    const bool bWithImage = pImage != nullptr && subject.eKind == SPropertiesSubject::EKind::TEXTURE;
+    if (m_shown == subject && m_bShownWithImage == bWithImage)
+    {
+        return;
+    }
+    m_shown = subject;
+    m_bShownWithImage = bWithImage;
+    if (subject.eKind == SPropertiesSubject::EKind::TEXTURE)
+    {
+        m_details = toolkit::DescribeTexture(*m_pContainer, *m_pTextures, subject.uIndex,
+                                             m_textureUses ? &*m_textureUses : nullptr, pImage);
+        LogDebug("Properties of texture {:08X}: {} sections",
+                 m_pTextures->list.vecTextures[subject.uIndex].pRecord->uTextureId, m_details.vecSections.size());
+        return;
+    }
+    const formats::SContainerEntry& entry = m_pContainer->GetEntries()[subject.uIndex];
+    const toolkit::CTextureFinder* pFinder =
+        m_pTextures != nullptr && m_pTextures->finder ? &*m_pTextures->finder : nullptr;
+    m_details = toolkit::DescribeEntry(*m_pContainer, entry, *m_references, pFinder);
+    LogDebug("Properties of entry {:08X}: {} sections{}", entry.uId, m_details.vecSections.size(),
+             m_details.strError.empty() ? "" : ", content not readable");
 }
 
 // One table per section: the label muted, the value as text or as a link.
-std::optional<std::uint32_t> CPropertiesPanel::DrawDetails()
+SPropertiesLink CPropertiesPanel::DrawDetails()
 {
-    std::optional<std::uint32_t> target;
+    SPropertiesLink link;
     constexpr ImGuiTableFlags TABLE_FLAGS = ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings;
     int iSection = 0;
     for (const toolkit::SEntrySection& section : m_details.vecSections)
@@ -105,15 +142,15 @@ std::optional<std::uint32_t> CPropertiesPanel::DrawDetails()
                 ImGui::TableNextColumn();
                 ImGui::TextColored(palette::TEXT_MUTED, "%s", field.strLabel.c_str());
                 ImGui::TableNextColumn();
-                if (field.target)
+                if (field.target || field.texture)
                 {
                     ImGui::PushStyleColor(ImGuiCol_TextLink, palette::AMBER);
                     if (ImGui::TextLink(field.strValue.c_str()))
                     {
-                        target = field.target;
+                        link = {field.target, field.texture};
                     }
                     ImGui::PopStyleColor();
-                    ImGui::SetItemTooltip("Select this entry");
+                    ImGui::SetItemTooltip(field.target ? "Select this entry" : "Show this texture");
                 }
                 else
                 {
@@ -137,11 +174,15 @@ std::optional<std::uint32_t> CPropertiesPanel::DrawDetails()
         ImGui::TextWrapped("Not readable: %s", m_details.strError.c_str());
         ImGui::PopStyleColor();
     }
-    if (target)
+    if (link.entry)
     {
-        LogDebug("Following the link to entry {:08X}", *target);
+        LogDebug("Following the link to entry {:08X}", *link.entry);
     }
-    return target;
+    if (link.texture)
+    {
+        LogDebug("Following the link to texture {:08X}", *link.texture);
+    }
+    return link;
 }
 
 } // namespace amber::explorer

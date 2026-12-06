@@ -42,6 +42,7 @@ add_executable(amber_tests
   toolkit/level_test.cpp
   toolkit/png_test.cpp
   toolkit/recent_files_test.cpp
+  toolkit/texture_list_test.cpp
   viewer/picking_test.cpp
   viewer/terrain_surface_test.cpp)
 

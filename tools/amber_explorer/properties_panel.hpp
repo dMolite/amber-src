@@ -12,7 +12,9 @@
 #pragma once
 
 #include "formats/container.hpp"
+#include "formats/texture.hpp"
 #include "toolkit/entry_details.hpp"
+#include "toolkit/textures.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -21,6 +23,32 @@
 namespace amber::explorer
 {
 
+// The link the user clicked in the Properties panel.
+struct SPropertiesLink
+{
+    // Block ID of an entry.
+    std::optional<std::uint32_t> entry;
+    // Texture ID of a texture.
+    std::optional<std::uint32_t> texture;
+};
+
+// What the Properties panel describes: the entry or the texture the user chose
+// last.
+struct SPropertiesSubject
+{
+    enum class EKind
+    {
+        NONE,
+        ENTRY,
+        TEXTURE,
+    };
+    EKind eKind = EKind::NONE;
+    // Position in the directory or in the texture list of the level.
+    std::size_t uIndex = 0;
+
+    bool operator==(const SPropertiesSubject&) const = default;
+};
+
 class CPropertiesPanel
 {
 public:
@@ -28,17 +56,27 @@ public:
     // open. Builds the index of the references once per file.
     void SetContainer(const formats::CContainer* pContainer);
 
-    // Draws the panel as window szName for the entry at position selected in
-    // the directory. Returns the block ID of a link the user clicked.
-    std::optional<std::uint32_t> Draw(const char* szName, bool* pOpen, std::optional<std::size_t> selected);
+    // The textures of the level, which must stay valid until the next call;
+    // nullptr without texture files. Builds the index of the texture users.
+    void SetTextures(const toolkit::SLevelTextures* pTextures);
+
+    // Draws the panel as window szName for subject. pImage is the decoded
+    // texture if subject is one and it is at hand.
+    SPropertiesLink Draw(const char* szName, bool* pOpen, const SPropertiesSubject& subject,
+                         const formats::SImage* pImage);
 
 private:
-    std::optional<std::uint32_t> DrawDetails();
+    // Reads the details again if the subject or the image changed.
+    void UpdateDetails(const SPropertiesSubject& subject, const formats::SImage* pImage);
+    SPropertiesLink DrawDetails();
 
     const formats::CContainer* m_pContainer = nullptr;
+    const toolkit::SLevelTextures* m_pTextures = nullptr;
+    std::optional<toolkit::CTextureUseIndex> m_textureUses;
     std::optional<toolkit::CReferenceIndex> m_references;
-    // The details of the entry at m_shown, read when the selection changes.
-    std::optional<std::size_t> m_shown;
+    // The details of m_shown, read when the subject changes.
+    std::optional<SPropertiesSubject> m_shown;
+    bool m_bShownWithImage = false;
     toolkit::SEntryDetails m_details;
 };
 

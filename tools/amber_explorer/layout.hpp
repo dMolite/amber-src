@@ -20,7 +20,9 @@ namespace amber::explorer
 namespace panel
 {
 constexpr const char* ENTRIES = "Entries";
+constexpr const char* TEXTURES = "Textures";
 constexpr const char* START = "Start";
+constexpr const char* TEXTURE = "Texture";
 constexpr const char* HEX = "Hex";
 constexpr const char* PROPERTIES = "Properties";
 constexpr const char* LOG = "Log";
@@ -30,7 +32,10 @@ constexpr const char* LOG = "Log";
 struct SPanelVisibility
 {
     bool bEntries = true;
+    bool bTextures = true;
     bool bStart = true;
+    // Opened when a texture is chosen.
+    bool bTexture = false;
     // Opened by the user from the View menu when needed.
     bool bHex = false;
     bool bProperties = true;

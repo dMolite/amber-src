@@ -45,11 +45,7 @@ int CompareColumn(const SEntryRow& a, const SEntryRow& b, EEntryColumn eColumn)
             {
                 return a.bNamed ? -1 : 1;
             }
-            if (formats::LessIgnoringCase(a.strName, b.strName))
-            {
-                return -1;
-            }
-            return formats::LessIgnoringCase(b.strName, a.strName) ? 1 : 0;
+            return formats::CompareIgnoringCase(a.strName, b.strName);
     }
     return 0;
 }

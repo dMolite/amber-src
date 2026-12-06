@@ -135,8 +135,9 @@ void CEntriesPanel::SetContainer(const formats::CContainer* pContainer, std::str
     m_bFilterDirty = true;
 }
 
-void CEntriesPanel::Draw(const char* szName, bool* pOpen)
+bool CEntriesPanel::Draw(const char* szName, bool* pOpen)
 {
+    bool bClicked = false;
     if (ImGui::Begin(szName, pOpen))
     {
         if (m_pContainer == nullptr)
@@ -160,10 +161,11 @@ void CEntriesPanel::Draw(const char* szName, bool* pOpen)
                 ImGui::TextColored(palette::TEXT_MUTED, "%zu of %zu entries", m_visible.size(), m_rows.size());
             }
             DrawFilter();
-            DrawTable();
+            DrawTable(bClicked);
         }
     }
     ImGui::End();
+    return bClicked;
 }
 
 bool CEntriesPanel::SelectById(std::uint32_t uId)
@@ -310,7 +312,7 @@ void CEntriesPanel::SortRows()
     m_bFilterDirty = true;
 }
 
-void CEntriesPanel::DrawTable()
+void CEntriesPanel::DrawTable(bool& bClicked)
 {
     constexpr ImGuiTableFlags TABLE_FLAGS = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg |
                                             ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable |
@@ -371,10 +373,14 @@ void CEntriesPanel::DrawTable()
                 char szId[16];
                 std::snprintf(szId, sizeof(szId), "%08X", row.uId);
                 const bool bSelected = m_selected == row.uIndex;
-                if (ImGui::Selectable(szId, bSelected, ImGuiSelectableFlags_SpanAllColumns) && !bSelected)
+                if (ImGui::Selectable(szId, bSelected, ImGuiSelectableFlags_SpanAllColumns))
                 {
-                    m_selected = row.uIndex;
-                    LogSelection(row);
+                    bClicked = true;
+                    if (!bSelected)
+                    {
+                        m_selected = row.uIndex;
+                        LogSelection(row);
+                    }
                 }
                 if (scrollRow == iRow)
                 {

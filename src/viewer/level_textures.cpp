@@ -12,7 +12,9 @@
 
 #include "core/log.hpp"
 #include "toolkit/files.hpp"
-#include "toolkit/textures.hpp"
+
+#include <unordered_set>
+#include <utility>
 
 namespace amber
 {
@@ -29,7 +31,7 @@ bool CLevelTextures::Load(const std::string& strLevelPath)
     m_directory = std::move(files->directory);
     m_vecPixels = std::move(files->vecPixels);
 
-    m_uStartValue.reset();
+    m_finder.reset();
     m_baseRecords.clear();
     for (std::size_t i = 0; i < m_directory.vecRecords.size(); ++i)
     {
@@ -42,7 +44,7 @@ bool CLevelTextures::Load(const std::string& strLevelPath)
     return true;
 }
 
-void CLevelTextures::Identify(const std::vector<std::string>& vecNames)
+void CLevelTextures::Identify(std::span<const toolkit::STextureSlot> slots, std::vector<float> vecDiffuse)
 {
     // Nothing was loaded, which has been reported already.
     if (m_baseRecords.empty())
@@ -55,33 +57,25 @@ void CLevelTextures::Identify(const std::vector<std::string>& vecNames)
     {
         vecIds.push_back(uId);
     }
-    m_uStartValue = formats::RecoverTextureStartValue(vecNames, vecIds);
-    if (!m_uStartValue)
+    const auto uStartValue = formats::RecoverTextureStartValue(toolkit::PlainTextureNames(slots), vecIds);
+    if (!uStartValue)
     {
         LogWarning("The textures of the level cannot be matched to its materials");
         return;
     }
-    LogInfo("Textures: start value {:08x}", *m_uStartValue);
+    LogInfo("Textures: start value {:08x}", *uStartValue);
+    m_finder.emplace(std::unordered_set<std::uint32_t>(vecIds.begin(), vecIds.end()), *uStartValue, slots,
+                     std::move(vecDiffuse));
 }
 
 std::optional<std::uint32_t> CLevelTextures::Find(std::string_view strFirstName, std::string_view strThirdName,
-                                                  const std::vector<float>& vecSuffixes) const
+                                                  std::span<const float> vecSuffixes) const
 {
-    if (strFirstName.empty() || !m_uStartValue)
+    if (!m_finder)
     {
         return std::nullopt;
     }
-    std::vector<float> vecCandidates = vecSuffixes;
-    vecCandidates.insert(vecCandidates.end(), {1.0F, 0.0F});
-    for (const float flSuffix : vecCandidates)
-    {
-        const std::uint32_t uId = formats::ComputeTextureId(strFirstName, strThirdName, flSuffix, *m_uStartValue);
-        if (m_baseRecords.contains(uId))
-        {
-            return uId;
-        }
-    }
-    return std::nullopt;
+    return m_finder->Find(strFirstName, strThirdName, vecSuffixes);
 }
 
 std::optional<formats::SImage> CLevelTextures::Decode(std::uint32_t uTextureId) const

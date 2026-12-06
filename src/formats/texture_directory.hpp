@@ -27,6 +27,9 @@ struct SPalette
     std::vector<std::uint32_t> vecColours;
 };
 
+// The palette number of a record without palette.
+constexpr std::uint32_t NO_PALETTE = 0xFFFFFFFF;
+
 struct STextureRecord
 {
     // Position of the first texel in the unpacked pixel data.
@@ -39,7 +42,7 @@ struct STextureRecord
     std::uint32_t uBitsPerTexel;
     // For 8 bit textures close to the average colour.
     std::uint32_t uColour;
-    // Number of the palette, 0xFFFFFFFF for none.
+    // Number of the palette, NO_PALETTE for none.
     std::uint32_t uPalette;
     // Shared by a base image and its mipmaps.
     std::uint32_t uTextureId;

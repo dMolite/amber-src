@@ -32,7 +32,8 @@ public:
     void SetContainer(const formats::CContainer* pContainer, std::string strFileName);
 
     // Draws the panel as window szName; pOpen is cleared by its close button.
-    void Draw(const char* szName, bool* pOpen);
+    // Returns true when the user clicked an entry, also the selected one.
+    bool Draw(const char* szName, bool* pOpen);
 
     // Position of the selected entry in the directory.
     std::optional<std::size_t> GetSelected() const
@@ -47,7 +48,7 @@ public:
 
 private:
     void DrawFilter();
-    void DrawTable();
+    void DrawTable(bool& bClicked);
     void SortIfNeeded();
     void SortRows();
     void UpdateVisible();

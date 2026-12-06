@@ -72,7 +72,9 @@ void DrawViewMenu(const SMenuState& state, SMenuRequest& request)
     }
     SPanelVisibility& panels = *state.pPanels;
     ImGui::MenuItem(panel::ENTRIES, nullptr, &panels.bEntries);
+    ImGui::MenuItem(panel::TEXTURES, nullptr, &panels.bTextures);
     ImGui::MenuItem(panel::START, nullptr, &panels.bStart);
+    ImGui::MenuItem(panel::TEXTURE, nullptr, &panels.bTexture);
     ImGui::MenuItem(panel::HEX, nullptr, &panels.bHex);
     ImGui::MenuItem(panel::PROPERTIES, nullptr, &panels.bProperties);
     ImGui::MenuItem(panel::LOG, nullptr, &panels.bLog);

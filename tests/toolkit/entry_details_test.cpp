@@ -10,7 +10,9 @@
 
 #include "formats/binary_write.hpp"
 #include "formats/container.hpp"
+#include "formats/texture.hpp"
 #include "toolkit/entry_details.hpp"
+#include "toolkit/textures.hpp"
 
 #include <doctest/doctest.h>
 
@@ -23,6 +25,7 @@
 
 namespace formats = amber::formats;
 using amber::toolkit::CReferenceIndex;
+using amber::toolkit::CTextureFinder;
 using amber::toolkit::DescribeEntry;
 using amber::toolkit::SEntryDetails;
 using amber::toolkit::SEntryField;
@@ -190,6 +193,78 @@ TEST_CASE("a material lists its slots with texture names and colour")
     REQUIRE(pColour->colour.has_value());
     CHECK(*pColour->colour == std::array<std::uint8_t, 3>{128, 64, 32});
     CHECK_FALSE(FindField(details, "Slot 0 texture")->colour.has_value());
+}
+
+TEST_CASE("the texture of a material slot is found in the texture files")
+{
+    constexpr std::uint32_t START = 0x1234;
+    const formats::CContainer container = MakeContainer();
+    const formats::SContainerEntry* pMaterial = container.FindById(MATERIAL_ID);
+    REQUIRE(pMaterial != nullptr);
+    const CReferenceIndex references(container);
+    const std::vector<amber::toolkit::STextureSlot> vecSlots = {{"rock.bmp", ""}};
+
+    const std::uint32_t uRock = formats::ComputeTextureId("rock.bmp", "", 1.0F, START);
+    const CTextureFinder finder({uRock}, START, vecSlots, {});
+    const SEntryDetails found = DescribeEntry(container, *pMaterial, references, &finder);
+    const SEntryField* pTexture = FindField(found, "Slot 0 texture");
+    REQUIRE(pTexture != nullptr);
+    CHECK(pTexture->texture == uRock);
+    CHECK(pTexture->strValue == "rock.bmp");
+    CHECK_FALSE(FindField(found, "Slot 0 bump map")->texture.has_value());
+
+    const CTextureFinder other({0xDEADBEEF}, START, vecSlots, {});
+    const SEntryDetails missing = DescribeEntry(container, *pMaterial, references, &other);
+    CHECK_FALSE(FindField(missing, "Slot 0 texture")->texture.has_value());
+    CHECK(FindField(missing, "Slot 0 texture")->strValue == "rock.bmp (not in the texture files)");
+
+    // Without texture files the name is plain text.
+    CHECK(FindField(Describe(container, MATERIAL_ID), "Slot 0 texture")->strValue == "rock.bmp");
+}
+
+TEST_CASE("a texture lists its fields and the material slots that show it")
+{
+    constexpr std::uint32_t START = 0x1234;
+    const formats::CContainer container = MakeContainer();
+    const std::uint32_t uRock = formats::ComputeTextureId("rock.bmp", "", 1.0F, START);
+    const std::vector<amber::toolkit::STextureSlot> vecSlots = {{"rock.bmp", ""}};
+    const CTextureFinder finder({uRock}, START, vecSlots, {});
+
+    // The base image and one mipmap of the rock.
+    amber::toolkit::SLevelTextures textures;
+    textures.files.directory.vecRecords = {{0, 64, 32, 128, 16, 0, 2, uRock, 0}, {0, 32, 16, 64, 16, 0, 2, uRock, 1}};
+    textures.list.vecTextures = {{textures.files.directory.vecRecords.data(), "rock.bmp", "rock"}};
+
+    const amber::toolkit::CTextureUseIndex uses(container, finder);
+    REQUIRE(uses.GetUses(uRock).size() == 1);
+    CHECK(uses.GetUses(uRock)[0].uMaterialId == MATERIAL_ID);
+    CHECK(uses.GetUses(uRock)[0].uSlot == 0);
+    CHECK(uses.GetUses(0xDEADBEEF).empty());
+
+    formats::SImage image;
+    image.bTransparent = true;
+    image.bBlended = true;
+    const SEntryDetails details = amber::toolkit::DescribeTexture(container, textures, 0, &uses, &image);
+    REQUIRE(!details.vecSections.empty());
+    CHECK(details.vecSections[0].strTitle == "Texture");
+    CHECK(FindField(details, "Name")->strValue == "rock.bmp");
+    CHECK(FindField(details, "Export name")->strValue == "rock");
+    CHECK(FindField(details, "Size")->strValue == "64 x 32");
+    CHECK(FindField(details, "Palette")->strValue == "2");
+    CHECK(FindField(details, "Mipmaps")->strValue == "1");
+    CHECK(FindField(details, "Relief")->strValue == "no");
+    CHECK(FindField(details, "Transparency")->strValue == "blended");
+    const SEntrySection* pUsedBy = FindSection(details, "Used by");
+    REQUIRE(pUsedBy != nullptr);
+    REQUIRE(pUsedBy->vecFields.size() == 1);
+    CHECK(pUsedBy->vecFields[0].target == MATERIAL_ID);
+    CHECK(pUsedBy->vecFields[0].strValue == "80000005 material Rock, slot 0");
+
+    // Without the decoded image and the uses only the fields of the directory.
+    const SEntryDetails plain = amber::toolkit::DescribeTexture(container, textures, 0, nullptr, nullptr);
+    CHECK(FindField(plain, "Relief") == nullptr);
+    CHECK(FindSection(plain, "Used by") == nullptr);
+    CHECK(amber::toolkit::DescribeTexture(container, textures, 1, &uses, nullptr).vecSections.empty());
 }
 
 TEST_CASE("a block that cannot be read keeps its directory fields and the reason")

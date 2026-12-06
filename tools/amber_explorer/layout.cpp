@@ -42,8 +42,11 @@ void BuildDefaultLayout(ImGuiID dockSpaceId, const ImGuiViewport& viewport)
         ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, RIGHT_SHARE / (1.0F - LEFT_SHARE), nullptr, &center);
     const ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, BOTTOM_SHARE, nullptr, &center);
 
+    // The first panel docked in an area is its front tab.
     ImGui::DockBuilderDockWindow(panel::ENTRIES, left);
+    ImGui::DockBuilderDockWindow(panel::TEXTURES, left);
     ImGui::DockBuilderDockWindow(panel::START, center);
+    ImGui::DockBuilderDockWindow(panel::TEXTURE, center);
     ImGui::DockBuilderDockWindow(panel::HEX, center);
     ImGui::DockBuilderDockWindow(panel::PROPERTIES, right);
     ImGui::DockBuilderDockWindow(panel::LOG, bottom);
