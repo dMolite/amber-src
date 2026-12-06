@@ -48,7 +48,10 @@ The tests use [doctest](https://github.com/doctest/doctest) and run with:
 ctest --test-dir build --output-on-failure
 ```
 
-- New logic and fixed bugs come with a test.
+- New logic and bug fixes in testable code (parsers, math, toolkit, core) come
+  with a test. Trivial fixes don't need one. UI layout and visual output are
+  checked by hand.
+- If logic in a UI is worth testing, move it into a lower layer.
 - Tests create their own data. Never commit original game files or parts of them.
 - Format descriptions of the original files belong in `docs/formats/`.
 
