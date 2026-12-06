@@ -229,7 +229,9 @@ if(AMBER_BUILD_TOOLS)
     tools/amber_explorer/theme.cpp
     tools/amber_explorer/widgets.cpp)
   target_link_libraries(amber_explorer PRIVATE amber_engine imgui)
-  target_compile_definitions(amber_explorer PRIVATE AMBER_VERSION="${PROJECT_VERSION}")
+  target_compile_definitions(amber_explorer PRIVATE
+    AMBER_VERSION="${PROJECT_VERSION}"
+    AMBER_COPYRIGHT="${AMBER_COPYRIGHT}")
   amber_set_warnings(amber_explorer)
   amber_add_resources(amber_explorer "Amber Explorer"
     "Browse and inspect the game files of Trespasser"

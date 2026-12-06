@@ -130,13 +130,14 @@ void DrawAboutWindow()
         return;
     }
     ImGui::TextColored(palette::AMBER, "Amber Explorer %s", AMBER_VERSION);
-    ImGui::TextUnformatted("Looks into the files of Trespasser (1998).");
+    ImGui::TextUnformatted("A dig site for the fossils of Site B.");
     ImGui::TextUnformatted("Part of Amber Render, licensed under GPL-3.0-or-later.");
+    ImGui::TextUnformatted(AMBER_COPYRIGHT);
     ImGui::Spacing();
-    ImGui::TextColored(palette::TEXT_MUTED, "No game data is included. The explorer reads the files of your");
-    ImGui::TextColored(palette::TEXT_MUTED, "own copy of the game. It only writes files when you tell it to;");
-    ImGui::TextColored(palette::TEXT_MUTED, "keep a backup before you save over original files. Files you");
-    ImGui::TextColored(palette::TEXT_MUTED, "export from it are for your own use only.");
+    ImGui::TextColored(palette::TEXT_MUTED, "Trespasser is a trademark of its respective owners.");
+    ImGui::TextColored(palette::TEXT_MUTED, "Amber Render is an independent fan project.");
+    ImGui::TextColored(palette::TEXT_MUTED,
+                       "It is not affiliated with or endorsed by the owners of Trespasser or its original developers.");
     ImGui::Spacing();
     ImGui::TextColored(palette::TEXT_DISABLED, "Dear ImGui %s (MIT)", ImGui::GetVersion());
     ImGui::Separator();
