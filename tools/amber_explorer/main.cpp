@@ -16,6 +16,7 @@
 #include "platform/paths.hpp"
 
 #include <SDL3/SDL_main.h>
+#include <SDL3/SDL_messagebox.h>
 
 #include <cstddef>
 #include <cstdio>
@@ -67,7 +68,9 @@ int main(int iArgumentCount, char** pArguments)
     }
     catch (const std::exception& error)
     {
+        // Release builds have no console, so the message is also shown.
         std::fprintf(stderr, "Amber Explorer: %s\n", error.what());
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Amber Explorer", error.what(), nullptr);
         return 1;
     }
 }

@@ -34,6 +34,16 @@ function(amber_set_warnings target)
   endif()
 endfunction()
 
+# Programs with a window open no console window on Windows, except in Debug
+# builds, where the console shows the log as it is written. The log file is
+# written in every build. SDL_main.h provides the WinMain the linker then
+# looks for.
+function(amber_hide_console target)
+  if(MSVC)
+    target_link_options(${target} PRIVATE $<$<NOT:$<CONFIG:Debug>>:/SUBSYSTEM:WINDOWS>)
+  endif()
+endfunction()
+
 # Gives a Windows executable its icon (.ico from resources/icons, made by
 # tools/make_icons.py) and the version information that Explorer shows under
 # Properties > Details: product name, description of what the program does,
@@ -167,6 +177,7 @@ add_executable(amber_render
   src/main.cpp)
 target_link_libraries(amber_render PRIVATE amber_engine)
 amber_set_warnings(amber_render)
+amber_hide_console(amber_render)
 
 # Place SDL3 next to the executables so they start without PATH changes.
 add_custom_command(TARGET amber_render POST_BUILD
@@ -233,6 +244,7 @@ if(AMBER_BUILD_TOOLS)
     AMBER_VERSION="${PROJECT_VERSION}"
     AMBER_COPYRIGHT="${AMBER_COPYRIGHT}")
   amber_set_warnings(amber_explorer)
+  amber_hide_console(amber_explorer)
   amber_add_resources(amber_explorer "Amber Explorer"
     "Browse and inspect the game files of Trespasser"
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/amber-explorer.ico")
