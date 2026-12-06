@@ -12,6 +12,7 @@
 #include "formats/container.hpp"
 #include "formats/texture.hpp"
 #include "support/byte_builder.hpp"
+#include "support/temporary_folder.hpp"
 #include "support/triangle_block.hpp"
 #include "toolkit/level.hpp"
 #include "toolkit/png.hpp"
@@ -20,6 +21,7 @@
 #include <doctest/doctest.h>
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -189,6 +191,43 @@ TEST_CASE("a texture is lit through its relief")
     image.vecNormals.clear();
     CHECK(toolkit::LightTexture(image, {1.0F, 0.0F, 0.0F}) ==
           std::vector<std::uint8_t>{50, 25, 10, 255, 50, 25, 10, 7});
+}
+
+TEST_CASE("the texture list tells why its textures have no names")
+{
+    toolkit::STextureFiles files;
+    files.directory.vecRecords = {{0, 8, 8, 8, 8, 0, 0, 0x1111, 0}, {0, 8, 8, 8, 8, 0, 0, 0x2222, 0}};
+
+    const auto none = toolkit::ListLevelTextures(files, {}, {});
+    CHECK(none.eMatch == toolkit::ETextureMatch::NO_MATERIALS);
+    CHECK(none.vecTextures.size() == 2);
+    CHECK(none.uNamed == 0);
+
+    const std::vector<toolkit::STextureSlot> vecSlots = {{"Rock.bmp", ""}};
+    const auto other = toolkit::ListLevelTextures(files, vecSlots, {});
+    CHECK(other.eMatch == toolkit::ETextureMatch::NOT_MATCHED);
+    CHECK_FALSE(other.startValue.has_value());
+}
+
+TEST_CASE("the level beside a file and texture files chosen by their directory")
+{
+    const amber::tests::CTemporaryFolder temporary("level_beside");
+    const std::filesystem::path& folder = temporary.Get();
+    amber::tests::WriteText(folder / "AS.GRF", "");
+    amber::tests::WriteText(folder / "as.scn", "");
+    amber::tests::WriteText(folder / "other.scn", "");
+    amber::tests::WriteText(folder / "lonely.pid", "");
+
+    const auto level = toolkit::FindLevelBeside(folder / "as.scn");
+    REQUIRE(level.has_value());
+    CHECK(level->filename() == "AS.GRF");
+    // The level itself and a file without a level of its name have none.
+    CHECK_FALSE(toolkit::FindLevelBeside(folder / "AS.GRF").has_value());
+    CHECK_FALSE(toolkit::FindLevelBeside(folder / "other.scn").has_value());
+
+    std::string strError;
+    CHECK_FALSE(toolkit::LoadTextureFilesFrom(folder / "lonely.pid", strError).has_value());
+    CHECK(strError.find("lonely.spz") != std::string::npos);
 }
 
 TEST_CASE("texture PNG starts with the last row of the game")

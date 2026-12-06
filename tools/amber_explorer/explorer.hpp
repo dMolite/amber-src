@@ -64,14 +64,33 @@ private:
     void DrawTestWindow();
     void HandleMenu(const SMenuRequest& request);
 
+    // What a file chosen in the dialog is for.
+    enum class EFileChoice
+    {
+        OPEN,
+        // A level whose materials name the textures.
+        NAMES,
+        // A texture directory (.pid) with its pixel data.
+        TEXTURES,
+    };
+
     // Shows the file dialog of the system; the choice arrives later through
     // OnFileChosen, possibly on another thread.
-    void ShowOpenDialog();
+    void ShowOpenDialog(EFileChoice eChoice = EFileChoice::OPEN);
     static void OnFileChosen(void* pUserData, const char* const* pFiles, int iFilter);
     void OpenChosenFile();
 
     void OpenLevel(const std::string& strPath);
     void LoadTextures(const std::string& strPath);
+    // Takes the names of the textures from the materials of another level.
+    void UseNamesFrom(const std::string& strPath);
+    // Takes the textures from a texture directory chosen by the user.
+    void UseTextureFilesFrom(const std::string& strPath);
+    // The panels let go of the textures before they are replaced.
+    void DetachTextures();
+    // Gives the panels the textures of m_textures and says what is missing.
+    void AttachTextures();
+    void HandleTexturesRequest(const STexturesRequest& request);
     void CloseLevel();
     // Brings the Texture panel to the front, opening it if needed.
     void ShowTexturePanel();
@@ -116,12 +135,17 @@ private:
     std::optional<formats::CContainer> m_level;
     // The texture files beside the level; nullptr if it has none.
     std::unique_ptr<toolkit::SLevelTextures> m_textures;
+    // A level the user chose to name the textures, and its UTF-8 path.
+    std::optional<formats::CContainer> m_nameSource;
+    std::string m_strNameSourcePath;
     // UTF-8 path of the open level, empty if none is open.
     std::string m_strLevelPath;
 
     // Filled by OnFileChosen, emptied by the frame loop.
     std::mutex m_chosenMutex;
     std::string m_strChosenFile;
+    // What the open dialog is for; set before it is shown.
+    EFileChoice m_eDialogChoice = EFileChoice::OPEN;
 };
 
 } // namespace amber::explorer

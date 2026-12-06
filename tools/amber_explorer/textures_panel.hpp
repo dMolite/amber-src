@@ -22,17 +22,43 @@
 namespace amber::explorer
 {
 
+// What the bar above the table says when names or texture files are missing.
+struct STexturesHint
+{
+    enum class EKind
+    {
+        NONE,
+        // Texture files, but no materials to name them, like a .scn.
+        NO_MATERIALS,
+        NO_FILES,
+        NOT_MATCHED,
+    };
+    EKind eKind = EKind::NONE;
+    // File name of the level beside the open file that can give the names;
+    // empty if there is none.
+    std::string strLevelBeside;
+};
+
+// What the user asked for in the Textures panel in this frame.
+struct STexturesRequest
+{
+    // Clicked a texture, also the selected one.
+    bool bClicked = false;
+    bool bUseLevelBeside = false;
+    bool bChooseLevel = false;
+    bool bChooseTextureFiles = false;
+};
+
 class CTexturesPanel
 {
 public:
     // Shows the textures of pTextures, which must stay valid until the next
-    // call; nullptr when no file is open or it has no texture files. strReason
-    // tells why there are none.
-    void SetTextures(const toolkit::SLevelTextures* pTextures, std::string strReason);
+    // call; nullptr when no file is open or it has no texture files. hint says
+    // what is missing.
+    void SetTextures(const toolkit::SLevelTextures* pTextures, STexturesHint hint);
 
     // Draws the panel as window szName; pOpen is cleared by its close button.
-    // Returns true when the user clicked a texture, also the selected one.
-    bool Draw(const char* szName, bool* pOpen);
+    STexturesRequest Draw(const char* szName, bool* pOpen);
 
     // Position of the selected texture in the list of the level.
     std::optional<std::size_t> GetSelected() const
@@ -45,13 +71,14 @@ public:
     bool SelectById(std::uint32_t uTextureId);
 
 private:
+    void DrawHint(STexturesRequest& request) const;
     void DrawTable(bool& bClicked);
     void SortIfNeeded();
     void SortRows();
     void UpdateVisible();
 
     const toolkit::SLevelTextures* m_pTextures = nullptr;
-    std::string m_strReason;
+    STexturesHint m_hint;
     // All rows, in the order of the table.
     std::vector<toolkit::STextureRow> m_rows;
     // Positions in m_rows of the rows that pass the search.

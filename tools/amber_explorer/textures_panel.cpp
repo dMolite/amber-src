@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <iterator>
+#include <string>
 #include <utility>
 
 namespace amber::explorer
@@ -92,10 +93,10 @@ void LogSelection(const toolkit::STextureRow& row)
 
 } // namespace
 
-void CTexturesPanel::SetTextures(const toolkit::SLevelTextures* pTextures, std::string strReason)
+void CTexturesPanel::SetTextures(const toolkit::SLevelTextures* pTextures, STexturesHint hint)
 {
     m_pTextures = pTextures;
-    m_strReason = std::move(strReason);
+    m_hint = std::move(hint);
     m_rows = pTextures != nullptr ? toolkit::BuildTextureRows(pTextures->list) : std::vector<toolkit::STextureRow>();
     m_selected.reset();
     if (!m_rows.empty())
@@ -105,14 +106,18 @@ void CTexturesPanel::SetTextures(const toolkit::SLevelTextures* pTextures, std::
     m_bFilterDirty = true;
 }
 
-bool CTexturesPanel::Draw(const char* szName, bool* pOpen)
+STexturesRequest CTexturesPanel::Draw(const char* szName, bool* pOpen)
 {
-    bool bClicked = false;
+    STexturesRequest request;
     if (ImGui::Begin(szName, pOpen))
     {
-        if (m_pTextures == nullptr)
+        if (m_pTextures == nullptr && m_hint.eKind == STexturesHint::EKind::NONE)
         {
-            ImGui::TextColored(palette::TEXT_MUTED, "%s", m_strReason.empty() ? "No file open" : m_strReason.c_str());
+            ImGui::TextColored(palette::TEXT_MUTED, "No file open");
+        }
+        else if (m_pTextures == nullptr)
+        {
+            DrawHint(request);
         }
         else
         {
@@ -129,10 +134,7 @@ bool CTexturesPanel::Draw(const char* szName, bool* pOpen)
             {
                 ImGui::TextColored(palette::TEXT_MUTED, "%zu of %zu textures", m_visible.size(), m_rows.size());
             }
-            if (!m_pTextures->finder)
-            {
-                ImGui::TextColored(palette::RUST_LIGHT, "The textures cannot be matched to the materials");
-            }
+            DrawHint(request);
             ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
             if (ImGui::InputTextWithHint("##search", "Search name or ID", m_szSearch, sizeof(m_szSearch)))
             {
@@ -147,11 +149,79 @@ bool CTexturesPanel::Draw(const char* szName, bool* pOpen)
             }
             ImGui::EndDisabled();
             ImGui::SetItemTooltip("Clear the search");
-            DrawTable(bClicked);
+            DrawTable(request.bClicked);
         }
     }
     ImGui::End();
-    return bClicked;
+    return request;
+}
+
+// A framed bar with what is missing and buttons to get it. Nothing is read
+// until the user clicks one.
+void CTexturesPanel::DrawHint(STexturesRequest& request) const
+{
+    const char* szText = nullptr;
+    const char* szDetail = nullptr;
+    bool bOfferLevel = false;
+    bool bOfferTextures = false;
+    switch (m_hint.eKind)
+    {
+        case STexturesHint::EKind::NONE:
+            return;
+        case STexturesHint::EKind::NO_MATERIALS:
+            szText = "This file has no materials, so the textures have no names.";
+            szDetail = "The names come from the level (.grf). Nothing is read until you choose.";
+            bOfferLevel = true;
+            break;
+        case STexturesHint::EKind::NO_FILES:
+            szText = "No texture files beside this file.";
+            szDetail = "They are named after the level: <level>-130.pid and <level>-130.spz.";
+            bOfferTextures = true;
+            break;
+        case STexturesHint::EKind::NOT_MATCHED:
+            szText = "The texture files do not match the materials of this file.";
+            szDetail = "The textures are shown without names.";
+            bOfferLevel = true;
+            bOfferTextures = true;
+            break;
+    }
+    const bool bProblem = m_hint.eKind == STexturesHint::EKind::NOT_MATCHED;
+    ImGui::PushStyleColor(ImGuiCol_Border, bProblem ? palette::RUST_LIGHT : palette::BRASS_GOLD);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, palette::WOOD_LIGHT);
+    if (ImGui::BeginChild("hint", ImVec2(0.0F, 0.0F), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, palette::TEXT_BRIGHT);
+        ImGui::TextWrapped("%s", szText);
+        ImGui::PopStyleColor();
+        ImGui::PushStyleColor(ImGuiCol_Text, palette::TEXT_MUTED);
+        ImGui::TextWrapped("%s", szDetail);
+        ImGui::PopStyleColor();
+        bool bFirst = true;
+        const auto Offer = [&bFirst](const char* szLabel)
+        {
+            if (!bFirst)
+            {
+                ImGui::SameLine();
+            }
+            bFirst = false;
+            return ImGui::Button(szLabel);
+        };
+        if (bOfferLevel && !m_hint.strLevelBeside.empty())
+        {
+            const std::string strLabel = "Use names from " + m_hint.strLevelBeside;
+            request.bUseLevelBeside = Offer(strLabel.c_str());
+        }
+        if (bOfferLevel)
+        {
+            request.bChooseLevel = Offer("Choose level...");
+        }
+        if (bOfferTextures)
+        {
+            request.bChooseTextureFiles = Offer("Choose texture files...");
+        }
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleColor(2);
 }
 
 bool CTexturesPanel::SelectById(std::uint32_t uTextureId)

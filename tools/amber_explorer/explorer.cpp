@@ -45,6 +45,14 @@ constexpr std::array<SDL_DialogFileFilter, 2> FILE_FILTERS = {{
     {"Levels and scenes (*.grf, *.scn)", "grf;scn"},
     {"All files", "*"},
 }};
+constexpr std::array<SDL_DialogFileFilter, 2> LEVEL_FILTERS = {{
+    {"Levels (*.grf)", "grf"},
+    {"All files", "*"},
+}};
+constexpr std::array<SDL_DialogFileFilter, 2> TEXTURE_FILTERS = {{
+    {"Texture directories (*.pid)", "pid"},
+    {"All files", "*"},
+}};
 
 // The picture of the Start panel, beside the program (copied there by CMake),
 // and its size on the screen at 100 %.
@@ -263,11 +271,7 @@ void CExplorer::DrawPanels()
     if (m_panels.bTextures)
     {
         DockNextBeside(panel::ENTRIES);
-        if (m_texturesPanel.Draw(panel::TEXTURES, &m_panels.bTextures))
-        {
-            SelectTextureForProperties();
-            ShowTexturePanel();
-        }
+        HandleTexturesRequest(m_texturesPanel.Draw(panel::TEXTURES, &m_panels.bTextures));
     }
     if (m_panels.bStart)
     {
@@ -536,7 +540,7 @@ void CExplorer::HandleMenu(const SMenuRequest& request)
     }
 }
 
-void CExplorer::ShowOpenDialog()
+void CExplorer::ShowOpenDialog(EFileChoice eChoice)
 {
     // Starts in the folder of the open file, else in the game data folder.
     std::string strStart = m_config.GetGameDataPath();
@@ -544,9 +548,13 @@ void CExplorer::ShowOpenDialog()
     {
         strStart = toolkit::PathToUtf8(toolkit::FolderOf(toolkit::PathFromUtf8(m_strLevelPath)));
     }
-    LogDebug("File dialog opens in '{}'", strStart);
-    SDL_ShowOpenFileDialog(&CExplorer::OnFileChosen, this, m_window.GetSdlWindow(), FILE_FILTERS.data(),
-                           static_cast<int>(FILE_FILTERS.size()), strStart.empty() ? nullptr : strStart.c_str(), false);
+    const std::array<SDL_DialogFileFilter, 2>& filters =
+        eChoice == EFileChoice::NAMES ? LEVEL_FILTERS
+                                      : (eChoice == EFileChoice::TEXTURES ? TEXTURE_FILTERS : FILE_FILTERS);
+    m_eDialogChoice = eChoice;
+    LogDebug("File dialog for {} opens in '{}'", filters[0].name, strStart);
+    SDL_ShowOpenFileDialog(&CExplorer::OnFileChosen, this, m_window.GetSdlWindow(), filters.data(),
+                           static_cast<int>(filters.size()), strStart.empty() ? nullptr : strStart.c_str(), false);
 }
 
 void CExplorer::OnFileChosen(void* pUserData, const char* const* pFiles, int /*iFilter*/)
@@ -575,9 +583,21 @@ void CExplorer::OpenChosenFile()
         const std::lock_guard<std::mutex> lock(m_chosenMutex);
         strFile.swap(m_strChosenFile);
     }
-    if (!strFile.empty())
+    if (strFile.empty())
     {
-        OpenLevel(strFile);
+        return;
+    }
+    switch (m_eDialogChoice)
+    {
+        case EFileChoice::OPEN:
+            OpenLevel(strFile);
+            break;
+        case EFileChoice::NAMES:
+            UseNamesFrom(strFile);
+            break;
+        case EFileChoice::TEXTURES:
+            UseTextureFilesFrom(strFile);
+            break;
     }
 }
 
@@ -616,29 +636,141 @@ void CExplorer::OpenLevel(const std::string& strPath)
 // The texture files lie beside a .grf level; a .scn has none.
 void CExplorer::LoadTextures(const std::string& strPath)
 {
-    // The panels let go of the old textures first.
-    m_texturePanel.SetTextures(nullptr);
-    m_texturesPanel.SetTextures(nullptr, "");
-    m_propertiesPanel.SetTextures(nullptr);
+    DetachTextures();
+    m_nameSource.reset();
+    m_strNameSourcePath.clear();
     std::string strError;
     const CStopwatch loadTime;
     m_textures = toolkit::LoadLevelTextures(toolkit::PathFromUtf8(strPath), *m_level, strError);
     if (!m_textures)
     {
         LogInfo("No textures: {}", strError);
-        m_texturesPanel.SetTextures(nullptr, "No texture files beside this file");
+    }
+    else
+    {
+        LogDebug("Texture files read, unpacked and matched in {:.1f} ms", loadTime.GetMilliseconds());
+    }
+    AttachTextures();
+}
+
+void CExplorer::UseNamesFrom(const std::string& strPath)
+{
+    if (!m_textures || !m_level)
+    {
+        return;
+    }
+    std::string strError;
+    const CStopwatch loadTime;
+    auto names = toolkit::OpenLevel(toolkit::PathFromUtf8(strPath), strError);
+    if (!names)
+    {
+        LogError("Cannot read the names from '{}': {}", strPath, strError);
+        return;
+    }
+    DetachTextures();
+    m_nameSource = std::move(names);
+    m_strNameSourcePath = strPath;
+    m_textures = toolkit::MatchLevelTextures(std::move(m_textures->files), *m_nameSource);
+    LogInfo("Texture names from '{}'", strPath);
+    LogDebug("Read '{}' and matched the textures in {:.1f} ms", strPath, loadTime.GetMilliseconds());
+    AttachTextures();
+}
+
+void CExplorer::UseTextureFilesFrom(const std::string& strPath)
+{
+    if (!m_level)
+    {
+        return;
+    }
+    std::string strError;
+    const CStopwatch loadTime;
+    auto files = toolkit::LoadTextureFilesFrom(toolkit::PathFromUtf8(strPath), strError);
+    if (!files)
+    {
+        LogError("Cannot read the texture files '{}': {}", strPath, strError);
+        return;
+    }
+    DetachTextures();
+    m_textures = toolkit::MatchLevelTextures(std::move(*files), m_nameSource ? *m_nameSource : *m_level);
+    LogInfo("Texture files from '{}'", strPath);
+    LogDebug("Texture files read, unpacked and matched in {:.1f} ms", loadTime.GetMilliseconds());
+    AttachTextures();
+}
+
+void CExplorer::DetachTextures()
+{
+    m_texturePanel.SetTextures(nullptr);
+    m_texturesPanel.SetTextures(nullptr, {});
+    m_propertiesPanel.SetTextures(nullptr);
+    if (m_subject.eKind == SPropertiesSubject::EKind::TEXTURE)
+    {
+        m_subject = {};
+    }
+}
+
+void CExplorer::AttachTextures()
+{
+    STexturesHint hint;
+    if (!m_textures)
+    {
+        hint.eKind = STexturesHint::EKind::NO_FILES;
+        m_texturesPanel.SetTextures(nullptr, hint);
         return;
     }
     const toolkit::SLevelTextureList& list = m_textures->list;
-    if (!m_textures->finder)
+    switch (list.eMatch)
     {
-        LogWarning("The textures of the level cannot be matched to its materials");
+        case toolkit::ETextureMatch::MATCHED:
+            break;
+        case toolkit::ETextureMatch::NO_MATERIALS:
+            LogInfo("The file has no materials to name the textures");
+            hint.eKind = STexturesHint::EKind::NO_MATERIALS;
+            break;
+        case toolkit::ETextureMatch::NOT_MATCHED:
+            LogWarning("The textures cannot be matched to the materials");
+            hint.eKind = STexturesHint::EKind::NOT_MATCHED;
+            break;
+    }
+    if (hint.eKind != STexturesHint::EKind::NONE)
+    {
+        if (const auto level = toolkit::FindLevelBeside(toolkit::PathFromUtf8(m_strLevelPath)))
+        {
+            // Not offered again once its names were tried.
+            if (toolkit::PathToUtf8(*level) != m_strNameSourcePath)
+            {
+                hint.strLevelBeside = toolkit::PathToUtf8(level->filename());
+            }
+        }
     }
     LogInfo("Textures: {} images, {} named", list.vecTextures.size(), list.uNamed);
-    LogDebug("Texture files read, unpacked and matched in {:.1f} ms", loadTime.GetMilliseconds());
-    m_texturesPanel.SetTextures(m_textures.get(), "");
+    m_texturesPanel.SetTextures(m_textures.get(), hint);
     m_texturePanel.SetTextures(m_textures.get());
     m_propertiesPanel.SetTextures(m_textures.get());
+}
+
+void CExplorer::HandleTexturesRequest(const STexturesRequest& request)
+{
+    if (request.bClicked)
+    {
+        SelectTextureForProperties();
+        ShowTexturePanel();
+    }
+    if (request.bUseLevelBeside)
+    {
+        if (const auto level = toolkit::FindLevelBeside(toolkit::PathFromUtf8(m_strLevelPath)))
+        {
+            LogDebug("Names from the level beside requested");
+            UseNamesFrom(toolkit::PathToUtf8(*level));
+        }
+    }
+    if (request.bChooseLevel)
+    {
+        ShowOpenDialog(EFileChoice::NAMES);
+    }
+    if (request.bChooseTextureFiles)
+    {
+        ShowOpenDialog(EFileChoice::TEXTURES);
+    }
 }
 
 void CExplorer::ShowTexturePanel()
@@ -686,9 +818,11 @@ void CExplorer::CloseLevel()
     m_entriesPanel.SetContainer(nullptr, "");
     m_propertiesPanel.SetTextures(nullptr);
     m_propertiesPanel.SetContainer(nullptr);
-    m_texturesPanel.SetTextures(nullptr, "");
+    m_texturesPanel.SetTextures(nullptr, {});
     m_texturePanel.SetTextures(nullptr);
     m_textures.reset();
+    m_nameSource.reset();
+    m_strNameSourcePath.clear();
     m_level.reset();
     m_subject = {};
     // Without a file the views have nothing to show: Start comes back in front.

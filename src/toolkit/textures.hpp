@@ -41,6 +41,15 @@ struct STextureFiles
 // whatever the case of their names. Returns nothing and a reason in strError.
 std::optional<STextureFiles> LoadTextureFiles(const std::filesystem::path& levelFile, std::string& strError);
 
+// Reads a texture directory (.pid) chosen by the user and the pixel data (.spz)
+// of the same name beside it, whatever the case. Returns nothing and a reason
+// in strError.
+std::optional<STextureFiles> LoadTextureFilesFrom(const std::filesystem::path& directoryFile, std::string& strError);
+
+// The level (.grf) of the same name as file in its folder, whatever the case.
+// Nothing if there is none or file is that level itself.
+std::optional<std::filesystem::path> FindLevelBeside(const std::filesystem::path& file);
+
 // The names of a material slot that names a texture.
 struct STextureSlot
 {
@@ -89,6 +98,17 @@ struct SLevelTexture
     std::string strFileBase;
 };
 
+// Whether the textures could be given the names of the materials.
+enum class ETextureMatch
+{
+    MATCHED,
+    // The file has no material slot that names a texture, like a .scn.
+    NO_MATERIALS,
+    // The names do not lead to the textures, for example texture files of
+    // another level.
+    NOT_MATCHED,
+};
+
 struct SLevelTextureList
 {
     // In the order of the directory. Mipmaps are left out.
@@ -96,6 +116,7 @@ struct SLevelTextureList
     // The value the checksums of the level start with; nothing if the textures
     // cannot be matched to the materials at all.
     std::optional<std::uint32_t> startValue;
+    ETextureMatch eMatch = ETextureMatch::NOT_MATCHED;
     std::size_t uNamed = 0;
 };
 
@@ -149,6 +170,10 @@ struct SLevelTextures
 // read.
 std::unique_ptr<SLevelTextures> LoadLevelTextures(const std::filesystem::path& levelFile,
                                                   const formats::CContainer& container, std::string& strError);
+
+// Matches texture files to the materials of names, which may be another file
+// than the one the textures were found for.
+std::unique_ptr<SLevelTextures> MatchLevelTextures(STextureFiles files, const formats::CContainer& names);
 
 // A direction of light: x along the columns, y along the rows of the texture and
 // z out of its surface. It needs not have the length 1.

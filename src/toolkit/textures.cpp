@@ -34,12 +34,10 @@ namespace
 // The texture files are named after the level with this ending.
 constexpr std::string_view FILE_SUFFIX = "-130";
 
-} // namespace
-
-std::optional<STextureFiles> LoadTextureFiles(const std::filesystem::path& levelFile, std::string& strError)
+// Reads <strBase>.pid and <strBase>.spz from folder.
+std::optional<STextureFiles> ReadTextureFiles(const std::filesystem::path& folder, const std::string& strBase,
+                                              std::string& strError)
 {
-    const std::filesystem::path folder = FolderOf(levelFile);
-    const std::string strBase = levelFile.stem().string() + std::string(FILE_SUFFIX);
     const auto directoryPath = FindFileIgnoringCase(folder, strBase + ".pid");
     const auto pixelPath = FindFileIgnoringCase(folder, strBase + ".spz");
     if (!directoryPath || !pixelPath)
@@ -68,6 +66,28 @@ std::optional<STextureFiles> LoadTextureFiles(const std::filesystem::path& level
         return std::nullopt;
     }
     return STextureFiles{std::move(*directory), std::move(*pixels)};
+}
+
+} // namespace
+
+std::optional<STextureFiles> LoadTextureFiles(const std::filesystem::path& levelFile, std::string& strError)
+{
+    return ReadTextureFiles(FolderOf(levelFile), levelFile.stem().string() + std::string(FILE_SUFFIX), strError);
+}
+
+std::optional<STextureFiles> LoadTextureFilesFrom(const std::filesystem::path& directoryFile, std::string& strError)
+{
+    return ReadTextureFiles(FolderOf(directoryFile), directoryFile.stem().string(), strError);
+}
+
+std::optional<std::filesystem::path> FindLevelBeside(const std::filesystem::path& file)
+{
+    auto level = FindFileIgnoringCase(FolderOf(file), file.stem().string() + ".grf");
+    if (level && formats::EqualsIgnoringCase(level->filename().string(), file.filename().string()))
+    {
+        return std::nullopt;
+    }
+    return level;
 }
 
 std::vector<STextureSlot> CollectTextureSlots(const formats::CContainer& container)
@@ -206,6 +226,11 @@ SLevelTextureList ListLevelTextures(const STextureFiles& files, std::span<const 
     if (list.startValue)
     {
         names = NameTextures(slots, vecDiffuse, ids, *list.startValue);
+        list.eMatch = ETextureMatch::MATCHED;
+    }
+    else
+    {
+        list.eMatch = slots.empty() ? ETextureMatch::NO_MATERIALS : ETextureMatch::NOT_MATCHED;
     }
 
     CUniqueNames fileNames;
@@ -296,10 +321,15 @@ std::unique_ptr<SLevelTextures> LoadLevelTextures(const std::filesystem::path& l
     {
         return nullptr;
     }
+    return MatchLevelTextures(std::move(*files), container);
+}
+
+std::unique_ptr<SLevelTextures> MatchLevelTextures(STextureFiles files, const formats::CContainer& names)
+{
     auto textures = std::make_unique<SLevelTextures>();
-    textures->files = std::move(*files);
-    const std::vector<STextureSlot> vecSlots = CollectTextureSlots(container);
-    std::vector<float> vecDiffuse = CollectDiffuseValues(container);
+    textures->files = std::move(files);
+    const std::vector<STextureSlot> vecSlots = CollectTextureSlots(names);
+    std::vector<float> vecDiffuse = CollectDiffuseValues(names);
     textures->list = ListLevelTextures(textures->files, vecSlots, vecDiffuse);
     if (textures->list.startValue)
     {
