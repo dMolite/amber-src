@@ -193,7 +193,7 @@ void CTexturePanel::DrawToolbar(const formats::SImage& image)
     ImGui::SameLine();
     ImGui::RadioButton("Lit", &iView, static_cast<int>(EView::LIT));
     ImGui::SetItemTooltip(bRelief ? "Lit through the relief; the light follows the mouse"
-                                  : "This texture has no relief");
+                                  : "Not possible: Lit needs a relief");
     ImGui::EndDisabled();
     if (iView != iBefore)
     {
