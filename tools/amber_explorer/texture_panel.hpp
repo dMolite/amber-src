@@ -70,7 +70,6 @@ private:
     void ZoomWithWheel(const ImVec2& imageMin, const ImVec2& cursorStart);
     void FollowLight(const formats::SImage& image, const ImVec2& imageMin, const ImVec2& imageSize);
     void Relight(const formats::SImage& image);
-    EView ShownView(const formats::SImage& image) const;
 
     const toolkit::SLevelTextures* m_pTextures = nullptr;
     std::optional<std::size_t> m_shown;

@@ -127,6 +127,13 @@ void CTexturePanel::Show(std::optional<std::size_t> index)
         m_relief.Create(image.uWidth, image.uHeight, image.vecNormals, ETextureFilter::SHARP);
         Relight(image);
     }
+    else if (m_eView != EView::COLOUR)
+    {
+        // Relief and Lit need a relief. The next texture starts in Colour as
+        // well; the earlier choice is not kept.
+        m_eView = EView::COLOUR;
+        LogDebug("Texture view: colour, the texture has no relief");
+    }
     m_bFit = true;
     LogDebug("Showing texture {:08X}: {} x {}, {}{}decoded in {:.1f} ms", texture.pRecord->uTextureId, image.uWidth,
              image.uHeight, image.vecNormals.empty() ? "" : "relief, ", image.bTransparent ? "transparent, " : "",
@@ -252,12 +259,11 @@ void CTexturePanel::DrawCanvas(const formats::SImage& image)
         DrawChecker(*ImGui::GetWindowDrawList(), imageMin, ImVec2(imageMin.x + size.x, imageMin.y + size.y));
     }
 
-    const EView eShown = ShownView(image);
-    if (eShown == EView::LIT)
+    if (m_eView == EView::LIT)
     {
         FollowLight(image, imageMin, size);
     }
-    const CTexture& shown = eShown == EView::RELIEF ? m_relief : (eShown == EView::LIT ? m_lit : m_colour);
+    const CTexture& shown = m_eView == EView::RELIEF ? m_relief : (m_eView == EView::LIT ? m_lit : m_colour);
     // The game stores the rows from the bottom up.
     ImGui::Image(TextureRef(shown), size, ImVec2(0.0F, 1.0F), ImVec2(1.0F, 0.0F));
 
@@ -351,11 +357,6 @@ void CTexturePanel::Relight(const formats::SImage& image)
     m_litLight = m_light;
     const std::vector<std::uint8_t> vecLit = toolkit::LightTexture(image, m_light);
     m_lit.Create(image.uWidth, image.uHeight, vecLit, ETextureFilter::SHARP);
-}
-
-CTexturePanel::EView CTexturePanel::ShownView(const formats::SImage& image) const
-{
-    return image.vecNormals.empty() ? EView::COLOUR : m_eView;
 }
 
 } // namespace amber::explorer
