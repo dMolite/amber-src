@@ -491,7 +491,7 @@ const std::string& SEntryTable::GetCell(std::size_t uRow, std::size_t uColumn) c
 std::string TableToText(const SEntryTable& table)
 {
     std::string strText;
-    const auto AddLine = [&strText](auto begin, auto end)
+    const auto AddLine = [&strText](const auto& begin, const auto& end)
     {
         for (auto it = begin; it != end; ++it)
         {
