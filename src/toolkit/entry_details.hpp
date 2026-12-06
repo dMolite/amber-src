@@ -3,10 +3,11 @@
  *
  * File:    entry_details.hpp
  * Purpose: What the parsers read from one entry of a container or one texture
- *          of a level, as labelled text for the properties of the explorer,
- *          with the references to other blocks (object -> geometry and
- *          mapping, mapping and polygon model -> material, region -> objects
- *          and value table, material slot -> texture) in both directions.
+ *          of a level, as labelled text and tables for the properties of the
+ *          explorer, with the references to other blocks (object -> geometry
+ *          and mapping, mapping and polygon model -> material, region ->
+ *          objects and value table, material slot -> texture) in both
+ *          directions.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -41,6 +42,9 @@ struct SEntryField
     // Set for the texture of a material slot that is found in the texture files
     // of the level: its texture ID.
     std::optional<std::uint32_t> texture;
+    // Set for the number of items of a list: the position of its table in
+    // SEntryDetails::vecTables, which the explorer opens below the field.
+    std::optional<std::size_t> table;
 };
 
 struct SEntrySection
@@ -49,11 +53,36 @@ struct SEntrySection
     std::vector<SEntryField> vecFields;
 };
 
+// A list in the content of a block, such as the points of a model: one row per
+// item, as many cells per row as there are columns. The field with the number
+// of items refers to it, and the explorer opens it there.
+struct SEntryTable
+{
+    std::string strTitle;
+    std::vector<std::string> vecColumns;
+    // The cells row by row.
+    std::vector<std::string> vecCells;
+    // The column whose cells link to a block, if the table has one, and the
+    // block of each row there; nothing for a row that links to none.
+    std::optional<std::size_t> linkColumn;
+    std::vector<std::optional<std::uint32_t>> vecTargets;
+
+    std::size_t GetRowCount() const;
+    const std::string& GetCell(std::size_t uRow, std::size_t uColumn) const;
+};
+
+// The table as text: the column names in the first line, then one line per row,
+// the cells separated by tabs, so that a spreadsheet takes it as it is.
+std::string TableToText(const SEntryTable& table);
+
 struct SEntryDetails
 {
     // "Entry" with the directory fields, then one section for the content of
     // the block, then "Used by" if other blocks refer to it.
     std::vector<SEntrySection> vecSections;
+    // The lists in the content of the block; each belongs to the field of the
+    // content with the same label as its title.
+    std::vector<SEntryTable> vecTables;
     // Why the content could not be read; empty if it was read or the type has
     // no parser.
     std::string strError;

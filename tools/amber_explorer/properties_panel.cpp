@@ -15,8 +15,10 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace amber::explorer
@@ -34,6 +36,128 @@ void DrawSwatch(const std::array<std::uint8_t, 3>& colour)
                       static_cast<float>(colour[2]) / CHANNEL_MAX, 1.0F);
     const float flSize = ImGui::GetTextLineHeight();
     ImGui::ColorButton("##colour", rgba, ImGuiColorEditFlags_NoAlpha, ImVec2(flSize, flSize));
+}
+
+// The table of the fields of a section: label and value. Tables of the same ID
+// in a window share the widths of their columns.
+bool BeginFields()
+{
+    constexpr ImGuiTableFlags FIELD_FLAGS = ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings;
+    if (!ImGui::BeginTable("fields", 2, FIELD_FLAGS))
+    {
+        return false;
+    }
+    ImGui::TableSetupColumn("Field", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
+    return true;
+}
+
+// The label of a field, muted. With a list it is a tree node that opens it; its
+// state is kept by position and label, so the same list of the next block of
+// the kind opens the same way. Returns whether the list is open.
+bool DrawLabel(const toolkit::SEntryField& field, bool bList)
+{
+    if (!bList)
+    {
+        ImGui::TextColored(palette::TEXT_MUTED, "%s", field.strLabel.c_str());
+        return false;
+    }
+    ImGui::PushStyleColor(ImGuiCol_Text, palette::TEXT_MUTED);
+    const bool bOpen = ImGui::TreeNodeEx(field.strLabel.c_str(), ImGuiTreeNodeFlags_NoTreePushOnOpen);
+    ImGui::PopStyleColor();
+    return bOpen;
+}
+
+// The value as text, as a link to an entry or texture, or with a colour swatch.
+void DrawValue(const toolkit::SEntryField& field, SPropertiesLink& link)
+{
+    if (field.target || field.texture)
+    {
+        ImGui::PushStyleColor(ImGuiCol_TextLink, palette::AMBER);
+        if (ImGui::TextLink(field.strValue.c_str()))
+        {
+            link = {field.target, field.texture};
+        }
+        ImGui::PopStyleColor();
+        ImGui::SetItemTooltip(field.target ? "Select this entry" : "Show this texture");
+        return;
+    }
+    if (field.colour)
+    {
+        DrawSwatch(*field.colour);
+        ImGui::SameLine();
+    }
+    ImGui::TextWrapped("%s", field.strValue.c_str());
+}
+
+// The rows of a list with a Copy button. Only the visible rows are drawn, as a
+// model or region may have thousands. Returns the block of the link the user
+// clicked, if any.
+std::optional<std::uint32_t> DrawList(const toolkit::SEntryTable& table)
+{
+    const std::size_t uRows = table.GetRowCount();
+    if (ImGui::SmallButton("Copy"))
+    {
+        ImGui::SetClipboardText(toolkit::TableToText(table).c_str());
+        LogDebug("Copied the table {} with {} rows", table.strTitle, uRows);
+    }
+    ImGui::SetItemTooltip("Copy the table as text with tabs, for a spreadsheet");
+
+    constexpr int MAX_VISIBLE_ROWS = 15;
+    const float flRowHeight = ImGui::GetTextLineHeight() + (ImGui::GetStyle().CellPadding.y * 2.0F);
+    const int iVisibleRows = static_cast<int>(std::min<std::size_t>(uRows, MAX_VISIBLE_ROWS)) + 1;
+    // Room for the header row and a horizontal scrollbar.
+    const float flHeight = (flRowHeight * static_cast<float>(iVisibleRows)) + ImGui::GetStyle().ScrollbarSize;
+    constexpr ImGuiTableFlags TABLE_FLAGS = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollX |
+                                            ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit |
+                                            ImGuiTableFlags_Resizable | ImGuiTableFlags_NoSavedSettings;
+    const auto iColumns = static_cast<int>(table.vecColumns.size());
+    std::optional<std::uint32_t> clicked;
+    if (!ImGui::BeginTable("table", iColumns, TABLE_FLAGS, ImVec2(0.0F, flHeight)))
+    {
+        return std::nullopt;
+    }
+    // The number and the header stay in view while scrolling.
+    ImGui::TableSetupScrollFreeze(1, 1);
+    for (const std::string& strColumn : table.vecColumns)
+    {
+        ImGui::TableSetupColumn(strColumn.c_str());
+    }
+    ImGui::TableHeadersRow();
+
+    ImGuiListClipper clipper;
+    clipper.Begin(static_cast<int>(uRows));
+    while (clipper.Step())
+    {
+        for (int iRow = clipper.DisplayStart; iRow < clipper.DisplayEnd; ++iRow)
+        {
+            const auto uRow = static_cast<std::size_t>(iRow);
+            ImGui::TableNextRow();
+            for (std::size_t uColumn = 0; uColumn < table.vecColumns.size(); ++uColumn)
+            {
+                ImGui::TableNextColumn();
+                const std::string& strCell = table.GetCell(uRow, uColumn);
+                const bool bLink =
+                    table.linkColumn == uColumn && uRow < table.vecTargets.size() && table.vecTargets[uRow].has_value();
+                if (!bLink)
+                {
+                    ImGui::TextUnformatted(strCell.c_str());
+                    continue;
+                }
+                ImGui::PushID(iRow);
+                ImGui::PushStyleColor(ImGuiCol_TextLink, palette::AMBER);
+                if (ImGui::TextLink(strCell.c_str()))
+                {
+                    clicked = table.vecTargets[uRow];
+                }
+                ImGui::PopStyleColor();
+                ImGui::SetItemTooltip("Select this entry");
+                ImGui::PopID();
+            }
+        }
+    }
+    ImGui::EndTable();
+    return clicked;
 }
 
 } // namespace
@@ -120,49 +244,55 @@ void CPropertiesPanel::UpdateDetails(const SPropertiesSubject& subject, const fo
              m_details.strError.empty() ? "" : ", content not readable");
 }
 
-// One table per section: the label muted, the value as text or as a link.
+// One table per section: the label muted, the value as text or as a link. The
+// label of a field that counts a list opens the list below it.
 SPropertiesLink CPropertiesPanel::DrawDetails()
 {
     SPropertiesLink link;
-    constexpr ImGuiTableFlags TABLE_FLAGS = ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings;
     int iSection = 0;
     for (const toolkit::SEntrySection& section : m_details.vecSections)
     {
         ImGui::SeparatorText(section.strTitle.c_str());
         ImGui::PushID(iSection++);
-        if (ImGui::BeginTable("fields", 2, TABLE_FLAGS))
+        bool bFields = BeginFields();
+        int iField = 0;
+        for (const toolkit::SEntryField& field : section.vecFields)
         {
-            ImGui::TableSetupColumn("Field", ImGuiTableColumnFlags_WidthFixed);
-            ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
-            int iField = 0;
-            for (const toolkit::SEntryField& field : section.vecFields)
+            const toolkit::SEntryTable* pList =
+                field.table && *field.table < m_details.vecTables.size() ? &m_details.vecTables[*field.table] : nullptr;
+            ImGui::PushID(iField++);
+            bool bListOpen = false;
+            if (bFields)
             {
-                ImGui::PushID(iField++);
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
-                ImGui::TextColored(palette::TEXT_MUTED, "%s", field.strLabel.c_str());
+                bListOpen = DrawLabel(field, pList != nullptr);
                 ImGui::TableNextColumn();
-                if (field.target || field.texture)
-                {
-                    ImGui::PushStyleColor(ImGuiCol_TextLink, palette::AMBER);
-                    if (ImGui::TextLink(field.strValue.c_str()))
-                    {
-                        link = {field.target, field.texture};
-                    }
-                    ImGui::PopStyleColor();
-                    ImGui::SetItemTooltip(field.target ? "Select this entry" : "Show this texture");
-                }
-                else
-                {
-                    if (field.colour)
-                    {
-                        DrawSwatch(*field.colour);
-                        ImGui::SameLine();
-                    }
-                    ImGui::TextWrapped("%s", field.strValue.c_str());
-                }
-                ImGui::PopID();
+                DrawValue(field, link);
             }
+            ImGui::PopID();
+            if (!bListOpen)
+            {
+                continue;
+            }
+            // The fields go on below the list in a table of the same ID, which
+            // keeps the widths of the columns.
+            if (bFields)
+            {
+                ImGui::EndTable();
+            }
+            ImGui::PushID(field.strLabel.c_str());
+            ImGui::Indent();
+            if (const std::optional<std::uint32_t> target = DrawList(*pList))
+            {
+                link = {target, std::nullopt};
+            }
+            ImGui::Unindent();
+            ImGui::PopID();
+            bFields = BeginFields();
+        }
+        if (bFields)
+        {
             ImGui::EndTable();
         }
         ImGui::PopID();

@@ -11,6 +11,8 @@
 #include "formats/binary_write.hpp"
 #include "formats/container.hpp"
 #include "formats/texture.hpp"
+#include "support/byte_builder.hpp"
+#include "support/triangle_block.hpp"
 #include "toolkit/entry_details.hpp"
 #include "toolkit/textures.hpp"
 
@@ -30,6 +32,7 @@ using amber::toolkit::DescribeEntry;
 using amber::toolkit::SEntryDetails;
 using amber::toolkit::SEntryField;
 using amber::toolkit::SEntrySection;
+using amber::toolkit::SEntryTable;
 
 namespace
 {
@@ -135,6 +138,48 @@ const SEntryField* FindField(const SEntryDetails& details, const std::string& st
         }
     }
     return nullptr;
+}
+
+const SEntryTable* FindTable(const SEntryDetails& details, const std::string& strTitle)
+{
+    for (const SEntryTable& table : details.vecTables)
+    {
+        if (table.strTitle == strTitle)
+        {
+            return &table;
+        }
+    }
+    return nullptr;
+}
+
+constexpr std::uint32_t TRIANGLES_ID = 0x80000001;
+constexpr std::uint32_t UV_MAPPING_ID = 0x80000002;
+
+// A triangle model (see triangle_block.hpp) and a mapping with two texture
+// coordinates for its triangle, slot 3.
+formats::CContainer MakeModelContainer()
+{
+    std::vector<std::uint8_t> vecMapping;
+    for (const std::uint32_t uWord : {0U, 2U, 1U})
+    {
+        amber::tests::AppendU32(vecMapping, uWord);
+    }
+    amber::tests::AppendFloats(vecMapping, {0.5F, 0.25F, 1.0F, 0.0F});
+    for (const std::uint32_t uWord : {0U, 1U, 0U, 3U})
+    {
+        amber::tests::AppendU32(vecMapping, uWord);
+    }
+    const std::vector<formats::SContainerBlock> vecBlocks = {
+        {ROCK_KEY, GEOMETRY, TRIANGLES_ID, amber::tests::MakeTriangleBlock()},
+        {ROCK_KEY, MAPPING, UV_MAPPING_ID, vecMapping},
+    };
+    const std::vector<formats::SContainerName> vecNames = {{ROCK_KEY, 0, "Rock"}};
+    std::string strError;
+    auto data = formats::BuildContainer(vecBlocks, vecNames, strError);
+    REQUIRE_MESSAGE(data.has_value(), strError);
+    auto container = formats::CContainer::Parse(std::move(*data), strError);
+    REQUIRE_MESSAGE(container.has_value(), strError);
+    return std::move(*container);
 }
 
 } // namespace
@@ -274,6 +319,99 @@ TEST_CASE("a block that cannot be read keeps its directory fields and the reason
     CHECK(FindSection(details, "Entry") != nullptr);
     CHECK(FindSection(details, "Content") == nullptr);
     CHECK_FALSE(details.strError.empty());
+}
+
+TEST_CASE("a region lists its placements with a link to the object")
+{
+    const formats::CContainer container = MakeContainer();
+    const SEntryDetails details = Describe(container, REGION_ID);
+    const SEntryTable* pPlacements = FindTable(details, "Placements");
+    REQUIRE(pPlacements != nullptr);
+    REQUIRE(pPlacements->GetRowCount() == 2);
+    CHECK(pPlacements->vecColumns.size() == 11);
+    CHECK(pPlacements->GetCell(1, 0) == "1");
+    CHECK(pPlacements->GetCell(1, 1) == "Rock");
+    CHECK(pPlacements->GetCell(1, 2) == "80000002 Rock");
+    CHECK(pPlacements->GetCell(1, 3) == "0");
+    CHECK(pPlacements->GetCell(1, 9) == "1");
+    CHECK(pPlacements->GetCell(1, 10) == "none");
+    CHECK(pPlacements->linkColumn == 2);
+    REQUIRE(pPlacements->vecTargets.size() == 2);
+    CHECK(pPlacements->vecTargets[1] == OBJECT_ID);
+    CHECK(details.vecTables.size() == 1);
+
+    // The field that counts the placements opens the table.
+    CHECK(FindField(details, "Placements")->table == 0);
+    CHECK_FALSE(FindField(details, "Value table")->table.has_value());
+}
+
+TEST_CASE("a triangle model lists its points, triangles and normals")
+{
+    const formats::CContainer container = MakeModelContainer();
+    const SEntryDetails details = Describe(container, TRIANGLES_ID);
+
+    const SEntryTable* pPoints = FindTable(details, "Points");
+    REQUIRE(pPoints != nullptr);
+    REQUIRE(pPoints->GetRowCount() == 3);
+    CHECK(pPoints->GetCell(1, 1) == "1");
+    CHECK(pPoints->GetCell(2, 2) == "1");
+
+    const SEntryTable* pTriangles = FindTable(details, "Triangles");
+    REQUIRE(pTriangles != nullptr);
+    REQUIRE(pTriangles->GetRowCount() == 1);
+    CHECK(pTriangles->GetCell(0, 3) == "2");
+    CHECK(pTriangles->GetCell(0, 6) == "1");
+    CHECK_FALSE(pTriangles->linkColumn.has_value());
+
+    const SEntryTable* pCorners = FindTable(details, "Corner normals");
+    REQUIRE(pCorners != nullptr);
+    REQUIRE(pCorners->GetRowCount() == 3);
+    CHECK(pCorners->GetCell(2, 1) == "0");
+    CHECK(pCorners->GetCell(2, 2) == "2");
+    CHECK(pCorners->GetCell(2, 4) == "1");
+
+    const SEntryTable* pExtra = FindTable(details, "Extra points");
+    REQUIRE(pExtra != nullptr);
+    CHECK(pExtra->GetCell(0, 3) == "9");
+
+    // Each count opens its table; the face normals are part of the triangles.
+    for (const char* szList : {"Points", "Triangles", "Corner normals", "Extra points"})
+    {
+        const SEntryField* pField = FindField(details, szList);
+        REQUIRE(pField != nullptr);
+        REQUIRE(pField->table.has_value());
+        CHECK(details.vecTables[*pField->table].strTitle == szList);
+    }
+    CHECK_FALSE(FindField(details, "Face normals")->table.has_value());
+}
+
+TEST_CASE("a mapping lists its texture coordinates and triangles")
+{
+    const formats::CContainer container = MakeModelContainer();
+    const SEntryDetails details = Describe(container, UV_MAPPING_ID);
+
+    const SEntryTable* pCoordinates = FindTable(details, "Texture coordinates");
+    REQUIRE(pCoordinates != nullptr);
+    REQUIRE(pCoordinates->GetRowCount() == 2);
+    CHECK(pCoordinates->GetCell(0, 1) == "0.5");
+    CHECK(pCoordinates->GetCell(0, 2) == "0.25");
+
+    const SEntryTable* pTriangles = FindTable(details, "Triangles");
+    REQUIRE(pTriangles != nullptr);
+    REQUIRE(pTriangles->GetRowCount() == 1);
+    CHECK(pTriangles->GetCell(0, 2) == "1");
+    CHECK(pTriangles->GetCell(0, 4) == "3");
+
+    CHECK(amber::toolkit::TableToText(*pCoordinates) == "#\tU\tV\n0\t0.5\t0.25\n1\t1\t0\n");
+}
+
+TEST_CASE("empty lists and blocks without lists have no tables")
+{
+    const formats::CContainer container = MakeContainer();
+    // The short mapping names only its material.
+    CHECK(Describe(container, MAPPING_ID).vecTables.empty());
+    CHECK(Describe(container, MATERIAL_ID).vecTables.empty());
+    CHECK(Describe(container, OBJECT_ID).vecTables.empty());
 }
 
 TEST_CASE("the blocks that refer to an entry are listed once each")

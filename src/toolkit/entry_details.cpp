@@ -2,7 +2,8 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    entry_details.cpp
- * Purpose: The fields and references of an entry, see entry_details.hpp.
+ * Purpose: The fields, tables and references of an entry, see
+ *          entry_details.hpp.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -21,6 +22,7 @@
 #include <array>
 #include <cstddef>
 #include <format>
+#include <initializer_list>
 #include <utility>
 
 namespace amber::toolkit
@@ -95,6 +97,50 @@ template <std::size_t COUNT> std::string HexWords(const std::array<std::uint32_t
     return strText;
 }
 
+// The shortest text that reads back as the same float.
+std::string Float(float flValue)
+{
+    return std::format("{}", flValue);
+}
+
+// A new table of the block, cells reserved for uRows rows; nothing for an empty
+// list, which gets no table.
+SEntryTable* AddTable(std::vector<SEntryTable>& vecTables, std::string strTitle,
+                      std::initializer_list<const char*> columns, std::size_t uRows)
+{
+    if (uRows == 0)
+    {
+        return nullptr;
+    }
+    SEntryTable& table = vecTables.emplace_back();
+    table.strTitle = std::move(strTitle);
+    table.vecColumns.assign(columns.begin(), columns.end());
+    table.vecCells.reserve(table.vecColumns.size() * uRows);
+    return &table;
+}
+
+void AddCells(std::vector<std::string>& vecCells, const SVector3& vector)
+{
+    vecCells.push_back(Float(vector.flX));
+    vecCells.push_back(Float(vector.flY));
+    vecCells.push_back(Float(vector.flZ));
+}
+
+// A list of positions: number, x, y, z.
+void AddPointTable(std::vector<SEntryTable>& vecTables, std::string strTitle, const std::vector<SVector3>& vecPoints)
+{
+    SEntryTable* pTable = AddTable(vecTables, std::move(strTitle), {"#", "X", "Y", "Z"}, vecPoints.size());
+    if (pTable == nullptr)
+    {
+        return;
+    }
+    for (std::size_t uPoint = 0; uPoint < vecPoints.size(); ++uPoint)
+    {
+        pTable->vecCells.push_back(std::to_string(uPoint));
+        AddCells(pTable->vecCells, vecPoints[uPoint]);
+    }
+}
+
 // A colour channel of the file, which may be larger than a byte.
 std::uint8_t ColourByte(std::uint32_t uChannel)
 {
@@ -124,8 +170,116 @@ void DescribeObject(const formats::CContainer& container, std::span<const std::u
     section.vecFields.push_back(Reference(container, "Mapping", object->uMappingId));
 }
 
+// Vertices: the point, normal and texture coordinate of each corner. Faces:
+// their corners as positions in the vertices, plane and material slot.
+void AddPolygonTables(const formats::SGeometry& geometry, std::vector<SEntryTable>& vecTables)
+{
+    AddPointTable(vecTables, "Points", geometry.vecPoints);
+
+    if (SEntryTable* pVertices =
+            AddTable(vecTables, "Vertices", {"#", "Point", "Normal X", "Normal Y", "Normal Z", "U", "V", "Unknown 24"},
+                     geometry.vecVertices.size()))
+    {
+        for (std::size_t uVertex = 0; uVertex < geometry.vecVertices.size(); ++uVertex)
+        {
+            const formats::SGeometryVertex& vertex = geometry.vecVertices[uVertex];
+            pVertices->vecCells.push_back(std::to_string(uVertex));
+            pVertices->vecCells.push_back(std::to_string(vertex.uPoint));
+            AddCells(pVertices->vecCells, vertex.normal);
+            pVertices->vecCells.push_back(Float(vertex.textureCoordinate.flX));
+            pVertices->vecCells.push_back(Float(vertex.textureCoordinate.flY));
+            pVertices->vecCells.push_back(HexWords(vertex.uUnknown24));
+        }
+    }
+
+    // Not every index belongs to a face, so they have a table of their own.
+    if (SEntryTable* pIndices = AddTable(vecTables, "Indices", {"#", "Vertex"}, geometry.vecIndices.size()))
+    {
+        for (std::size_t uIndex = 0; uIndex < geometry.vecIndices.size(); ++uIndex)
+        {
+            pIndices->vecCells.push_back(std::to_string(uIndex));
+            pIndices->vecCells.push_back(std::to_string(geometry.vecIndices[uIndex]));
+        }
+    }
+
+    if (SEntryTable* pFaces = AddTable(
+            vecTables, "Faces",
+            {"#", "Corners", "First index", "Vertices", "Normal X", "Normal Y", "Normal Z", "Distance", "Slot"},
+            geometry.vecFaces.size()))
+    {
+        for (std::size_t uFace = 0; uFace < geometry.vecFaces.size(); ++uFace)
+        {
+            const formats::SGeometryFace& face = geometry.vecFaces[uFace];
+            // The parser has checked that the indices are there.
+            std::string strVertices;
+            for (std::uint32_t uCorner = 0; uCorner < face.uCornerCount; ++uCorner)
+            {
+                if (!strVertices.empty())
+                {
+                    strVertices += ' ';
+                }
+                strVertices += std::to_string(geometry.vecIndices[face.uFirstIndex + uCorner]);
+            }
+            pFaces->vecCells.push_back(std::to_string(uFace));
+            pFaces->vecCells.push_back(std::to_string(face.uCornerCount));
+            pFaces->vecCells.push_back(std::to_string(face.uFirstIndex));
+            pFaces->vecCells.push_back(std::move(strVertices));
+            AddCells(pFaces->vecCells, face.normal);
+            pFaces->vecCells.push_back(Float(face.flPlaneDistance));
+            pFaces->vecCells.push_back(std::to_string(face.uMaterialSlot));
+        }
+    }
+
+    AddPointTable(vecTables, "Extra points", geometry.vecExtraPoints);
+}
+
+// Triangles: their three points and face normal. Corner normals: one per
+// corner of every triangle.
+void AddTriangleTables(const formats::STriangleModel& model, std::vector<SEntryTable>& vecTables)
+{
+    AddPointTable(vecTables, "Points", model.vecPoints);
+
+    const std::size_t uTriangles = model.vecIndices.size() / 3;
+    if (SEntryTable* pTriangles =
+            AddTable(vecTables, "Triangles", {"#", "Point 1", "Point 2", "Point 3", "Normal X", "Normal Y", "Normal Z"},
+                     uTriangles))
+    {
+        for (std::size_t uTriangle = 0; uTriangle < uTriangles; ++uTriangle)
+        {
+            pTriangles->vecCells.push_back(std::to_string(uTriangle));
+            for (std::size_t uCorner = 0; uCorner < 3; ++uCorner)
+            {
+                pTriangles->vecCells.push_back(std::to_string(model.vecIndices[(uTriangle * 3) + uCorner]));
+            }
+            if (uTriangle < model.vecFaceNormals.size())
+            {
+                AddCells(pTriangles->vecCells, model.vecFaceNormals[uTriangle]);
+            }
+            else
+            {
+                pTriangles->vecCells.insert(pTriangles->vecCells.end(), 3, std::string());
+            }
+        }
+    }
+
+    if (SEntryTable* pCorners = AddTable(vecTables, "Corner normals", {"#", "Triangle", "Point", "X", "Y", "Z"},
+                                         model.vecCornerNormals.size()))
+    {
+        for (std::size_t uCorner = 0; uCorner < model.vecCornerNormals.size(); ++uCorner)
+        {
+            pCorners->vecCells.push_back(std::to_string(uCorner));
+            pCorners->vecCells.push_back(std::to_string(uCorner / 3));
+            pCorners->vecCells.push_back(uCorner < model.vecIndices.size() ? std::to_string(model.vecIndices[uCorner])
+                                                                           : std::string());
+            AddCells(pCorners->vecCells, model.vecCornerNormals[uCorner]);
+        }
+    }
+
+    AddPointTable(vecTables, "Extra points", model.vecExtraPoints);
+}
+
 void DescribeGeometry(const formats::CContainer& container, std::span<const std::uint8_t> data, SEntrySection& section,
-                      std::string& strError)
+                      std::vector<SEntryTable>& vecTables, std::string& strError)
 {
     std::string strPolygonError;
     if (const auto geometry = formats::ParseGeometry(data, strPolygonError))
@@ -138,6 +292,7 @@ void DescribeGeometry(const formats::CContainer& container, std::span<const std:
         section.vecFields.push_back(Number("Faces", geometry->vecFaces.size()));
         section.vecFields.push_back(Number("Extra points", geometry->vecExtraPoints.size()));
         section.vecFields.push_back({"Unknown header", HexWords(geometry->uUnknownHeader), std::nullopt});
+        AddPolygonTables(*geometry, vecTables);
         return;
     }
     std::string strTriangleError;
@@ -150,13 +305,14 @@ void DescribeGeometry(const formats::CContainer& container, std::span<const std:
         section.vecFields.push_back(Number("Corner normals", model->vecCornerNormals.size()));
         section.vecFields.push_back(Number("Extra points", model->vecExtraPoints.size()));
         section.vecFields.push_back({"Unknown header", HexWords(model->uUnknownHeader), std::nullopt});
+        AddTriangleTables(*model, vecTables);
         return;
     }
     strError = "neither a polygon model (" + strPolygonError + ") nor a triangle model (" + strTriangleError + ")";
 }
 
 void DescribeMapping(const formats::CContainer& container, std::span<const std::uint8_t> data, SEntrySection& section,
-                     std::string& strError)
+                     std::vector<SEntryTable>& vecTables, std::string& strError)
 {
     const auto mapping = formats::ParseMapping(data, strError);
     if (!mapping)
@@ -166,6 +322,34 @@ void DescribeMapping(const formats::CContainer& container, std::span<const std::
     section.vecFields.push_back(Reference(container, "Material", mapping->uMaterialId));
     section.vecFields.push_back(Number("Texture coordinates", mapping->vecTextureCoordinates.size()));
     section.vecFields.push_back(Number("Triangles", mapping->vecMaterialSlots.size()));
+
+    if (SEntryTable* pCoordinates =
+            AddTable(vecTables, "Texture coordinates", {"#", "U", "V"}, mapping->vecTextureCoordinates.size()))
+    {
+        for (std::size_t uCoordinate = 0; uCoordinate < mapping->vecTextureCoordinates.size(); ++uCoordinate)
+        {
+            pCoordinates->vecCells.push_back(std::to_string(uCoordinate));
+            pCoordinates->vecCells.push_back(Float(mapping->vecTextureCoordinates[uCoordinate].flX));
+            pCoordinates->vecCells.push_back(Float(mapping->vecTextureCoordinates[uCoordinate].flY));
+        }
+    }
+
+    // The corners as positions in the texture coordinates, and the slot of the
+    // material; the triangles are those of the triangle model.
+    const std::size_t uTriangles = mapping->vecMaterialSlots.size();
+    if (SEntryTable* pTriangles =
+            AddTable(vecTables, "Triangles", {"#", "Coordinate 1", "Coordinate 2", "Coordinate 3", "Slot"}, uTriangles))
+    {
+        for (std::size_t uTriangle = 0; uTriangle < uTriangles; ++uTriangle)
+        {
+            pTriangles->vecCells.push_back(std::to_string(uTriangle));
+            for (std::size_t uCorner = 0; uCorner < 3; ++uCorner)
+            {
+                pTriangles->vecCells.push_back(std::to_string(mapping->vecIndices[(uTriangle * 3) + uCorner]));
+            }
+            pTriangles->vecCells.push_back(std::to_string(mapping->vecMaterialSlots[uTriangle]));
+        }
+    }
 }
 
 // The texture a slot shows; nothing if it names none or it is not in the files.
@@ -228,7 +412,7 @@ void DescribeMaterial(const formats::CContainer& container, std::span<const std:
 }
 
 void DescribeRegion(const formats::CContainer& container, std::span<const std::uint8_t> data, SEntrySection& section,
-                    std::string& strError)
+                    std::vector<SEntryTable>& vecTables, std::string& strError)
 {
     const auto region = formats::ParseRegion(data, strError);
     if (!region)
@@ -237,6 +421,48 @@ void DescribeRegion(const formats::CContainer& container, std::span<const std::u
     }
     section.vecFields.push_back(Number("Placements", region->vecPlacements.size()));
     section.vecFields.push_back(Reference(container, "Value table", region->uValueTableId));
+
+    SEntryTable* pPlacements = AddTable(
+        vecTables, "Placements",
+        {"#", "Name", "Object", "X", "Y", "Z", "Rotation X", "Rotation Y", "Rotation Z", "Scale", "Property set"},
+        region->vecPlacements.size());
+    if (pPlacements == nullptr)
+    {
+        return;
+    }
+    // The object column links to the object block.
+    pPlacements->linkColumn = 2;
+    pPlacements->vecTargets.reserve(region->vecPlacements.size());
+    for (std::size_t uPlacement = 0; uPlacement < region->vecPlacements.size(); ++uPlacement)
+    {
+        const formats::SPlacement& placement = region->vecPlacements[uPlacement];
+        pPlacements->vecCells.push_back(std::to_string(uPlacement));
+        const std::string* pName = container.FindName(placement.uNameKey);
+        pPlacements->vecCells.push_back(pName != nullptr ? *pName : "key " + Hex(placement.uNameKey) + " without name");
+
+        std::string strObject = Hex(placement.uObjectId);
+        std::optional<std::uint32_t> target;
+        if (const formats::SContainerEntry* pObject = container.FindById(placement.uObjectId))
+        {
+            target = placement.uObjectId;
+            if (const std::string* pObjectName = container.FindName(pObject->uKey);
+                pObjectName != nullptr && !pObjectName->empty())
+            {
+                strObject += " " + *pObjectName;
+            }
+        }
+        else
+        {
+            strObject += " (not in the file)";
+        }
+        pPlacements->vecCells.push_back(std::move(strObject));
+        pPlacements->vecTargets.push_back(target);
+
+        AddCells(pPlacements->vecCells, placement.position);
+        AddCells(pPlacements->vecCells, placement.rotation);
+        pPlacements->vecCells.push_back(Float(placement.flScale));
+        pPlacements->vecCells.push_back(placement.uPropertySet == 0 ? "none" : std::to_string(placement.uPropertySet));
+    }
 }
 
 void DescribeValueTable(std::span<const std::uint8_t> data, SEntrySection& section, std::string& strError)
@@ -251,6 +477,41 @@ void DescribeValueTable(std::span<const std::uint8_t> data, SEntrySection& secti
 }
 
 } // namespace
+
+std::size_t SEntryTable::GetRowCount() const
+{
+    return vecColumns.empty() ? 0 : vecCells.size() / vecColumns.size();
+}
+
+const std::string& SEntryTable::GetCell(std::size_t uRow, std::size_t uColumn) const
+{
+    return vecCells[(uRow * vecColumns.size()) + uColumn];
+}
+
+std::string TableToText(const SEntryTable& table)
+{
+    std::string strText;
+    const auto AddLine = [&strText](auto begin, auto end)
+    {
+        for (auto it = begin; it != end; ++it)
+        {
+            if (it != begin)
+            {
+                strText += '\t';
+            }
+            strText += *it;
+        }
+        strText += '\n';
+    };
+    AddLine(table.vecColumns.begin(), table.vecColumns.end());
+    const std::size_t uColumns = table.vecColumns.size();
+    for (std::size_t uRow = 0; uRow < table.GetRowCount(); ++uRow)
+    {
+        const auto first = table.vecCells.begin() + static_cast<std::ptrdiff_t>(uRow * uColumns);
+        AddLine(first, first + static_cast<std::ptrdiff_t>(uColumns));
+    }
+    return strText;
+}
 
 CReferenceIndex::CReferenceIndex(const formats::CContainer& container)
 {
@@ -430,11 +691,11 @@ SEntryDetails DescribeEntry(const formats::CContainer& container, const formats:
     }
     else if (HasType(entry, EBlockType::GEOMETRY))
     {
-        DescribeGeometry(container, data, content, details.strError);
+        DescribeGeometry(container, data, content, details.vecTables, details.strError);
     }
     else if (HasType(entry, EBlockType::MAPPING))
     {
-        DescribeMapping(container, data, content, details.strError);
+        DescribeMapping(container, data, content, details.vecTables, details.strError);
     }
     else if (HasType(entry, EBlockType::MATERIAL))
     {
@@ -442,11 +703,22 @@ SEntryDetails DescribeEntry(const formats::CContainer& container, const formats:
     }
     else if (HasType(entry, EBlockType::REGION))
     {
-        DescribeRegion(container, data, content, details.strError);
+        DescribeRegion(container, data, content, details.vecTables, details.strError);
     }
     else if (HasType(entry, EBlockType::VALUE_TABLE))
     {
         DescribeValueTable(data, content, details.strError);
+    }
+    // Each table belongs to the field that counts its rows.
+    for (SEntryField& field : content.vecFields)
+    {
+        for (std::size_t uTable = 0; uTable < details.vecTables.size(); ++uTable)
+        {
+            if (details.vecTables[uTable].strTitle == field.strLabel)
+            {
+                field.table = uTable;
+            }
+        }
     }
     if (!content.vecFields.empty())
     {

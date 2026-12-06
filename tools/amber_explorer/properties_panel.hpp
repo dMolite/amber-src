@@ -3,8 +3,8 @@
  *
  * File:    properties_panel.hpp
  * Purpose: The Properties panel of the explorer: what the parsers read from
- *          the selected entry, and the blocks it refers to and that refer to
- *          it, as links that select the other block.
+ *          the selected entry, its lists as tables, and the blocks it refers
+ *          to and that refer to it, as links that select the other block.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
