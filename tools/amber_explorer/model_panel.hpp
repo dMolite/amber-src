@@ -15,6 +15,7 @@
 #include "render/mesh_data.hpp"
 #include "render/scene_renderer.hpp"
 #include "toolkit/textures.hpp"
+#include "viewer/camera.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -78,11 +79,7 @@ private:
     ERenderStyle m_eStyle = ERenderStyle::TEXTURED;
     bool m_bWireframe = false;
     bool m_bRelief = true;
-    // Starts at an angle, many models would otherwise be seen end-on.
-    float m_flYaw = 1.1F;
-    float m_flPitch = 0.35F;
-    // Camera distance in radii of the model.
-    float m_flDistance = 3.0F;
+    COrbitCamera m_camera;
 };
 
 } // namespace amber::explorer

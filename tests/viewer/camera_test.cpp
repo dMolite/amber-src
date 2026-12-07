@@ -1,0 +1,66 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    camera_test.cpp
+ * Purpose: Tests of the cameras of the views.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#include "viewer/camera.hpp"
+
+#include <doctest/doctest.h>
+
+using amber::COrbitCamera;
+
+TEST_CASE("the orbit camera stops short of straight up and keeps its distance in bounds")
+{
+    COrbitCamera camera;
+    camera.Turn(0.0F, 10.0F);
+    CHECK(camera.GetPitch() == doctest::Approx(COrbitCamera::MAX_PITCH));
+    camera.Turn(0.0F, -20.0F);
+    CHECK(camera.GetPitch() == doctest::Approx(-COrbitCamera::MAX_PITCH));
+
+    camera.Zoom(100.0F);
+    CHECK(camera.GetDistance() == doctest::Approx(COrbitCamera::MAX_DISTANCE));
+    camera.Zoom(0.001F);
+    CHECK(camera.GetDistance() == doctest::Approx(COrbitCamera::MIN_DISTANCE));
+}
+
+TEST_CASE("the orbit camera looks at the middle of the model from its distance")
+{
+    COrbitCamera camera;
+    // Level, from the front: the camera lies on -Y of the middle.
+    camera.Turn(-camera.GetYaw(), -camera.GetPitch());
+    camera.Zoom(2.0F / camera.GetDistance());
+    const amber::SBounds bounds = {{10.0F, 20.0F, 30.0F}, 5.0F};
+
+    const amber::SOrbitView view = camera.GetView(bounds, 1.5F);
+    CHECK(view.eye.flX == doctest::Approx(10.0F));
+    CHECK(view.eye.flY == doctest::Approx(10.0F));
+    CHECK(view.eye.flZ == doctest::Approx(30.0F));
+    // The middle lands in the middle of the picture.
+    const amber::SVector3 middle = amber::TransformPoint(view.viewProjection, bounds.center);
+    CHECK(middle.flX == doctest::Approx(0.0F));
+    CHECK(middle.flY == doctest::Approx(0.0F));
+    // The light comes from the side of the camera and from above.
+    CHECK(view.light.flY < 0.0F);
+    CHECK(view.light.flZ > 0.0F);
+}
+
+TEST_CASE("the orbit camera blends the yaw between two steps")
+{
+    COrbitCamera camera;
+    camera.Turn(-camera.GetYaw(), -camera.GetPitch());
+    camera.BeginStep();
+    camera.Turn(1.0F, 0.0F);
+    const amber::SBounds bounds = {{0.0F, 0.0F, 0.0F}, 1.0F};
+
+    const amber::SVector3 before = camera.GetView(bounds, 1.0F, 0.0F).eye;
+    const amber::SVector3 after = camera.GetView(bounds, 1.0F, 1.0F).eye;
+    CHECK(before.flX == doctest::Approx(0.0F));
+    CHECK(after.flX > 0.0F);
+    const amber::SVector3 halfway = camera.GetView(bounds, 1.0F, 0.5F).eye;
+    CHECK(halfway.flX > 0.0F);
+    CHECK(halfway.flX < after.flX);
+}

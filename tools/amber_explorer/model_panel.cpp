@@ -11,7 +11,6 @@
 
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
-#include "math/matrix.hpp"
 #include "theme.hpp"
 #include "toolkit/level.hpp"
 #include "viewer/level.hpp"
@@ -19,7 +18,6 @@
 
 #include <imgui.h>
 
-#include <algorithm>
 #include <cmath>
 #include <format>
 
@@ -30,12 +28,8 @@ namespace
 {
 
 constexpr float MOUSE_SENSITIVITY = 0.01F; // radians per pixel
-constexpr float MAX_PITCH = 1.5F;          // just short of straight up
 // One step of the mouse wheel.
 constexpr float ZOOM_STEP = 1.15F;
-constexpr float MIN_DISTANCE = 1.2F;
-constexpr float MAX_DISTANCE = 20.0F;
-constexpr float VERTICAL_FOV = 0.8F;
 
 ImTextureRef TextureRef(GLuint uTexture)
 {
@@ -240,12 +234,11 @@ void CModelPanel::MoveCamera()
     const ImGuiIO& io = ImGui::GetIO();
     if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0F))
     {
-        m_flYaw -= io.MouseDelta.x * MOUSE_SENSITIVITY;
-        m_flPitch = std::clamp(m_flPitch + (io.MouseDelta.y * MOUSE_SENSITIVITY), -MAX_PITCH, MAX_PITCH);
+        m_camera.Turn(-io.MouseDelta.x * MOUSE_SENSITIVITY, io.MouseDelta.y * MOUSE_SENSITIVITY);
     }
     if (ImGui::IsItemHovered() && io.MouseWheel != 0.0F)
     {
-        m_flDistance = std::clamp(m_flDistance * std::pow(ZOOM_STEP, -io.MouseWheel), MIN_DISTANCE, MAX_DISTANCE);
+        m_camera.Zoom(std::pow(ZOOM_STEP, -io.MouseWheel));
     }
 }
 
@@ -255,18 +248,9 @@ void CModelPanel::RenderModel() const
     gl::ClearColor(background.x, background.y, background.z, 1.0F);
     gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    const float flRadius = std::max(m_bounds.flRadius, 0.001F);
-    const float flDistance = m_flDistance * flRadius;
-    // Z is taken as up, which makes the models stand upright.
-    const SVector3 toCamera = {std::cos(m_flPitch) * std::sin(m_flYaw), -std::cos(m_flPitch) * std::cos(m_flYaw),
-                               std::sin(m_flPitch)};
-    const SVector3 eye = m_bounds.center + toCamera * flDistance;
-    const SMatrix4 view = LookAt(eye, m_bounds.center, {0.0F, 0.0F, 1.0F});
     const float flAspect = static_cast<float>(m_framebuffer.GetWidth()) / static_cast<float>(m_framebuffer.GetHeight());
-    const SMatrix4 projection = Perspective(VERTICAL_FOV, flAspect, flRadius * 0.05F, flDistance + flRadius * 4.0F);
-    // The light shines from slightly above the camera.
-    const SVector3 light = Normalize(toCamera + SVector3{0.0F, 0.0F, 0.5F});
-    m_upRenderer->Draw(Multiply(projection, view), light, m_eStyle, m_bWireframe, {}, m_bRelief);
+    const SOrbitView view = m_camera.GetView(m_bounds, flAspect);
+    m_upRenderer->Draw(view.viewProjection, view.light, m_eStyle, m_bWireframe, {}, m_bRelief);
     // Dear ImGui draws the panels filled.
     gl::PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     gl::Disable(GL_DEPTH_TEST);

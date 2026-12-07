@@ -158,6 +158,7 @@ add_library(amber_engine STATIC
   src/render/texture.cpp
   src/viewer/level.cpp
   src/viewer/model_viewer.cpp
+  src/viewer/camera.cpp
   src/viewer/picking.cpp
   src/viewer/terrain_surface.cpp
   src/viewer/world_viewer.cpp)

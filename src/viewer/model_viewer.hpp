@@ -11,6 +11,7 @@
 #pragma once
 
 #include "render/scene_renderer.hpp"
+#include "viewer/camera.hpp"
 #include "viewer/level.hpp"
 
 #include <cstddef>
@@ -54,12 +55,7 @@ private:
     std::size_t m_uMissingTextures = 0;
     ERenderStyle m_eStyle = ERenderStyle::TEXTURED;
 
-    // Starts at an angle, many models would otherwise be seen end-on.
-    float m_flYaw = 1.1F;
-    float m_flPreviousYaw = 1.1F;
-    float m_flPitch = 0.35F;
-    // Camera distance in radii of the model.
-    float m_flDistance = 3.0F;
+    COrbitCamera m_camera;
     bool m_bWireframe = false;
     bool m_bRelief = true;
 };

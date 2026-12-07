@@ -1,0 +1,80 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    camera.hpp
+ * Purpose: The cameras of the views. For now the orbit camera, which circles
+ *          around a model and looks at its middle, as the model viewer of
+ *          amber_render and the Model panel of the explorer use it.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#pragma once
+
+#include "math/matrix.hpp"
+#include "math/vector.hpp"
+#include "render/mesh_data.hpp"
+
+namespace amber
+{
+
+// What the camera sees of a model.
+struct SOrbitView
+{
+    SMatrix4 viewProjection;
+    SVector3 eye;
+    // From the model towards the light, which shines from slightly above the
+    // camera.
+    SVector3 light;
+};
+
+// Z is taken as up, which makes the models stand upright. The distance is
+// counted in radii of the model, so that every model fills the picture alike.
+class COrbitCamera
+{
+public:
+    static constexpr float MAX_PITCH = 1.5F; // just short of straight up
+    static constexpr float MIN_DISTANCE = 1.2F;
+    static constexpr float MAX_DISTANCE = 20.0F;
+
+    // Radians; the pitch stops short of straight up and down.
+    void Turn(float flYaw, float flPitch);
+
+    // Multiplies the distance, within MIN_DISTANCE and MAX_DISTANCE.
+    void Zoom(float flFactor);
+
+    // Keeps the current yaw, so that GetView can blend from it to the next
+    // one. Call at the start of each step of a fixed rate.
+    void BeginStep()
+    {
+        m_flPreviousYaw = m_flYaw;
+    }
+
+    // flAlpha 0 shows the yaw of the last BeginStep, 1 the current one.
+    // flAspect is width by height of the picture.
+    SOrbitView GetView(const SBounds& bounds, float flAspect, float flAlpha = 1.0F) const;
+
+    float GetYaw() const
+    {
+        return m_flYaw;
+    }
+
+    float GetPitch() const
+    {
+        return m_flPitch;
+    }
+
+    float GetDistance() const
+    {
+        return m_flDistance;
+    }
+
+private:
+    // Starts at an angle, many models would otherwise be seen end-on.
+    float m_flYaw = 1.1F;
+    float m_flPreviousYaw = 1.1F;
+    float m_flPitch = 0.35F;
+    float m_flDistance = 3.0F;
+};
+
+} // namespace amber

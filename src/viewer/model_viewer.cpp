@@ -27,11 +27,7 @@ namespace
 
 constexpr float MOUSE_SENSITIVITY = 0.005F; // radians per pixel
 constexpr float TURN_SPEED = 0.5F;          // radians per second
-constexpr float MAX_PITCH = 1.5F;           // just short of straight up
 constexpr float ZOOM_PER_STEP = 0.02F;
-constexpr float MIN_DISTANCE = 1.2F;
-constexpr float MAX_DISTANCE = 20.0F;
-constexpr float VERTICAL_FOV = 0.8F;
 
 using formats::ToLower;
 
@@ -101,21 +97,20 @@ bool CModelViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
         m_bRelief = !m_bRelief;
     }
 
-    m_flPreviousYaw = m_flYaw;
+    m_camera.BeginStep();
     if (bMouseCaptured)
     {
-        m_flYaw -= flMouseX * MOUSE_SENSITIVITY;
-        m_flPitch = std::clamp(m_flPitch + flMouseY * MOUSE_SENSITIVITY, -MAX_PITCH, MAX_PITCH);
+        m_camera.Turn(-flMouseX * MOUSE_SENSITIVITY, flMouseY * MOUSE_SENSITIVITY);
     }
     else
     {
-        m_flYaw += TURN_SPEED * static_cast<float>(CFrameTimer::TICK_SECONDS);
+        m_camera.Turn(TURN_SPEED * static_cast<float>(CFrameTimer::TICK_SECONDS), 0.0F);
     }
 
     float flMoveX = 0.0F;
     float flMoveY = 0.0F;
     input.GetMoveAxis(flMoveX, flMoveY);
-    m_flDistance = std::clamp(m_flDistance * (1.0F - flMoveY * ZOOM_PER_STEP), MIN_DISTANCE, MAX_DISTANCE);
+    m_camera.Zoom(1.0F - (flMoveY * ZOOM_PER_STEP));
 
     return input.WasPressed(EAction::NEXT_ITEM) || input.WasPressed(EAction::PREVIOUS_ITEM) ||
            input.WasPressed(EAction::TOGGLE_TEXTURES) || input.WasPressed(EAction::TOGGLE_RELIEF);
@@ -132,22 +127,9 @@ void CModelViewer::Render(int iWidth, int iHeight, double dAlpha) const
     }
 
     // Between the last two steps, so that the rotation is smooth.
-    const float flYaw = std::lerp(m_flPreviousYaw, m_flYaw, static_cast<float>(dAlpha));
-    const float flRadius = std::max(m_bounds.flRadius, 0.001F);
-    const float flDistance = m_flDistance * flRadius;
-
-    // Z is taken as up, which makes the models stand upright.
-    const SVector3 toCamera = {std::cos(m_flPitch) * std::sin(flYaw), -std::cos(m_flPitch) * std::cos(flYaw),
-                               std::sin(m_flPitch)};
-    const SVector3 eye = m_bounds.center + toCamera * flDistance;
-
-    const SMatrix4 view = LookAt(eye, m_bounds.center, {0.0F, 0.0F, 1.0F});
     const float flAspect = static_cast<float>(iWidth) / static_cast<float>(iHeight);
-    const SMatrix4 projection = Perspective(VERTICAL_FOV, flAspect, flRadius * 0.05F, flDistance + flRadius * 4.0F);
-
-    // The light shines from slightly above the camera.
-    const SVector3 light = Normalize(toCamera + SVector3{0.0F, 0.0F, 0.5F});
-    m_renderer.Draw(Multiply(projection, view), light, m_eStyle, m_bWireframe, {}, m_bRelief);
+    const SOrbitView view = m_camera.GetView(m_bounds, flAspect, static_cast<float>(dAlpha));
+    m_renderer.Draw(view.viewProjection, view.light, m_eStyle, m_bWireframe, {}, m_bRelief);
 }
 
 std::string CModelViewer::GetTitle() const
