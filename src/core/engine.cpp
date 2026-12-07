@@ -123,6 +123,7 @@ void CEngine::Shutdown()
     // The viewers release OpenGL objects, so they go before the window.
     m_upViewer.reset();
     m_upWorld.reset();
+    m_framebuffer.Reset();
     m_window.Destroy();
     SDL_Quit();
 }
@@ -190,19 +191,32 @@ void CEngine::Render(double dAlpha)
     int iWidth = 0;
     int iHeight = 0;
     m_window.GetPixelSize(iWidth, iHeight);
-    if (m_upViewer)
+    if (!m_upViewer && !m_upWorld)
     {
-        m_upViewer->Render(iWidth, iHeight, dAlpha);
-        return;
-    }
-    if (m_upWorld)
-    {
-        m_upWorld->Render(iWidth, iHeight, dAlpha);
+        gl::ClearColor(0.95F, 0.62F, 0.15F, 1.0F); // amber
+        gl::Clear(GL_COLOR_BUFFER_BIT);
         return;
     }
 
-    gl::ClearColor(0.95F, 0.62F, 0.15F, 1.0F); // amber
-    gl::Clear(GL_COLOR_BUFFER_BIT);
+    // Without a picture, for example at the size 0, the viewers draw straight
+    // into the window.
+    const bool bOffscreen = m_framebuffer.Resize(iWidth, iHeight);
+    if (bOffscreen)
+    {
+        m_framebuffer.Bind();
+    }
+    if (m_upViewer)
+    {
+        m_upViewer->Render(iWidth, iHeight, dAlpha);
+    }
+    else
+    {
+        m_upWorld->Render(iWidth, iHeight, dAlpha);
+    }
+    if (bOffscreen)
+    {
+        m_framebuffer.CopyToWindow(iWidth, iHeight);
+    }
 }
 
 void CEngine::LogStatistics(double dFrameSeconds)

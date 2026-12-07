@@ -13,6 +13,7 @@
 #include "core/frame_timer.hpp"
 #include "input/input.hpp"
 #include "platform/window.hpp"
+#include "render/framebuffer.hpp"
 
 #include <memory>
 #include <string>
@@ -63,6 +64,8 @@ private:
     // At most one of the two exists.
     std::unique_ptr<CModelViewer> m_upViewer;
     std::unique_ptr<CWorldViewer> m_upWorld;
+    // The viewers draw into this picture, which is then copied into the window.
+    CFramebuffer m_framebuffer;
     bool m_bRunning = false;
 
     double m_dStatisticsSeconds = 0.0;

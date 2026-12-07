@@ -151,6 +151,7 @@ add_library(amber_engine STATIC
   src/math/placement.cpp
   src/platform/paths.cpp
   src/platform/window.cpp
+  src/render/framebuffer.cpp
   src/render/gl/gl_loader.cpp
   src/render/mesh_data.cpp
   src/render/scene_renderer.cpp
