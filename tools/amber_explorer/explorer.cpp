@@ -195,6 +195,7 @@ void CExplorer::Shutdown()
     // Before the window takes the OpenGL context with it.
     m_startPicture.Reset();
     m_texturePanel.Reset();
+    m_modelPanel.Reset();
     if (m_bImGuiStarted)
     {
         // The backends report whether they were started, so this is safe after a
@@ -267,6 +268,7 @@ void CExplorer::DrawPanels()
     if (m_panels.bEntries && m_entriesPanel.Draw(panel::ENTRIES, &m_panels.bEntries))
     {
         SelectEntryForProperties();
+        ShowModelOfSelectedEntry(true);
     }
     if (m_panels.bTextures)
     {
@@ -307,6 +309,28 @@ void CExplorer::DrawPanels()
             }
         }
     }
+    if (m_panels.bModel)
+    {
+        if (m_bFocusModel)
+        {
+            if (!ShowDockedTab(panel::MODEL))
+            {
+                ImGui::SetNextWindowFocus();
+            }
+            m_bFocusModel = false;
+        }
+        DockNextBeside(panel::START);
+        m_modelPanel.Draw(panel::MODEL, &m_panels.bModel);
+        if (m_modelPanel.HasModel() && !m_bFirstViewShown)
+        {
+            m_bFirstViewShown = true;
+            if (m_panels.bStart)
+            {
+                m_panels.bStart = false;
+                LogDebug("Start panel closed for the first model");
+            }
+        }
+    }
     if (m_panels.bHex)
     {
         // Switched on in the View menu: comes to the front of its area.
@@ -327,6 +351,7 @@ void CExplorer::DrawPanels()
         if (link.entry && m_entriesPanel.SelectById(*link.entry))
         {
             SelectEntryForProperties();
+            ShowModelOfSelectedEntry(true);
         }
         if (link.texture)
         {
@@ -642,6 +667,7 @@ void CExplorer::UseTextureFilesFrom(const std::string& strPath)
 
 void CExplorer::DetachTextures()
 {
+    m_modelPanel.SetLevel(m_level ? &*m_level : nullptr, nullptr);
     m_texturePanel.SetTextures(nullptr);
     m_texturesPanel.SetTextures(nullptr, {});
     m_propertiesPanel.SetTextures(nullptr);
@@ -653,6 +679,9 @@ void CExplorer::DetachTextures()
 
 void CExplorer::AttachTextures()
 {
+    // The model shown gets the new textures.
+    m_modelPanel.SetLevel(&*m_level, m_textures.get());
+    ShowModelOfSelectedEntry(false);
     STexturesHint hint;
     if (!m_textures)
     {
@@ -735,6 +764,21 @@ void CExplorer::ShowTexture(std::uint32_t uTextureId)
     }
 }
 
+void CExplorer::ShowModelOfSelectedEntry(bool bFront)
+{
+    const auto selected = m_entriesPanel.GetSelected();
+    if (!selected || !m_modelPanel.Show(*selected) || !bFront)
+    {
+        return;
+    }
+    if (!m_panels.bModel)
+    {
+        LogDebug("Model panel shown");
+    }
+    m_panels.bModel = true;
+    m_bFocusModel = true;
+}
+
 void CExplorer::SelectEntryForProperties()
 {
     if (const auto selected = m_entriesPanel.GetSelected())
@@ -763,6 +807,7 @@ void CExplorer::CloseLevel()
     m_propertiesPanel.SetContainer(nullptr);
     m_texturesPanel.SetTextures(nullptr, {});
     m_texturePanel.SetTextures(nullptr);
+    m_modelPanel.SetLevel(nullptr, nullptr);
     m_textures.reset();
     m_nameSource.reset();
     m_strNameSourcePath.clear();
@@ -770,9 +815,10 @@ void CExplorer::CloseLevel()
     m_subject = {};
     // Without a file the views have nothing to show: Start comes back in front.
     m_panels.bTexture = false;
+    m_panels.bModel = false;
     m_panels.bStart = true;
     m_bFocusStart = true;
-    LogDebug("Texture panel closed, Start panel shown");
+    LogDebug("Texture and Model panels closed, Start panel shown");
     m_strLevelPath.clear();
     m_window.SetTitle("Amber Explorer");
 }

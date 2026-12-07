@@ -75,6 +75,7 @@ void DrawViewMenu(const SMenuState& state, SMenuRequest& request)
     ImGui::MenuItem(panel::TEXTURES, nullptr, &panels.bTextures);
     ImGui::MenuItem(panel::START, nullptr, &panels.bStart);
     ImGui::MenuItem(panel::TEXTURE, nullptr, &panels.bTexture);
+    ImGui::MenuItem(panel::MODEL, nullptr, &panels.bModel);
     ImGui::MenuItem(panel::HEX, nullptr, &panels.bHex);
     ImGui::MenuItem(panel::PROPERTIES, nullptr, &panels.bProperties);
     ImGui::MenuItem(panel::LOG, nullptr, &panels.bLog);

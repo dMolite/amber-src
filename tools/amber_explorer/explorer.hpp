@@ -16,6 +16,7 @@
 #include "hex_panel.hpp"
 #include "layout.hpp"
 #include "log_panel.hpp"
+#include "model_panel.hpp"
 #include "platform/window.hpp"
 #include "properties_panel.hpp"
 #include "render/texture.hpp"
@@ -94,6 +95,9 @@ private:
     // Brings the Texture panel to the front, opening it if needed.
     void ShowTexturePanel();
     void ShowTexture(std::uint32_t uTextureId);
+    // Shows the model of the object the selected entry belongs to, if there is
+    // one. bFront brings the Model panel to the front, opening it if needed.
+    void ShowModelOfSelectedEntry(bool bFront);
     // Make the selected entry or texture the subject of the Properties panel.
     void SelectEntryForProperties();
     void SelectTextureForProperties();
@@ -112,18 +116,20 @@ private:
     SPanelVisibility m_panels;
     // Whether the Hex panel was drawn in the last frame.
     bool m_bHexShown = false;
-    // Set when the Texture or Start panel is to come to the front in the next
-    // frame.
+    // Set when the Texture, Model or Start panel is to come to the front in
+    // the next frame.
     bool m_bFocusTexture = false;
+    bool m_bFocusModel = false;
     bool m_bFocusStart = false;
     // The entry or texture chosen last, which the Properties panel describes.
     SPropertiesSubject m_subject;
-    // Whether the open level has shown a texture yet; the first one closes the
-    // Start panel.
+    // Whether the open level has shown a texture or model yet; the first one
+    // closes the Start panel.
     bool m_bFirstViewShown = false;
     CEntriesPanel m_entriesPanel;
     CTexturesPanel m_texturesPanel;
     CTexturePanel m_texturePanel;
+    CModelPanel m_modelPanel;
     CHexPanel m_hexPanel;
     CPropertiesPanel m_propertiesPanel;
     CLogPanel m_logPanel;

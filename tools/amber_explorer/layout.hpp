@@ -23,6 +23,7 @@ constexpr const char* ENTRIES = "Entries";
 constexpr const char* TEXTURES = "Textures";
 constexpr const char* START = "Start";
 constexpr const char* TEXTURE = "Texture";
+constexpr const char* MODEL = "Model";
 constexpr const char* HEX = "Hex";
 constexpr const char* PROPERTIES = "Properties";
 constexpr const char* LOG = "Log";
@@ -36,6 +37,8 @@ struct SPanelVisibility
     bool bStart = true;
     // Opened when a texture is chosen.
     bool bTexture = false;
+    // Opened when an object or one of its parts is chosen.
+    bool bModel = false;
     // Opened by the user from the View menu when needed.
     bool bHex = false;
     bool bProperties = true;

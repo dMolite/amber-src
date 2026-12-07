@@ -47,6 +47,7 @@ void BuildDefaultLayout(ImGuiID dockSpaceId, const ImGuiViewport& viewport)
     ImGui::DockBuilderDockWindow(panel::TEXTURES, left);
     ImGui::DockBuilderDockWindow(panel::START, center);
     ImGui::DockBuilderDockWindow(panel::TEXTURE, center);
+    ImGui::DockBuilderDockWindow(panel::MODEL, center);
     ImGui::DockBuilderDockWindow(panel::HEX, center);
     ImGui::DockBuilderDockWindow(panel::PROPERTIES, right);
     ImGui::DockBuilderDockWindow(panel::LOG, bottom);
