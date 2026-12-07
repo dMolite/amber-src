@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include "formats/container.hpp"
 #include "formats/terrain.hpp"
 #include "render/mesh_data.hpp"
 #include "render/scene_renderer.hpp"
@@ -96,6 +97,13 @@ struct SLevel
     // From the file which the level names for its terrain.
     std::optional<formats::STerrain> terrain;
 };
+
+// The model of one object of an open level, for a view of it without its
+// placements: every value of "Diffuse" in the level is tried for its textures.
+// pTextures may be nullptr. Returns nothing if the object has no geometry that
+// can be shown.
+std::optional<SLevelModel> ReadLevelModel(const formats::CContainer& container, const formats::SContainerEntry& object,
+                                          const toolkit::SLevelTextures* pTextures);
 
 // Reads a .grf file (UTF-8 path) and the texture files beside it into
 // upTextures, matched to its materials. Missing textures are no failure:

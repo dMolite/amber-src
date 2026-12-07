@@ -54,6 +54,12 @@ struct SObjectModel
 std::optional<SObjectModel> ReadObjectModel(const formats::CContainer& container,
                                             const formats::SContainerEntry& object);
 
+// The object whose model shows entry: the object itself, or the first object
+// whose geometry or mapping it is, or whose mapping uses it as material.
+// nullptr for other blocks and blocks no object uses.
+const formats::SContainerEntry* FindModelObject(const formats::CContainer& container,
+                                                const formats::SContainerEntry& entry);
+
 // Returns nothing if there is no material block with this ID or it cannot be
 // read.
 std::optional<formats::SMaterial> ReadMaterial(const formats::CContainer& container, std::uint32_t uMaterialId);

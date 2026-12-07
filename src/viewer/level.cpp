@@ -42,6 +42,9 @@ constexpr SVector3 GREY = {128.0F / 255.0F, 128.0F / 255.0F, 128.0F / 255.0F};
 // what lies behind them and are not drawn themselves.
 constexpr std::string_view OCCLUDER_TEXTURE = "socclude";
 
+// For objects whose placements have no value of "Diffuse".
+const std::vector<float> NO_DIFFUSE;
+
 // The placements of a level and what their properties say about each object.
 struct SProperties
 {
@@ -190,8 +193,10 @@ void ReadProperties(const formats::CContainer& container, SProperties& propertie
     }
 }
 
+// pDiffuse holds the values of "Diffuse" of the placements of the object; with
+// nullptr every value in the level is tried.
 std::vector<SLevelSlot> ReadSlots(const formats::CContainer& container, std::uint32_t uMaterialId,
-                                  const toolkit::SLevelTextures* pTextures, const std::vector<float>& vecDiffuse)
+                                  const toolkit::SLevelTextures* pTextures, const std::vector<float>* pDiffuse)
 {
     std::vector<SLevelSlot> vecSlots;
     const auto material = toolkit::ReadMaterial(container, uMaterialId);
@@ -210,7 +215,9 @@ std::vector<SLevelSlot> ReadSlots(const formats::CContainer& container, std::uin
         std::optional<std::uint32_t> uTextureId;
         if (bNamesTexture && pTextures != nullptr && pTextures->finder)
         {
-            uTextureId = pTextures->finder->Find(*pFirst, pThird != nullptr ? *pThird : std::string(), vecDiffuse);
+            const std::string strThird = pThird != nullptr ? *pThird : std::string();
+            uTextureId = pDiffuse != nullptr ? pTextures->finder->Find(*pFirst, strThird, *pDiffuse)
+                                             : pTextures->finder->FindInLevel(*pFirst, strThird);
         }
         const bool bOccluder = bNamesTexture && ToLower(*pFirst).find(OCCLUDER_TEXTURE) != std::string::npos;
         vecSlots.push_back({colour, uTextureId, bNamesTexture, bOccluder});
@@ -219,8 +226,9 @@ std::vector<SLevelSlot> ReadSlots(const formats::CContainer& container, std::uin
 }
 
 // Returns nothing if the object has no geometry that can be shown.
+// For pDiffuse see ReadSlots.
 std::optional<SLevelModel> ReadModel(const formats::CContainer& container, const formats::SContainerEntry& object,
-                                     const toolkit::SLevelTextures* pTextures, const SProperties& properties)
+                                     const toolkit::SLevelTextures* pTextures, const std::vector<float>* pDiffuse)
 {
     const std::string* pName = container.FindName(object.uKey);
     const auto objectModel = pName != nullptr ? toolkit::ReadObjectModel(container, object) : std::nullopt;
@@ -245,9 +253,7 @@ std::optional<SLevelModel> ReadModel(const formats::CContainer& container, const
     }
     if (mapping)
     {
-        const auto it = properties.diffuse.find(object.uId);
-        model.vecSlots = ReadSlots(container, mapping->uMaterialId, pTextures,
-                                   it != properties.diffuse.end() ? it->second : std::vector<float>());
+        model.vecSlots = ReadSlots(container, mapping->uMaterialId, pTextures, pDiffuse);
         model.bOccluder = !model.vecSlots.empty() && std::all_of(model.vecSlots.begin(), model.vecSlots.end(),
                                                                  [](const SLevelSlot& slot) { return slot.bOccluder; });
     }
@@ -297,6 +303,12 @@ void ReportTextures(const toolkit::SLevelTextures* pTextures, const std::string&
 
 } // namespace
 
+std::optional<SLevelModel> ReadLevelModel(const formats::CContainer& container, const formats::SContainerEntry& object,
+                                          const toolkit::SLevelTextures* pTextures)
+{
+    return ReadModel(container, object, pTextures, nullptr);
+}
+
 std::optional<SLevel> LoadLevel(const std::string& strPath, std::unique_ptr<toolkit::SLevelTextures>& upTextures)
 {
     std::string strError;
@@ -320,7 +332,9 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, std::unique_ptr<tool
         {
             continue;
         }
-        if (auto model = ReadModel(*container, entry, upTextures.get(), properties))
+        const auto it = properties.diffuse.find(entry.uId);
+        const std::vector<float>& vecDiffuse = it != properties.diffuse.end() ? it->second : NO_DIFFUSE;
+        if (auto model = ReadModel(*container, entry, upTextures.get(), &vecDiffuse))
         {
             modelNumbers.emplace(entry.uId, level.vecModels.size());
             level.vecModels.push_back(std::move(*model));

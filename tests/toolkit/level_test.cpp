@@ -3,8 +3,9 @@
  *
  * File:    level_test.cpp
  * Purpose: Tests of reading objects, materials and texture names from a small
- *          synthetic container, of finding the texture of a slot, of lighting
- *          a texture through its relief and of the PNG files of textures.
+ *          synthetic container, of finding the object of a block and the
+ *          texture of a slot, of lighting a texture through its relief and
+ *          of the PNG files of textures.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -12,6 +13,7 @@
 #include "formats/container.hpp"
 #include "formats/texture.hpp"
 #include "support/byte_builder.hpp"
+#include "support/object_container.hpp"
 #include "support/temporary_folder.hpp"
 #include "support/triangle_block.hpp"
 #include "toolkit/level.hpp"
@@ -91,6 +93,24 @@ TEST_CASE("object model is read through its geometry block")
     const formats::SContainerEntry* pBroken = container.FindById(BROKEN_OBJECT_ID);
     REQUIRE(pBroken != nullptr);
     CHECK_FALSE(toolkit::ReadObjectModel(container, *pBroken).has_value());
+}
+
+TEST_CASE("the object of a geometry, mapping or material is found")
+{
+    using SIds = amber::tests::SObjectContainerIds;
+    const formats::CContainer container = amber::tests::MakeObjectContainer();
+    const auto ObjectOf = [&container](std::uint32_t uId)
+    {
+        const formats::SContainerEntry* pEntry = container.FindById(uId);
+        REQUIRE(pEntry != nullptr);
+        const formats::SContainerEntry* pObject = toolkit::FindModelObject(container, *pEntry);
+        return pObject != nullptr ? pObject->uId : 0U;
+    };
+    CHECK(ObjectOf(SIds::OBJECT) == SIds::OBJECT);
+    CHECK(ObjectOf(SIds::GEOMETRY) == SIds::OBJECT);
+    CHECK(ObjectOf(SIds::MAPPING) == SIds::OBJECT);
+    CHECK(ObjectOf(SIds::MATERIAL) == SIds::OBJECT);
+    CHECK(ObjectOf(SIds::LONE_MATERIAL) == 0U);
 }
 
 TEST_CASE("materials are only read from material blocks")
