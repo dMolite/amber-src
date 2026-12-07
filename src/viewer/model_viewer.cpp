@@ -39,15 +39,13 @@ using formats::ToLower;
 
 bool CModelViewer::Load(const std::string& strPath, const std::string& strObject)
 {
-    // A failure is not fatal and is logged there.
-    m_textures.Load(strPath);
-    auto level = LoadLevel(strPath, m_textures);
+    auto level = LoadLevel(strPath, m_upTextures);
     if (!level || !m_renderer.Create())
     {
         return false;
     }
     // Without textures the models are shown flat shaded.
-    if (!m_textures.IsUsable())
+    if (!m_upTextures || !m_upTextures->finder)
     {
         m_eStyle = ERenderStyle::FLAT;
     }
@@ -177,7 +175,7 @@ void CModelViewer::Select(std::size_t uModel)
 
     // Only the shown model and its textures are kept in the renderer.
     m_renderer.Clear();
-    CLevelUploader uploader(m_renderer, m_textures);
+    CLevelUploader uploader(m_renderer, m_upTextures.get());
     SMatrix4 identity;
     identity.flValues = {1.0F, 0.0F, 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F,
                          0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, 0.0F, 1.0F};

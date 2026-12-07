@@ -14,10 +14,10 @@
 #include "math/vector.hpp"
 #include "render/scene_renderer.hpp"
 #include "viewer/level.hpp"
-#include "viewer/level_textures.hpp"
 #include "viewer/terrain_surface.hpp"
 
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -96,7 +96,8 @@ private:
     SFog DrawBackground(const SVector3& eye, float flAspect) const;
 
     CSceneRenderer m_renderer;
-    CLevelTextures m_textures;
+    // Nothing if the level has no texture files.
+    std::unique_ptr<toolkit::SLevelTextures> m_upTextures;
     SLevel m_level;
     // Number of every level model in the renderer.
     std::vector<std::size_t> m_vecRendererModels;

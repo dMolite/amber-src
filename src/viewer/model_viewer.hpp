@@ -12,9 +12,9 @@
 
 #include "render/scene_renderer.hpp"
 #include "viewer/level.hpp"
-#include "viewer/level_textures.hpp"
 
 #include <cstddef>
+#include <memory>
 #include <string>
 
 namespace amber
@@ -45,7 +45,8 @@ private:
     void Select(std::size_t uModel);
 
     CSceneRenderer m_renderer;
-    CLevelTextures m_textures;
+    // Nothing if the level has no texture files.
+    std::unique_ptr<toolkit::SLevelTextures> m_upTextures;
     SLevel m_level;
     std::size_t m_uCurrent = 0;
     SBounds m_bounds{};

@@ -343,6 +343,27 @@ std::unique_ptr<SLevelTextures> MatchLevelTextures(STextureFiles files, const fo
     return textures;
 }
 
+const SLevelTexture* FindLevelTexture(const SLevelTextures& textures, std::uint32_t uTextureId)
+{
+    // A level has a few hundred textures, and callers keep what they decoded.
+    const auto it =
+        std::find_if(textures.list.vecTextures.begin(), textures.list.vecTextures.end(),
+                     [uTextureId](const SLevelTexture& texture) { return texture.pRecord->uTextureId == uTextureId; });
+    return it != textures.list.vecTextures.end() ? &*it : nullptr;
+}
+
+std::optional<formats::SImage> DecodeLevelTexture(const SLevelTextures& textures, std::uint32_t uTextureId,
+                                                  std::string& strError)
+{
+    const SLevelTexture* pTexture = FindLevelTexture(textures, uTextureId);
+    if (pTexture == nullptr)
+    {
+        strError = "the texture files have no texture with this ID";
+        return std::nullopt;
+    }
+    return formats::DecodeTexture(textures.files.directory, *pTexture->pRecord, textures.files.vecPixels, strError);
+}
+
 std::vector<std::uint8_t> LightTexture(const formats::SImage& image, const CLightDirection& light)
 {
     constexpr float AMBIENT = 0.25F;

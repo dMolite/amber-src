@@ -191,7 +191,7 @@ void ReadProperties(const formats::CContainer& container, SProperties& propertie
 }
 
 std::vector<SLevelSlot> ReadSlots(const formats::CContainer& container, std::uint32_t uMaterialId,
-                                  const CLevelTextures& textures, const std::vector<float>& vecDiffuse)
+                                  const toolkit::SLevelTextures* pTextures, const std::vector<float>& vecDiffuse)
 {
     std::vector<SLevelSlot> vecSlots;
     const auto material = toolkit::ReadMaterial(container, uMaterialId);
@@ -208,9 +208,9 @@ std::vector<SLevelSlot> ReadSlots(const formats::CContainer& container, std::uin
                                  static_cast<float>(slot.uColour[2]) / 255.0F};
         const bool bNamesTexture = pFirst != nullptr && !pFirst->empty();
         std::optional<std::uint32_t> uTextureId;
-        if (bNamesTexture)
+        if (bNamesTexture && pTextures != nullptr && pTextures->finder)
         {
-            uTextureId = textures.Find(*pFirst, pThird != nullptr ? *pThird : std::string(), vecDiffuse);
+            uTextureId = pTextures->finder->Find(*pFirst, pThird != nullptr ? *pThird : std::string(), vecDiffuse);
         }
         const bool bOccluder = bNamesTexture && ToLower(*pFirst).find(OCCLUDER_TEXTURE) != std::string::npos;
         vecSlots.push_back({colour, uTextureId, bNamesTexture, bOccluder});
@@ -220,7 +220,7 @@ std::vector<SLevelSlot> ReadSlots(const formats::CContainer& container, std::uin
 
 // Returns nothing if the object has no geometry that can be shown.
 std::optional<SLevelModel> ReadModel(const formats::CContainer& container, const formats::SContainerEntry& object,
-                                     const CLevelTextures& textures, const SProperties& properties)
+                                     const toolkit::SLevelTextures* pTextures, const SProperties& properties)
 {
     const std::string* pName = container.FindName(object.uKey);
     const auto objectModel = pName != nullptr ? toolkit::ReadObjectModel(container, object) : std::nullopt;
@@ -246,7 +246,7 @@ std::optional<SLevelModel> ReadModel(const formats::CContainer& container, const
     if (mapping)
     {
         const auto it = properties.diffuse.find(object.uId);
-        model.vecSlots = ReadSlots(container, mapping->uMaterialId, textures,
+        model.vecSlots = ReadSlots(container, mapping->uMaterialId, pTextures,
                                    it != properties.diffuse.end() ? it->second : std::vector<float>());
         model.bOccluder = !model.vecSlots.empty() && std::all_of(model.vecSlots.begin(), model.vecSlots.end(),
                                                                  [](const SLevelSlot& slot) { return slot.bOccluder; });
@@ -277,9 +277,27 @@ std::optional<formats::STerrain> LoadTerrain(const std::string& strLevelPath, co
     return terrain;
 }
 
+// Logs how far the textures could be loaded and matched.
+void ReportTextures(const toolkit::SLevelTextures* pTextures, const std::string& strError)
+{
+    if (pTextures == nullptr)
+    {
+        LogWarning("Cannot load the textures: {}", strError);
+    }
+    else if (!pTextures->list.startValue)
+    {
+        LogWarning("The textures of the level cannot be matched to its materials");
+    }
+    else
+    {
+        LogInfo("Textures: {} images, start value {:08x}", pTextures->list.vecTextures.size(),
+                *pTextures->list.startValue);
+    }
+}
+
 } // namespace
 
-std::optional<SLevel> LoadLevel(const std::string& strPath, CLevelTextures& textures)
+std::optional<SLevel> LoadLevel(const std::string& strPath, std::unique_ptr<toolkit::SLevelTextures>& upTextures)
 {
     std::string strError;
     const auto container = toolkit::OpenLevel(toolkit::PathFromUtf8(strPath), strError);
@@ -288,8 +306,8 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, CLevelTextures& text
         LogError("Cannot load '{}': {}", strPath, strError);
         return std::nullopt;
     }
-    const std::vector<toolkit::STextureSlot> vecTextureSlots = toolkit::CollectTextureSlots(*container);
-    textures.Identify(vecTextureSlots, toolkit::CollectDiffuseValues(*container));
+    upTextures = toolkit::LoadLevelTextures(toolkit::PathFromUtf8(strPath), *container, strError);
+    ReportTextures(upTextures.get(), strError);
     SProperties properties;
     ReadProperties(*container, properties);
 
@@ -302,7 +320,7 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, CLevelTextures& text
         {
             continue;
         }
-        if (auto model = ReadModel(*container, entry, textures, properties))
+        if (auto model = ReadModel(*container, entry, upTextures.get(), properties))
         {
             modelNumbers.emplace(entry.uId, level.vecModels.size());
             level.vecModels.push_back(std::move(*model));
@@ -344,8 +362,8 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, CLevelTextures& text
     return level;
 }
 
-CLevelUploader::CLevelUploader(CSceneRenderer& renderer, const CLevelTextures& textures)
-    : m_renderer(renderer), m_textures(textures)
+CLevelUploader::CLevelUploader(CSceneRenderer& renderer, const toolkit::SLevelTextures* pTextures)
+    : m_renderer(renderer), m_pTextures(pTextures)
 {
 }
 
@@ -359,14 +377,19 @@ std::size_t CLevelUploader::Add(const SLevelModel& model, bool bOverlay)
         {
             const SLevelSlot& slot = model.vecSlots[part.uMaterialSlot];
             surface.colour = slot.colour;
-            if (slot.uTextureId)
+            if (slot.uTextureId && m_pTextures != nullptr)
             {
                 auto it = m_textureNumbers.find(*slot.uTextureId);
                 if (it == m_textureNumbers.end())
                 {
-                    if (const auto image = m_textures.Decode(*slot.uTextureId))
+                    std::string strError;
+                    if (const auto image = toolkit::DecodeLevelTexture(*m_pTextures, *slot.uTextureId, strError))
                     {
                         it = m_textureNumbers.emplace(*slot.uTextureId, m_renderer.AddTexture(*image)).first;
+                    }
+                    else
+                    {
+                        LogWarning("Cannot decode texture {:08x}: {}", *slot.uTextureId, strError);
                     }
                 }
                 if (it != m_textureNumbers.end())

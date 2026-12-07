@@ -175,6 +175,14 @@ std::unique_ptr<SLevelTextures> LoadLevelTextures(const std::filesystem::path& l
 // than the one the textures were found for.
 std::unique_ptr<SLevelTextures> MatchLevelTextures(STextureFiles files, const formats::CContainer& names);
 
+// The base image with this texture ID; nullptr if the files have none.
+const SLevelTexture* FindLevelTexture(const SLevelTextures& textures, std::uint32_t uTextureId);
+
+// Decodes the base image with this texture ID. Returns nothing and a reason in
+// strError if the files have none or it cannot be decoded.
+std::optional<formats::SImage> DecodeLevelTexture(const SLevelTextures& textures, std::uint32_t uTextureId,
+                                                  std::string& strError);
+
 // A direction of light: x along the columns, y along the rows of the texture and
 // z out of its surface. It needs not have the length 1.
 using CLightDirection = std::array<float, 3>;

@@ -13,10 +13,11 @@
 #include "formats/terrain.hpp"
 #include "render/mesh_data.hpp"
 #include "render/scene_renderer.hpp"
-#include "viewer/level_textures.hpp"
+#include "toolkit/textures.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -96,17 +97,19 @@ struct SLevel
     std::optional<formats::STerrain> terrain;
 };
 
-// Reads a .grf file (UTF-8 path). textures has to be loaded for the same level,
-// if it has textures; they are connected with its materials here. Returns
+// Reads a .grf file (UTF-8 path) and the texture files beside it into
+// upTextures, matched to its materials. Missing textures are no failure:
+// upTextures is then nullptr, or has no finder if they do not match. Returns
 // nothing and logs the reason.
-std::optional<SLevel> LoadLevel(const std::string& strPath, CLevelTextures& textures);
+std::optional<SLevel> LoadLevel(const std::string& strPath, std::unique_ptr<toolkit::SLevelTextures>& upTextures);
 
 // Hands models to a renderer and decodes each of their textures once.
 class CLevelUploader
 {
 public:
-    // Both have to outlive the uploader.
-    CLevelUploader(CSceneRenderer& renderer, const CLevelTextures& textures);
+    // Both have to outlive the uploader; pTextures may be nullptr, the models
+    // then have no textures.
+    CLevelUploader(CSceneRenderer& renderer, const toolkit::SLevelTextures* pTextures);
 
     // Returns the number of the model in the renderer. For overlay see
     // CSceneRenderer::AddModel.
@@ -130,7 +133,7 @@ public:
 
 private:
     CSceneRenderer& m_renderer;
-    const CLevelTextures& m_textures;
+    const toolkit::SLevelTextures* m_pTextures;
     // Texture ID to its number in the renderer.
     std::unordered_map<std::uint32_t, std::size_t> m_textureNumbers;
     std::size_t m_uMissing = 0;

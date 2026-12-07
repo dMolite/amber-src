@@ -110,15 +110,13 @@ std::vector<SVector3> BuildTerrainGrid(const formats::STerrain& terrain, float f
 
 bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject)
 {
-    // A failure is not fatal and is logged there.
-    m_textures.Load(strPath);
-    auto level = LoadLevel(strPath, m_textures);
+    auto level = LoadLevel(strPath, m_upTextures);
     if (!level || !m_renderer.Create())
     {
         return false;
     }
     // Without textures the models are shown flat shaded.
-    if (!m_textures.IsUsable())
+    if (!m_upTextures || !m_upTextures->finder)
     {
         m_eStyle = ERenderStyle::FLAT;
     }
@@ -129,7 +127,7 @@ bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject
         return false;
     }
 
-    CLevelUploader uploader(m_renderer, m_textures);
+    CLevelUploader uploader(m_renderer, m_upTextures.get());
     m_vecRendererModels.clear();
     for (const SLevelModel& model : m_level.vecModels)
     {
@@ -139,11 +137,16 @@ bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject
             uploader.GetMissingCount());
     UploadHelperModels();
 
-    if (m_level.uSkyTextureId)
+    if (m_level.uSkyTextureId && m_upTextures)
     {
-        if (const auto image = m_textures.Decode(*m_level.uSkyTextureId))
+        std::string strError;
+        if (const auto image = toolkit::DecodeLevelTexture(*m_upTextures, *m_level.uSkyTextureId, strError))
         {
             m_uSkyTexture = m_renderer.AddTexture(*image);
+        }
+        else
+        {
+            LogWarning("Cannot decode the sky texture: {}", strError);
         }
     }
 

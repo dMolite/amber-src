@@ -24,6 +24,7 @@
 #include <filesystem>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 using amber::tests::AppendU32;
@@ -207,6 +208,22 @@ TEST_CASE("the texture list tells why its textures have no names")
     const auto other = toolkit::ListLevelTextures(files, vecSlots, {});
     CHECK(other.eMatch == toolkit::ETextureMatch::NOT_MATCHED);
     CHECK_FALSE(other.startValue.has_value());
+}
+
+TEST_CASE("a texture of the level is found by its ID")
+{
+    toolkit::STextureFiles files;
+    files.directory.vecRecords = {{0, 8, 8, 8, 8, 0, 0, 0x1111, 0}, {0, 8, 8, 8, 8, 0, 0, 0x2222, 0}};
+    const auto upTextures = toolkit::MatchLevelTextures(std::move(files), MakeLevel());
+
+    const toolkit::SLevelTexture* pTexture = toolkit::FindLevelTexture(*upTextures, 0x2222);
+    REQUIRE(pTexture != nullptr);
+    CHECK(pTexture->pRecord->uTextureId == 0x2222);
+    CHECK(toolkit::FindLevelTexture(*upTextures, 0x3333) == nullptr);
+
+    std::string strError;
+    CHECK_FALSE(toolkit::DecodeLevelTexture(*upTextures, 0x3333, strError).has_value());
+    CHECK_FALSE(strError.empty());
 }
 
 TEST_CASE("the level beside a file and texture files chosen by their directory")
