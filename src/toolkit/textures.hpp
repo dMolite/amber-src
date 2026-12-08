@@ -187,14 +187,14 @@ std::optional<formats::SImage> DecodeLevelTexture(const SLevelTextures& textures
 // z out of its surface. It needs not have the length 1.
 using CLightDirection = std::array<float, 3>;
 
-// The colours of image (image.vecRgba, rows as in the file) lit like the
+// The colors of image (image.vecRgba, rows as in the file) lit like the
 // renderer lights a surface with relief that faces the light: brightness
 // 0.25 + 0.75 times the cosine between the light and the normal of the texel,
 // with the surface itself as normal without relief. A light behind the surface
 // counts like its mirror image in front of it. Alpha stays as it is.
 std::vector<std::uint8_t> LightTexture(const formats::SImage& image, const CLightDirection& light);
 
-// A PNG file of the colours (vecPixels = image.vecRgba) or of the relief
+// A PNG file of the colors (vecPixels = image.vecRgba) or of the relief
 // (image.vecNormals). The game stores the rows from bottom to top, a PNG starts
 // with the top row, so they are turned around; in the relief the y axis then
 // points up in the picture. Returns nothing if the pixels do not fit the size.

@@ -83,7 +83,7 @@ formats::CContainer MakeContainer()
     AddPlacement(vecRegion, OBJECT_ID);
     vecRegion.push_back(0);
 
-    // Slot count, three texture keys, three colour channels, then the rest of
+    // Slot count, three texture keys, three color channels, then the rest of
     // the size, which is a multiple of 24 bytes.
     std::vector<std::uint32_t> vecMaterial = {1, TEXTURE_KEY, NO_TEXTURE_KEY, NO_TEXTURE_KEY, 128, 64, 32};
     vecMaterial.resize(12, 0);
@@ -224,7 +224,7 @@ TEST_CASE("a reference to a block that is not in the file has no target")
     CHECK(pMapping->strValue == "none");
 }
 
-TEST_CASE("a material lists its slots with texture names and colour")
+TEST_CASE("a material lists its slots with texture names and color")
 {
     const formats::CContainer container = MakeContainer();
     const SEntryDetails details = Describe(container, MATERIAL_ID);
@@ -232,12 +232,12 @@ TEST_CASE("a material lists its slots with texture names and colour")
     CHECK(FindField(details, "Slot 0 texture")->strValue == "rock.bmp");
     CHECK(FindField(details, "Slot 0 opacity")->strValue == "none");
     CHECK(FindField(details, "Slot 0 bump map")->strValue == "none");
-    const SEntryField* pColour = FindField(details, "Slot 0 colour");
-    REQUIRE(pColour != nullptr);
-    CHECK(pColour->strValue == "128 64 32");
-    REQUIRE(pColour->colour.has_value());
-    CHECK(*pColour->colour == std::array<std::uint8_t, 3>{128, 64, 32});
-    CHECK_FALSE(FindField(details, "Slot 0 texture")->colour.has_value());
+    const SEntryField* pColor = FindField(details, "Slot 0 color");
+    REQUIRE(pColor != nullptr);
+    CHECK(pColor->strValue == "128 64 32");
+    REQUIRE(pColor->color.has_value());
+    CHECK(*pColor->color == std::array<std::uint8_t, 3>{128, 64, 32});
+    CHECK_FALSE(FindField(details, "Slot 0 texture")->color.has_value());
 }
 
 TEST_CASE("the texture of a material slot is found in the texture files")

@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    theme.cpp
- * Purpose: Colours, shapes and font of the explorer, see theme.hpp.
+ * Purpose: Colors, shapes and font of the explorer, see theme.hpp.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -58,87 +58,87 @@ SFont LoadFirstFont(std::span<const char* const> fonts)
     return {};
 }
 
-void SetColours(ImGuiStyle& style)
+void SetColors(ImGuiStyle& style)
 {
     using namespace palette;
-    ImVec4* pColours = style.Colors;
+    ImVec4* pColors = style.Colors;
 
-    pColours[ImGuiCol_Text] = TEXT;
-    pColours[ImGuiCol_TextDisabled] = TEXT_DISABLED;
-    pColours[ImGuiCol_TextSelectedBg] = FromRgb(0xE0A84A, 0.35F);
-    pColours[ImGuiCol_TextLink] = AMBER;
-    pColours[ImGuiCol_InputTextCursor] = AMBER;
+    pColors[ImGuiCol_Text] = TEXT;
+    pColors[ImGuiCol_TextDisabled] = TEXT_DISABLED;
+    pColors[ImGuiCol_TextSelectedBg] = FromRgb(0xE0A84A, 0.35F);
+    pColors[ImGuiCol_TextLink] = AMBER;
+    pColors[ImGuiCol_InputTextCursor] = AMBER;
 
-    pColours[ImGuiCol_WindowBg] = WOOD_DARK;
-    pColours[ImGuiCol_ChildBg] = FromRgb(0x000000, 0.0F);
-    pColours[ImGuiCol_PopupBg] = WOOD;
-    pColours[ImGuiCol_MenuBarBg] = WOOD;
-    pColours[ImGuiCol_Border] = BRASS_DIM;
-    pColours[ImGuiCol_BorderShadow] = FromRgb(0x000000, 0.0F);
-    pColours[ImGuiCol_ModalWindowDimBg] = FromRgb(0x0D0904, 0.7F);
+    pColors[ImGuiCol_WindowBg] = WOOD_DARK;
+    pColors[ImGuiCol_ChildBg] = FromRgb(0x000000, 0.0F);
+    pColors[ImGuiCol_PopupBg] = WOOD;
+    pColors[ImGuiCol_MenuBarBg] = WOOD;
+    pColors[ImGuiCol_Border] = BRASS_DIM;
+    pColors[ImGuiCol_BorderShadow] = FromRgb(0x000000, 0.0F);
+    pColors[ImGuiCol_ModalWindowDimBg] = FromRgb(0x0D0904, 0.7F);
 
-    pColours[ImGuiCol_TitleBg] = WOOD;
-    pColours[ImGuiCol_TitleBgActive] = WOOD_LIGHT;
-    pColours[ImGuiCol_TitleBgCollapsed] = WOOD;
+    pColors[ImGuiCol_TitleBg] = WOOD;
+    pColors[ImGuiCol_TitleBgActive] = WOOD_LIGHT;
+    pColors[ImGuiCol_TitleBgCollapsed] = WOOD;
 
-    pColours[ImGuiCol_FrameBg] = WOOD_DEEP;
-    pColours[ImGuiCol_FrameBgHovered] = WOOD_LIGHT;
-    pColours[ImGuiCol_FrameBgActive] = WOOD_RAISED;
+    pColors[ImGuiCol_FrameBg] = WOOD_DEEP;
+    pColors[ImGuiCol_FrameBgHovered] = WOOD_LIGHT;
+    pColors[ImGuiCol_FrameBgActive] = WOOD_RAISED;
 
-    pColours[ImGuiCol_Button] = WOOD_LIGHT;
-    pColours[ImGuiCol_ButtonHovered] = WOOD_RAISED;
-    pColours[ImGuiCol_ButtonActive] = BRASS_GOLD;
+    pColors[ImGuiCol_Button] = WOOD_LIGHT;
+    pColors[ImGuiCol_ButtonHovered] = WOOD_RAISED;
+    pColors[ImGuiCol_ButtonActive] = BRASS_GOLD;
 
     // Selected entries of lists, trees and menus glow in amber.
-    pColours[ImGuiCol_Header] = FromRgb(0xE0A84A, 0.18F);
-    pColours[ImGuiCol_HeaderHovered] = FromRgb(0xE0A84A, 0.28F);
-    pColours[ImGuiCol_HeaderActive] = FromRgb(0xE0A84A, 0.42F);
+    pColors[ImGuiCol_Header] = FromRgb(0xE0A84A, 0.18F);
+    pColors[ImGuiCol_HeaderHovered] = FromRgb(0xE0A84A, 0.28F);
+    pColors[ImGuiCol_HeaderActive] = FromRgb(0xE0A84A, 0.42F);
 
-    pColours[ImGuiCol_CheckMark] = AMBER;
-    pColours[ImGuiCol_SliderGrab] = BRASS_GOLD;
-    pColours[ImGuiCol_SliderGrabActive] = AMBER;
+    pColors[ImGuiCol_CheckMark] = AMBER;
+    pColors[ImGuiCol_SliderGrab] = BRASS_GOLD;
+    pColors[ImGuiCol_SliderGrabActive] = AMBER;
 
-    pColours[ImGuiCol_Separator] = BRASS_DIM;
-    pColours[ImGuiCol_SeparatorHovered] = BRASS;
-    pColours[ImGuiCol_SeparatorActive] = AMBER;
-    pColours[ImGuiCol_ResizeGrip] = FromRgb(0x8D7650, 0.25F);
-    pColours[ImGuiCol_ResizeGripHovered] = BRASS;
-    pColours[ImGuiCol_ResizeGripActive] = AMBER;
+    pColors[ImGuiCol_Separator] = BRASS_DIM;
+    pColors[ImGuiCol_SeparatorHovered] = BRASS;
+    pColors[ImGuiCol_SeparatorActive] = AMBER;
+    pColors[ImGuiCol_ResizeGrip] = FromRgb(0x8D7650, 0.25F);
+    pColors[ImGuiCol_ResizeGripHovered] = BRASS;
+    pColors[ImGuiCol_ResizeGripActive] = AMBER;
 
-    pColours[ImGuiCol_ScrollbarBg] = WOOD_DEEP;
-    pColours[ImGuiCol_ScrollbarGrab] = BRASS_DIM;
-    pColours[ImGuiCol_ScrollbarGrabHovered] = BRASS;
-    pColours[ImGuiCol_ScrollbarGrabActive] = BRASS_GOLD;
+    pColors[ImGuiCol_ScrollbarBg] = WOOD_DEEP;
+    pColors[ImGuiCol_ScrollbarGrab] = BRASS_DIM;
+    pColors[ImGuiCol_ScrollbarGrabHovered] = BRASS;
+    pColors[ImGuiCol_ScrollbarGrabActive] = BRASS_GOLD;
 
-    pColours[ImGuiCol_Tab] = WOOD;
-    pColours[ImGuiCol_TabHovered] = WOOD_RAISED;
-    pColours[ImGuiCol_TabSelected] = WOOD_LIGHT;
-    pColours[ImGuiCol_TabSelectedOverline] = AMBER;
-    pColours[ImGuiCol_TabDimmed] = WOOD;
-    pColours[ImGuiCol_TabDimmedSelected] = WOOD_LIGHT;
-    pColours[ImGuiCol_TabDimmedSelectedOverline] = BRASS;
+    pColors[ImGuiCol_Tab] = WOOD;
+    pColors[ImGuiCol_TabHovered] = WOOD_RAISED;
+    pColors[ImGuiCol_TabSelected] = WOOD_LIGHT;
+    pColors[ImGuiCol_TabSelectedOverline] = AMBER;
+    pColors[ImGuiCol_TabDimmed] = WOOD;
+    pColors[ImGuiCol_TabDimmedSelected] = WOOD_LIGHT;
+    pColors[ImGuiCol_TabDimmedSelectedOverline] = BRASS;
 
-    pColours[ImGuiCol_DockingPreview] = FromRgb(0xE0A84A, 0.45F);
-    pColours[ImGuiCol_DockingEmptyBg] = WOOD_DEEP;
+    pColors[ImGuiCol_DockingPreview] = FromRgb(0xE0A84A, 0.45F);
+    pColors[ImGuiCol_DockingEmptyBg] = WOOD_DEEP;
 
-    pColours[ImGuiCol_TableHeaderBg] = WOOD_LIGHT;
-    pColours[ImGuiCol_TableBorderStrong] = BRASS_DIM;
-    pColours[ImGuiCol_TableBorderLight] = WOOD_LIGHT;
-    pColours[ImGuiCol_TableRowBg] = FromRgb(0x000000, 0.0F);
-    pColours[ImGuiCol_TableRowBgAlt] = FromRgb(0xFFF3DC, 0.03F);
-    pColours[ImGuiCol_TreeLines] = BRASS_DIM;
+    pColors[ImGuiCol_TableHeaderBg] = WOOD_LIGHT;
+    pColors[ImGuiCol_TableBorderStrong] = BRASS_DIM;
+    pColors[ImGuiCol_TableBorderLight] = WOOD_LIGHT;
+    pColors[ImGuiCol_TableRowBg] = FromRgb(0x000000, 0.0F);
+    pColors[ImGuiCol_TableRowBgAlt] = FromRgb(0xFFF3DC, 0.03F);
+    pColors[ImGuiCol_TreeLines] = BRASS_DIM;
 
-    pColours[ImGuiCol_PlotLines] = TEXT_MUTED;
-    pColours[ImGuiCol_PlotLinesHovered] = AMBER;
-    pColours[ImGuiCol_PlotHistogram] = BRASS_GOLD;
-    pColours[ImGuiCol_PlotHistogramHovered] = AMBER;
+    pColors[ImGuiCol_PlotLines] = TEXT_MUTED;
+    pColors[ImGuiCol_PlotLinesHovered] = AMBER;
+    pColors[ImGuiCol_PlotHistogram] = BRASS_GOLD;
+    pColors[ImGuiCol_PlotHistogramHovered] = AMBER;
 
-    pColours[ImGuiCol_DragDropTarget] = AMBER;
-    pColours[ImGuiCol_DragDropTargetBg] = FromRgb(0xE0A84A, 0.12F);
-    pColours[ImGuiCol_UnsavedMarker] = RUST_LIGHT;
-    pColours[ImGuiCol_NavCursor] = AMBER;
-    pColours[ImGuiCol_NavWindowingHighlight] = AMBER;
-    pColours[ImGuiCol_NavWindowingDimBg] = FromRgb(0x0D0904, 0.6F);
+    pColors[ImGuiCol_DragDropTarget] = AMBER;
+    pColors[ImGuiCol_DragDropTargetBg] = FromRgb(0xE0A84A, 0.12F);
+    pColors[ImGuiCol_UnsavedMarker] = RUST_LIGHT;
+    pColors[ImGuiCol_NavCursor] = AMBER;
+    pColors[ImGuiCol_NavWindowingHighlight] = AMBER;
+    pColors[ImGuiCol_NavWindowingDimBg] = FromRgb(0x0D0904, 0.6F);
 }
 
 // Rounded frames with a thin brass edge, as the tiles of the mockup.
@@ -167,7 +167,7 @@ void ApplyTheme(float flScale)
 {
     ImGuiStyle& style = ImGui::GetStyle();
     style = ImGuiStyle();
-    SetColours(style);
+    SetColors(style);
     SetShapes(style);
     style.FontSizeBase = FONT_SIZE;
     style.ScaleAllSizes(flScale);

@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    theme.hpp
- * Purpose: Colours, shapes and font of the explorer: dark wood with brass and
+ * Purpose: Colors, shapes and font of the explorer: dark wood with brass and
  *          amber, after the "Schaukasten" mockup.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -15,12 +15,12 @@
 namespace amber::explorer
 {
 
-// The palette of the mockup, also for panels that colour single entries (the
+// The palette of the mockup, also for panels that color single entries (the
 // log, for example).
 namespace palette
 {
 
-// From a colour written as 0xRRGGBB, as in the mockup.
+// From a color written as 0xRRGGBB, as in the mockup.
 constexpr ImVec4 FromRgb(unsigned uRgb, float flAlpha = 1.0F)
 {
     constexpr float MAX_CHANNEL = 255.0F;
@@ -51,7 +51,7 @@ constexpr ImVec4 TEXT_DISABLED = FromRgb(0x7C705C);
 
 } // namespace palette
 
-// Sets the colours and shapes of the current ImGui context. flScale is the
+// Sets the colors and shapes of the current ImGui context. flScale is the
 // content scale of the display (1 at 100 %).
 void ApplyTheme(float flScale);
 

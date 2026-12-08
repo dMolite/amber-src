@@ -74,7 +74,7 @@ void DrawChecker(ImDrawList& drawList, const ImVec2& min, const ImVec2& max)
 
 const char* ViewName(int iView)
 {
-    constexpr const char* NAMES[] = {"colour", "relief", "lit"};
+    constexpr const char* NAMES[] = {"color", "relief", "lit"};
     return NAMES[iView];
 }
 
@@ -91,7 +91,7 @@ void CTexturePanel::SetTextures(const toolkit::SLevelTextures* pTextures)
 
 void CTexturePanel::Reset()
 {
-    m_colour.Reset();
+    m_color.Reset();
     m_relief.Reset();
     m_lit.Reset();
 }
@@ -121,18 +121,18 @@ void CTexturePanel::Show(std::optional<std::size_t> index)
         return;
     }
     const formats::SImage& image = *m_image;
-    m_colour.Create(image.uWidth, image.uHeight, image.vecRgba, ETextureFilter::SHARP);
+    m_color.Create(image.uWidth, image.uHeight, image.vecRgba, ETextureFilter::SHARP);
     if (!image.vecNormals.empty())
     {
         m_relief.Create(image.uWidth, image.uHeight, image.vecNormals, ETextureFilter::SHARP);
         Relight(image);
     }
-    else if (m_eView != EView::COLOUR)
+    else if (m_eView != EView::COLOR)
     {
-        // Relief and Lit need a relief. The next texture starts in Colour as
+        // Relief and Lit need a relief. The next texture starts in Color as
         // well; the earlier choice is not kept.
-        m_eView = EView::COLOUR;
-        LogDebug("Texture view: colour, the texture has no relief");
+        m_eView = EView::COLOR;
+        LogDebug("Texture view: color, the texture has no relief");
     }
     m_bFit = true;
     LogDebug("Showing texture {:08X}: {} x {}, {}{}decoded in {:.1f} ms", texture.pRecord->uTextureId, image.uWidth,
@@ -192,11 +192,11 @@ void CTexturePanel::DrawToolbar(const formats::SImage& image)
     const bool bRelief = !image.vecNormals.empty();
     int iView = static_cast<int>(m_eView);
     const int iBefore = iView;
-    ImGui::RadioButton("Colour", &iView, static_cast<int>(EView::COLOUR));
+    ImGui::RadioButton("Color", &iView, static_cast<int>(EView::COLOR));
     ImGui::BeginDisabled(!bRelief);
     ImGui::SameLine();
     ImGui::RadioButton("Relief", &iView, static_cast<int>(EView::RELIEF));
-    ImGui::SetItemTooltip(bRelief ? "The surface normals of the relief as colours" : "This texture has no relief");
+    ImGui::SetItemTooltip(bRelief ? "The surface normals of the relief as colors" : "This texture has no relief");
     ImGui::SameLine();
     ImGui::RadioButton("Lit", &iView, static_cast<int>(EView::LIT));
     ImGui::SetItemTooltip(bRelief ? "Lit through the relief; the light follows the mouse"
@@ -263,7 +263,7 @@ void CTexturePanel::DrawCanvas(const formats::SImage& image)
     {
         FollowLight(image, imageMin, size);
     }
-    const CTexture& shown = m_eView == EView::RELIEF ? m_relief : (m_eView == EView::LIT ? m_lit : m_colour);
+    const CTexture& shown = m_eView == EView::RELIEF ? m_relief : (m_eView == EView::LIT ? m_lit : m_color);
     // The game stores the rows from the bottom up.
     ImGui::Image(TextureRef(shown), size, ImVec2(0.0F, 1.0F), ImVec2(1.0F, 0.0F));
 
@@ -292,9 +292,9 @@ void CTexturePanel::DrawTexelInfo(const formats::SImage& image) const
         const auto [uX, uY] = *m_hoveredTexel;
         // The row in the file, which starts at the bottom.
         const std::size_t uTexel = ((std::size_t{image.uHeight - 1 - uY} * image.uWidth) + uX) * BYTES_PER_TEXEL;
-        const std::uint8_t* pColour = &image.vecRgba[uTexel];
-        ImGui::TextColored(palette::TEXT_MUTED, "Texel %u, %u   colour %u %u %u   alpha %u", uX, uY, pColour[0],
-                           pColour[1], pColour[2], pColour[3]);
+        const std::uint8_t* pColor = &image.vecRgba[uTexel];
+        ImGui::TextColored(palette::TEXT_MUTED, "Texel %u, %u   color %u %u %u   alpha %u", uX, uY, pColor[0],
+                           pColor[1], pColor[2], pColor[3]);
         if (!image.vecNormals.empty())
         {
             const std::uint8_t* pNormal = &image.vecNormals[uTexel];

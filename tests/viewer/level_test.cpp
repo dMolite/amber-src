@@ -27,7 +27,7 @@ TEST_CASE("the model of one object is built with its material")
     CHECK(model->bHasMapping);
     CHECK(model->mesh.vecVertices.size() == 3);
     REQUIRE(model->vecSlots.size() == 1);
-    CHECK(model->vecSlots[0].colour.flX == doctest::Approx(10.0F / 255.0F));
+    CHECK(model->vecSlots[0].color.flX == doctest::Approx(10.0F / 255.0F));
     // The slot names a texture, but without texture files none is found.
     CHECK(model->vecSlots[0].bNamesTexture);
     CHECK_FALSE(model->vecSlots[0].uTextureId.has_value());

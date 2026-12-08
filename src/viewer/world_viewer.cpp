@@ -54,14 +54,14 @@ constexpr float SKY_REPEAT_PER_SCALE = 300.0F;
 constexpr float SKY_DRIFT_PER_WIND = 5.0F;
 // Narrows the haze above the horizon.
 constexpr float SKY_HAZE_PER_FOG = 0.45F;
-constexpr SVector3 TERRAIN_GRID_COLOUR = {0.2F, 1.0F, 0.35F};
+constexpr SVector3 TERRAIN_GRID_COLOR = {0.2F, 1.0F, 0.35F};
 // Objects which are not drawn in the game (volumes, bodies for collisions, hidden
-// surfaces) are shown in this colour and opacity when asked for, whatever their
+// surfaces) are shown in this color and opacity when asked for, whatever their
 // material says. Grey stays for surfaces whose texture is missing.
-constexpr SVector3 HELPER_COLOUR = {0.25F, 0.85F, 1.0F};
+constexpr SVector3 HELPER_COLOR = {0.25F, 0.85F, 1.0F};
 constexpr float HELPER_OPACITY = 0.35F;
 constexpr std::size_t NO_MODEL = static_cast<std::size_t>(-1);
-constexpr SVector3 TERRAIN_COLOUR = {0.42F, 0.40F, 0.28F};
+constexpr SVector3 TERRAIN_COLOR = {0.42F, 0.40F, 0.28F};
 // Name part of the flat objects which, by our interpretation, belong onto the
 // terrain, and how thick one may be to count as flat.
 constexpr std::string_view TERRAIN_OBJECT_PREFIX = "trnobj";
@@ -327,7 +327,7 @@ void CWorldViewer::Render(int iWidth, int iHeight, double dAlpha) const
     m_renderer.Draw(viewProjection, light, m_eStyle, false, fog, m_bRelief);
     if (m_eTerrainView == ETerrainView::GRID)
     {
-        m_renderer.DrawLines(viewProjection, TERRAIN_GRID_COLOUR);
+        m_renderer.DrawLines(viewProjection, TERRAIN_GRID_COLOR);
     }
     DrawCrosshair(iWidth, iHeight);
 }
@@ -470,7 +470,7 @@ SFog CWorldViewer::DrawBackground(const SVector3& eye, float flAspect) const
     }
     if (m_level.fog)
     {
-        fog = {m_level.fog->colour, m_level.fog->flHalf * FOG_DISTANCE_PER_HALF, eye};
+        fog = {m_level.fog->color, m_level.fog->flHalf * FOG_DISTANCE_PER_HALF, eye};
     }
     if (!m_level.fog && !m_level.sky)
     {
@@ -485,7 +485,7 @@ SFog CWorldViewer::DrawBackground(const SVector3& eye, float flAspect) const
     sky.forward = forward;
     sky.right = right * (flHalfHeight * flAspect);
     sky.up = Cross(right, forward) * flHalfHeight;
-    sky.horizonColour = m_level.fog ? m_level.fog->colour : PLAIN_BACKGROUND;
+    sky.horizonColor = m_level.fog ? m_level.fog->color : PLAIN_BACKGROUND;
     if (m_level.sky && m_level.sky->flScale > 0.0F)
     {
         const SLevelSky& values = *m_level.sky;
@@ -637,7 +637,7 @@ void CWorldViewer::UploadTerrain(CLevelUploader& uploader)
     if (const auto surface = BuildTerrainSurface(*m_level.terrain, strError))
     {
         STerrainLook look;
-        look.vecModels.push_back(uploader.GetRenderer().AddModel(surface->mesh, {{TERRAIN_COLOUR, NO_TEXTURE}}));
+        look.vecModels.push_back(uploader.GetRenderer().AddModel(surface->mesh, {{TERRAIN_COLOR, NO_TEXTURE}}));
         look.vecLines = surface->vecLines;
         look.surface = surface->mesh;
         UploadDrapedObjects(uploader, surface->mesh, look);
@@ -677,7 +677,7 @@ void CWorldViewer::UploadHelperModels()
             continue;
         }
         const SMesh& mesh = m_level.vecModels[i].mesh;
-        const std::vector<SSurface> vecSurfaces(mesh.vecParts.size(), {HELPER_COLOUR, NO_TEXTURE, HELPER_OPACITY});
+        const std::vector<SSurface> vecSurfaces(mesh.vecParts.size(), {HELPER_COLOR, NO_TEXTURE, HELPER_OPACITY});
         m_vecHelperModels[i] = m_renderer.AddModel(mesh, vecSurfaces);
     }
 }

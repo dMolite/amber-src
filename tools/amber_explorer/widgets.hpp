@@ -15,8 +15,8 @@ namespace amber::explorer
 {
 
 // A small button that switches bOn when clicked, for filters. While on it is
-// filled and its text has the given colour, while off only grey text shows.
+// filled and its text has the given color, while off only grey text shows.
 // Returns true when it was clicked.
-bool ToggleButton(const char* szLabel, bool& bOn, const ImVec4& colour);
+bool ToggleButton(const char* szLabel, bool& bOn, const ImVec4& color);
 
 } // namespace amber::explorer

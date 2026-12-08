@@ -28,7 +28,7 @@ namespace
 constexpr std::size_t PALETTE = 32;
 constexpr std::size_t RECORD = PALETTE + 16 + 3 * 4;
 
-// One palette with three colours and one record.
+// One palette with three colors and one record.
 std::vector<std::uint8_t> MakeDirectory()
 {
     std::vector<std::uint8_t> vecData;
@@ -36,7 +36,7 @@ std::vector<std::uint8_t> MakeDirectory()
     {
         AppendU32(vecData, uValue);
     }
-    // size, number of colours, ID, colours, one unknown value
+    // size, number of colors, ID, colors, one unknown value
     for (const std::uint32_t uValue : {28U, 3U, 0xABU, 0x0000FFU, 0x112233U, 0x445566U, 0U})
     {
         AppendU32(vecData, uValue);
@@ -87,8 +87,8 @@ TEST_CASE("texture directory delivers palettes and records")
     const amber::formats::STextureDirectory directory = Parsed();
     REQUIRE(directory.vecPalettes.size() == 1);
     CHECK(directory.vecPalettes[0].uId == 0xAB);
-    REQUIRE(directory.vecPalettes[0].vecColours.size() == 3);
-    CHECK(directory.vecPalettes[0].vecColours[2] == 0x445566);
+    REQUIRE(directory.vecPalettes[0].vecColors.size() == 3);
+    CHECK(directory.vecPalettes[0].vecColors[2] == 0x445566);
     REQUIRE(directory.vecRecords.size() == 1);
     CHECK(directory.vecRecords[0].uWidth == 2);
     CHECK(directory.vecRecords[0].uBitsPerTexel == 8);
@@ -103,8 +103,8 @@ TEST_CASE("texture directory rejects damaged data")
     CHECK(ErrorWith(12, 0xFFFFFFFF) == "texture records do not match the file size");
     CHECK(ErrorWith(16, 0xFFFFFFFF) == "palettes lie outside their area");
     CHECK(ErrorWith(20, 2) == "palettes lie outside their area");
-    CHECK(ErrorWith(PALETTE, 0xFFFFFFFF) == "palette size does not match its colours");
-    CHECK(ErrorWith(PALETTE + 4, 0xFFFFFFFF) == "palette size does not match its colours");
+    CHECK(ErrorWith(PALETTE, 0xFFFFFFFF) == "palette size does not match its colors");
+    CHECK(ErrorWith(PALETTE + 4, 0xFFFFFFFF) == "palette size does not match its colors");
     CHECK(ErrorWith(RECORD, 52) == "texture record has an unknown size");
 }
 
@@ -129,7 +129,7 @@ TEST_CASE("16 bit texels keep the palette number in their highest bits")
     record.uWidth = 1;
     record.uHeight = 1;
     record.uBitsPerTexel = 16;
-    // Three colours need two bits; the lower bits are ignored.
+    // Three colors need two bits; the lower bits are ignored.
     const std::vector<std::uint8_t> vecPixels = {0xFF, 0xBF};
     std::string strError;
     const auto image = amber::formats::DecodeTexture(directory, record, vecPixels, strError);
@@ -145,7 +145,7 @@ TEST_CASE("16 bit textures deliver the normals of their relief")
     record.uHeight = 1;
     record.uRowPitch = 8;
     record.uBitsPerTexel = 16;
-    // Colour 1 in the highest two bits. Flat (inclination 15, direction 48),
+    // Color 1 in the highest two bits. Flat (inclination 15, direction 48),
     // then leaning fully (inclination 0) in the directions 0, 16 and 32.
     const std::vector<std::uint8_t> vecPixels = {0x0F, 0x43, 0x00, 0x40, 0x00, 0x41, 0x00, 0x42};
     std::string strError;
@@ -156,7 +156,7 @@ TEST_CASE("16 bit textures deliver the normals of their relief")
     CHECK(image->vecNormals == vecExpected);
 }
 
-TEST_CASE("16 bit texels without palette hold colour and opacity")
+TEST_CASE("16 bit texels without palette hold color and opacity")
 {
     const amber::formats::STextureDirectory directory = Parsed();
     amber::formats::STextureRecord record = directory.vecRecords[0];
@@ -202,7 +202,7 @@ TEST_CASE("decoding rejects records that do not fit")
         return amber::formats::DecodeTexture(directory, record, vecPixels, strError) ? std::string() : strError;
     };
     const amber::formats::STextureRecord good = directory.vecRecords[0];
-    CHECK(Reason(good) == "texture refers to a missing palette colour");
+    CHECK(Reason(good) == "texture refers to a missing palette color");
 
     amber::formats::STextureRecord record = good;
     record.uWidth = 0;

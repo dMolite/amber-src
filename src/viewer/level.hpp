@@ -30,8 +30,8 @@ namespace amber
 // One material slot of a model.
 struct SLevelSlot
 {
-    // Colour of the material, channels 0 to 1.
-    SVector3 colour;
+    // Color of the material, channels 0 to 1.
+    SVector3 color;
     // Empty if the slot has no texture or it was not found.
     std::optional<std::uint32_t> uTextureId;
     // True if the material names a texture.
@@ -68,7 +68,7 @@ struct SLevelPlacement
 struct SLevelFog
 {
     // Channels 0 to 1.
-    SVector3 colour;
+    SVector3 color;
     // The property "FogHalf". Its unit is not known.
     float flHalf;
 };

@@ -23,7 +23,7 @@ the 10 files. They were not tested in the game.
 | 0      | `Sample`, `Volume`, `Attenuation`                   | play a sound                         |
 | 1      | `Sample` or `A00`..`A15`, `ProcessStyle`, `SequenceDelayMin`/`Max`, `MasterVolumeMin`/`Max` | play a looping or random sequence of ambient sounds |
 | 2      | `Sample`, `SpatialType`, `Attenuation`              | play music                           |
-| 5      | `R`, `G`, `B`, `FogPower`, `FogHalf`                | set the fog colour and density       |
+| 5      | `R`, `G`, `B`, `FogPower`, `FogHalf`                | set the fog color and density       |
 | 6      | `AmbientLight`, `FarClipPlane`                      | set the ambient light                |
 | 7      | `TrrNoTextureDist`, `TrrNoDynTextureDist`, `TrrPixelTol`, `TrrPixelTolFar` | set terrain detail distances |
 | 9      | `Target`, `StayNear*`, `StayAway*`                  | control where a creature stays       |

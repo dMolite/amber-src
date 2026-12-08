@@ -36,9 +36,9 @@ struct SEntryField
     std::string strValue;
     // Block ID of the entry the field refers to, if it is in the container.
     std::optional<std::uint32_t> target;
-    // Set for a colour (red, green, blue, 0 to 255 each), which the explorer
+    // Set for a color (red, green, blue, 0 to 255 each), which the explorer
     // shows as a swatch beside the value.
-    std::optional<std::array<std::uint8_t, 3>> colour;
+    std::optional<std::array<std::uint8_t, 3>> color;
     // Set for the texture of a material slot that is found in the texture files
     // of the level: its texture ID.
     std::optional<std::uint32_t> texture;

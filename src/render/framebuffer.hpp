@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    framebuffer.hpp
- * Purpose: A picture that is drawn into instead of the window, with a colour
+ * Purpose: A picture that is drawn into instead of the window, with a color
  *          texture to show it elsewhere and a depth buffer for 3D scenes.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -45,11 +45,11 @@ public:
 
     void Reset();
 
-    // The colour texture, rows from bottom to top like every OpenGL picture.
+    // The color texture, rows from bottom to top like every OpenGL picture.
     // 0 while empty.
-    GLuint GetColourTexture() const
+    GLuint GetColorTexture() const
     {
-        return m_uColour;
+        return m_uColor;
     }
 
     int GetWidth() const
@@ -64,7 +64,7 @@ public:
 
 private:
     GLuint m_uFramebuffer = 0;
-    GLuint m_uColour = 0;
+    GLuint m_uColor = 0;
     GLuint m_uDepth = 0;
     int m_iWidth = 0;
     int m_iHeight = 0;

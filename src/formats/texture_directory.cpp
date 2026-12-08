@@ -22,7 +22,7 @@ constexpr std::size_t HEADER_SIZE = 32;
 // First value of every file, probably the version of the format.
 constexpr std::uint32_t VERSION = 0x130;
 constexpr std::size_t RECORD_SIZE = 56;
-// Size, number of colours and ID in front of the colours, one value behind.
+// Size, number of colors and ID in front of the colors, one value behind.
 constexpr std::size_t PALETTE_HEAD = 12;
 constexpr std::size_t PALETTE_FRAME = 16;
 
@@ -73,15 +73,15 @@ std::optional<STextureDirectory> ParseTextureDirectory(std::span<const std::uint
             return Fail("palettes lie outside their area");
         }
         const std::uint32_t uSize = ReadU32(data, uPos);
-        const std::uint32_t uColourCount = ReadU32(data, uPos + 4);
-        if (uSize > uRecordOffset - uPos || uSize != PALETTE_FRAME + std::uint64_t{uColourCount} * 4)
+        const std::uint32_t uColorCount = ReadU32(data, uPos + 4);
+        if (uSize > uRecordOffset - uPos || uSize != PALETTE_FRAME + std::uint64_t{uColorCount} * 4)
         {
-            return Fail("palette size does not match its colours");
+            return Fail("palette size does not match its colors");
         }
-        SPalette palette{ReadU32(data, uPos + 8), std::vector<std::uint32_t>(uColourCount)};
-        for (std::uint32_t j = 0; j < uColourCount; ++j)
+        SPalette palette{ReadU32(data, uPos + 8), std::vector<std::uint32_t>(uColorCount)};
+        for (std::uint32_t j = 0; j < uColorCount; ++j)
         {
-            palette.vecColours[j] = ReadU32(data, uPos + PALETTE_HEAD + std::size_t{j} * 4);
+            palette.vecColors[j] = ReadU32(data, uPos + PALETTE_HEAD + std::size_t{j} * 4);
         }
         directory.vecPalettes.push_back(std::move(palette));
         uPos += uSize;

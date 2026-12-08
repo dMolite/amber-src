@@ -52,7 +52,7 @@ uniform vec3 uLightDirection;
 uniform vec3 uColor;
 uniform bool uFlat;
 uniform bool uTextured;
-uniform vec3 uFogColour;
+uniform vec3 uFogColor;
 uniform float uFogHalf;
 uniform vec3 uEye;
 uniform bool uRelief;
@@ -117,7 +117,7 @@ void main()
     if (uFogHalf > 0.0)
     {
         float fog = 1.0 - exp2(-distance(vPosition, uEye) / uFogHalf);
-        lit = mix(lit, uFogColour, fog);
+        lit = mix(lit, uFogColor, fog);
     }
     fragmentColor = vec4(lit, opacity);
 }
@@ -139,7 +139,7 @@ void main()
 
 constexpr const char* SKY_FRAGMENT_SHADER = R"(#version 460 core
 in vec3 vRay;
-uniform vec3 uHorizonColour;
+uniform vec3 uHorizonColor;
 uniform float uHeight;
 uniform float uRepeat;
 uniform vec2 uOffset;
@@ -150,13 +150,13 @@ out vec4 fragmentColor;
 void main()
 {
     vec3 ray = normalize(vRay);
-    vec3 color = uHorizonColour;
+    vec3 color = uHorizonColor;
     if (uTextured && ray.z > 0.001)
     {
         // Where the ray meets the layer of clouds.
         vec2 position = ray.xy * (uHeight / ray.z) + uOffset;
         vec3 clouds = texture(uTexture, position / uRepeat).rgb;
-        color = mix(uHorizonColour, clouds, smoothstep(uHaze.x, uHaze.y, ray.z));
+        color = mix(uHorizonColor, clouds, smoothstep(uHaze.x, uHaze.y, ray.z));
     }
     fragmentColor = vec4(color, 1.0);
 }
@@ -310,7 +310,7 @@ bool CSceneRenderer::Create()
     m_iColorLocation = gl::GetUniformLocation(m_uProgram, "uColor");
     m_iFlatLocation = gl::GetUniformLocation(m_uProgram, "uFlat");
     m_iTexturedLocation = gl::GetUniformLocation(m_uProgram, "uTextured");
-    m_iFogColourLocation = gl::GetUniformLocation(m_uProgram, "uFogColour");
+    m_iFogColorLocation = gl::GetUniformLocation(m_uProgram, "uFogColor");
     m_iFogHalfLocation = gl::GetUniformLocation(m_uProgram, "uFogHalf");
     m_iEyeLocation = gl::GetUniformLocation(m_uProgram, "uEye");
     m_iReliefLocation = gl::GetUniformLocation(m_uProgram, "uRelief");
@@ -420,7 +420,7 @@ void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightD
     gl::Uniform3f(m_iLightLocation, lightDirection.flX, lightDirection.flY, lightDirection.flZ);
     const bool bFlat = eStyle == ERenderStyle::FLAT;
     gl::Uniform1i(m_iFlatLocation, bFlat ? 1 : 0);
-    gl::Uniform3f(m_iFogColourLocation, fog.colour.flX, fog.colour.flY, fog.colour.flZ);
+    gl::Uniform3f(m_iFogColorLocation, fog.color.flX, fog.color.flY, fog.color.flZ);
     gl::Uniform1f(m_iFogHalfLocation, fog.flHalfDistance);
     gl::Uniform3f(m_iEyeLocation, fog.eye.flX, fog.eye.flY, fog.eye.flZ);
 
@@ -477,15 +477,15 @@ void CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRelief, bo
     {
         const SSurface& surface = model.vecSurfaces[i];
         const bool bTextured = !bFlat && surface.uTexture < m_vecTextures.size();
-        // A colour with an opacity below 1 is mixed with what lies behind, like a
+        // A color with an opacity below 1 is mixed with what lies behind, like a
         // texture with opacities.
         const bool bPartBlended = bTextured ? m_vecBlendedTextures[surface.uTexture] : surface.flOpacity < 1.0F;
         if (bPartBlended != bBlended)
         {
             continue;
         }
-        const SVector3 colour = bFlat ? AMBER : surface.colour;
-        gl::Uniform3f(m_iColorLocation, colour.flX, colour.flY, colour.flZ);
+        const SVector3 color = bFlat ? AMBER : surface.color;
+        gl::Uniform3f(m_iColorLocation, color.flX, color.flY, color.flZ);
         gl::Uniform1i(m_iTexturedLocation, bTextured ? 1 : 0);
         gl::Uniform1i(m_iBlendedLocation, bBlended ? 1 : 0);
         gl::Uniform1f(m_iOpacityLocation, bTextured ? 1.0F : surface.flOpacity);
@@ -516,7 +516,7 @@ void CSceneRenderer::DrawSky(const SSkyView& sky) const
     SetVector(m_uSkyProgram, "uForward", sky.forward);
     SetVector(m_uSkyProgram, "uRight", sky.right);
     SetVector(m_uSkyProgram, "uUp", sky.up);
-    SetVector(m_uSkyProgram, "uHorizonColour", sky.horizonColour);
+    SetVector(m_uSkyProgram, "uHorizonColor", sky.horizonColor);
     gl::Uniform1f(gl::GetUniformLocation(m_uSkyProgram, "uHeight"), sky.flHeight);
     gl::Uniform1f(gl::GetUniformLocation(m_uSkyProgram, "uRepeat"), sky.flRepeat);
     gl::Uniform2f(gl::GetUniformLocation(m_uSkyProgram, "uOffset"), sky.offset.flX, sky.offset.flY);
@@ -552,7 +552,7 @@ void CSceneRenderer::SetLines(const std::vector<SVector3>& vecPoints)
     m_iLinePointCount = static_cast<GLsizei>(vecPoints.size());
 }
 
-void CSceneRenderer::DrawLines(const SMatrix4& viewProjection, const SVector3& colour) const
+void CSceneRenderer::DrawLines(const SMatrix4& viewProjection, const SVector3& color) const
 {
     if (m_iLinePointCount == 0)
     {
@@ -562,7 +562,7 @@ void CSceneRenderer::DrawLines(const SMatrix4& viewProjection, const SVector3& c
     gl::UseProgram(m_uLineProgram);
     gl::UniformMatrix4fv(gl::GetUniformLocation(m_uLineProgram, "uViewProjection"), 1, GL_FALSE,
                          viewProjection.flValues.data());
-    SetVector(m_uLineProgram, "uColor", colour);
+    SetVector(m_uLineProgram, "uColor", color);
     gl::BindVertexArray(m_uLineVertexArray);
     gl::DrawArrays(GL_LINES, 0, m_iLinePointCount);
 }

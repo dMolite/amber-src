@@ -5,7 +5,7 @@ No third-party documentation of the game was used.\
 All values are unsigned 32 bit little-endian integers.
 
 A material has a number of slots. Each slot names up to three textures and has a
-colour.
+color.
 
 ## Layout
 
@@ -33,7 +33,7 @@ How the pixel data of a name is found is described in [texture.md](texture.md).
 
 | Position | Most names end with | Meaning     |
 |----------|---------------------|-------------|
-| first    | `t2`                | colour map  |
+| first    | `t2`                | color map  |
 | second   | `o8`                | opacity map |
 | third    | `b8`                | bump map    |
 
@@ -50,7 +50,7 @@ The face records of a polygon model select one of the slots, see
 The figures compare the materials with the textures which are found for their
 names, 12905 textures on all levels, see [texture.md](texture.md).
 
-**First position:** the images found by this name show colour maps.
+**First position:** the images found by this name show color maps.
 
 **Third position:** the 2300 textures of slots with a third texture are all 16
 bit images with a palette, which hold relief. No texture of a slot without a
@@ -79,8 +79,8 @@ transparency value of the texture (value 7 of its record):
 
 No texture ID belongs to a second name: not with the rule for a single name, and
 not combined with the first or third name like a bump map. Where a texture is
-transparent, this is part of the colour texture itself, as texels with the first
-palette colour or as the opacity channel. So a reader does not need an image for
+transparent, this is part of the color texture itself, as texels with the first
+palette color or as the opacity channel. So a reader does not need an image for
 the second name.
 
 The texture ID does not depend on the second name either. No combination of first
@@ -89,11 +89,11 @@ and third name occurs both with and without a second texture.
 ### The transparent area follows the second name
 
 The transparent area of an 8 bit texture is the set of its texels with the first
-palette colour. 23 second names (file names without the level folder) are the
-only second texture of two or more different colour maps. For 21 of them all
+palette color. 23 second names (file names without the level folder) are the
+only second texture of two or more different color maps. For 21 of them all
 these textures have the same transparent area, which is not empty for 20.
 
-Interpretation: the second name is the mask which was merged into the colour
+Interpretation: the second name is the mask which was merged into the color
 texture when the files were made.
 
 ### Different masks for one texture
@@ -123,7 +123,7 @@ For a reader this has no effect, as the texture already holds the chosen area.
 ### Second textures without effect
 
 The 5 combinations without a transparent texel are a road, two kinds of gravel, a
-rusty surface and one with the name `pmlfterbutt00`. No other colour map uses
+rusty surface and one with the name `pmlfterbutt00`. No other color map uses
 their 4 second names (both kinds of gravel share one), so there is no texture to
 compare with. Other second names with `trans`, as in the one of the gravel, do
 give transparent areas.
@@ -132,21 +132,21 @@ Interpretation: these masks mark no texel as transparent. Whether the mask files
 held something else, for example partial opacity, cannot be read from the level
 files.
 
-## Colour
+## Color
 
 The three channel values of a slot are between 0 and 255.
 
 - Slots with textures have `128, 128, 128`, with 3 exceptions in 29099 slots.
-- Slots without a texture have other colours, most often `178, 178, 178`, also
+- Slots without a texture have other colors, most often `178, 178, 178`, also
   for example `102, 178, 102` or `255, 0, 0`.
 
 The order is red, green, blue. The evidence is one exact match: in the level `ij`
 a fog trigger has the properties `R`, `G`, `B` = 157, 202, 251 (see
 [valuetable.md](valuetable.md)), and the material without texture of the backdrop
 object stores 157, 202, 251 in this order. It assumes that backdrop and fog are
-meant to have the same colour.
+meant to have the same color.
 
-The colours of [textures](texture.md) are stored the other way round, with blue
+The colors of [textures](texture.md) are stored the other way round, with blue
 first.
 
 ## Structures
@@ -160,7 +160,7 @@ template <std::size_t N>
 struct SMaterialBlock
 {
     std::uint32_t uSlotCount;       // N
-    std::uint32_t uFirstTexture[N]; // name keys: colour map
+    std::uint32_t uFirstTexture[N]; // name keys: color map
     std::uint32_t uSecondTexture[N];// opacity map
     std::uint32_t uThirdTexture[N]; // bump map
     std::uint32_t uRed[N];          // 0 to 255
@@ -183,4 +183,4 @@ are 0.
 - What the masks of the 5 combinations without a transparent texel contained.
 - How the mask was chosen when materials name different ones, and which one was
   used in the cases where this cannot be compared.
-- Why 2 second names give different transparent areas for different colour maps.
+- Why 2 second names give different transparent areas for different color maps.

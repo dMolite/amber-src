@@ -141,8 +141,8 @@ void AddPointTable(std::vector<SEntryTable>& vecTables, std::string strTitle, co
     }
 }
 
-// A colour channel of the file, which may be larger than a byte.
-std::uint8_t ColourByte(std::uint32_t uChannel)
+// A color channel of the file, which may be larger than a byte.
+std::uint8_t ColorByte(std::uint32_t uChannel)
 {
     return static_cast<std::uint8_t>(std::min<std::uint32_t>(uChannel, 255));
 }
@@ -403,11 +403,11 @@ void DescribeMaterial(const formats::CContainer& container, std::span<const std:
             section.vecFields.push_back({std::format("Slot {} {}", uSlot, SLOT_TEXTURES[uTexture]),
                                          TextureName(container, slot.uTextureKeys[uTexture]), std::nullopt});
         }
-        SEntryField colour{std::format("Slot {} colour", uSlot),
-                           std::format("{} {} {}", slot.uColour[0], slot.uColour[1], slot.uColour[2]), std::nullopt,
-                           std::array<std::uint8_t, 3>{ColourByte(slot.uColour[0]), ColourByte(slot.uColour[1]),
-                                                       ColourByte(slot.uColour[2])}};
-        section.vecFields.push_back(std::move(colour));
+        SEntryField color{std::format("Slot {} color", uSlot),
+                          std::format("{} {} {}", slot.uColor[0], slot.uColor[1], slot.uColor[2]), std::nullopt,
+                          std::array<std::uint8_t, 3>{ColorByte(slot.uColor[0]), ColorByte(slot.uColor[1]),
+                                                      ColorByte(slot.uColor[2])}};
+        section.vecFields.push_back(std::move(color));
     }
 }
 

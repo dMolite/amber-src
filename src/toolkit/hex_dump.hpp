@@ -21,7 +21,7 @@ namespace amber::toolkit
 
 inline constexpr std::size_t HEX_BYTES_PER_LINE = 16;
 
-// One line of the dump, in three parts so that each can have its own colour.
+// One line of the dump, in three parts so that each can have its own color.
 // The last line is padded, so the text part starts at the same column.
 struct SHexLine
 {

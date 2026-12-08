@@ -27,15 +27,15 @@ namespace amber::explorer
 namespace
 {
 
-// A small square of the colour, as high as the text. Only shown for now;
-// changing the colour for tests can come later with a colour picker here.
-void DrawSwatch(const std::array<std::uint8_t, 3>& colour)
+// A small square of the color, as high as the text. Only shown for now;
+// changing the color for tests can come later with a color picker here.
+void DrawSwatch(const std::array<std::uint8_t, 3>& color)
 {
     constexpr float CHANNEL_MAX = 255.0F;
-    const ImVec4 rgba(static_cast<float>(colour[0]) / CHANNEL_MAX, static_cast<float>(colour[1]) / CHANNEL_MAX,
-                      static_cast<float>(colour[2]) / CHANNEL_MAX, 1.0F);
+    const ImVec4 rgba(static_cast<float>(color[0]) / CHANNEL_MAX, static_cast<float>(color[1]) / CHANNEL_MAX,
+                      static_cast<float>(color[2]) / CHANNEL_MAX, 1.0F);
     const float flSize = ImGui::GetTextLineHeight();
-    ImGui::ColorButton("##colour", rgba, ImGuiColorEditFlags_NoAlpha, ImVec2(flSize, flSize));
+    ImGui::ColorButton("##color", rgba, ImGuiColorEditFlags_NoAlpha, ImVec2(flSize, flSize));
 }
 
 // The table of the fields of a section: label and value. Tables of the same ID
@@ -68,7 +68,7 @@ bool DrawLabel(const toolkit::SEntryField& field, bool bList)
     return bOpen;
 }
 
-// The value as text, as a link to an entry or texture, or with a colour swatch.
+// The value as text, as a link to an entry or texture, or with a color swatch.
 void DrawValue(const toolkit::SEntryField& field, SPropertiesLink& link)
 {
     if (field.target || field.texture)
@@ -82,9 +82,9 @@ void DrawValue(const toolkit::SEntryField& field, SPropertiesLink& link)
         ImGui::SetItemTooltip(field.target ? "Select this entry" : "Show this texture");
         return;
     }
-    if (field.colour)
+    if (field.color)
     {
-        DrawSwatch(*field.colour);
+        DrawSwatch(*field.color);
         ImGui::SameLine();
     }
     ImGui::TextWrapped("%s", field.strValue.c_str());

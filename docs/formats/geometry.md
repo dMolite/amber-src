@@ -186,7 +186,7 @@ struct SPolygonHeader
 {
     std::uint32_t uMaterialId;      // 0 without a material
     std::uint32_t uWithoutMaterial; // 1 without a material
-    std::uint32_t uColour;          // 0x808080 without a material
+    std::uint32_t uColor;          // 0x808080 without a material
     float         flUnknown[3];
     std::uint32_t uPointCount;      // P
     std::uint32_t uVertexCount;     // V

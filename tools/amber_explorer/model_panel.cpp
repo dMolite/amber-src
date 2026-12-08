@@ -176,11 +176,11 @@ void CModelPanel::DrawToolbar()
     int iStyle = static_cast<int>(m_eStyle);
     ImGui::BeginDisabled(!bTextures);
     ImGui::RadioButton("Textured", &iStyle, static_cast<int>(ERenderStyle::TEXTURED));
-    ImGui::SetItemTooltip(bTextures ? "Textures and colours of the materials" : "The level has no textures");
+    ImGui::SetItemTooltip(bTextures ? "Textures and colors of the materials" : "The level has no textures");
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::RadioButton("Flat", &iStyle, static_cast<int>(ERenderStyle::FLAT));
-    ImGui::SetItemTooltip("One colour, every triangle evenly lit");
+    ImGui::SetItemTooltip("One color, every triangle evenly lit");
     if (iStyle != static_cast<int>(m_eStyle))
     {
         m_eStyle = static_cast<ERenderStyle>(iStyle);
@@ -222,7 +222,7 @@ void CModelPanel::DrawView()
         RenderModel();
         CFramebuffer::BindWindow();
         // The rows of OpenGL run upwards.
-        ImGui::GetWindowDrawList()->AddImage(TextureRef(m_framebuffer.GetColourTexture()), min,
+        ImGui::GetWindowDrawList()->AddImage(TextureRef(m_framebuffer.GetColorTexture()), min,
                                              ImVec2(min.x + size.x, min.y + size.y), ImVec2(0.0F, 1.0F),
                                              ImVec2(1.0F, 0.0F));
     }

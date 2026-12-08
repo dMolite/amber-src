@@ -208,9 +208,9 @@ std::vector<SLevelSlot> ReadSlots(const formats::CContainer& container, std::uin
     {
         const std::string* pFirst = container.FindName(slot.uTextureKeys[0]);
         const std::string* pThird = container.FindName(slot.uTextureKeys[2]);
-        const SVector3 colour = {static_cast<float>(slot.uColour[0]) / 255.0F,
-                                 static_cast<float>(slot.uColour[1]) / 255.0F,
-                                 static_cast<float>(slot.uColour[2]) / 255.0F};
+        const SVector3 color = {static_cast<float>(slot.uColor[0]) / 255.0F,
+                                static_cast<float>(slot.uColor[1]) / 255.0F,
+                                static_cast<float>(slot.uColor[2]) / 255.0F};
         const bool bNamesTexture = pFirst != nullptr && !pFirst->empty();
         std::optional<std::uint32_t> uTextureId;
         if (bNamesTexture && pTextures != nullptr && pTextures->finder)
@@ -220,7 +220,7 @@ std::vector<SLevelSlot> ReadSlots(const formats::CContainer& container, std::uin
                                              : pTextures->finder->FindInLevel(*pFirst, strThird);
         }
         const bool bOccluder = bNamesTexture && ToLower(*pFirst).find(OCCLUDER_TEXTURE) != std::string::npos;
-        vecSlots.push_back({colour, uTextureId, bNamesTexture, bOccluder});
+        vecSlots.push_back({color, uTextureId, bNamesTexture, bOccluder});
     }
     return vecSlots;
 }
@@ -390,7 +390,7 @@ std::size_t CLevelUploader::Add(const SLevelModel& model, bool bOverlay)
         if (part.uMaterialSlot < model.vecSlots.size())
         {
             const SLevelSlot& slot = model.vecSlots[part.uMaterialSlot];
-            surface.colour = slot.colour;
+            surface.color = slot.color;
             if (slot.uTextureId && m_pTextures != nullptr)
             {
                 auto it = m_textureNumbers.find(*slot.uTextureId);

@@ -77,10 +77,10 @@ void CentreNext(float flWidth)
     }
 }
 
-void CentredText(const ImVec4& colour, const char* szText)
+void CentredText(const ImVec4& color, const char* szText)
 {
     CentreNext(ImGui::CalcTextSize(szText).x);
-    ImGui::TextColored(colour, "%s", szText);
+    ImGui::TextColored(color, "%s", szText);
 }
 
 // The section of the layout file that holds the recent files.

@@ -62,7 +62,7 @@ Pairs of ids: in `audio.ddf` the hotspot 1100 + n lies over the check box 1020 +
 | `checkbox` | 4 image names (off, on and two more states) |
 | `hotspot`  | `0`. An invisible area which reacts to the mouse. |
 | `slider`   | image name, number of units (5, 10 or 101), default unit, border or ticks |
-| `progress` | frame rect, minimum, maximum, current value, step, then the colour as 3 numbers |
+| `progress` | frame rect, minimum, maximum, current value, step, then the color as 3 numbers |
 | `textbox`  | see below |
 | `editbox`  | point size, weight, then the same as `textbox` from "transparent" on |
 | `listbox`  | see below |
@@ -74,16 +74,16 @@ Pairs of ids: in `audio.ddf` the hotspot 1100 + n lies over the check box 1020 +
 | transparent         | 1 = transparent background |
 | back lit            | 1 = text with a shadow |
 | back lit offset     | pixels |
-| back lit colour     | 3 numbers |
+| back lit color     | 3 numbers |
 | initial text        | string |
 | point size          | 10 to 20 |
 | weight              | 500 or 600 mostly, 800 in a comment |
-| background colour   | 3 numbers, 0 255 0 in all files (key colour) |
-| text colour         | 3 numbers, 255 255 255 in all files |
+| background color   | 3 numbers, 0 255 0 in all files (key color) |
+| text color         | 3 numbers, 255 255 255 in all files |
 | text flags          | hexadecimal, see below |
 | border              | 0 or 1 |
 
-`listbox`: point size, weight, allow selection, transparent, transparent colour (3 numbers), back lit text, back lit offset, back lit colour (3 numbers), background colour (3 numbers), text colour (3 numbers), vertical scroll bar always, border. The values are the same in all 5 list boxes.
+`listbox`: point size, weight, allow selection, transparent, transparent color (3 numbers), back lit text, back lit offset, back lit color (3 numbers), background color (3 numbers), text color (3 numbers), vertical scroll bar always, border. The values are the same in all 5 list boxes.
 
 The comments of the files carry the names of the fields, for example `; DT Flags`.
 

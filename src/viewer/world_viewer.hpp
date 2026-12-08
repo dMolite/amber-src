@@ -49,7 +49,7 @@ private:
     // Hands the transformations of the shown placements to the renderer.
     void UpdateInstances();
     // Gives every model which has a placement that is not drawn a second copy in
-    // the colour of helper objects.
+    // the color of helper objects.
     void UploadHelperModels();
     // What of the terrain is drawn.
     enum class ETerrainView

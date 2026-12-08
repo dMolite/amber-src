@@ -119,7 +119,7 @@ TEST_CASE("materials are only read from material blocks")
     const auto material = toolkit::ReadMaterial(container, MATERIAL_ID);
     REQUIRE(material.has_value());
     REQUIRE(material->vecSlots.size() == 1);
-    CHECK(material->vecSlots[0].uColour[2] == 30);
+    CHECK(material->vecSlots[0].uColor[2] == 30);
     CHECK_FALSE(toolkit::ReadMaterial(container, GEOMETRY_ID).has_value());
     CHECK(toolkit::FindBlock(container, GEOMETRY_ID, formats::EBlockType::MATERIAL) == nullptr);
 }
@@ -198,7 +198,7 @@ TEST_CASE("a texture is lit through its relief")
     // A flat texel and one turned fully towards x.
     image.vecNormals = {128, 128, 255, 255, 255, 128, 128, 255};
 
-    // Light from the front: the flat texel keeps its colour, the turned one gets
+    // Light from the front: the flat texel keeps its color, the turned one gets
     // the ambient part only.
     CHECK(toolkit::LightTexture(image, {0.0F, 0.0F, 2.0F}) ==
           std::vector<std::uint8_t>{200, 100, 40, 255, 50, 25, 10, 7});

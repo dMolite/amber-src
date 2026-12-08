@@ -55,27 +55,27 @@ The palettes follow each other and end where the records start.
 | Bytes  | Meaning                                              |
 |--------|------------------------------------------------------|
 | 4      | size of the palette: `16 + 4 * N`                    |
-| 4      | N: number of colours                                 |
+| 4      | N: number of colors                                 |
 | 4      | palette ID, see below                                |
-| 4 * N  | colours, bytes in the file: blue, green, red, 0      |
+| 4 * N  | colors, bytes in the file: blue, green, red, 0      |
 | 4      | unknown                                              |
 
-Read as a little-endian integer a colour is `0x00RRGGBB`. Which byte is red and
+Read as a little-endian integer a color is `0x00RRGGBB`. Which byte is red and
 which is blue was confirmed by looking at images (brown wood, yellow signs) of
 one level.
 
-The first colour is usually `0x0000FF` (pure blue), probably the transparent
-colour.
+The first color is usually `0x0000FF` (pure blue), probably the transparent
+color.
 
-The ID is derived from the colours: for 182 of 188 palettes it is
-`(XOR of colours 1 to N-1) << 2`, XOR colour 0. Equal colour tables have equal
+The ID is derived from the colors: for 182 of 188 palettes it is
+`(XOR of colors 1 to N-1) << 2`, XOR color 0. Equal color tables have equal
 IDs. Each of the 6 other palettes is used by one 8 bit texture, and no
-contiguous range of its colours gives its ID in this way. All 6 textures are
+contiguous range of its colors gives its ID in this way. All 6 textures are
 pictures of the sky (names starting with `sky`); the other 6 pictures of the sky
-have palettes whose ID follows the rule. Interpretation: the colours of these
+have palettes whose ID follows the rule. Interpretation: the colors of these
 palettes were changed after the ID had been computed.
 
-The value behind the colours takes 22 different values on all levels, 79 times
+The value behind the colors takes 22 different values on all levels, 79 times
 `0xBAADF00D`, a common filler of memory which was never written. Three of its
 other values also occur as value 11 of texture records. It probably has no
 meaning.
@@ -90,7 +90,7 @@ meaning.
 | 3     | height                                                             |
 | 4     | distance between two rows in bytes                                 |
 | 5     | bits per texel: 8 or 16                                            |
-| 6     | colour; for 8 bit textures close to the average colour             |
+| 6     | color; for 8 bit textures close to the average color             |
 | 7     | transparency: 0, 8 or 1, see below                                 |
 | 8     | kind of a 16 bit texture: 16, 1 or 0, see below; 0 for 8 bit       |
 | 9     | flags: 0, or `0x02000000` for the texture of the occluders         |
@@ -145,9 +145,9 @@ The textures with their own row distance are stored one by one.
 
 | Value 8 | Records | Texel                    | Smaller versions     |
 |---------|---------|--------------------------|----------------------|
-| 16      | 43259   | colour index and relief  | most images have some |
-| 1       | 526     | colour index and relief  | none                 |
-| 0       | 52      | colour, without palette  | none                 |
+| 16      | 43259   | color index and relief  | most images have some |
+| 1       | 526     | color index and relief  | none                 |
+| 0       | 52      | color, without palette  | none                 |
 
 The images with 1 lie in the second pixel area, those with 0 in the first one;
 both have rows of 1024 bytes. Exactly the images with 1 have `0xFF` as the highest
@@ -183,16 +183,16 @@ running was not observed.
 The figures are taken from the base images of all 10 levels.
 
 **8 bit textures:** value 7 is 8 exactly when the texture has texels with the
-first palette colour, which is pure blue. This holds for all 10566 images: 3767
+first palette color, which is pure blue. This holds for all 10566 images: 3767
 with the value 8 have such texels, 6799 with the value 0 have none. Materials
 name a second texture (opacity map) for 3757 of the 3767, and for 5 of the
 others.
 
 **16 bit textures:** here the value does not follow from the texels, as many
-unnamed pieces have texels of the first colour outside their triangle. Among the
+unnamed pieces have texels of the first color outside their triangle. Among the
 textures which are found by name and have a palette:
 
-| Value 7 | Images | Texels of colour 0 | With an opacity map |
+| Value 7 | Images | Texels of color 0 | With an opacity map |
 |---------|--------|--------------------|---------------------|
 | 0       | 2236   | 6 images           | none                |
 | 8       | 40     | all                | all                 |
@@ -224,13 +224,13 @@ Rows appear to be stored from bottom to top.
 
 - **8 bit:** each texel is a palette index.
 - **16 bit:** the highest bits are the palette index, as many as the palette
-  size needs (6 bits for 64 colours). The lower bits hold the relief for bump
-  mapping, see below. Palettes of 256 colours are an exception, see further down.
+  size needs (6 bits for 64 colors). The lower bits hold the relief for bump
+  mapping, see below. Palettes of 256 colors are an exception, see further down.
 
 ## 16 bit textures without palette
 
 The 52 records with 0 in value 8 have no palette (value 10 is -1). A texel holds
-a colour with four channels of 4 bits:
+a color with four channels of 4 bits:
 
 | Bits     | Channel |
 |----------|---------|
@@ -240,7 +240,7 @@ a colour with four channels of 4 bits:
 | 12 to 15 | opacity |
 
 The mean of red, green and blue over all texels of an image, times 16, agrees
-with the colour in value 6: the largest difference of a channel is 7.8 on average
+with the color in value 6: the largest difference of a channel is 7.8 on average
 and never above 14. Every other choice of three of the four groups for red, green
 and blue is far off. Drawn with the highest bits as opacity the images show
 flames and muzzle flashes, and water.
@@ -263,7 +263,7 @@ normal as two angles:
 |----------|-------------------------------------------------------------------|
 | 0 to 3   | I: inclination; the normal leans by `(15 - I) * 6` degrees        |
 | 4 to 9   | D: direction in which the normal leans, 64 steps for a full turn  |
-| 10 to 15 | palette index (64 colours; for 256 colours see below)             |
+| 10 to 15 | palette index (64 colors; for 256 colors see below)             |
 
 With `x` along the columns, `y` along the rows in stored order, `z` out of the
 surface, `a = D * 360 / 64` degrees and `h` the length of the part of the normal
@@ -289,7 +289,7 @@ record). With I = 15 the direction has no effect.
 - The normals of a relief belong to a surface with heights. So the slopes around
   every cell of 2 x 2 texels have to add up to zero. This was measured on all 10
   levels as a remainder, where 0 means that every cell agrees. For textures with
-  64 colours and 16 in value 8 it is 0.32 with the reading above, 0.44 with D
+  64 colors and 16 in value 8 it is 0.32 with the reading above, 0.44 with D
   turning the other way, and 0.86 with D values drawn at random.
 - Of all divisions into inclination and direction which were tried, bits 0 to 3
   and bits 4 to 9 leave the smallest remainder.
@@ -305,15 +305,15 @@ Records with 1 in value 8 hold relief in the same way.
 15893 base textures of 16 bit are reached by no name. They have 16 in value 8, a
 row distance of their own, and most have sides which are not powers of two. Each
 shows one face of a model: the part of a texture inside the outline given by the
-texture coordinates of the face, with colour 0 around it (seen on pictures of the
+texture coordinates of the face, with color 0 around it (seen on pictures of the
 pieces of one level).
 
 ### Which faces
 
 A piece was assigned to a face by its content: the face uses a texture with the
-palette of the piece, and size and colour indices agree as described below. This
+palette of the piece, and size and color indices agree as described below. This
 works for 15591 of the 15893 pieces. The other 302 are 5 x 5 texels with fewer
-than 8 texels of a colour other than 0, too few to be compared. Interpretation:
+than 8 texels of a color other than 0, too few to be compared. Interpretation:
 they belong to very narrow faces.
 
 | Assigned pieces | Object of the face    | Value 8 of the texture   |
@@ -325,7 +325,7 @@ they belong to very narrow faces.
 - So the property `Curved` decides which faces have pieces; `BrachiB` is the only
   exception. Value 8 of the texture is 1 for most of them, but not for all.
 - Faces of polygon models have one piece for the whole face.
-- Many pieces fit several faces with the same texture coordinates and colours.
+- Many pieces fit several faces with the same texture coordinates and colors.
 - Not every object with `Curved` was found among the faces of a piece; why was not
   examined.
 - In the order of the `.pid` records, the pieces of a palette roughly follow the
@@ -344,7 +344,7 @@ Texel (0, 0) of the piece corresponds to texel
 `(floor(min u) - 2, floor(min v) - 2)` of the texture.
 
 All 15591 assigned pieces have exactly this size, and every texel of theirs with
-a colour other than 0 has the colour index of the texture at this place.
+a color other than 0 has the color index of the texture at this place.
 
 ### IDs of the pieces
 
@@ -367,7 +367,7 @@ The IDs behave like random numbers:
 
 ### Relief of a piece
 
-The colour index of a piece is copied, the relief is not. It holds the normal in
+The color index of a piece is copied, the relief is not. It holds the normal in
 the frame of the model: the relief of the texture put on the normals of the
 corners, interpolated over the face. The normal is stored relative to one of the
 six directions of the coordinate axes, the one closest to the normal of the face.
@@ -415,33 +415,33 @@ compared with the normal stored in the piece, on 130750 texels:
 | mirrored along the columns              | 25.3                         |
 | mirrored along the rows                 | 23.7                         |
 
-## 16 bit textures with 256 colours
+## 16 bit textures with 256 colors
 
 `testscene` and `testscnnght` have 254 records of 16 bit textures whose palette
-has 256 colours. Their texels are built like the others: relief in bits 0 to 9,
-6 bits above it. 6 bits cannot select one of 256 colours. They hold the **lower 6
+has 256 colors. Their texels are built like the others: relief in bits 0 to 9,
+6 bits above it. 6 bits cannot select one of 256 colors. They hold the **lower 6
 bits of the palette index**; the upper 2 bits are not stored in the texel. So a
-texel stands for one of the colours `i`, `i + 64`, `i + 128` and `i + 192`.
+texel stands for one of the colors `i`, `i + 64`, `i + 128` and `i + 192`.
 
 This was found with other levels, which hold textures of the same size with the
-same bits 0 to 9, but with 64 colours. That was the case for 82 of the 103 base
-textures. Compared with the colours there (differences summed over red, green and
+same bits 0 to 9, but with 64 colors. That was the case for 82 of the 103 base
+textures. Compared with the colors there (differences summed over red, green and
 blue, per texel):
 
-| Choice from the palette of 256 colours       | Mean difference |
+| Choice from the palette of 256 colors       | Mean difference |
 |----------------------------------------------|-----------------|
-| the best of all colours                      | 13              |
-| the best of the four colours named above     | 18 to 19        |
+| the best of all colors                      | 13              |
+| the best of the four colors named above     | 18 to 19        |
 | the same with a random value in place of `i` | 81              |
 
-The closest of all 256 colours has `i` as its lower 6 bits in 41 % of the texels;
-by chance it would be about 2 %. Taking the best of the four colours gives clean
-pictures, taking colour `i` or the highest 8 bits of the texel gives noise.
+The closest of all 256 colors has `i` as its lower 6 bits in 41 % of the texels;
+by chance it would be about 2 %. Taking the best of the four colors gives clean
+pictures, taking color `i` or the highest 8 bits of the texel gives noise.
 
 Interpretation: the upper bits were cut off when these files were written. A
-texel with `i` = 0 can then not be told apart from the transparent colour.
+texel with `i` = 0 can then not be told apart from the transparent color.
 
-We regard these textures as faulty data: the right colours cannot be read from
+We regard these textures as faulty data: the right colors cannot be read from
 the file, and only the two test levels have such textures. No attempt to restore
 them is planned.
 
@@ -528,7 +528,7 @@ They fall into three groups:
   `Anim04` and `Anim09` to `Anim15`, which name the pictures 00 to 04 and 08 to
   14. Textures exist only for 00 to 04, and no animation names 05 to 07.
   Interpretation: the tool which wrote the files stopped at the gap.
-- **Variants without bump map (11, the T-Rex and raptor names):** the same colour
+- **Variants without bump map (11, the T-Rex and raptor names):** the same color
   name occurs in the level with a bump map, on other animals, and this
   combination has a texture (`f` = 0.9). A reader can use it instead.
 - **Single names (12):** most are used only by lights, by parts whose names start
@@ -606,21 +606,21 @@ static_assert(sizeof(SDirectoryHeader) == 32);
 struct SPaletteHeader
 {
     std::uint32_t uSize;            // 16 + 4 * N
-    std::uint32_t uColourCount;     // N
+    std::uint32_t uColorCount;     // N
     std::uint32_t uPaletteId;
-    // SColour colours[N];
+    // SColor colors[N];
     // std::uint32_t uUnknown;
 };
 static_assert(sizeof(SPaletteHeader) == 12);
 
-struct SColour
+struct SColor
 {
     std::uint8_t uBlue;
     std::uint8_t uGreen;
     std::uint8_t uRed;
     std::uint8_t uZero;
 };
-static_assert(sizeof(SColour) == 4);
+static_assert(sizeof(SColor) == 4);
 
 struct STextureRecord
 {
@@ -630,7 +630,7 @@ struct STextureRecord
     std::uint32_t uHeight;          // 3
     std::uint32_t uRowPitch;        // 4
     std::uint32_t uBitsPerTexel;    // 5: 8 or 16
-    std::uint32_t uColour;          // 6
+    std::uint32_t uColor;          // 6
     std::uint32_t uTransparency;    // 7: 0, 8 or 1
     std::uint32_t uKind;            // 8: 16, 1 or 0
     std::uint32_t uFlags;           // 9
@@ -645,7 +645,7 @@ static_assert(sizeof(STextureRecord) == 56);
 The parts of a 16 bit texel:
 
 ```cpp
-// With a palette of 64 colours, value 8 of the record 16 or 1.
+// With a palette of 64 colors, value 8 of the record 16 or 1.
 constexpr unsigned Inclination(std::uint16_t uTexel) { return uTexel & 0x0FU; }
 constexpr unsigned Direction(std::uint16_t uTexel) { return (uTexel >> 4U) & 0x3FU; }
 constexpr unsigned PaletteIndex(std::uint16_t uTexel) { return uTexel >> 10U; }

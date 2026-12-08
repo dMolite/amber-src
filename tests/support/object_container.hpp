@@ -40,7 +40,7 @@ struct SObjectContainerIds
 
 // The object "Rock01" with the triangle of MakeTriangleBlock, a mapping with
 // two texture coordinates that puts the triangle into slot 0, and a material
-// whose one slot has the colour 10, 20, 30 and names a texture.
+// whose one slot has the color 10, 20, 30 and names a texture.
 inline formats::CContainer MakeObjectContainer()
 {
     using SIds = SObjectContainerIds;

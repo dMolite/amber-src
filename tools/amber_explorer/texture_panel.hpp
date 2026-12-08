@@ -3,7 +3,7 @@
  *
  * File:    texture_panel.hpp
  * Purpose: The Texture panel of the explorer: one texture of the level in its
- *          colours, as relief or lit through the relief, with zoom.
+ *          colors, as relief or lit through the relief, with zoom.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -57,7 +57,7 @@ public:
 private:
     enum class EView
     {
-        COLOUR,
+        COLOR,
         RELIEF,
         LIT,
     };
@@ -75,10 +75,10 @@ private:
     std::optional<std::size_t> m_shown;
     std::optional<formats::SImage> m_image;
     std::string m_strError;
-    CTexture m_colour;
+    CTexture m_color;
     CTexture m_relief;
     CTexture m_lit;
-    EView m_eView = EView::COLOUR;
+    EView m_eView = EView::COLOR;
     // Texels per texel of the texture on the screen; set by the window size
     // while m_bFit is on.
     float m_flZoom = 1.0F;
