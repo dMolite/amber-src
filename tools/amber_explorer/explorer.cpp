@@ -13,6 +13,7 @@
 #include "core/stopwatch.hpp"
 #include "menu.hpp"
 #include "render/gl/gl_loader.hpp"
+#include "status_bar.hpp"
 #include "theme.hpp"
 #include "toolkit/files.hpp"
 #include "toolkit/level.hpp"
@@ -245,7 +246,14 @@ void CExplorer::DrawFrame()
     menu.pRecentFiles = &m_recentFiles.Get();
     menu.pPanels = &m_panels;
     HandleMenu(DrawMainMenuBar(menu));
-    // After the menu bar, so that the dock space starts below it.
+    SStatus status;
+    if (m_level)
+    {
+        status.strPath = m_strLevelPath;
+        status.uEntries = m_level->GetEntries().size();
+    }
+    DrawStatusBar(status);
+    // After the menu and status bars, so that the dock space lies between them.
     DrawDockSpace(m_bResetLayout);
     m_bResetLayout = false;
     DrawPanels();
