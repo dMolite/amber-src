@@ -14,6 +14,8 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include <algorithm>
+
 namespace amber::explorer
 {
 
@@ -25,7 +27,21 @@ constexpr const char* DOCK_SPACE_NAME = "AmberDockSpace";
 // Shares of the window the side panels take at first.
 constexpr float LEFT_SHARE = 0.32F;
 constexpr float RIGHT_SHARE = 0.24F;
-constexpr float BOTTOM_SHARE = 0.25F;
+// Rows of messages the Log panel shows at first, and the most of the window
+// it may take for them.
+constexpr int LOG_LINES = 6;
+constexpr float MAX_BOTTOM_SHARE = 0.5F;
+
+// Height of the Log panel for LOG_LINES messages: its tab, the row of buttons,
+// the head of the table and the rows below.
+float LogPanelHeight()
+{
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float flRow = ImGui::GetTextLineHeight() + (style.CellPadding.y * 2.0F);
+    const float flToolbar = ImGui::GetTextLineHeight() + style.ItemSpacing.y;
+    return ImGui::GetFrameHeight() + (style.WindowPadding.y * 2.0F) + flToolbar +
+           (flRow * static_cast<float>(LOG_LINES + 1));
+}
 
 // The entries and the properties run the full height, the log lies below the
 // views in the middle.
@@ -40,7 +56,8 @@ void BuildDefaultLayout(ImGuiID dockSpaceId, const ImGuiViewport& viewport)
     // The right share is taken from what the left panel leaves.
     const ImGuiID right =
         ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, RIGHT_SHARE / (1.0F - LEFT_SHARE), nullptr, &center);
-    const ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, BOTTOM_SHARE, nullptr, &center);
+    const float flBottomShare = std::min(LogPanelHeight() / viewport.WorkSize.y, MAX_BOTTOM_SHARE);
+    const ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, flBottomShare, nullptr, &center);
 
     // The first panel docked in an area is its front tab.
     ImGui::DockBuilderDockWindow(panel::ENTRIES, left);
