@@ -241,7 +241,7 @@ std::optional<std::uint32_t> RecoverTextureStartValue(const std::vector<std::str
     }
     const std::set<std::uint32_t> ids(vecTextureIds.begin(), vecTextureIds.end());
 
-    // The names are taken from all over the list, as neighbours often share the
+    // The names are taken from all over the list, as neighbors often share the
     // suffix. Most textures use the suffix 1.0.
     const std::size_t uStep = std::max<std::size_t>(1, names.size() / MAX_RECOVERY_NAMES);
     const std::array<std::uint8_t, 4> suffix = ToBytes(1.0F);

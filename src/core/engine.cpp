@@ -26,7 +26,7 @@ namespace
 {
 
 constexpr double STATISTICS_INTERVAL_SECONDS = 1.0;
-// Pause per frame while minimised, because V-Sync may not block then.
+// Pause per frame while minimized, because V-Sync may not block then.
 constexpr Uint32 MINIMIZED_DELAY_MS = 10;
 
 } // namespace

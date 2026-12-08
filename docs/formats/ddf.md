@@ -5,7 +5,7 @@ No third-party documentation of the game was used.
 
 The 18 `.ddf` files in the `menu` folder describe the dialogs of the menus: size, buttons, texts and lists. They are plain ASCII text with CRLF line ends. The images they name are `.tga` files in the same folder. `ngi.ddf` is not a dialog, see below.
 
-A `.ddf` file is a dialog template, comparable to a `DIALOG` resource of Windows. It does not style something, it lists the controls of a dialog with their type, id, position and images. The game reads it with its own code and builds the controls from it. The behaviour of a control is not in the file. It is in the game code, which finds the control by its id. Only the text drawing is known to use Windows GDI, see the text flags. How the images are drawn is not known.
+A `.ddf` file is a dialog template, comparable to a `DIALOG` resource of Windows. It does not style something, it lists the controls of a dialog with their type, id, position and images. The game reads it with its own code and builds the controls from it. The behavior of a control is not in the file. It is in the game code, which finds the control by its id. Only the text drawing is known to use Windows GDI, see the text flags. How the images are drawn is not known.
 
 The engine does not read these files. It builds its own menus, so this page only records what the files contain.
 

@@ -236,9 +236,9 @@ std::optional<std::vector<SPartition>> ParsePartitions(std::span<const std::uint
             partition.uFlags = ReadU32(data, uAt);
             uAt += 4;
         }
-        partition.centre = ReadVector(data, uAt);
+        partition.center = ReadVector(data, uAt);
         partition.halfSize = ReadVector(data, uAt + 12);
-        if (!IsFinite(partition.centre) || !IsFinite(partition.halfSize) || partition.halfSize.flX < 0.0F ||
+        if (!IsFinite(partition.center) || !IsFinite(partition.halfSize) || partition.halfSize.flX < 0.0F ||
             partition.halfSize.flY < 0.0F || partition.halfSize.flZ < 0.0F)
         {
             return Fail("partition has an invalid box");

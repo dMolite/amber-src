@@ -25,7 +25,7 @@ namespace amber
 namespace
 {
 
-// Leaves from this size on are cut into their quarters if a neighbour is divided.
+// Leaves from this size on are cut into their quarters if a neighbor is divided.
 constexpr std::uint32_t QUARTERED_SIZE = 8;
 
 constexpr float GRID_LIFT = 0.05F; // world units above the surface
@@ -51,7 +51,7 @@ std::uint64_t SizedKey(std::uint32_t uX, std::uint32_t uY, std::uint32_t uSize)
 
 // Of the two diagonals of a square, the one from the lower left to the upper right
 // corner is used if this is true, else the other one. The diagonal used runs
-// through the centre of the parent.
+// through the center of the parent.
 bool IsRising(std::uint32_t uX, std::uint32_t uY, std::uint32_t uSize)
 {
     return (uX / uSize + uY / uSize) % 2 == 0;
@@ -76,7 +76,7 @@ std::vector<SCell> FindCells(const formats::STerrain& terrain)
     vecCells.reserve(terrain.vecLeaves.size());
     for (const formats::STerrainSquare& leaf : terrain.vecLeaves)
     {
-        // A neighbour of the same size which is divided has smaller leaves along
+        // A neighbor of the same size which is divided has smaller leaves along
         // the common side.
         const auto IsDivided = [&](std::int64_t iStepX, std::int64_t iStepY)
         {
@@ -183,7 +183,7 @@ void BuildTriangles(const formats::STerrain& terrain, STerrainSurface& surface)
             const GridPoint& a = around[uStart % 4];
             const GridPoint& b = around[(uStart + 1) % 4];
             const GridPoint& c = around[(uStart + 2) % 4];
-            // The two sides of this half, with the corners of smaller neighbours.
+            // The two sides of this half, with the corners of smaller neighbors.
             vecLegs.assign(1, a);
             AppendBetween(corners, a, b, vecLegs);
             vecLegs.push_back(b);
@@ -196,7 +196,7 @@ void BuildTriangles(const formats::STerrain& terrain, STerrainSurface& surface)
                 vecPositions.push_back(Point(point));
             }
         }
-        // With corners of smaller neighbours both halves become fans around the
+        // With corners of smaller neighbors both halves become fans around the
         // middle of the diagonal, which keeps its shape away from those corners
         // and leaves no cracks. If only one half were a fan, the other one would
         // not share the vertex in the middle, and the light would jump there.
@@ -435,9 +435,9 @@ std::array<double, 3> CTerrainHeights::Values(std::uint32_t uX, std::uint32_t uY
 
 double CTerrainHeights::Lowering(std::uint32_t uX, std::uint32_t uY, std::uint32_t uSize) const
 {
-    // The centre values of the up to four squares around the point, if it ends
+    // The center values of the up to four squares around the point, if it ends
     // their diagonal. The weight halves for each coordinate above 0.
-    const double dCentreWeight = 0.5 / ((uX > 0 ? 2 : 1) * (uY > 0 ? 2 : 1));
+    const double dCenterWeight = 0.5 / ((uX > 0 ? 2 : 1) * (uY > 0 ? 2 : 1));
     double dLowering = 0.0;
     for (std::uint32_t uSquare = 0; uSquare < 4; ++uSquare)
     {
@@ -452,7 +452,7 @@ double CTerrainHeights::Lowering(std::uint32_t uX, std::uint32_t uY, std::uint32
         // The point is a lower left or upper right corner if bLeft equals bBelow.
         if (IsRising(uSquareX, uSquareY, uSize) == (bLeft == bBelow))
         {
-            dLowering += dCentreWeight * Values(uSquareX, uSquareY, uSize)[1];
+            dLowering += dCenterWeight * Values(uSquareX, uSquareY, uSize)[1];
         }
     }
     // The edge values of the up to two lower and two left edges which end here.

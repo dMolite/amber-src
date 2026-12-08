@@ -283,7 +283,7 @@ record). With I = 15 the direction has no effect.
 
 ### How this was found
 
-- Neighbouring texels show that bits 0 to 3 form a number of their own: higher
+- Neighboring texels show that bits 0 to 3 form a number of their own: higher
   bits change less often, and the pattern starts again at bit 4.
 - Flat areas have I = 15 together with a few particular values of D.
 - The normals of a relief belong to a surface with heights. So the slopes around
@@ -357,7 +357,7 @@ or of the mapping.
 The IDs behave like random numbers:
 
 - Over all 15893 pieces, every bit is set in 49.0 % to 50.8 % of the IDs.
-- No difference between neighbours in the directory, or between a piece and its
+- No difference between neighbors in the directory, or between a piece and its
   texture, comes back in a way which would show a rule.
 - Take a CRC32 of a part for the object or level, followed by a part of fixed
   length for the face. Then the XOR of the two IDs is the same for all faces of a

@@ -26,7 +26,7 @@ bool CFramebuffer::Resize(int iWidth, int iHeight)
         return true;
     }
     Reset();
-    // A minimised window has no pixels; that is no error.
+    // A minimized window has no pixels; that is no error.
     if (iWidth <= 0 || iHeight <= 0)
     {
         return false;

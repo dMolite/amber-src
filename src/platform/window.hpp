@@ -29,7 +29,7 @@ public:
     CWindow& operator=(const CWindow&) = delete;
 
     // Opens the window, creates the OpenGL context and loads the GL functions.
-    // SDL video must be initialised. Returns false and logs the reason.
+    // SDL video must be initialized. Returns false and logs the reason.
     bool Create(const CConfig& config);
 
     // Safe to call repeatedly. Must happen before SDL_Quit.

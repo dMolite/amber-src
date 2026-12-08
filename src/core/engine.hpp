@@ -44,7 +44,7 @@ public:
     CEngine(const CEngine&) = delete;
     CEngine& operator=(const CEngine&) = delete;
 
-    // Initialises everything and runs until the user quits. Returns the exit
+    // Initializes everything and runs until the user quits. Returns the exit
     // code of the program.
     int Run();
 

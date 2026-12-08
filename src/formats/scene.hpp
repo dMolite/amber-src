@@ -73,7 +73,7 @@ struct SPartition
 {
     // 0 in version 16, which has no flags.
     std::uint32_t uFlags;
-    SVector3 centre;
+    SVector3 center;
     SVector3 halfSize;
 };
 

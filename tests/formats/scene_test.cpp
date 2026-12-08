@@ -115,7 +115,7 @@ TEST_CASE("partitions read the boxes of both versions")
     REQUIRE(partitions.has_value());
     REQUIRE(partitions->size() == 1);
     CHECK((*partitions)[0].uFlags == 0x1510);
-    CHECK((*partitions)[0].centre.flY == 2.0F);
+    CHECK((*partitions)[0].center.flY == 2.0F);
     CHECK((*partitions)[0].halfSize.flZ == 0.125F);
 
     Bytes vecOld{1};

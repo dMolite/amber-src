@@ -107,7 +107,7 @@ variables. Only `constexpr` and global constants are UPPER_CASE; a local `const`
 variable is named like any other variable.
 
 Use `struct` for plain data with public fields (without `m_`), and `class` for
-data with behaviour and private members.
+data with behavior and private members.
 
 ## Commits
 

@@ -63,7 +63,7 @@ ELogLevel FromSdlPriority(SDL_LogPriority ePriority)
 }
 
 // Also receives messages from SDL itself, so they end up in the file too.
-// SDL serialises calls to the output function, no extra locking needed.
+// SDL serializes calls to the output function, no extra locking needed.
 void SDLCALL LogOutput(void* /*pUserData*/, int iCategory, SDL_LogPriority ePriority, const char* szMessage)
 {
     const ELogLevel eLevel = FromSdlPriority(ePriority);

@@ -101,7 +101,7 @@ block, nor of two such strings or words of general use joined by a space, `+`,
 `_`, `-` or `/`. Their names are not known.
 
 The box of the group of `32C8CE54` shows where this node is. In all 10 files it
-contains the box x -27.63 to -22.37, y 47.25 to 52.75, z 14.17 to 19.83 (centre
+contains the box x -27.63 to -22.37, y 47.25 to 52.75, z 14.17 to 19.83 (center
 (-25.0, 50.0, 17.0), half size 2.63, 2.75, 2.83), and on at least one side of
 every axis the sides are the same: the other child of the group is a different
 placement in every file (a palm, a pillar, a light, a trigger), so these sides
@@ -120,7 +120,7 @@ leaves have no group and no box.
 | Offset (version 22 / 16) | Type    | Meaning                                  |
 |--------------------------|---------|------------------------------------------|
 | 0 / absent               | integer | flags                                    |
-| 4 / 0                    | 3 float | centre of the box, x, y, z               |
+| 4 / 0                    | 3 float | center of the box, x, y, z               |
 | 16 / 12                  | 3 float | half of the size of the box in x, y, z   |
 
 There is one record for every group. The records take the groups of `Hierarchy`
@@ -377,7 +377,7 @@ Other words:
 | 260, 276, 292, 308, 324, 340, 652, 732, 748 | nine floats which depend on the position of the animal in the `AI System` block, not on the species: for each of the 39 positions there is exactly one set of values in all files |
 | other   | integers and floats of which no one varies with a property found so far |
 
-Interpretation: the table is the saved state of the behaviour of the animal at the
+Interpretation: the table is the saved state of the behavior of the animal at the
 start of the level. The nine floats depend on the order in which the animals are
 listed in `AI System`; what they contain is not known.
 
@@ -660,7 +660,7 @@ static_assert(sizeof(SHierarchyNode) == 8);
 struct SPartitionRecord             // version 22, after one byte of value 1
 {
     std::uint32_t uFlags;           // absent in version 16
-    float         flCentre[3];
+    float         flCenter[3];
     float         flHalfSize[3];
 };
 static_assert(sizeof(SPartitionRecord) == 28);

@@ -241,7 +241,7 @@ void CTexturePanel::DrawCanvas(const formats::SImage& image)
     }
     const ImVec2 size(flWidth * m_flZoom, flHeight * m_flZoom);
 
-    // Centred while it is smaller than the panel.
+    // Centered while it is smaller than the panel.
     const ImVec2 cursorStart = ImGui::GetCursorPos();
     ImVec2 cursor = cursorStart;
     if (size.x < available.x)

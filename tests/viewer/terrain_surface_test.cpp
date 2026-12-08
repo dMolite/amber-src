@@ -35,10 +35,10 @@ STerrain MakeTerrain(std::uint32_t uGridSize)
     return terrain;
 }
 
-void AddNode(STerrain& terrain, const STerrainSquare& square, const STerrainValue& lower, const STerrainValue& centre,
+void AddNode(STerrain& terrain, const STerrainSquare& square, const STerrainValue& lower, const STerrainValue& center,
              const STerrainValue& left)
 {
-    terrain.vecNodes.push_back({square, 8, 0, {lower, centre, left}});
+    terrain.vecNodes.push_back({square, 8, 0, {lower, center, left}});
 }
 
 void AddQuarters(std::vector<STerrainSquare>& vecSquares, const STerrainSquare& square)
@@ -79,7 +79,7 @@ TEST_CASE("without values all points have the base height")
     CHECK(heights.Get(7, 7) == doctest::Approx(50.0));
 }
 
-TEST_CASE("a centre value lowers the ends of its diagonal and raises its centre")
+TEST_CASE("a center value lowers the ends of its diagonal and raises its center")
 {
     STerrain terrain = MakeTerrain(4);
     AddNode(terrain, {0, 0, 4}, NONE, {8, false}, NONE);
@@ -180,17 +180,17 @@ TEST_CASE("a large leaf beside smaller ones is quartered, without cracks")
     const auto surface = amber::BuildTerrainSurface(terrain, strError);
     REQUIRE(surface.has_value());
     const auto heights = CollectHeights(surface->mesh);
-    // The centre of the leaf right of the divided quarter, and of the one above it.
+    // The center of the leaf right of the divided quarter, and of the one above it.
     CHECK(heights.contains({12.0F, 4.0F}));
     CHECK(heights.contains({4.0F, 12.0F}));
-    // The leaf at the upper right has no divided neighbour. Its two halves are fans
+    // The leaf at the upper right has no divided neighbor. Its two halves are fans
     // around the middle of its diagonal, which stays on that diagonal.
     CHECK(heights.at({12.0F, 12.0F}) ==
           doctest::Approx((heights.at({8.0F, 8.0F}) + heights.at({16.0F, 16.0F})) / 2.0F));
     // A corner of the small leaves lies on the side of a larger one.
     CHECK(heights.contains({4.0F, 2.0F}));
     // No side of a triangle has a vertex of another one in its middle, so that
-    // neighbours share all their vertices.
+    // neighbors share all their vertices.
     for (std::size_t i = 0; i + 2 < surface->mesh.vecVertices.size(); i += 3)
     {
         for (std::size_t uCorner = 0; uCorner < 3; ++uCorner)
@@ -213,7 +213,7 @@ TEST_CASE("a large leaf beside smaller ones is quartered, without cracks")
 }
 TEST_CASE("vertices at one place share a normal")
 {
-    // The raised centre makes the triangles around it lean differently.
+    // The raised center makes the triangles around it lean differently.
     STerrain terrain = MakeTerrain(8);
     AddNode(terrain, {2, 2, 2}, NONE, {16, false}, NONE);
     AddQuarters(terrain.vecLeaves, {0, 0, 8});

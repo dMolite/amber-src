@@ -82,7 +82,7 @@ Many IDs are the CRC32 (as in zlib) of a name in lower case. Names for 1012 of t
 table, see [valuetable.md](valuetable.md). The other 325 were found by completing
 the patterns of the known names and comparing the CRC32. By the number of names
 tried, single ones of them may be chance matches. A name found this way for a
-contact sound belonged to a spoken line; it was recognised by listening and
+contact sound belonged to a spoken line; it was recognized by listening and
 replaced by the name `vc h98 - a180`. Two of the names, `plastic crate metal` and
 `wood hard metal`, are supported by the sound material table: the records which
 use these sounds are pairs of such materials with metal. The names of the

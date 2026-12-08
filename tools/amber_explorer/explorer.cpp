@@ -38,7 +38,7 @@ namespace
 
 // The shader version of the OpenGL context the window creates.
 constexpr const char* GLSL_VERSION = "#version 460 core";
-// While minimised the loop only waits for events, at most this long.
+// While minimized the loop only waits for events, at most this long.
 constexpr Sint32 MINIMIZED_WAIT_MS = 100;
 
 // The file dialog may read the filters until it reports the choice.
@@ -67,8 +67,8 @@ constexpr std::array<std::array<const char*, 2>, 3> START_STEPS = {{
     {"Examine", "read bytes and fields under the lens"},
 }};
 
-// Moves the cursor so that an item of this width is centred in the window.
-void CentreNext(float flWidth)
+// Moves the cursor so that an item of this width is centered in the window.
+void CenterNext(float flWidth)
 {
     const float flFree = ImGui::GetContentRegionAvail().x - flWidth;
     if (flFree > 0.0F)
@@ -77,9 +77,9 @@ void CentreNext(float flWidth)
     }
 }
 
-void CentredText(const ImVec4& color, const char* szText)
+void CenteredText(const ImVec4& color, const char* szText)
 {
-    CentreNext(ImGui::CalcTextSize(szText).x);
+    CenterNext(ImGui::CalcTextSize(szText).x);
     ImGui::TextColored(color, "%s", szText);
 }
 
@@ -384,18 +384,18 @@ void CExplorer::DrawStartPanel()
         {
             // The style holds the display scale since ApplyTheme.
             const float flSize = START_PICTURE_SIZE * ImGui::GetStyle().FontScaleDpi;
-            CentreNext(flSize);
+            CenterNext(flSize);
             ImGui::Image(ImTextureRef(static_cast<ImTextureID>(m_startPicture.GetId())), ImVec2(flSize, flSize));
         }
         ImGui::Spacing();
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.4F);
-        CentredText(palette::AMBER, "Amber Explorer");
+        CenteredText(palette::AMBER, "Amber Explorer");
         ImGui::PopFont();
-        CentredText(palette::TEXT_MUTED, "Site B, preserved in amber");
+        CenteredText(palette::TEXT_MUTED, "Site B, preserved in amber");
         ImGui::Spacing();
         ImGui::Spacing();
 
-        // Number, word and meaning in three columns, the table centred.
+        // Number, word and meaning in three columns, the table centered.
         constexpr ImGuiTableFlags STEP_FLAGS = ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings;
         float flWordWidth = 0.0F;
         float flMeaningWidth = 0.0F;
@@ -406,7 +406,7 @@ void CExplorer::DrawStartPanel()
         }
         const float flTableWidth =
             ImGui::CalcTextSize("0").x + flWordWidth + flMeaningWidth + (ImGui::GetStyle().CellPadding.x * 6.0F);
-        CentreNext(flTableWidth);
+        CenterNext(flTableWidth);
         if (ImGui::BeginTable("steps", 3, STEP_FLAGS, ImVec2(flTableWidth, 0.0F)))
         {
             for (std::size_t uStep = 0; uStep < START_STEPS.size(); ++uStep)
@@ -427,7 +427,7 @@ void CExplorer::DrawStartPanel()
         const char* szHint = "a .grf or .scn file (Ctrl+O)";
         const float flRowWidth = ImGui::CalcTextSize("Open...").x + (ImGui::GetStyle().FramePadding.x * 2.0F) +
                                  ImGui::GetStyle().ItemSpacing.x + ImGui::CalcTextSize(szHint).x;
-        CentreNext(flRowWidth);
+        CenterNext(flRowWidth);
         if (ImGui::Button("Open..."))
         {
             ShowOpenDialog();

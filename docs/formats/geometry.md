@@ -10,9 +10,9 @@ kind. Every object has exactly one geometry block.
 
 ## Size of a model
 
-The points of both kinds are normalised: in every model the largest absolute value
-of all point coordinates is 1 (within 0.001). Most models are centred on the
-origin: the centre of the box around the points is at the origin in 8400 of 8540
+The points of both kinds are normalized: in every model the largest absolute value
+of all point coordinates is 1 (within 0.001). Most models are centered on the
+origin: the center of the box around the points is at the origin in 8400 of 8540
 polygon models and 8902 of 9048 triangle models (within 1 % of the model size).
 
 The size in the world comes from the scale of the placement, see
