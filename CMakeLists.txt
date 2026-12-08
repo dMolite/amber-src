@@ -99,6 +99,7 @@ endfunction()
 # tools and the explorer can use it without the engine. It must not depend on
 # anything outside this library (only the header-only math/vector.hpp).
 add_library(amber_formats STATIC
+  src/formats/audio.cpp
   src/formats/container.cpp
   src/formats/crc32.cpp
   src/formats/lzss.cpp

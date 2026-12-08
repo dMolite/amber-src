@@ -14,6 +14,7 @@ add_executable(amber_tests
   core/log_history_test.cpp
   core/log_test.cpp
   core/stopwatch_test.cpp
+  formats/audio_test.cpp
   formats/container_test.cpp
   formats/geometry_test.cpp
   formats/mapping_test.cpp
