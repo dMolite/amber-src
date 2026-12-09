@@ -3,7 +3,8 @@
  *
  * File:    audio.hpp
  * Purpose: Audio archives (.tpa): the directory of the sounds, the header
- *          and subtitles of each sound block, and the decoding of its samples.
+ *          and subtitles of each sound block, the decoding of its samples,
+ *          and the sound material table.
  * Source:  Format derived from our own analysis, see docs/formats/audio.md
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -11,6 +12,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -74,6 +76,30 @@ struct SSoundBlock
     std::vector<SSubtitleLine> vecLines;
 };
 
+// One of the three sounds of a sound material record.
+struct SSoundSlot
+{
+    bool bUsed;
+    // A sound of the same archive; 0 if the slot is not used.
+    std::uint32_t uSoundId;
+    // Meaning not known; meaningless if the slot is not used.
+    std::array<float, 10> flValues;
+};
+
+// A record of the sound material table: the sounds of a pair of materials,
+// perhaps those heard when things of the two touch (interpretation).
+struct SSoundMaterialRecord
+{
+    // CRC32 of the lower-case names of the materials; the first is not larger.
+    std::uint32_t uFirstMaterial;
+    std::uint32_t uSecondMaterial;
+    // Bits 0 to 6: 1 or 2 slots of 0 and 1 used; bit 7: slot 2 used.
+    std::uint32_t uFlags;
+    // 0 to 59, mostly 0.35; meaning not known.
+    float flValue;
+    std::array<SSoundSlot, 3> slots;
+};
+
 // Checks that the directory and the sound blocks lie within the file; the blocks
 // themselves are read by ParseSoundBlock. Returns nothing and a reason in
 // strError for damaged data.
@@ -83,6 +109,11 @@ std::optional<SAudioArchive> ParseAudioArchive(std::span<const std::uint8_t> dat
 // reason in strError for damaged data.
 std::optional<SSoundBlock> ParseSoundBlock(std::span<const std::uint8_t> data, const SAudioEntry& entry,
                                            std::string& strError);
+
+// Reads the sound material table behind the sound blocks; empty if the archive
+// has none. Returns nothing and a reason in strError for damaged records.
+std::optional<std::vector<SSoundMaterialRecord>>
+ParseSoundMaterials(std::span<const std::uint8_t> data, const SAudioArchive& archive, std::string& strError);
 
 // Samples per channel after unpacking.
 std::uint32_t GetFrameCount(const SSoundBlock& sound);

@@ -2,8 +2,9 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    audio.cpp
- * Purpose: Parsing and validation of audio archives and their sound blocks,
- *          and decoding of PCM and IMA ADPCM samples.
+ * Purpose: Parsing and validation of audio archives, their sound blocks and
+ *          their sound material table, and decoding of PCM and IMA ADPCM
+ *          samples.
  * Source:  Format derived from our own analysis, see docs/formats/audio.md
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <unordered_set>
 
 namespace amber::formats
 {
@@ -28,6 +30,13 @@ constexpr std::size_t HEADER_SIZE = 24;
 constexpr std::uint32_t ARCHIVE_VERSION = 0x150;
 constexpr std::size_t ENTRY_SIZE = 56;
 constexpr std::size_t MATERIAL_RECORD_SIZE = 152;
+constexpr std::size_t SLOT_COUNT = 3;
+constexpr std::size_t SLOT_VALUES = 10;
+constexpr std::size_t SLOT_IDS_OFFSET = 20;
+constexpr std::size_t SLOT_VALUES_OFFSET = 32;
+// The lowest bits count the used slots of 0 and 1, the next one marks slot 2.
+constexpr std::uint32_t SLOT_COUNT_MASK = 0x7F;
+constexpr std::uint32_t THIRD_SLOT_FLAG = 0x80;
 
 constexpr std::size_t BLOCK_HEADER_SIZE = 36;
 constexpr std::uint32_t BLOCK_VERSION = 110;
@@ -279,6 +288,66 @@ std::optional<SSoundBlock> ParseSoundBlock(std::span<const std::uint8_t> data, c
         return Fail("subtitle lines do not fill their area");
     }
     return sound;
+}
+
+std::optional<std::vector<SSoundMaterialRecord>>
+ParseSoundMaterials(std::span<const std::uint8_t> data, const SAudioArchive& archive, std::string& strError)
+{
+    const auto Fail = [&strError](const char* szReason)
+    {
+        strError = szReason;
+        return std::nullopt;
+    };
+
+    if (std::uint64_t{archive.uDataEnd} + (std::uint64_t{archive.uMaterialRecordCount} * MATERIAL_RECORD_SIZE) >
+        data.size())
+    {
+        return Fail("sound material table lies outside the archive");
+    }
+    std::unordered_set<std::uint32_t> setSoundIds;
+    for (const SAudioEntry& entry : archive.vecEntries)
+    {
+        setSoundIds.insert(entry.uSoundId);
+    }
+
+    std::vector<SSoundMaterialRecord> vecRecords;
+    vecRecords.reserve(archive.uMaterialRecordCount);
+    for (std::uint32_t i = 0; i < archive.uMaterialRecordCount; ++i)
+    {
+        const std::size_t uPos = archive.uDataEnd + (std::size_t{i} * MATERIAL_RECORD_SIZE);
+        SSoundMaterialRecord record{
+            ReadU32(data, uPos), ReadU32(data, uPos + 4), ReadU32(data, uPos + 8), ReadF32(data, uPos + 12), {}};
+        if (record.uFirstMaterial > record.uSecondMaterial)
+        {
+            return Fail("sound materials of a record are not in order");
+        }
+        const std::uint32_t uFirstSlots = record.uFlags & SLOT_COUNT_MASK;
+        if ((uFirstSlots != 1 && uFirstSlots != 2) || (record.uFlags & ~(SLOT_COUNT_MASK | THIRD_SLOT_FLAG)) != 0 ||
+            ReadU32(data, uPos + 16) != 0)
+        {
+            return Fail("sound material record has unknown flags");
+        }
+        for (std::size_t uSlot = 0; uSlot < SLOT_COUNT; ++uSlot)
+        {
+            SSoundSlot& slot = record.slots[uSlot];
+            slot.bUsed = uSlot < 2 ? uSlot < uFirstSlots : (record.uFlags & THIRD_SLOT_FLAG) != 0;
+            slot.uSoundId = ReadU32(data, uPos + SLOT_IDS_OFFSET + (4 * uSlot));
+            for (std::size_t v = 0; v < SLOT_VALUES; ++v)
+            {
+                slot.flValues[v] = ReadF32(data, uPos + SLOT_VALUES_OFFSET + (4 * ((uSlot * SLOT_VALUES) + v)));
+            }
+            if (slot.bUsed && !setSoundIds.contains(slot.uSoundId))
+            {
+                return Fail("sound material record names a sound which is not in the archive");
+            }
+            if (!slot.bUsed && slot.uSoundId != 0)
+            {
+                return Fail("unused slot of a sound material record names a sound");
+            }
+        }
+        vecRecords.push_back(record);
+    }
+    return vecRecords;
 }
 
 std::uint32_t GetFrameCount(const SSoundBlock& sound)

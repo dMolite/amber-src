@@ -3,7 +3,8 @@
  *
  * File:    audio_test.cpp
  * Purpose: Tests of reading audio archives and their sound blocks with
- *          synthetic data, and of decoding their samples.
+ *          synthetic data, of decoding their samples, and of reading the
+ *          sound material table.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -13,6 +14,7 @@
 
 #include <doctest/doctest.h>
 
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -21,6 +23,7 @@
 using amber::formats::DecodeSamples;
 using amber::formats::ParseAudioArchive;
 using amber::formats::ParseSoundBlock;
+using amber::formats::ParseSoundMaterials;
 using amber::formats::SAudioEntry;
 using amber::tests::AppendF32;
 using amber::tests::AppendText;
@@ -369,4 +372,104 @@ TEST_CASE("damaged compressed data is rejected with a reason")
     CHECK(Decode({.uCompression = 0x0404, .uUnpackedSize = 6 * 2, .vecSoundData = {0, 0, 89, 0, 0, 0}}, strError)
               .empty());
     CHECK(strError == "compressed sound data has an unknown step index");
+}
+
+namespace
+{
+
+constexpr std::size_t RECORD = 152;
+
+// An archive of the sounds 100 and 101 with two records: the materials 7 and 9
+// with sound 101 in slot 0, and 3 and 3 with 100, 101 and 100 in all slots.
+std::vector<std::uint8_t> MakeMaterialArchive()
+{
+    auto vecData = MakeArchive({MakeBlock({}), MakeBlock({})}, 2);
+    const std::size_t uTable = vecData.size() - (2 * RECORD);
+    for (const auto& [uOffset, uValue] : std::initializer_list<std::pair<std::size_t, std::uint32_t>>{
+             {0, 7},
+             {4, 9},
+             {8, 1},
+             {12, std::bit_cast<std::uint32_t>(0.35F)},
+             {20, 101},
+             {32, std::bit_cast<std::uint32_t>(0.5F)},
+             {RECORD + 0, 3},
+             {RECORD + 4, 3},
+             {RECORD + 8, 0x82},
+             {RECORD + 20, 100},
+             {RECORD + 24, 101},
+             {RECORD + 28, 100},
+             {RECORD + 32 + (2 * 40) + (9 * 4), std::bit_cast<std::uint32_t>(0.2F)},
+         })
+    {
+        SetU32(vecData, uTable + uOffset, uValue);
+    }
+    return vecData;
+}
+
+std::string MaterialError(const std::vector<std::uint8_t>& vecData)
+{
+    std::string strError;
+    const auto archive = ParseAudioArchive(vecData, strError);
+    REQUIRE(archive.has_value());
+    return ParseSoundMaterials(vecData, *archive, strError) ? "" : strError;
+}
+
+} // namespace
+
+TEST_CASE("the sound material table names the sounds of pairs of materials")
+{
+    const auto vecData = MakeMaterialArchive();
+    std::string strError;
+    const auto archive = ParseAudioArchive(vecData, strError);
+    REQUIRE(archive.has_value());
+    const auto records = ParseSoundMaterials(vecData, *archive, strError);
+    REQUIRE(records.has_value());
+    REQUIRE(records->size() == 2);
+
+    const auto& first = (*records)[0];
+    CHECK(first.uFirstMaterial == 7);
+    CHECK(first.uSecondMaterial == 9);
+    CHECK(first.flValue == 0.35F);
+    CHECK(first.slots[0].bUsed);
+    CHECK(first.slots[0].uSoundId == 101);
+    CHECK(first.slots[0].flValues[0] == 0.5F);
+    CHECK_FALSE(first.slots[1].bUsed);
+    CHECK_FALSE(first.slots[2].bUsed);
+
+    const auto& second = (*records)[1];
+    CHECK(second.slots[1].bUsed);
+    CHECK(second.slots[1].uSoundId == 101);
+    CHECK(second.slots[2].bUsed);
+    CHECK(second.slots[2].uSoundId == 100);
+    CHECK(second.slots[2].flValues[9] == 0.2F);
+}
+
+TEST_CASE("an archive without a sound material table has no records")
+{
+    const auto vecData = MakeArchive({MakeBlock({})});
+    std::string strError;
+    const auto archive = ParseAudioArchive(vecData, strError);
+    REQUIRE(archive.has_value());
+    const auto records = ParseSoundMaterials(vecData, *archive, strError);
+    REQUIRE(records.has_value());
+    CHECK(records->empty());
+}
+
+TEST_CASE("damaged sound material records are rejected with a reason")
+{
+    const auto vecGood = MakeMaterialArchive();
+    CHECK(MaterialError(vecGood).empty());
+    const std::size_t uTable = vecGood.size() - (2 * RECORD);
+    const auto ErrorWith = [&vecGood](std::size_t uOffset, std::uint32_t uValue)
+    {
+        auto vecData = vecGood;
+        SetU32(vecData, uOffset, uValue);
+        return MaterialError(vecData);
+    };
+    CHECK(ErrorWith(uTable, 10) == "sound materials of a record are not in order");
+    CHECK(ErrorWith(uTable + 8, 3) == "sound material record has unknown flags");
+    CHECK(ErrorWith(uTable + 8, 0x101) == "sound material record has unknown flags");
+    CHECK(ErrorWith(uTable + 16, 1) == "sound material record has unknown flags");
+    CHECK(ErrorWith(uTable + 20, 102) == "sound material record names a sound which is not in the archive");
+    CHECK(ErrorWith(uTable + 24, 100) == "unused slot of a sound material record names a sound");
 }
