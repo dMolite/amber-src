@@ -27,10 +27,8 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cstddef>
 #include <cstring>
-#include <exception>
 #include <filesystem>
 #include <utility>
 
@@ -95,7 +93,8 @@ constexpr const char* SETTINGS_FILE_KEY = "File=";
 
 CExplorer::CExplorer(const CConfig& config, std::string strBaseDirectory, CLogHistory& logHistory)
     : m_config(config), m_strBaseDirectory(std::move(strBaseDirectory)),
-      m_strLayoutFile(m_strBaseDirectory + "amber_explorer.ini"), m_logPanel(logHistory)
+      m_strLayoutFile(m_strBaseDirectory + "amber_explorer.ini"),
+      m_strSoundCacheFile(m_strBaseDirectory + "soundcache.ae"), m_logPanel(logHistory)
 {
 }
 
@@ -253,7 +252,6 @@ void CExplorer::DrawFrame()
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
     OpenChosenFile();
-    PollSoundNames();
 
     SMenuState menu;
     menu.bFileOpen = m_level.has_value() || m_audio != nullptr;
@@ -684,57 +682,71 @@ void CExplorer::OpenAudio(const std::string& strPath)
     {
         LogWarning("Cannot read the sound material table: {}", m_audio->strMaterialError);
     }
-    m_soundsPanel.SetAudio(m_audio.get(), nullptr, true);
-    m_propertiesPanel.SetAudio(m_audio.get(), nullptr);
     m_panels.bSounds = true;
     m_bFocusSounds = true;
-
-    // The levels name the sounds; reading them all takes a few seconds.
-    const std::filesystem::path folder = toolkit::FolderOf(toolkit::PathFromUtf8(strPath));
-    // What can still throw here is running out of memory, which std::async
-    // would hand to the future as well.
-    m_soundNamesReading = std::async(
-        std::launch::async,
-        // NOLINTNEXTLINE(bugprone-exception-escape)
-        [folder, soundIds = toolkit::CollectSoundIds(*m_audio), materialIds = toolkit::CollectMaterialIds(*m_audio)]
-        {
-            const CStopwatch nameTime;
-            SSoundNameResult result;
-            // An exception would only arrive with the result; it is reported
-            // there like a level that cannot be read.
-            try
-            {
-                result.names = toolkit::CollectSoundNames(folder, soundIds, materialIds, result.vecWarnings);
-            }
-            catch (const std::exception& error)
-            {
-                result.vecWarnings.emplace_back(error.what());
-            }
-            result.dMilliseconds = nameTime.GetMilliseconds();
-            return result;
-        });
-    LogDebug("Reading the levels in '{}' for the names of the sounds", toolkit::PathToUtf8(folder));
+    LoadSoundCache();
+    CacheLevelSounds();
+    UpdateSoundNames();
 }
 
-void CExplorer::PollSoundNames()
+void CExplorer::LoadSoundCache()
 {
-    if (!m_soundNamesReading.valid() ||
-        m_soundNamesReading.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+    if (m_soundCache)
     {
         return;
     }
-    SSoundNameResult result = m_soundNamesReading.get();
-    for (const std::string& strWarning : result.vecWarnings)
+    std::string strError;
+    auto cache = toolkit::ReadSoundCache(toolkit::PathFromUtf8(m_strSoundCacheFile), strError);
+    if (!cache)
     {
-        LogWarning("Cannot read a level for the sound names: {}", strWarning);
+        LogWarning("Cannot read the sound cache '{}', it starts anew: {}", m_strSoundCacheFile, strError);
+        cache.emplace();
     }
-    m_soundNames = std::move(result.names);
+    const std::size_t uDropped = toolkit::DropChangedLevels(*cache);
+    LogDebug("Sound cache '{}': {} levels, {} changed ones dropped", m_strSoundCacheFile, cache->vecLevels.size(),
+             uDropped);
+    m_soundCache = std::move(cache);
+}
+
+void CExplorer::CacheLevelSounds()
+{
+    if (!m_level || !m_audio || !m_soundCache)
+    {
+        return;
+    }
+    auto level = toolkit::StampLevel(toolkit::PathFromUtf8(m_strLevelPath));
+    if (!level)
+    {
+        LogWarning("Cannot find '{}' for the sound cache", m_strLevelPath);
+        return;
+    }
+    std::string strError;
+    if (!toolkit::AddLevelSoundNames(*m_level, level->strName, toolkit::CollectSoundIds(*m_audio),
+                                     toolkit::CollectMaterialIds(*m_audio), level->names, strError))
+    {
+        LogWarning("Cannot read the value table for the sound names: {}", strError);
+    }
+    LogDebug("'{}' names {} sounds of '{}'", level->strName, level->names.sounds.size(), m_strAudioPath);
+    toolkit::AddToSoundCache(*m_soundCache, std::move(*level));
+    if (!toolkit::WriteSoundCache(toolkit::PathFromUtf8(m_strSoundCacheFile), *m_soundCache, strError))
+    {
+        LogWarning("Cannot write the sound cache '{}': {}", m_strSoundCacheFile, strError);
+    }
+}
+
+void CExplorer::UpdateSoundNames()
+{
+    if (!m_audio || !m_soundCache)
+    {
+        return;
+    }
+    m_soundNames = toolkit::MergeSoundCache(*m_soundCache);
     const std::size_t uNamed = static_cast<std::size_t>(std::count_if(
         m_audio->archive.vecEntries.begin(), m_audio->archive.vecEntries.end(),
         [this](const formats::SAudioEntry& entry) { return m_soundNames->sounds.contains(entry.uSoundId); }));
-    LogInfo("Names for {} of {} sounds found in the levels", uNamed, m_audio->archive.vecEntries.size());
-    LogDebug("Levels read for the sound names in {:.0f} ms", result.dMilliseconds);
-    m_soundsPanel.SetAudio(m_audio.get(), &*m_soundNames, false);
+    LogInfo("Names for {} of {} sounds from {} levels in the sound cache", uNamed, m_audio->archive.vecEntries.size(),
+            m_soundCache->vecLevels.size());
+    m_soundsPanel.SetAudio(m_audio.get(), &*m_soundNames);
     m_propertiesPanel.SetAudio(m_audio.get(), &*m_soundNames);
 }
 
@@ -744,15 +756,9 @@ void CExplorer::CloseAudio()
     {
         return;
     }
-    if (m_soundNamesReading.valid())
-    {
-        LogDebug("Waiting for the levels of the sound names to be read");
-        m_soundNamesReading.wait();
-        m_soundNamesReading = {};
-    }
     LogInfo("Closed '{}'", m_strAudioPath);
     StopSound();
-    m_soundsPanel.SetAudio(nullptr, nullptr, false);
+    m_soundsPanel.SetAudio(nullptr, nullptr);
     m_propertiesPanel.SetAudio(nullptr, nullptr);
     if (m_subject.eKind == SPropertiesSubject::EKind::SOUND)
     {
@@ -849,6 +855,12 @@ void CExplorer::OpenLevel(const std::string& strPath)
     LogInfo("Opened '{}': {} entries, {} names", strPath, m_level->GetEntries().size(), m_level->GetNames().size());
     LoadTextures(strPath);
     m_bFirstViewShown = false;
+    // With an archive open, the level names its sounds right away.
+    if (m_audio)
+    {
+        CacheLevelSounds();
+        UpdateSoundNames();
+    }
 }
 
 // The texture files lie beside a .grf level; a .scn has none.

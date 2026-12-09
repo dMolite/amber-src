@@ -65,8 +65,8 @@ public:
     void SetTextures(const toolkit::SLevelTextures* pTextures);
 
     // The open audio archive and the names of its sounds, which must stay valid
-    // until the next call; nullptr when no archive is open or while the names
-    // are still being read.
+    // until the next call; nullptr when no archive is open or no names are
+    // known.
     void SetAudio(const toolkit::SAudioFile* pAudio, const toolkit::SSoundNames* pNames);
 
     // Draws the panel as window szName for subject. pImage is the decoded

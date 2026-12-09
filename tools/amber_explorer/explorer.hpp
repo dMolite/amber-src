@@ -25,12 +25,12 @@
 #include "texture_panel.hpp"
 #include "textures_panel.hpp"
 #include "toolkit/recent_files.hpp"
+#include "toolkit/sound_cache.hpp"
 #include "toolkit/sound_list.hpp"
 #include "toolkit/sound_names.hpp"
 #include "toolkit/textures.hpp"
 
 #include <cstdint>
-#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -89,11 +89,15 @@ private:
     // Opens a level, or an audio archive by its ending (.tpa).
     void OpenFile(const std::string& strPath);
     void OpenLevel(const std::string& strPath);
-    // Opens the archive beside the level and reads the levels of its folder in
-    // the background for the names of the sounds.
+    // Opens the archive beside the level; the names of its sounds come from the
+    // sound cache and the open level.
     void OpenAudio(const std::string& strPath);
-    // Takes the names once the background reading has finished.
-    void PollSoundNames();
+    void LoadSoundCache();
+    // Puts the sounds the open level names into the sound cache, when a level
+    // and an archive are open.
+    void CacheLevelSounds();
+    // Takes the names of the sounds from the sound cache.
+    void UpdateSoundNames();
     void CloseAudio();
     // Decodes and plays the sound selected in the Sounds panel.
     void PlaySelectedSound();
@@ -128,6 +132,8 @@ private:
     std::string m_strBaseDirectory;
     // Dear ImGui keeps the panel layout in this file; it must outlive the context.
     std::string m_strLayoutFile;
+    // The sound cache of the user, beside the layout file.
+    std::string m_strSoundCacheFile;
     // The picture on the Start panel; empty if it could not be loaded.
     CTexture m_startPicture;
     bool m_bSdlStarted = false;
@@ -172,20 +178,14 @@ private:
     // The open audio archive, nullptr if none is open, and its UTF-8 path.
     std::unique_ptr<toolkit::SAudioFile> m_audio;
     std::string m_strAudioPath;
-    // What the background reading of the levels delivers.
-    struct SSoundNameResult
-    {
-        toolkit::SSoundNames names;
-        std::vector<std::string> vecWarnings;
-        double dMilliseconds = 0.0;
-    };
+    // The names that levels opened before gave, read when the first archive
+    // opens; m_strSoundCacheFile keeps them.
+    std::optional<toolkit::SSoundCache> m_soundCache;
+    // The names of the sounds of m_audio, from the sound cache.
+    std::optional<toolkit::SSoundNames> m_soundNames;
     CSoundPlayer m_soundPlayer;
     // Position in the directory of the sound that plays.
     std::optional<std::size_t> m_playingSound;
-    // Valid while the levels are being read.
-    std::future<SSoundNameResult> m_soundNamesReading;
-    // The names of the sounds of m_audio, once read.
-    std::optional<toolkit::SSoundNames> m_soundNames;
 
     // Filled by OnFileChosen, emptied by the frame loop.
     std::mutex m_chosenMutex;

@@ -121,14 +121,13 @@ void LogSelection(const toolkit::SSoundRow& row)
 
 } // namespace
 
-void CSoundsPanel::SetAudio(const toolkit::SAudioFile* pAudio, const toolkit::SSoundNames* pNames, bool bReadingNames)
+void CSoundsPanel::SetAudio(const toolkit::SAudioFile* pAudio, const toolkit::SSoundNames* pNames)
 {
     if (pAudio != m_pAudio)
     {
         m_selected.reset();
     }
     m_pAudio = pAudio;
-    m_bReadingNames = bReadingNames;
     m_rows = pAudio != nullptr ? toolkit::BuildSoundRows(*pAudio, pNames) : std::vector<toolkit::SSoundRow>();
     m_uNamed = static_cast<std::size_t>(std::count_if(m_rows.begin(), m_rows.end(), [](const toolkit::SSoundRow& row)
                                                       { return !row.strName.empty(); }));
@@ -158,14 +157,15 @@ SSoundsRequest CSoundsPanel::Draw(const char* szName, bool* pOpen, const SSoundP
             {
                 ImGui::TextColored(palette::TEXT_MUTED, "%zu of %zu sounds", m_visible.size(), m_rows.size());
             }
-            else if (m_bReadingNames)
-            {
-                ImGui::TextColored(palette::TEXT_MUTED, "%zu sounds, reading the names from the levels...",
-                                   m_rows.size());
-            }
             else
             {
                 ImGui::TextColored(palette::TEXT_MUTED, "%zu sounds, %zu named", m_rows.size(), m_uNamed);
+            }
+            ImGui::SetItemTooltip("The names come from the levels opened with an audio archive and are kept in "
+                                  "soundcache.ae.");
+            if (m_uNamed == 0)
+            {
+                ImGui::TextColored(palette::TEXT_DISABLED, "Open a level (.grf) to name the sounds.");
             }
             ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
             if (ImGui::InputTextWithHint("##search", "Search name, ID or subtitles", m_szSearch, sizeof(m_szSearch)))

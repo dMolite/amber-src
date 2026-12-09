@@ -13,13 +13,8 @@
 #include "formats/audio.hpp"
 #include "formats/container.hpp"
 #include "formats/text.hpp"
-#include "toolkit/files.hpp"
-#include "toolkit/level.hpp"
 
-#include <algorithm>
-#include <format>
 #include <limits>
-#include <system_error>
 #include <variant>
 
 namespace amber::toolkit
@@ -30,7 +25,6 @@ namespace
 
 constexpr std::uint32_t NO_GROUP = std::numeric_limits<std::uint32_t>::max();
 constexpr std::string_view SOUND_MATERIAL = "SoundMaterial";
-constexpr std::string_view LEVEL_ENDING = ".grf";
 
 // The group of every value, NO_GROUP for the property sets.
 std::vector<std::uint32_t> FindGroups(const formats::SValueTable& table)
@@ -136,54 +130,43 @@ void AddSoundNames(const formats::SValueTable& table, std::string_view strLevel,
     }
 }
 
-SSoundNames CollectSoundNames(const std::filesystem::path& folder, const std::unordered_set<std::uint32_t>& soundIds,
-                              const std::unordered_set<std::uint32_t>& materialIds,
-                              std::vector<std::string>& vecWarnings)
+void MergeSoundNames(SSoundNames& target, const SSoundNames& source)
 {
-    std::vector<std::filesystem::path> vecLevels;
-    std::error_code error;
-    for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
+    for (const auto& [uId, named] : source.sounds)
     {
-        const std::filesystem::path& path = it->path();
-        if (formats::EqualsIgnoringCase(PathToUtf8(path.extension()), LEVEL_ENDING))
+        SNamedId& merged = target.sounds[uId];
+        SetName(merged.strName, named.strName);
+        for (const SNameUse& use : named.vecUses)
         {
-            vecLevels.push_back(path);
+            AddUse(merged, use.strLevel, use.strProperty);
         }
     }
-    if (error)
+    for (const auto& [uId, strName] : source.materials)
     {
-        vecWarnings.push_back(std::format("{}: {}", PathToUtf8(folder), error.message()));
+        SetName(target.materials[uId], strName);
     }
-    std::sort(vecLevels.begin(), vecLevels.end(), [](const auto& a, const auto& b)
-              { return formats::LessIgnoringCase(PathToUtf8(a.filename()), PathToUtf8(b.filename())); });
+}
 
-    SSoundNames names;
-    for (const std::filesystem::path& path : vecLevels)
+bool AddLevelSoundNames(const formats::CContainer& level, std::string_view strLevel,
+                        const std::unordered_set<std::uint32_t>& soundIds,
+                        const std::unordered_set<std::uint32_t>& materialIds, SSoundNames& names, std::string& strError)
+{
+    bool bRead = true;
+    for (const formats::SContainerEntry& entry : level.GetEntries())
     {
-        const std::string strFile = PathToUtf8(path.filename());
-        std::string strError;
-        const auto container = OpenLevel(path, strError);
-        if (!container)
+        if (entry.uType != static_cast<std::uint32_t>(formats::EBlockType::VALUE_TABLE))
         {
-            vecWarnings.push_back(std::format("{}: {}", strFile, strError));
             continue;
         }
-        for (const formats::SContainerEntry& entry : container->GetEntries())
+        const auto table = formats::ParseValueTable(level.GetData(entry), strError);
+        if (!table)
         {
-            if (entry.uType != static_cast<std::uint32_t>(formats::EBlockType::VALUE_TABLE))
-            {
-                continue;
-            }
-            const auto table = formats::ParseValueTable(container->GetData(entry), strError);
-            if (!table)
-            {
-                vecWarnings.push_back(std::format("{}: {}", strFile, strError));
-                continue;
-            }
-            AddSoundNames(*table, PathToUtf8(path.stem()), soundIds, materialIds, names);
+            bRead = false;
+            continue;
         }
+        AddSoundNames(*table, strLevel, soundIds, materialIds, names);
     }
-    return names;
+    return bRead;
 }
 
 } // namespace amber::toolkit

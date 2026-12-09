@@ -80,8 +80,8 @@ enum class ESoundColumn
     USES,
 };
 
-// One row per entry, in the order of the directory. pNames, nothing while the
-// levels are still being read, gives names and uses.
+// One row per entry, in the order of the directory. pNames, if given, gives
+// names and uses.
 std::vector<SSoundRow> BuildSoundRows(const SAudioFile& audio, const SSoundNames* pNames);
 
 // "22050 Hz mono 16 bit", with "ADPCM" for compressed sounds.

@@ -3,14 +3,14 @@
  *
  * File:    sound_names_test.cpp
  * Purpose: Tests of finding names of sounds and sound materials, and the uses
- *          of the sounds, in value tables and in the levels of a folder.
+ *          of the sounds, in value tables and in a level.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
 #include "formats/audio.hpp"
+#include "formats/container.hpp"
 #include "formats/value_table.hpp"
-#include "support/temporary_folder.hpp"
 #include "toolkit/sound_names.hpp"
 
 #include <doctest/doctest.h>
@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace formats = amber::formats;
@@ -105,18 +106,19 @@ TEST_CASE("each place that uses a sound is listed once")
     CHECK(names.materials.empty());
 }
 
-TEST_CASE("levels of a folder that cannot be read are reported")
+TEST_CASE("a level whose value table cannot be read is reported")
 {
-    const amber::tests::CTemporaryFolder folder("sound_names");
-    amber::tests::WriteText(folder.Get() / "broken.GRF", "not a level");
-    amber::tests::WriteText(folder.Get() / "notes.txt", "not a level either");
-    std::vector<std::string> vecWarnings;
-    const toolkit::SSoundNames names = toolkit::CollectSoundNames(folder.Get(), {TEAR_ID}, {}, vecWarnings);
-    CHECK(names.sounds.empty());
-    REQUIRE(vecWarnings.size() == 1);
-    CHECK(vecWarnings[0].starts_with("broken.GRF: "));
+    const std::vector<formats::SContainerBlock> vecBlocks = {
+        {1, static_cast<std::uint32_t>(formats::EBlockType::VALUE_TABLE), 10, {1, 2, 3}},
+    };
+    std::string strError;
+    auto data = formats::BuildContainer(vecBlocks, {}, strError);
+    REQUIRE_MESSAGE(data.has_value(), strError);
+    const auto level = formats::CContainer::Parse(std::move(*data), strError);
+    REQUIRE_MESSAGE(level.has_value(), strError);
 
-    vecWarnings.clear();
-    toolkit::CollectSoundNames(folder.Get() / "missing", {TEAR_ID}, {}, vecWarnings);
-    CHECK(vecWarnings.size() == 1);
+    toolkit::SSoundNames names;
+    CHECK_FALSE(toolkit::AddLevelSoundNames(*level, "broken", {TEAR_ID}, {}, names, strError));
+    CHECK_FALSE(strError.empty());
+    CHECK(names.sounds.empty());
 }

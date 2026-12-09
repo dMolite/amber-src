@@ -759,16 +759,7 @@ SEntryDetails DescribeSound(const SAudioFile& audio, std::size_t uIndex, const S
     SEntrySection& section = details.vecSections.emplace_back();
     section.strTitle = "Sound";
     section.vecFields.push_back({"ID", Hex(entry.uSoundId), std::nullopt});
-    std::string strName = "(no name)";
-    if (pNamed != nullptr)
-    {
-        strName = pNamed->strName;
-    }
-    else if (pNames == nullptr)
-    {
-        strName = "(levels are still being read)";
-    }
-    section.vecFields.push_back({"Name", std::move(strName), std::nullopt});
+    section.vecFields.push_back({"Name", pNamed != nullptr ? pNamed->strName : "(no name)", std::nullopt});
     section.vecFields.push_back(Number("Position", uIndex));
     section.vecFields.push_back({"Offset", Hex(entry.uOffset), std::nullopt});
     section.vecFields.push_back(Number("Block size", entry.uLength));

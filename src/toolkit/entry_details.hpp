@@ -143,7 +143,7 @@ SEntryDetails DescribeTexture(const formats::CContainer& container, const SLevel
 // "Sound" with the directory fields of the entry at uIndex of the archive and
 // its format, "Subtitles" with its lines, "Used by" with the properties of the
 // levels that name it and "Sound materials" with the records of the table that
-// play it. pNames is nullptr while the levels are still being read.
+// play it. pNames is nullptr when no level has named sounds yet.
 SEntryDetails DescribeSound(const SAudioFile& audio, std::size_t uIndex, const SSoundNames* pNames);
 
 } // namespace amber::toolkit

@@ -48,10 +48,9 @@ class CSoundsPanel
 {
 public:
     // Shows the sounds of pAudio, nullptr when no archive is open. pNames gives
-    // names and uses, nullptr while the levels are still being read; then
-    // bReadingNames says so above the table. Both must stay valid until the
+    // names and uses, nullptr if there are none. Both must stay valid until the
     // next call. The selection stays if the archive stays.
-    void SetAudio(const toolkit::SAudioFile* pAudio, const toolkit::SSoundNames* pNames, bool bReadingNames);
+    void SetAudio(const toolkit::SAudioFile* pAudio, const toolkit::SSoundNames* pNames);
 
     // Draws the panel as window szName; pOpen is cleared by its close button.
     // A double click, Enter or the Play button plays the selected sound, Space
@@ -72,7 +71,6 @@ private:
     void UpdateVisible();
 
     const toolkit::SAudioFile* m_pAudio = nullptr;
-    bool m_bReadingNames = false;
     std::size_t m_uNamed = 0;
     // All rows, in the order of the table.
     std::vector<toolkit::SSoundRow> m_rows;

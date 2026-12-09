@@ -11,10 +11,10 @@
 
 #pragma once
 
+#include "formats/container.hpp"
 #include "formats/value_table.hpp"
 
 #include <cstdint>
-#include <filesystem>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -58,10 +58,15 @@ void AddSoundNames(const formats::SValueTable& table, std::string_view strLevel,
                    const std::unordered_set<std::uint32_t>& soundIds,
                    const std::unordered_set<std::uint32_t>& materialIds, SSoundNames& names);
 
-// Reads the value tables of all levels (.grf) in the folder, in the order of
-// their names. Levels that cannot be read are reported in vecWarnings.
-SSoundNames CollectSoundNames(const std::filesystem::path& folder, const std::unordered_set<std::uint32_t>& soundIds,
-                              const std::unordered_set<std::uint32_t>& materialIds,
-                              std::vector<std::string>& vecWarnings);
+// Adds the names and uses of source to target. A name that target has stays.
+void MergeSoundNames(SSoundNames& target, const SSoundNames& source);
+
+// Adds the sounds named by the value tables of the level; strLevel names it in
+// the uses. Returns false with the reason in strError if a value table cannot
+// be read; the others are added all the same.
+bool AddLevelSoundNames(const formats::CContainer& level, std::string_view strLevel,
+                        const std::unordered_set<std::uint32_t>& soundIds,
+                        const std::unordered_set<std::uint32_t>& materialIds, SSoundNames& names,
+                        std::string& strError);
 
 } // namespace amber::toolkit

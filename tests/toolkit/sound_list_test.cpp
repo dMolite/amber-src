@@ -171,6 +171,6 @@ TEST_CASE("a sound is described with its subtitles, uses and material pairs")
     CHECK(contact.vecTables[0].vecCells == std::vector<std::string>{"metal soft", "00000009", "0"});
 
     const toolkit::SEntryDetails damaged = toolkit::DescribeSound(audioFile, 2, nullptr);
-    CHECK(FieldValue(damaged, "Name") == "(levels are still being read)");
+    CHECK(FieldValue(damaged, "Name") == "(no name)");
     CHECK(damaged.strError == "sound block has an unknown version");
 }
