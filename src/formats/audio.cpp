@@ -13,6 +13,8 @@
 #include "formats/audio.hpp"
 
 #include "formats/binary_read.hpp"
+#include "formats/crc32.hpp"
+#include "formats/text.hpp"
 
 #include <algorithm>
 #include <array>
@@ -157,6 +159,11 @@ bool ReadLines(std::span<const std::uint8_t> block, std::size_t uPos, std::size_
 }
 
 } // namespace
+
+std::uint32_t SoundNameId(std::string_view strName)
+{
+    return Crc32OfText(ToLower(strName));
+}
 
 std::optional<SAudioArchive> ParseAudioArchive(std::span<const std::uint8_t> data, std::string& strError)
 {

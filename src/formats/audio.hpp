@@ -17,6 +17,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace amber::formats
@@ -99,6 +100,10 @@ struct SSoundMaterialRecord
     float flValue;
     std::array<SSoundSlot, 3> slots;
 };
+
+// The sound ID of a name: CRC32 of the name in lower case. Sound materials
+// are numbered the same way.
+std::uint32_t SoundNameId(std::string_view strName);
 
 // Checks that the directory and the sound blocks lie within the file; the blocks
 // themselves are read by ParseSoundBlock. Returns nothing and a reason in

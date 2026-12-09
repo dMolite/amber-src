@@ -58,11 +58,6 @@ static std::optional<formats::CContainer> OpenSceneLevel(const std::filesystem::
     return level;
 }
 
-static std::uint32_t CrcOf(const std::string& strText)
-{
-    return formats::Crc32({reinterpret_cast<const std::uint8_t*>(strText.data()), strText.size()});
-}
-
 // What the value table says about one placement.
 struct SPlacementInfo
 {
@@ -162,7 +157,7 @@ static int Check(const std::filesystem::path& scnPath)
         {
             continue;
         }
-        const std::uint32_t uCrc = CrcOf(*pName);
+        const std::uint32_t uCrc = formats::Crc32OfText(*pName);
         leafIds.insert(uCrc);
         SPlacementInfo info;
         if (placement.uPropertySet != 0)
@@ -190,7 +185,7 @@ static int Check(const std::filesystem::path& scnPath)
 
     std::map<std::string, std::pair<std::size_t, std::size_t>> counts; // kind -> read, failed
     std::map<std::string, std::string> firstError;
-    const std::uint32_t uPlayer = CrcOf("Player");
+    const std::uint32_t uPlayer = formats::Crc32OfText("Player");
     for (const formats::SSceneBlock& block : scene->vecBlocks)
     {
         const SContainerEntry* pEntry = container->FindById(block.uEntryId);

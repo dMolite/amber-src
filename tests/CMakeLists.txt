@@ -43,6 +43,7 @@ add_executable(amber_tests
   toolkit/level_test.cpp
   toolkit/png_test.cpp
   toolkit/recent_files_test.cpp
+  toolkit/sound_names_test.cpp
   toolkit/texture_list_test.cpp
   viewer/level_test.cpp
   viewer/camera_test.cpp

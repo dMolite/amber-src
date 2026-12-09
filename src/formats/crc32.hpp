@@ -13,12 +13,16 @@
 
 #include <cstdint>
 #include <span>
+#include <string_view>
 
 namespace amber::formats
 {
 
 // Continues a checksum: uStart is the result for the data in front, or 0.
 std::uint32_t Crc32(std::span<const std::uint8_t> data, std::uint32_t uStart = 0);
+
+// The checksum of the bytes of a text, as it stands.
+std::uint32_t Crc32OfText(std::string_view strText);
 
 // The reverse of Crc32: returns the uStart for which Crc32(data, uStart) is
 // uResult.

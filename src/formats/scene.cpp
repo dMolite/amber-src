@@ -106,11 +106,6 @@ std::optional<std::uint32_t> ParseHexNumber(std::string_view strText)
     return uValue;
 }
 
-std::uint32_t Crc32OfText(std::string_view strText)
-{
-    return Crc32({reinterpret_cast<const std::uint8_t*>(strText.data()), strText.size()});
-}
-
 // The slots are those found in the tail of the animals, see scene.md.
 constexpr std::array<SAnimalActionSlot, 23> ANIMAL_ACTION_SLOTS = {{
     {128, "ActNothing ActEat"}, {144, "ActBite"},           {176, "ActRam"},

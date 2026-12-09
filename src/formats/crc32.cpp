@@ -63,6 +63,11 @@ std::uint32_t Crc32(std::span<const std::uint8_t> data, std::uint32_t uStart)
     return ~uValue;
 }
 
+std::uint32_t Crc32OfText(std::string_view strText)
+{
+    return Crc32({reinterpret_cast<const std::uint8_t*>(strText.data()), strText.size()});
+}
+
 std::uint32_t ReverseCrc32(std::span<const std::uint8_t> data, std::uint32_t uResult)
 {
     std::uint32_t uValue = ~uResult;

@@ -133,6 +133,7 @@ add_library(amber_toolkit STATIC
   src/toolkit/level.cpp
   src/toolkit/png.cpp
   src/toolkit/recent_files.cpp
+  src/toolkit/sound_names.cpp
   src/toolkit/texture_list.cpp
   src/toolkit/textures.cpp)
 
