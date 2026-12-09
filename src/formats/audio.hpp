@@ -2,8 +2,8 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    audio.hpp
- * Purpose: Audio archives (.tpa): the directory of the sounds and the header
- *          and subtitles of each sound block.
+ * Purpose: Audio archives (.tpa): the directory of the sounds, the header
+ *          and subtitles of each sound block, and the decoding of its samples.
  * Source:  Format derived from our own analysis, see docs/formats/audio.md
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -89,5 +89,13 @@ std::uint32_t GetFrameCount(const SSoundBlock& sound);
 
 // Length of the sound in seconds.
 double GetSeconds(const SSoundBlock& sound);
+
+// Unpacks the samples of the sound from the archive in data into 16 bit
+// samples, GetFrameCount per channel, the channels interleaved. 8 bit samples
+// are widened. The archive does not store the last 1 to 8 samples of
+// compressed sounds; they repeat the last stored one. Returns nothing and a
+// reason in strError for damaged data.
+std::optional<std::vector<std::int16_t>> DecodeSamples(std::span<const std::uint8_t> data, const SSoundBlock& sound,
+                                                       std::string& strError);
 
 } // namespace amber::formats

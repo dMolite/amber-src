@@ -3,7 +3,7 @@
  *
  * File:    audio_test.cpp
  * Purpose: Tests of reading audio archives and their sound blocks with
- *          synthetic data.
+ *          synthetic data, and of decoding their samples.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+using amber::formats::DecodeSamples;
 using amber::formats::ParseAudioArchive;
 using amber::formats::ParseSoundBlock;
 using amber::formats::SAudioEntry;
@@ -43,6 +44,8 @@ struct SBlockSpec
     std::uint32_t uUnpackedSize = 8;
     // Each line: duration and text.
     std::vector<std::pair<std::uint32_t, std::string>> vecLines;
+    // The stored sound data; filler bytes of uStoredSize if empty.
+    std::vector<std::uint8_t> vecSoundData;
 };
 
 std::vector<std::uint8_t> MakeBlock(const SBlockSpec& spec)
@@ -76,7 +79,15 @@ std::vector<std::uint8_t> MakeBlock(const SBlockSpec& spec)
     vecBlock.push_back(0);
     AppendU32(vecBlock, vecSubtitles.empty() ? 0U : 36U);
     vecBlock.insert(vecBlock.end(), vecSubtitles.begin(), vecSubtitles.end());
-    vecBlock.resize(vecBlock.size() + spec.uStoredSize, 0x11);
+    if (spec.vecSoundData.empty())
+    {
+        vecBlock.resize(vecBlock.size() + spec.uStoredSize, 0x11);
+    }
+    else
+    {
+        SetU32(vecBlock, 16, static_cast<std::uint32_t>(spec.vecSoundData.size()));
+        vecBlock.insert(vecBlock.end(), spec.vecSoundData.begin(), spec.vecSoundData.end());
+    }
     return vecBlock;
 }
 
@@ -130,6 +141,18 @@ std::string BlockError(const SBlockSpec& spec)
     const auto archive = ParseAudioArchive(vecData, strError);
     REQUIRE(archive.has_value());
     return ParseSoundBlock(vecData, archive->vecEntries[0], strError) ? "" : strError;
+}
+
+// Decodes the samples of a block with the spec; the error if that fails.
+std::vector<std::int16_t> Decode(const SBlockSpec& spec, std::string& strError)
+{
+    const auto vecData = MakeArchive({MakeBlock(spec)});
+    strError.clear();
+    const auto archive = ParseAudioArchive(vecData, strError);
+    REQUIRE(archive.has_value());
+    const auto sound = ParseSoundBlock(vecData, archive->vecEntries[0], strError);
+    REQUIRE(sound.has_value());
+    return DecodeSamples(vecData, *sound, strError).value_or(std::vector<std::int16_t>{});
 }
 
 } // namespace
@@ -268,4 +291,82 @@ TEST_CASE("damaged sound blocks are rejected with a reason")
     REQUIRE(archive.has_value());
     CHECK_FALSE(ParseSoundBlock(vecData, archive->vecEntries[0], strError));
     CHECK(strError == "subtitles lie outside the block header");
+}
+
+TEST_CASE("uncompressed samples are read as 16 bit samples")
+{
+    std::string strError;
+    const auto vecWide =
+        Decode({.uStoredSize = 4, .uUnpackedSize = 4, .vecSoundData = {0x34, 0x12, 0x00, 0x80}}, strError);
+    CHECK(strError.empty());
+    CHECK(vecWide == std::vector<std::int16_t>{0x1234, -32768});
+
+    const auto vecNarrow = Decode(
+        {.uBits = 8, .uChannels = 2, .uStoredSize = 4, .uUnpackedSize = 4, .vecSoundData = {0x80, 0x00, 0xFF, 0x81}},
+        strError);
+    CHECK(strError.empty());
+    CHECK(vecNarrow == std::vector<std::int16_t>{0, -32768, 32512, 256});
+}
+
+TEST_CASE("compressed samples are decoded as IMA ADPCM")
+{
+    // Sample 1000 and step index 0, then the codes 0, 7, 8 and 0, low half first.
+    // 6 samples need 5 codes; the last one is not stored and repeats.
+    std::string strError;
+    const auto vecMono =
+        Decode({.uCompression = 0x0404, .uUnpackedSize = 6 * 2, .vecSoundData = {0xE8, 0x03, 0x00, 0x00, 0x70, 0x08}},
+               strError);
+    CHECK(strError.empty());
+    CHECK(vecMono == std::vector<std::int16_t>{1000, 1000, 1011, 1009, 1010, 1010});
+}
+
+TEST_CASE("compressed stereo samples alternate in groups of 4 bytes")
+{
+    // 10 samples per channel need 9 codes each; 8 are stored.
+    const std::vector<std::uint8_t> vecData{
+        0x00, 0x00, 0x00, 0x00, 0x0C, 0xFE, 0x00, 0x00, // left 0, right -500
+        0x07, 0x00, 0x00, 0x00,                         // left: 7, then 0
+        0x0F, 0x00, 0x00, 0x00,                         // right: 15, then 0
+    };
+    std::string strError;
+    const auto vecSamples =
+        Decode({.uCompression = 0x0808, .uChannels = 2, .uUnpackedSize = 10 * 4, .vecSoundData = vecData}, strError);
+    CHECK(strError.empty());
+    REQUIRE(vecSamples.size() == 20);
+    std::vector<std::int16_t> vecLeft;
+    std::vector<std::int16_t> vecRight;
+    for (std::size_t i = 0; i < vecSamples.size(); i += 2)
+    {
+        vecLeft.push_back(vecSamples[i]);
+        vecRight.push_back(vecSamples[i + 1]);
+    }
+    CHECK(vecLeft == std::vector<std::int16_t>{0, 11, 13, 14, 15, 16, 17, 18, 19, 19});
+    CHECK(vecRight == std::vector<std::int16_t>{-500, -511, -509, -508, -507, -506, -505, -504, -503, -503});
+}
+
+TEST_CASE("each compressed data block starts from its own state")
+{
+    // A full data block holding 5 throughout, then one of 3 samples at -7.
+    std::vector<std::uint8_t> vecData(1028, 0);
+    vecData[0] = 5;
+    vecData.insert(vecData.end(), {0xF9, 0xFF, 88, 0});
+    std::string strError;
+    const auto vecSamples =
+        Decode({.uCompression = 0x0404, .uUnpackedSize = (2049 + 3) * 2, .vecSoundData = vecData}, strError);
+    CHECK(strError.empty());
+    REQUIRE(vecSamples.size() == 2052);
+    CHECK(vecSamples[0] == 5);
+    CHECK(vecSamples[2048] == 5);
+    CHECK(vecSamples[2049] == -7);
+    CHECK(vecSamples[2051] == -7);
+}
+
+TEST_CASE("damaged compressed data is rejected with a reason")
+{
+    std::string strError;
+    CHECK(Decode({.uCompression = 0x0404, .uUnpackedSize = 6 * 2, .vecSoundData = {0, 0, 0, 0, 0}}, strError).empty());
+    CHECK(strError == "compressed sound data does not match its unpacked size");
+    CHECK(Decode({.uCompression = 0x0404, .uUnpackedSize = 6 * 2, .vecSoundData = {0, 0, 89, 0, 0, 0}}, strError)
+              .empty());
+    CHECK(strError == "compressed sound data has an unknown step index");
 }

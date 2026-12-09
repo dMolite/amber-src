@@ -2,7 +2,8 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    audio.cpp
- * Purpose: Parsing and validation of audio archives and their sound blocks.
+ * Purpose: Parsing and validation of audio archives and their sound blocks,
+ *          and decoding of PCM and IMA ADPCM samples.
  * Source:  Format derived from our own analysis, see docs/formats/audio.md
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -12,6 +13,8 @@
 
 #include "formats/binary_read.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 
 namespace amber::formats
@@ -35,6 +38,85 @@ constexpr std::uint32_t ADPCM_STEREO = 0x0808;
 constexpr std::size_t SUBTITLE_FRAME = 12;
 // The first two values of the subtitles stand before what their size counts.
 constexpr std::size_t SUBTITLE_SIZE_EXCLUDED = 4;
+
+// Compressed data blocks: per channel a state of 4 bytes and 1024 bytes of codes.
+constexpr std::size_t ADPCM_STATE_SIZE = 4;
+constexpr std::size_t ADPCM_BLOCK_SIZE = 1028;
+// The sample of the state and one per code.
+constexpr std::uint32_t ADPCM_BLOCK_FRAMES = 2049;
+// Codes of one channel stand in groups of 4 bytes, alternating with the other.
+constexpr std::size_t ADPCM_GROUP_SIZE = 4;
+constexpr std::int32_t MAX_STEP_INDEX = 88;
+
+constexpr std::array<std::int32_t, 8> ADPCM_INDEX_TABLE{-1, -1, -1, -1, 2, 4, 6, 8};
+constexpr std::array<std::int32_t, 89> ADPCM_STEP_TABLE{
+    7,    8,     9,     10,    11,    12,    13,    14,    16,    17,    19,    21,    23,    25,   28,
+    31,   34,    37,    41,    45,    50,    55,    60,    66,    73,    80,    88,    97,    107,  118,
+    130,  143,   157,   173,   190,   209,   230,   253,   279,   307,   337,   371,   408,   449,  494,
+    544,  598,   658,   724,   796,   876,   963,   1060,  1166,  1282,  1411,  1552,  1707,  1878, 2066,
+    2272, 2499,  2749,  3024,  3327,  3660,  4026,  4428,  4871,  5358,  5894,  6484,  7132,  7845, 8630,
+    9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767};
+
+// Bytes of a compressed data block that stands for uFrames samples per channel;
+// the codes of the last 1 or 2 samples (two channels: up to 8) are not stored.
+std::size_t AdpcmBlockSize(std::uint32_t uFrames, std::uint32_t uChannels)
+{
+    const std::size_t uCodes = uFrames < 2 ? 0 : uFrames - 2;
+    if (uChannels == 1)
+    {
+        return ADPCM_STATE_SIZE + std::min<std::size_t>(uCodes / 2, ADPCM_BLOCK_SIZE - ADPCM_STATE_SIZE);
+    }
+    return std::min((ADPCM_STATE_SIZE * uChannels) + (8 * (uCodes / 8)), ADPCM_BLOCK_SIZE * uChannels);
+}
+
+// Decodes one data block into the frames from uFirstFrame on.
+bool DecodeAdpcmBlock(std::span<const std::uint8_t> block, std::uint32_t uChannels, std::uint32_t uFrames,
+                      std::size_t uFirstFrame, std::vector<std::int16_t>& vecSamples)
+{
+    const std::size_t uStatesSize = ADPCM_STATE_SIZE * uChannels;
+    const std::size_t uStoredCodes = 2 * ((block.size() - uStatesSize) / uChannels);
+    for (std::uint32_t c = 0; c < uChannels; ++c)
+    {
+        const std::size_t uState = ADPCM_STATE_SIZE * c;
+        std::int32_t nSample = static_cast<std::int16_t>(block[uState] | (block[uState + 1] << 8U));
+        std::int32_t nIndex = block[uState + 2];
+        if (nIndex > MAX_STEP_INDEX)
+        {
+            return false;
+        }
+        std::size_t uOut = (uFirstFrame * uChannels) + c;
+        vecSamples[uOut] = static_cast<std::int16_t>(nSample);
+        for (std::size_t n = 0; n + 1 < uFrames; ++n)
+        {
+            uOut += uChannels;
+            if (n < uStoredCodes)
+            {
+                const std::size_t uByte = n / 2;
+                const std::size_t uPos = uStatesSize + ((uByte / ADPCM_GROUP_SIZE) * ADPCM_GROUP_SIZE * uChannels) +
+                                         (ADPCM_GROUP_SIZE * c) + (uByte % ADPCM_GROUP_SIZE);
+                const std::uint32_t uCode = (n % 2 == 0) ? (block[uPos] & 0x0FU) : (block[uPos] >> 4U);
+                const std::int32_t nStep = ADPCM_STEP_TABLE[static_cast<std::size_t>(nIndex)];
+                std::int32_t nDifference = nStep >> 3;
+                if ((uCode & 4U) != 0)
+                {
+                    nDifference += nStep;
+                }
+                if ((uCode & 2U) != 0)
+                {
+                    nDifference += nStep >> 1;
+                }
+                if ((uCode & 1U) != 0)
+                {
+                    nDifference += nStep >> 2;
+                }
+                nSample = std::clamp((uCode & 8U) != 0 ? nSample - nDifference : nSample + nDifference, -32768, 32767);
+                nIndex = std::clamp(nIndex + ADPCM_INDEX_TABLE[uCode & 7U], 0, MAX_STEP_INDEX);
+            }
+            vecSamples[uOut] = static_cast<std::int16_t>(nSample);
+        }
+    }
+    return true;
+}
 
 // Reads the lines from uPos up to uEnd, which must be reached exactly.
 bool ReadLines(std::span<const std::uint8_t> block, std::size_t uPos, std::size_t uEnd, std::uint32_t uCount,
@@ -209,6 +291,58 @@ std::uint32_t GetFrameCount(const SSoundBlock& sound)
 double GetSeconds(const SSoundBlock& sound)
 {
     return static_cast<double>(GetFrameCount(sound)) / static_cast<double>(sound.uSampleRate);
+}
+
+std::optional<std::vector<std::int16_t>> DecodeSamples(std::span<const std::uint8_t> data, const SSoundBlock& sound,
+                                                       std::string& strError)
+{
+    const auto Fail = [&strError](const char* szReason)
+    {
+        strError = szReason;
+        return std::nullopt;
+    };
+
+    if (std::uint64_t{sound.uDataOffset} + sound.uDataSize > data.size())
+    {
+        return Fail("sound data lies outside the archive");
+    }
+    const std::span<const std::uint8_t> stored = data.subspan(sound.uDataOffset, sound.uDataSize);
+    const std::uint32_t uFrames = GetFrameCount(sound);
+    std::vector<std::int16_t> vecSamples(std::size_t{uFrames} * sound.uChannels);
+
+    if (!sound.bCompressed)
+    {
+        for (std::size_t i = 0; i < vecSamples.size(); ++i)
+        {
+            // 8 bit samples are unsigned, 16 bit ones signed.
+            vecSamples[i] = sound.uBitsPerSample == 8
+                                ? static_cast<std::int16_t>((stored[i] - 128) * 256)
+                                : static_cast<std::int16_t>(stored[2 * i] | (stored[(2 * i) + 1] << 8U));
+        }
+        return vecSamples;
+    }
+
+    // All data blocks but the last are full.
+    const std::uint32_t uBlocks = (uFrames + ADPCM_BLOCK_FRAMES - 1) / ADPCM_BLOCK_FRAMES;
+    const std::size_t uFullSize = ADPCM_BLOCK_SIZE * sound.uChannels;
+    const std::uint32_t uLastFrames = uFrames - ((uBlocks - 1) * ADPCM_BLOCK_FRAMES);
+    if (uBlocks == 0
+            ? !stored.empty()
+            : (std::size_t{uBlocks - 1} * uFullSize) + AdpcmBlockSize(uLastFrames, sound.uChannels) != stored.size())
+    {
+        return Fail("compressed sound data does not match its unpacked size");
+    }
+    for (std::uint32_t b = 0; b < uBlocks; ++b)
+    {
+        const std::size_t uStart = b * uFullSize;
+        const std::span<const std::uint8_t> block = stored.subspan(uStart, std::min(uFullSize, stored.size() - uStart));
+        const std::uint32_t uBlockFrames = b + 1 < uBlocks ? ADPCM_BLOCK_FRAMES : uLastFrames;
+        if (!DecodeAdpcmBlock(block, sound.uChannels, uBlockFrames, std::size_t{b} * ADPCM_BLOCK_FRAMES, vecSamples))
+        {
+            return Fail("compressed sound data has an unknown step index");
+        }
+    }
+    return vecSamples;
 }
 
 } // namespace amber::formats
