@@ -20,6 +20,30 @@
 namespace amber::explorer
 {
 
+// What plays, for the bar above the table.
+struct SSoundPlayback
+{
+    // Position in the directory of the sound that plays, nothing if none does.
+    std::optional<std::size_t> sound;
+    double dPosition = 0.0;
+    double dLength = 0.0;
+    // False if the audio device cannot be used.
+    bool bAvailable = true;
+};
+
+// What the user asked for in the Sounds panel in this frame.
+struct SSoundsRequest
+{
+    // Clicked a sound, also the selected one.
+    bool bClicked = false;
+    // Play the selected sound, from its start.
+    bool bPlay = false;
+    bool bStop = false;
+    // Seconds from the start to go on from, clicked or dragged in the bar. With
+    // nothing playing, bPlay comes with it.
+    std::optional<double> seek;
+};
+
 class CSoundsPanel
 {
 public:
@@ -30,8 +54,9 @@ public:
     void SetAudio(const toolkit::SAudioFile* pAudio, const toolkit::SSoundNames* pNames, bool bReadingNames);
 
     // Draws the panel as window szName; pOpen is cleared by its close button.
-    // Returns true when the user clicked a sound, also the selected one.
-    bool Draw(const char* szName, bool* pOpen);
+    // A double click, Enter or the Play button plays the selected sound, Space
+    // plays or stops it.
+    SSoundsRequest Draw(const char* szName, bool* pOpen, const SSoundPlayback& playback);
 
     // Position of the selected sound in the directory of the archive.
     std::optional<std::size_t> GetSelected() const
@@ -40,7 +65,8 @@ public:
     }
 
 private:
-    void DrawTable(bool& bClicked);
+    void DrawPlayer(const SSoundPlayback& playback, SSoundsRequest& request);
+    void DrawTable(SSoundsRequest& request);
     void SortIfNeeded();
     void SortRows();
     void UpdateVisible();
@@ -57,6 +83,9 @@ private:
     bool m_bSortAscending = true;
     char m_szSearch[128] = {};
     bool m_bFilterDirty = false;
+    // Where the mouse dragged the position to last, so that holding it still
+    // does not start the sound there again every frame.
+    float m_flLastSeekX = -1.0F;
 };
 
 } // namespace amber::explorer

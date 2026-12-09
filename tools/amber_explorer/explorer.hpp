@@ -17,6 +17,7 @@
 #include "layout.hpp"
 #include "log_panel.hpp"
 #include "model_panel.hpp"
+#include "platform/sound_player.hpp"
 #include "platform/window.hpp"
 #include "properties_panel.hpp"
 #include "render/texture.hpp"
@@ -94,6 +95,11 @@ private:
     // Takes the names once the background reading has finished.
     void PollSoundNames();
     void CloseAudio();
+    // Decodes and plays the sound selected in the Sounds panel.
+    void PlaySelectedSound();
+    void StopSound();
+    // What plays, for the panels; ends the playback that has finished.
+    SSoundPlayback UpdatePlayback();
     void LoadTextures(const std::string& strPath);
     // Takes the names of the textures from the materials of another level.
     void UseNamesFrom(const std::string& strPath);
@@ -125,6 +131,7 @@ private:
     // The picture on the Start panel; empty if it could not be loaded.
     CTexture m_startPicture;
     bool m_bSdlStarted = false;
+    bool m_bAudioStarted = false;
     bool m_bImGuiStarted = false;
     bool m_bRunning = false;
     SPanelVisibility m_panels;
@@ -172,6 +179,9 @@ private:
         std::vector<std::string> vecWarnings;
         double dMilliseconds = 0.0;
     };
+    CSoundPlayer m_soundPlayer;
+    // Position in the directory of the sound that plays.
+    std::optional<std::size_t> m_playingSound;
     // Valid while the levels are being read.
     std::future<SSoundNameResult> m_soundNamesReading;
     // The names of the sounds of m_audio, once read.

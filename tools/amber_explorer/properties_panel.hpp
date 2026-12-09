@@ -70,14 +70,15 @@ public:
     void SetAudio(const toolkit::SAudioFile* pAudio, const toolkit::SSoundNames* pNames);
 
     // Draws the panel as window szName for subject. pImage is the decoded
-    // texture if subject is one and it is at hand.
+    // texture if subject is one and it is at hand. activeLine is the subtitle
+    // line of the sound to mark while it plays.
     SPropertiesLink Draw(const char* szName, bool* pOpen, const SPropertiesSubject& subject,
-                         const formats::SImage* pImage);
+                         const formats::SImage* pImage, std::optional<std::size_t> activeLine = std::nullopt);
 
 private:
     // Reads the details again if the subject or the image changed.
     void UpdateDetails(const SPropertiesSubject& subject, const formats::SImage* pImage);
-    SPropertiesLink DrawDetails();
+    SPropertiesLink DrawDetails(std::optional<std::size_t> activeLine);
 
     const formats::CContainer* m_pContainer = nullptr;
     const toolkit::SLevelTextures* m_pTextures = nullptr;

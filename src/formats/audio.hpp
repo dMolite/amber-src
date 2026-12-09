@@ -13,6 +13,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -125,6 +126,15 @@ std::uint32_t GetFrameCount(const SSoundBlock& sound);
 
 // Length of the sound in seconds.
 double GetSeconds(const SSoundBlock& sound);
+
+// Seconds of one unit of SSubtitleLine::uDuration. Measured between 0.21 and
+// 0.22 s; interpretation, see docs/formats/audio.md.
+inline constexpr double SUBTITLE_SECONDS_PER_UNIT = 0.21;
+
+// The subtitle line shown dSeconds after the start of the sound: the last one
+// that starts before. The last line stays to the end. Nothing for a sound
+// without subtitles.
+std::optional<std::size_t> FindSubtitleLine(const SSoundBlock& sound, double dSeconds);
 
 // Unpacks the samples of the sound from the archive in data into 16 bit
 // samples, GetFrameCount per channel, the channels interleaved. 8 bit samples

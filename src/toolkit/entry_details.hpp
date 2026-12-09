@@ -47,6 +47,9 @@ struct SEntryField
     // Set for the number of items of a list: the position of its table in
     // SEntryDetails::vecTables, which the explorer opens below the field.
     std::optional<std::size_t> table;
+    // Set for a subtitle line of a sound: its position, so that the explorer can
+    // mark the line while the sound plays.
+    std::optional<std::size_t> subtitleLine;
 };
 
 struct SEntrySection

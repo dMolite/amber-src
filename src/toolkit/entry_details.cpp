@@ -796,8 +796,10 @@ SEntryDetails DescribeSound(const SAudioFile& audio, std::size_t uIndex, const S
         for (std::size_t uLine = 0; uLine < sound->vecLines.size(); ++uLine)
         {
             const formats::SSubtitleLine& line = sound->vecLines[uLine];
-            subtitles.vecFields.push_back(
-                {std::format("Line {}", uLine + 1), formats::Windows1252ToUtf8(line.strText), std::nullopt});
+            SEntryField field{std::format("Line {}", uLine + 1), formats::Windows1252ToUtf8(line.strText),
+                              std::nullopt};
+            field.subtitleLine = uLine;
+            subtitles.vecFields.push_back(std::move(field));
         }
         std::string strDurations;
         for (const formats::SSubtitleLine& line : sound->vecLines)

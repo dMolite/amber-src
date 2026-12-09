@@ -139,9 +139,9 @@ void CSoundsPanel::SetAudio(const toolkit::SAudioFile* pAudio, const toolkit::SS
     m_bFilterDirty = true;
 }
 
-bool CSoundsPanel::Draw(const char* szName, bool* pOpen)
+SSoundsRequest CSoundsPanel::Draw(const char* szName, bool* pOpen, const SSoundPlayback& playback)
 {
-    bool bClicked = false;
+    SSoundsRequest request;
     if (ImGui::Begin(szName, pOpen))
     {
         if (m_pAudio == nullptr)
@@ -181,11 +181,86 @@ bool CSoundsPanel::Draw(const char* szName, bool* pOpen)
             }
             ImGui::EndDisabled();
             ImGui::SetItemTooltip("Clear the search");
-            DrawTable(bClicked);
+            DrawPlayer(playback, request);
+            DrawTable(request);
+            // Space starts and stops wherever the keyboard is in the panel,
+            // but not while the search takes the keys.
+            if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput &&
+                ImGui::IsKeyPressed(ImGuiKey_Space, false))
+            {
+                (playback.sound ? request.bStop : request.bPlay) = true;
+            }
         }
     }
     ImGui::End();
-    return bClicked;
+    if (request.bPlay && (!m_selected || !playback.bAvailable))
+    {
+        request.bPlay = false;
+    }
+    return request;
+}
+
+// Play or Stop, and how far the sound has come. A click or drag in the bar
+// moves there.
+void CSoundsPanel::DrawPlayer(const SSoundPlayback& playback, SSoundsRequest& request)
+{
+    const float flButtonWidth = ImGui::CalcTextSize("Stop").x + (ImGui::GetStyle().FramePadding.x * 2.0F);
+    if (playback.sound)
+    {
+        request.bStop |= ImGui::Button("Stop", ImVec2(flButtonWidth, 0.0F));
+        ImGui::SetItemTooltip("Stop the sound (Space)");
+    }
+    else
+    {
+        const bool bPlayable = m_selected && m_pAudio->vecSounds[*m_selected].has_value() && playback.bAvailable;
+        ImGui::BeginDisabled(!bPlayable);
+        request.bPlay |= ImGui::Button("Play", ImVec2(flButtonWidth, 0.0F));
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip(playback.bAvailable ? "Play the selected sound (Space, Enter or double click)"
+                                                  : "No audio device");
+    }
+    ImGui::SameLine();
+    // Without playback the bar stands for the selected sound, from its start.
+    double dLength = playback.dLength;
+    if (!playback.sound)
+    {
+        const bool bSelectedReadable = m_selected && m_pAudio->vecSounds[*m_selected].has_value();
+        dLength = bSelectedReadable ? formats::GetSeconds(*m_pAudio->vecSounds[*m_selected]) : 0.0;
+    }
+    const double dPosition = playback.sound ? playback.dPosition : 0.0;
+    const float flFraction = dLength > 0.0 ? static_cast<float>(std::min(dPosition / dLength, 1.0)) : 0.0F;
+    char szProgress[64] = "";
+    if (playback.sound)
+    {
+        std::snprintf(szProgress, sizeof(szProgress), "%.2f / %.2f s", dPosition, dLength);
+    }
+    const ImVec2 barStart = ImGui::GetCursorScreenPos();
+    ImGui::ProgressBar(flFraction, ImVec2(-1.0F, 0.0F), szProgress);
+    const ImVec2 barSize = ImGui::GetItemRectSize();
+    if (dLength <= 0.0 || !playback.bAvailable || barSize.x <= 0.0F)
+    {
+        return;
+    }
+    // A button over the bar takes the clicks.
+    ImGui::SetCursorScreenPos(barStart);
+    ImGui::InvisibleButton("seek", barSize);
+    const float flMouseX = std::clamp(ImGui::GetIO().MousePos.x - barStart.x, 0.0F, barSize.x);
+    const double dMouseSeconds = dLength * static_cast<double>(flMouseX / barSize.x);
+    if (ImGui::IsItemHovered())
+    {
+        ImGui::SetTooltip("Go to %.2f s", dMouseSeconds);
+    }
+    if (!ImGui::IsItemActive())
+    {
+        m_flLastSeekX = -1.0F;
+        return;
+    }
+    if (flMouseX != m_flLastSeekX)
+    {
+        m_flLastSeekX = flMouseX;
+        request.seek = dMouseSeconds;
+        request.bPlay |= !playback.sound;
+    }
 }
 
 void CSoundsPanel::UpdateVisible()
@@ -227,7 +302,7 @@ void CSoundsPanel::SortRows()
     m_bFilterDirty = true;
 }
 
-void CSoundsPanel::DrawTable(bool& bClicked)
+void CSoundsPanel::DrawTable(SSoundsRequest& request)
 {
     constexpr ImGuiTableFlags TABLE_FLAGS = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg |
                                             ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable |
@@ -291,14 +366,21 @@ void CSoundsPanel::DrawTable(bool& bClicked)
                 std::snprintf(szId, sizeof(szId), "%08X", row.uId);
                 const bool bSelected = m_selected == row.uIndex;
                 if (ImGui::Selectable(szId, bSelected,
-                                      ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_SelectOnNav))
+                                      ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_SelectOnNav |
+                                          ImGuiSelectableFlags_AllowDoubleClick))
                 {
-                    bClicked = true;
+                    request.bClicked = true;
                     if (!bSelected)
                     {
                         m_selected = row.uIndex;
                         LogSelection(row);
                     }
+                    request.bPlay |= ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+                }
+                if (bSelected && ImGui::IsItemFocused() &&
+                    (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)))
+                {
+                    request.bPlay = true;
                 }
             }
             ImGui::PopID();

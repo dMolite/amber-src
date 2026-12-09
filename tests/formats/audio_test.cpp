@@ -382,3 +382,16 @@ TEST_CASE("damaged sound material records are rejected with a reason")
     CHECK(ErrorWith(uTable + 20, 102) == "sound material record names a sound which is not in the archive");
     CHECK(ErrorWith(uTable + 24, 100) == "unused slot of a sound material record names a sound");
 }
+
+TEST_CASE("the subtitle line of a moment follows the durations of the lines")
+{
+    amber::formats::SSoundBlock sound{};
+    CHECK_FALSE(amber::formats::FindSubtitleLine(sound, 1.0));
+    // Lines of 10 and 20 units start at 0 and 2.1 s, the third at 6.3 s.
+    sound.vecLines = {{10, "One"}, {20, "Two"}, {5, "Three"}};
+    CHECK(amber::formats::FindSubtitleLine(sound, 0.0) == 0U);
+    CHECK(amber::formats::FindSubtitleLine(sound, 2.0) == 0U);
+    CHECK(amber::formats::FindSubtitleLine(sound, 2.2) == 1U);
+    CHECK(amber::formats::FindSubtitleLine(sound, 6.4) == 2U);
+    CHECK(amber::formats::FindSubtitleLine(sound, 100.0) == 2U);
+}

@@ -69,8 +69,16 @@ bool DrawLabel(const toolkit::SEntryField& field, bool bList)
 }
 
 // The value as text, as a link to an entry or texture, or with a color swatch.
-void DrawValue(const toolkit::SEntryField& field, SPropertiesLink& link)
+// The subtitle line that is spoken right now stands out.
+void DrawValue(const toolkit::SEntryField& field, SPropertiesLink& link, std::optional<std::size_t> activeLine)
 {
+    if (field.subtitleLine && field.subtitleLine == activeLine)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, palette::AMBER);
+        ImGui::TextWrapped("%s", field.strValue.c_str());
+        ImGui::PopStyleColor();
+        return;
+    }
     if (field.target || field.texture)
     {
         ImGui::PushStyleColor(ImGuiCol_TextLink, palette::AMBER);
@@ -200,7 +208,7 @@ void CPropertiesPanel::SetAudio(const toolkit::SAudioFile* pAudio, const toolkit
 }
 
 SPropertiesLink CPropertiesPanel::Draw(const char* szName, bool* pOpen, const SPropertiesSubject& subject,
-                                       const formats::SImage* pImage)
+                                       const formats::SImage* pImage, std::optional<std::size_t> activeLine)
 {
     SPropertiesLink link;
     if (ImGui::Begin(szName, pOpen))
@@ -222,7 +230,7 @@ SPropertiesLink CPropertiesPanel::Draw(const char* szName, bool* pOpen, const SP
         else
         {
             UpdateDetails(subject, pImage);
-            link = DrawDetails();
+            link = DrawDetails(activeLine);
         }
     }
     ImGui::End();
@@ -263,7 +271,7 @@ void CPropertiesPanel::UpdateDetails(const SPropertiesSubject& subject, const fo
 
 // One table per section: the label muted, the value as text or as a link. The
 // label of a field that counts a list opens the list below it.
-SPropertiesLink CPropertiesPanel::DrawDetails()
+SPropertiesLink CPropertiesPanel::DrawDetails(std::optional<std::size_t> activeLine)
 {
     SPropertiesLink link;
     int iSection = 0;
@@ -285,7 +293,7 @@ SPropertiesLink CPropertiesPanel::DrawDetails()
                 ImGui::TableNextColumn();
                 bListOpen = DrawLabel(field, pList != nullptr);
                 ImGui::TableNextColumn();
-                DrawValue(field, link);
+                DrawValue(field, link, activeLine);
             }
             ImGui::PopID();
             if (!bListOpen)

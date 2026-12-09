@@ -11,6 +11,7 @@
 
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
+#include "formats/audio.hpp"
 #include "formats/text.hpp"
 #include "menu.hpp"
 #include "render/gl/gl_loader.hpp"
@@ -137,6 +138,12 @@ bool CExplorer::Initialize()
         return false;
     }
     m_bSdlStarted = true;
+    // Without sound the explorer still works; only the sounds stay silent.
+    m_bAudioStarted = SDL_InitSubSystem(SDL_INIT_AUDIO);
+    if (!m_bAudioStarted)
+    {
+        LogWarning("No sound: {}", SDL_GetError());
+    }
     if (!m_window.Create(m_config))
     {
         return false;
@@ -200,6 +207,9 @@ void CExplorer::Shutdown()
     m_startPicture.Reset();
     m_texturePanel.Reset();
     m_modelPanel.Reset();
+    // Before SDL_Quit; without a log line, as nothing may throw here.
+    m_soundPlayer.Stop();
+    m_playingSound.reset();
     if (m_bImGuiStarted)
     {
         // The backends report whether they were started, so this is safe after a
@@ -282,6 +292,8 @@ void CExplorer::DrawFrame()
 
 void CExplorer::DrawPanels()
 {
+    // Every frame, so that a sound that has finished ends with the panel closed.
+    const SSoundPlayback playback = UpdatePlayback();
     if (m_panels.bEntries && m_entriesPanel.Draw(panel::ENTRIES, &m_panels.bEntries))
     {
         SelectEntryForProperties();
@@ -303,9 +315,28 @@ void CExplorer::DrawPanels()
             m_bFocusSounds = false;
         }
         DockNextBeside(panel::ENTRIES);
-        if (m_soundsPanel.Draw(panel::SOUNDS, &m_panels.bSounds))
+        const SSoundsRequest request = m_soundsPanel.Draw(panel::SOUNDS, &m_panels.bSounds, playback);
+        if (request.bClicked)
+        {
+            // Another sound ends the one that plays.
+            if (m_playingSound && m_playingSound != m_soundsPanel.GetSelected())
+            {
+                StopSound();
+            }
+            SelectSoundForProperties();
+        }
+        if (request.bStop)
+        {
+            StopSound();
+        }
+        if (request.bPlay)
         {
             SelectSoundForProperties();
+            PlaySelectedSound();
+        }
+        if (request.seek && m_playingSound)
+        {
+            m_soundPlayer.Seek(*request.seek);
         }
     }
     if (m_panels.bStart)
@@ -378,9 +409,15 @@ void CExplorer::DrawPanels()
     m_bHexShown = m_panels.bHex;
     if (m_panels.bProperties)
     {
+        // The line spoken now, if the sound shown plays.
+        std::optional<std::size_t> activeLine;
+        if (m_subject.eKind == SPropertiesSubject::EKind::SOUND && m_playingSound == m_subject.uIndex)
+        {
+            activeLine = formats::FindSubtitleLine(*m_audio->vecSounds[m_subject.uIndex], m_soundPlayer.GetPosition());
+        }
         const SPropertiesLink link = m_propertiesPanel.Draw(
             panel::PROPERTIES, &m_panels.bProperties, m_subject,
-            m_subject.eKind == SPropertiesSubject::EKind::TEXTURE ? m_texturePanel.GetImage() : nullptr);
+            m_subject.eKind == SPropertiesSubject::EKind::TEXTURE ? m_texturePanel.GetImage() : nullptr, activeLine);
         if (link.entry && m_entriesPanel.SelectById(*link.entry))
         {
             SelectEntryForProperties();
@@ -714,6 +751,7 @@ void CExplorer::CloseAudio()
         m_soundNamesReading = {};
     }
     LogInfo("Closed '{}'", m_strAudioPath);
+    StopSound();
     m_soundsPanel.SetAudio(nullptr, nullptr, false);
     m_propertiesPanel.SetAudio(nullptr, nullptr);
     if (m_subject.eKind == SPropertiesSubject::EKind::SOUND)
@@ -723,6 +761,58 @@ void CExplorer::CloseAudio()
     m_soundNames.reset();
     m_audio.reset();
     m_strAudioPath.clear();
+}
+
+void CExplorer::PlaySelectedSound()
+{
+    const std::optional<std::size_t> selected = m_soundsPanel.GetSelected();
+    if (!m_audio || !selected || !m_audio->vecSounds[*selected] || !m_bAudioStarted)
+    {
+        return;
+    }
+    const formats::SSoundBlock& sound = *m_audio->vecSounds[*selected];
+    std::string strError;
+    const CStopwatch decodeTime;
+    const auto samples = formats::DecodeSamples(m_audio->vecData, sound, strError);
+    if (!samples)
+    {
+        LogError("Cannot decode sound {:08X}: {}", m_audio->archive.vecEntries[*selected].uSoundId, strError);
+        return;
+    }
+    const double dDecodeMilliseconds = decodeTime.GetMilliseconds();
+    if (!m_soundPlayer.Play(*samples, sound.uSampleRate, sound.uChannels))
+    {
+        m_playingSound.reset();
+        return;
+    }
+    m_playingSound = selected;
+    LogDebug("Playing sound {:08X}, {:.2f} s, decoded in {:.1f} ms", m_audio->archive.vecEntries[*selected].uSoundId,
+             m_soundPlayer.GetLength(), dDecodeMilliseconds);
+}
+
+void CExplorer::StopSound()
+{
+    if (m_playingSound)
+    {
+        LogDebug("Stopped sound at {:.2f} s", m_soundPlayer.GetPosition());
+    }
+    m_soundPlayer.Stop();
+    m_playingSound.reset();
+}
+
+SSoundPlayback CExplorer::UpdatePlayback()
+{
+    if (m_playingSound && !m_soundPlayer.IsPlaying())
+    {
+        m_soundPlayer.Stop();
+        m_playingSound.reset();
+    }
+    SSoundPlayback playback;
+    playback.sound = m_playingSound;
+    playback.dPosition = m_soundPlayer.GetPosition();
+    playback.dLength = m_soundPlayer.GetLength();
+    playback.bAvailable = m_bAudioStarted;
+    return playback;
 }
 
 void CExplorer::OpenLevel(const std::string& strPath)

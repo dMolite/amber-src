@@ -369,6 +369,26 @@ double GetSeconds(const SSoundBlock& sound)
     return static_cast<double>(GetFrameCount(sound)) / static_cast<double>(sound.uSampleRate);
 }
 
+std::optional<std::size_t> FindSubtitleLine(const SSoundBlock& sound, double dSeconds)
+{
+    if (sound.vecLines.empty())
+    {
+        return std::nullopt;
+    }
+    std::size_t uLine = 0;
+    double dNextStart = 0.0;
+    for (std::size_t i = 0; i + 1 < sound.vecLines.size(); ++i)
+    {
+        dNextStart += sound.vecLines[i].uDuration * SUBTITLE_SECONDS_PER_UNIT;
+        if (dSeconds < dNextStart)
+        {
+            break;
+        }
+        uLine = i + 1;
+    }
+    return uLine;
+}
+
 std::optional<std::vector<std::int16_t>> DecodeSamples(std::span<const std::uint8_t> data, const SSoundBlock& sound,
                                                        std::string& strError)
 {
