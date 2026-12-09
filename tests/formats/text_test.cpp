@@ -59,3 +59,13 @@ TEST_CASE("ContainsIgnoringCase finds a part like ToLower")
     CHECK_FALSE(ContainsIgnoringCase("SMayanHead-00", "tree"));
     CHECK_FALSE(ContainsIgnoringCase("", "a"));
 }
+
+TEST_CASE("Windows1252ToUtf8 converts the code page of the game files")
+{
+    using amber::formats::Windows1252ToUtf8;
+    CHECK(Windows1252ToUtf8("Watch the corners") == "Watch the corners");
+    // An apostrophe and a dash of the code page, and a letter of Latin-1.
+    CHECK(Windows1252ToUtf8("It\x92s \x96 gr\xFCn") == "It\xE2\x80\x99s \xE2\x80\x93 gr\xC3\xBCn");
+    // Unused in the code page: the byte becomes the code point of the same value.
+    CHECK(Windows1252ToUtf8("\x81") == "\xC2\x81");
+}

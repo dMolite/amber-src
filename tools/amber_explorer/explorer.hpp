@@ -20,16 +20,21 @@
 #include "platform/window.hpp"
 #include "properties_panel.hpp"
 #include "render/texture.hpp"
+#include "sounds_panel.hpp"
 #include "texture_panel.hpp"
 #include "textures_panel.hpp"
 #include "toolkit/recent_files.hpp"
+#include "toolkit/sound_list.hpp"
+#include "toolkit/sound_names.hpp"
 #include "toolkit/textures.hpp"
 
 #include <cstdint>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace amber::explorer
 {
@@ -80,7 +85,15 @@ private:
     static void OnFileChosen(void* pUserData, const char* const* pFiles, int iFilter);
     void OpenChosenFile();
 
+    // Opens a level, or an audio archive by its ending (.tpa).
+    void OpenFile(const std::string& strPath);
     void OpenLevel(const std::string& strPath);
+    // Opens the archive beside the level and reads the levels of its folder in
+    // the background for the names of the sounds.
+    void OpenAudio(const std::string& strPath);
+    // Takes the names once the background reading has finished.
+    void PollSoundNames();
+    void CloseAudio();
     void LoadTextures(const std::string& strPath);
     // Takes the names of the textures from the materials of another level.
     void UseNamesFrom(const std::string& strPath);
@@ -101,6 +114,7 @@ private:
     // Make the selected entry or texture the subject of the Properties panel.
     void SelectEntryForProperties();
     void SelectTextureForProperties();
+    void SelectSoundForProperties();
 
     const CConfig& m_config;
     CWindow m_window;
@@ -121,6 +135,7 @@ private:
     bool m_bFocusTexture = false;
     bool m_bFocusModel = false;
     bool m_bFocusStart = false;
+    bool m_bFocusSounds = false;
     // The entry or texture chosen last, which the Properties panel describes.
     SPropertiesSubject m_subject;
     // Whether the open level has shown a texture or model yet; the first one
@@ -128,6 +143,7 @@ private:
     bool m_bFirstViewShown = false;
     CEntriesPanel m_entriesPanel;
     CTexturesPanel m_texturesPanel;
+    CSoundsPanel m_soundsPanel;
     CTexturePanel m_texturePanel;
     CModelPanel m_modelPanel;
     CHexPanel m_hexPanel;
@@ -145,6 +161,21 @@ private:
     std::string m_strNameSourcePath;
     // UTF-8 path of the open level, empty if none is open.
     std::string m_strLevelPath;
+
+    // The open audio archive, nullptr if none is open, and its UTF-8 path.
+    std::unique_ptr<toolkit::SAudioFile> m_audio;
+    std::string m_strAudioPath;
+    // What the background reading of the levels delivers.
+    struct SSoundNameResult
+    {
+        toolkit::SSoundNames names;
+        std::vector<std::string> vecWarnings;
+        double dMilliseconds = 0.0;
+    };
+    // Valid while the levels are being read.
+    std::future<SSoundNameResult> m_soundNamesReading;
+    // The names of the sounds of m_audio, once read.
+    std::optional<toolkit::SSoundNames> m_soundNames;
 
     // Filled by OnFileChosen, emptied by the frame loop.
     std::mutex m_chosenMutex;

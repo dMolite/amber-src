@@ -133,6 +133,7 @@ add_library(amber_toolkit STATIC
   src/toolkit/level.cpp
   src/toolkit/png.cpp
   src/toolkit/recent_files.cpp
+  src/toolkit/sound_list.cpp
   src/toolkit/sound_names.cpp
   src/toolkit/texture_list.cpp
   src/toolkit/textures.cpp)
@@ -239,6 +240,7 @@ if(AMBER_BUILD_TOOLS)
     tools/amber_explorer/menu.cpp
     tools/amber_explorer/model_panel.cpp
     tools/amber_explorer/properties_panel.cpp
+    tools/amber_explorer/sounds_panel.cpp
     tools/amber_explorer/status_bar.cpp
     tools/amber_explorer/texture_panel.cpp
     tools/amber_explorer/textures_panel.cpp

@@ -11,6 +11,7 @@
 
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
+#include "formats/text.hpp"
 #include "menu.hpp"
 #include "render/gl/gl_loader.hpp"
 #include "status_bar.hpp"
@@ -25,8 +26,10 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <utility>
 
@@ -43,7 +46,7 @@ constexpr Sint32 MINIMIZED_WAIT_MS = 100;
 
 // The file dialog may read the filters until it reports the choice.
 constexpr std::array<SDL_DialogFileFilter, 2> FILE_FILTERS = {{
-    {"Levels and scenes (*.grf, *.scn)", "grf;scn"},
+    {"Levels, scenes and sounds (*.grf, *.scn, *.tpa)", "grf;scn;tpa"},
     {"All files", "*"},
 }};
 constexpr std::array<SDL_DialogFileFilter, 2> LEVEL_FILTERS = {{
@@ -108,7 +111,7 @@ int CExplorer::Run(const std::string& strStartFile)
     }
     if (!strStartFile.empty())
     {
-        OpenLevel(strStartFile);
+        OpenFile(strStartFile);
     }
     m_bRunning = true;
     while (m_bRunning)
@@ -240,9 +243,10 @@ void CExplorer::DrawFrame()
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
     OpenChosenFile();
+    PollSoundNames();
 
     SMenuState menu;
-    menu.bLevelOpen = m_level.has_value();
+    menu.bFileOpen = m_level.has_value() || m_audio != nullptr;
     menu.pRecentFiles = &m_recentFiles.Get();
     menu.pPanels = &m_panels;
     HandleMenu(DrawMainMenuBar(menu));
@@ -251,6 +255,11 @@ void CExplorer::DrawFrame()
     {
         status.strPath = m_strLevelPath;
         status.uEntries = m_level->GetEntries().size();
+    }
+    if (m_audio)
+    {
+        status.strAudioPath = m_strAudioPath;
+        status.uSounds = m_audio->archive.vecEntries.size();
     }
     DrawStatusBar(status);
     // After the menu and status bars, so that the dock space lies between them.
@@ -282,6 +291,22 @@ void CExplorer::DrawPanels()
     {
         DockNextBeside(panel::ENTRIES);
         HandleTexturesRequest(m_texturesPanel.Draw(panel::TEXTURES, &m_panels.bTextures));
+    }
+    if (m_panels.bSounds)
+    {
+        if (m_bFocusSounds)
+        {
+            if (!ShowDockedTab(panel::SOUNDS))
+            {
+                ImGui::SetNextWindowFocus();
+            }
+            m_bFocusSounds = false;
+        }
+        DockNextBeside(panel::ENTRIES);
+        if (m_soundsPanel.Draw(panel::SOUNDS, &m_panels.bSounds))
+        {
+            SelectSoundForProperties();
+        }
     }
     if (m_panels.bStart)
     {
@@ -424,7 +449,7 @@ void CExplorer::DrawStartPanel()
         ImGui::Spacing();
         ImGui::Spacing();
 
-        const char* szHint = "a .grf or .scn file (Ctrl+O)";
+        const char* szHint = "a .grf, .scn or .tpa file (Ctrl+O)";
         const float flRowWidth = ImGui::CalcTextSize("Open...").x + (ImGui::GetStyle().FramePadding.x * 2.0F) +
                                  ImGui::GetStyle().ItemSpacing.x + ImGui::CalcTextSize(szHint).x;
         CenterNext(flRowWidth);
@@ -489,11 +514,12 @@ void CExplorer::HandleMenu(const SMenuRequest& request)
     }
     if (!request.strRecentFile.empty())
     {
-        OpenLevel(request.strRecentFile);
+        OpenFile(request.strRecentFile);
     }
     if (request.bClose)
     {
         CloseLevel();
+        CloseAudio();
     }
     if (request.bClearRecent)
     {
@@ -507,6 +533,7 @@ void CExplorer::HandleMenu(const SMenuRequest& request)
         const SPanelVisibility defaults;
         m_panels.bEntries = defaults.bEntries;
         m_panels.bTextures = defaults.bTextures;
+        m_panels.bSounds = defaults.bSounds;
         m_panels.bStart = defaults.bStart;
         m_panels.bHex = defaults.bHex;
         m_panels.bProperties = defaults.bProperties;
@@ -520,9 +547,9 @@ void CExplorer::ShowOpenDialog(EFileChoice eChoice)
 {
     // Starts in the folder of the open file, else in the game data folder.
     std::string strStart = m_config.GetGameDataPath();
-    if (!m_strLevelPath.empty())
+    if (const std::string& strOpen = m_strLevelPath.empty() ? m_strAudioPath : m_strLevelPath; !strOpen.empty())
     {
-        strStart = toolkit::PathToUtf8(toolkit::FolderOf(toolkit::PathFromUtf8(m_strLevelPath)));
+        strStart = toolkit::PathToUtf8(toolkit::FolderOf(toolkit::PathFromUtf8(strOpen)));
     }
     const std::array<SDL_DialogFileFilter, 2>& filters =
         eChoice == EFileChoice::NAMES ? LEVEL_FILTERS
@@ -566,7 +593,7 @@ void CExplorer::OpenChosenFile()
     switch (m_eDialogChoice)
     {
         case EFileChoice::OPEN:
-            OpenLevel(strFile);
+            OpenFile(strFile);
             break;
         case EFileChoice::NAMES:
             UseNamesFrom(strFile);
@@ -575,6 +602,127 @@ void CExplorer::OpenChosenFile()
             UseTextureFilesFrom(strFile);
             break;
     }
+}
+
+void CExplorer::OpenFile(const std::string& strPath)
+{
+    if (formats::EqualsIgnoringCase(toolkit::PathToUtf8(toolkit::PathFromUtf8(strPath).extension()), ".tpa"))
+    {
+        OpenAudio(strPath);
+    }
+    else
+    {
+        OpenLevel(strPath);
+    }
+}
+
+void CExplorer::OpenAudio(const std::string& strPath)
+{
+    std::string strError;
+    const CStopwatch readTime;
+    auto audio = toolkit::ReadAudioFile(toolkit::PathFromUtf8(strPath), strError);
+    if (!audio)
+    {
+        LogError("Cannot open '{}': {}", strPath, strError);
+        LogDebug("Removed '{}' from the recent files", strPath);
+        m_recentFiles.Remove(strPath);
+        ImGui::MarkIniSettingsDirty();
+        return;
+    }
+    CloseAudio();
+    m_audio = std::make_unique<toolkit::SAudioFile>(std::move(*audio));
+    m_strAudioPath = strPath;
+    m_recentFiles.Add(strPath);
+    ImGui::MarkIniSettingsDirty();
+    const std::size_t uDamaged = static_cast<std::size_t>(
+        std::count_if(m_audio->vecSounds.begin(), m_audio->vecSounds.end(), [](const auto& sound) { return !sound; }));
+    LogInfo("Opened '{}': {} sounds, {} sound material records", strPath, m_audio->archive.vecEntries.size(),
+            m_audio->vecMaterials.size());
+    LogDebug("Read in {:.1f} ms", readTime.GetMilliseconds());
+    if (uDamaged != 0)
+    {
+        LogWarning("{} sound blocks cannot be read", uDamaged);
+    }
+    if (!m_audio->strMaterialError.empty())
+    {
+        LogWarning("Cannot read the sound material table: {}", m_audio->strMaterialError);
+    }
+    m_soundsPanel.SetAudio(m_audio.get(), nullptr, true);
+    m_propertiesPanel.SetAudio(m_audio.get(), nullptr);
+    m_panels.bSounds = true;
+    m_bFocusSounds = true;
+
+    // The levels name the sounds; reading them all takes a few seconds.
+    const std::filesystem::path folder = toolkit::FolderOf(toolkit::PathFromUtf8(strPath));
+    // What can still throw here is running out of memory, which std::async
+    // would hand to the future as well.
+    m_soundNamesReading = std::async(
+        std::launch::async,
+        // NOLINTNEXTLINE(bugprone-exception-escape)
+        [folder, soundIds = toolkit::CollectSoundIds(*m_audio), materialIds = toolkit::CollectMaterialIds(*m_audio)]
+        {
+            const CStopwatch nameTime;
+            SSoundNameResult result;
+            // An exception would only arrive with the result; it is reported
+            // there like a level that cannot be read.
+            try
+            {
+                result.names = toolkit::CollectSoundNames(folder, soundIds, materialIds, result.vecWarnings);
+            }
+            catch (const std::exception& error)
+            {
+                result.vecWarnings.emplace_back(error.what());
+            }
+            result.dMilliseconds = nameTime.GetMilliseconds();
+            return result;
+        });
+    LogDebug("Reading the levels in '{}' for the names of the sounds", toolkit::PathToUtf8(folder));
+}
+
+void CExplorer::PollSoundNames()
+{
+    if (!m_soundNamesReading.valid() ||
+        m_soundNamesReading.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+    {
+        return;
+    }
+    SSoundNameResult result = m_soundNamesReading.get();
+    for (const std::string& strWarning : result.vecWarnings)
+    {
+        LogWarning("Cannot read a level for the sound names: {}", strWarning);
+    }
+    m_soundNames = std::move(result.names);
+    const std::size_t uNamed = static_cast<std::size_t>(std::count_if(
+        m_audio->archive.vecEntries.begin(), m_audio->archive.vecEntries.end(),
+        [this](const formats::SAudioEntry& entry) { return m_soundNames->sounds.contains(entry.uSoundId); }));
+    LogInfo("Names for {} of {} sounds found in the levels", uNamed, m_audio->archive.vecEntries.size());
+    LogDebug("Levels read for the sound names in {:.0f} ms", result.dMilliseconds);
+    m_soundsPanel.SetAudio(m_audio.get(), &*m_soundNames, false);
+    m_propertiesPanel.SetAudio(m_audio.get(), &*m_soundNames);
+}
+
+void CExplorer::CloseAudio()
+{
+    if (!m_audio)
+    {
+        return;
+    }
+    if (m_soundNamesReading.valid())
+    {
+        LogDebug("Waiting for the levels of the sound names to be read");
+        m_soundNamesReading.wait();
+        m_soundNamesReading = {};
+    }
+    LogInfo("Closed '{}'", m_strAudioPath);
+    m_soundsPanel.SetAudio(nullptr, nullptr, false);
+    m_propertiesPanel.SetAudio(nullptr, nullptr);
+    if (m_subject.eKind == SPropertiesSubject::EKind::SOUND)
+    {
+        m_subject = {};
+    }
+    m_soundNames.reset();
+    m_audio.reset();
+    m_strAudioPath.clear();
 }
 
 void CExplorer::OpenLevel(const std::string& strPath)
@@ -601,7 +749,11 @@ void CExplorer::OpenLevel(const std::string& strPath)
     const CStopwatch listTime;
     m_entriesPanel.SetContainer(&*m_level, strName);
     m_propertiesPanel.SetContainer(&*m_level);
-    m_subject = {};
+    // A sound stays the subject: it belongs to the audio archive.
+    if (m_subject.eKind != SPropertiesSubject::EKind::SOUND)
+    {
+        m_subject = {};
+    }
     LogDebug("Read, unpacked and parsed in {:.1f} ms, entry list built in {:.1f} ms", dReadMilliseconds,
              listTime.GetMilliseconds());
     LogInfo("Opened '{}': {} entries, {} names", strPath, m_level->GetEntries().size(), m_level->GetNames().size());
@@ -795,6 +947,14 @@ void CExplorer::SelectEntryForProperties()
     }
 }
 
+void CExplorer::SelectSoundForProperties()
+{
+    if (const auto selected = m_soundsPanel.GetSelected())
+    {
+        m_subject = {SPropertiesSubject::EKind::SOUND, *selected};
+    }
+}
+
 void CExplorer::SelectTextureForProperties()
 {
     if (const auto selected = m_texturesPanel.GetSelected())
@@ -820,7 +980,11 @@ void CExplorer::CloseLevel()
     m_nameSource.reset();
     m_strNameSourcePath.clear();
     m_level.reset();
-    m_subject = {};
+    // A sound stays the subject: it belongs to the audio archive.
+    if (m_subject.eKind != SPropertiesSubject::EKind::SOUND)
+    {
+        m_subject = {};
+    }
     // Without a file the views have nothing to show: Start comes back in front.
     m_panels.bTexture = false;
     m_panels.bModel = false;

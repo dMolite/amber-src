@@ -15,6 +15,7 @@
 #include "formats/material.hpp"
 #include "formats/object.hpp"
 #include "formats/region.hpp"
+#include "formats/text.hpp"
 #include "formats/triangle_model.hpp"
 #include "formats/value_table.hpp"
 
@@ -734,6 +735,129 @@ SEntryDetails DescribeEntry(const formats::CContainer& container, const formats:
     if (!usedBy.vecFields.empty())
     {
         details.vecSections.push_back(std::move(usedBy));
+    }
+    return details;
+}
+
+SEntryDetails DescribeSound(const SAudioFile& audio, std::size_t uIndex, const SSoundNames* pNames)
+{
+    SEntryDetails details;
+    if (uIndex >= audio.archive.vecEntries.size())
+    {
+        return details;
+    }
+    const formats::SAudioEntry& entry = audio.archive.vecEntries[uIndex];
+    const SNamedId* pNamed = nullptr;
+    if (pNames != nullptr)
+    {
+        if (const auto it = pNames->sounds.find(entry.uSoundId); it != pNames->sounds.end())
+        {
+            pNamed = &it->second;
+        }
+    }
+
+    SEntrySection& section = details.vecSections.emplace_back();
+    section.strTitle = "Sound";
+    section.vecFields.push_back({"ID", Hex(entry.uSoundId), std::nullopt});
+    std::string strName = "(no name)";
+    if (pNamed != nullptr)
+    {
+        strName = pNamed->strName;
+    }
+    else if (pNames == nullptr)
+    {
+        strName = "(levels are still being read)";
+    }
+    section.vecFields.push_back({"Name", std::move(strName), std::nullopt});
+    section.vecFields.push_back(Number("Position", uIndex));
+    section.vecFields.push_back({"Offset", Hex(entry.uOffset), std::nullopt});
+    section.vecFields.push_back(Number("Block size", entry.uLength));
+    section.vecFields.push_back({"First value", Float(entry.flFirstValue), std::nullopt});
+    section.vecFields.push_back({"Second value", Float(entry.flSecondValue), std::nullopt});
+
+    const std::optional<formats::SSoundBlock>& sound = audio.vecSounds[uIndex];
+    if (sound)
+    {
+        section.vecFields.push_back({"Format", DescribeSoundFormat(*sound), std::nullopt});
+        section.vecFields.push_back({"Length", std::format("{:.2f} s", formats::GetSeconds(*sound)), std::nullopt});
+        section.vecFields.push_back(Number("Samples", formats::GetFrameCount(*sound)));
+        section.vecFields.push_back(Number("Stored size", sound->uDataSize));
+        section.vecFields.push_back(Number("Unpacked size", sound->uUnpackedSize));
+    }
+    else
+    {
+        details.strError = audio.vecSoundErrors[uIndex];
+    }
+
+    if (sound && !sound->vecLines.empty())
+    {
+        SEntrySection& subtitles = details.vecSections.emplace_back();
+        subtitles.strTitle = "Subtitles";
+        for (std::size_t uLine = 0; uLine < sound->vecLines.size(); ++uLine)
+        {
+            const formats::SSubtitleLine& line = sound->vecLines[uLine];
+            subtitles.vecFields.push_back(
+                {std::format("Line {}", uLine + 1), formats::Windows1252ToUtf8(line.strText), std::nullopt});
+        }
+        std::string strDurations;
+        for (const formats::SSubtitleLine& line : sound->vecLines)
+        {
+            strDurations += strDurations.empty() ? "" : ", ";
+            strDurations += std::to_string(line.uDuration);
+        }
+        subtitles.vecFields.push_back({"Durations", std::move(strDurations), std::nullopt});
+    }
+
+    if (pNamed != nullptr && !pNamed->vecUses.empty())
+    {
+        SEntrySection& usedBy = details.vecSections.emplace_back();
+        usedBy.strTitle = "Used by";
+        for (const SNameUse& use : pNamed->vecUses)
+        {
+            usedBy.vecFields.push_back({use.strLevel, use.strProperty, std::nullopt});
+        }
+    }
+
+    // The records of the material table that play the sound in one of their slots.
+    const auto MaterialName = [pNames](std::uint32_t uMaterial)
+    {
+        if (pNames != nullptr)
+        {
+            if (const auto it = pNames->materials.find(uMaterial); it != pNames->materials.end())
+            {
+                return it->second;
+            }
+        }
+        return Hex(uMaterial);
+    };
+    std::size_t uPlays = 0;
+    for (const formats::SSoundMaterialRecord& record : audio.vecMaterials)
+    {
+        for (const formats::SSoundSlot& slot : record.slots)
+        {
+            uPlays += slot.bUsed && slot.uSoundId == entry.uSoundId ? 1 : 0;
+        }
+    }
+    if (SEntryTable* pTable =
+            AddTable(details.vecTables, "Material pairs", {"First material", "Second material", "Slot"}, uPlays))
+    {
+        for (const formats::SSoundMaterialRecord& record : audio.vecMaterials)
+        {
+            for (std::size_t uSlot = 0; uSlot < record.slots.size(); ++uSlot)
+            {
+                if (record.slots[uSlot].bUsed && record.slots[uSlot].uSoundId == entry.uSoundId)
+                {
+                    pTable->vecCells.push_back(MaterialName(record.uFirstMaterial));
+                    pTable->vecCells.push_back(MaterialName(record.uSecondMaterial));
+                    pTable->vecCells.push_back(std::to_string(uSlot));
+                }
+            }
+        }
+        SEntrySection& materials = details.vecSections.emplace_back();
+        materials.strTitle = "Sound materials";
+        SEntryField field = Number("Material pairs", uPlays);
+        field.table = details.vecTables.size() - 1;
+        materials.vecFields.push_back(std::move(field));
     }
     return details;
 }

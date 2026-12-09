@@ -14,6 +14,8 @@
 #include "formats/container.hpp"
 #include "formats/texture.hpp"
 #include "toolkit/entry_details.hpp"
+#include "toolkit/sound_list.hpp"
+#include "toolkit/sound_names.hpp"
 #include "toolkit/textures.hpp"
 
 #include <cstddef>
@@ -32,8 +34,8 @@ struct SPropertiesLink
     std::optional<std::uint32_t> texture;
 };
 
-// What the Properties panel describes: the entry or the texture the user chose
-// last.
+// What the Properties panel describes: the entry, texture or sound the user
+// chose last.
 struct SPropertiesSubject
 {
     enum class EKind
@@ -41,9 +43,11 @@ struct SPropertiesSubject
         NONE,
         ENTRY,
         TEXTURE,
+        SOUND,
     };
     EKind eKind = EKind::NONE;
-    // Position in the directory or in the texture list of the level.
+    // Position in the directory or in the texture list of the level, or in the
+    // directory of the audio archive.
     std::size_t uIndex = 0;
 
     bool operator==(const SPropertiesSubject&) const = default;
@@ -60,6 +64,11 @@ public:
     // nullptr without texture files. Builds the index of the texture users.
     void SetTextures(const toolkit::SLevelTextures* pTextures);
 
+    // The open audio archive and the names of its sounds, which must stay valid
+    // until the next call; nullptr when no archive is open or while the names
+    // are still being read.
+    void SetAudio(const toolkit::SAudioFile* pAudio, const toolkit::SSoundNames* pNames);
+
     // Draws the panel as window szName for subject. pImage is the decoded
     // texture if subject is one and it is at hand.
     SPropertiesLink Draw(const char* szName, bool* pOpen, const SPropertiesSubject& subject,
@@ -72,6 +81,8 @@ private:
 
     const formats::CContainer* m_pContainer = nullptr;
     const toolkit::SLevelTextures* m_pTextures = nullptr;
+    const toolkit::SAudioFile* m_pAudio = nullptr;
+    const toolkit::SSoundNames* m_pSoundNames = nullptr;
     std::optional<toolkit::CTextureUseIndex> m_textureUses;
     std::optional<toolkit::CReferenceIndex> m_references;
     // The details of m_shown, read when the subject changes.

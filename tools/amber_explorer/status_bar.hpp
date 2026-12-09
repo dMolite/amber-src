@@ -19,9 +19,12 @@ namespace amber::explorer
 // What the status bar shows.
 struct SStatus
 {
-    // UTF-8 path of the open file, empty if none is open.
+    // UTF-8 path of the open level, empty if none is open.
     std::string strPath;
     std::size_t uEntries = 0;
+    // UTF-8 path of the open audio archive, empty if none is open.
+    std::string strAudioPath;
+    std::size_t uSounds = 0;
 };
 
 // Draws the bar along the bottom of the main window. Call before the dock

@@ -62,6 +62,7 @@ void BuildDefaultLayout(ImGuiID dockSpaceId, const ImGuiViewport& viewport)
     // The first panel docked in an area is its front tab.
     ImGui::DockBuilderDockWindow(panel::ENTRIES, left);
     ImGui::DockBuilderDockWindow(panel::TEXTURES, left);
+    ImGui::DockBuilderDockWindow(panel::SOUNDS, left);
     ImGui::DockBuilderDockWindow(panel::START, center);
     ImGui::DockBuilderDockWindow(panel::TEXTURE, center);
     ImGui::DockBuilderDockWindow(panel::MODEL, center);

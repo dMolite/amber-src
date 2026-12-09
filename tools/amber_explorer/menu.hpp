@@ -21,7 +21,8 @@ namespace amber::explorer
 // What the menu shows.
 struct SMenuState
 {
-    bool bLevelOpen = false;
+    // A level or an audio archive.
+    bool bFileOpen = false;
     const std::vector<std::string>* pRecentFiles = nullptr;
     // The panels that the View menu switches on and off.
     SPanelVisibility* pPanels = nullptr;

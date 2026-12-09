@@ -58,7 +58,7 @@ void DrawFileMenu(const SMenuState& state, SMenuRequest& request)
     }
     request.bOpen |= ImGui::MenuItem("Open...", "Ctrl+O");
     DrawRecentFiles(state, request);
-    request.bClose |= ImGui::MenuItem("Close", "Ctrl+W", false, state.bLevelOpen);
+    request.bClose |= ImGui::MenuItem("Close", "Ctrl+W", false, state.bFileOpen);
     ImGui::Separator();
     request.bQuit |= ImGui::MenuItem("Quit", "Ctrl+Q");
     ImGui::EndMenu();
@@ -73,6 +73,7 @@ void DrawViewMenu(const SMenuState& state, SMenuRequest& request)
     SPanelVisibility& panels = *state.pPanels;
     ImGui::MenuItem(panel::ENTRIES, nullptr, &panels.bEntries);
     ImGui::MenuItem(panel::TEXTURES, nullptr, &panels.bTextures);
+    ImGui::MenuItem(panel::SOUNDS, nullptr, &panels.bSounds);
     ImGui::MenuItem(panel::START, nullptr, &panels.bStart);
     ImGui::MenuItem(panel::TEXTURE, nullptr, &panels.bTexture);
     ImGui::MenuItem(panel::MODEL, nullptr, &panels.bModel);
@@ -104,7 +105,7 @@ SMenuRequest DrawMainMenuBar(const SMenuState& state)
     SMenuRequest request;
     // The shortcuts work wherever the keyboard focus is.
     request.bOpen = ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_O, ImGuiInputFlags_RouteGlobal);
-    request.bClose = state.bLevelOpen && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_W, ImGuiInputFlags_RouteGlobal);
+    request.bClose = state.bFileOpen && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_W, ImGuiInputFlags_RouteGlobal);
     request.bQuit = ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Q, ImGuiInputFlags_RouteGlobal);
 
     bool bAbout = false;

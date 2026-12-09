@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <format>
+#include <tuple>
 
 namespace amber::explorer
 {
@@ -34,17 +35,30 @@ void DrawStatusBar(const SStatus& status)
         // the screen: within the menu bar SameLine counts from another start.
         const float flLeft = ImGui::GetWindowPos().x;
         const float flMargin = ImGui::GetCursorScreenPos().x - flLeft;
-        if (status.strPath.empty())
+        if (status.strPath.empty() && status.strAudioPath.empty())
         {
             ImGui::TextColored(palette::TEXT_DISABLED, "No file open");
         }
-        else
+        bool bFirst = true;
+        for (const auto& [pPath, uCount, szUnit] : {std::tuple{&status.strPath, status.uEntries, "entries"},
+                                                    std::tuple{&status.strAudioPath, status.uSounds, "sounds"}})
         {
-            const std::string strName = toolkit::PathToUtf8(toolkit::PathFromUtf8(status.strPath).filename());
+            if (pPath->empty())
+            {
+                continue;
+            }
+            if (!bFirst)
+            {
+                ImGui::SameLine();
+                ImGui::TextColored(palette::TEXT_DISABLED, "|");
+                ImGui::SameLine();
+            }
+            bFirst = false;
+            const std::string strName = toolkit::PathToUtf8(toolkit::PathFromUtf8(*pPath).filename());
             ImGui::TextColored(palette::AMBER, "%s", strName.c_str());
-            ImGui::SetItemTooltip("%s", status.strPath.c_str());
+            ImGui::SetItemTooltip("%s", pPath->c_str());
             ImGui::SameLine();
-            ImGui::TextColored(palette::TEXT_MUTED, "%zu entries", status.uEntries);
+            ImGui::TextColored(palette::TEXT_MUTED, "%zu %s", uCount, szUnit);
         }
 
         const std::string strVersion = std::format("Amber Explorer {}", AMBER_VERSION);

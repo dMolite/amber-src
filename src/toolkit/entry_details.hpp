@@ -16,6 +16,8 @@
 
 #include "formats/container.hpp"
 #include "formats/texture.hpp"
+#include "toolkit/sound_list.hpp"
+#include "toolkit/sound_names.hpp"
 #include "toolkit/textures.hpp"
 
 #include <array>
@@ -134,5 +136,11 @@ SEntryDetails DescribeEntry(const formats::CContainer& container, const formats:
 // texture if at hand, adds relief and transparency.
 SEntryDetails DescribeTexture(const formats::CContainer& container, const SLevelTextures& textures, std::size_t uIndex,
                               const CTextureUseIndex* pUses, const formats::SImage* pImage);
+
+// "Sound" with the directory fields of the entry at uIndex of the archive and
+// its format, "Subtitles" with its lines, "Used by" with the properties of the
+// levels that name it and "Sound materials" with the records of the table that
+// play it. pNames is nullptr while the levels are still being read.
+SEntryDetails DescribeSound(const SAudioFile& audio, std::size_t uIndex, const SSoundNames* pNames);
 
 } // namespace amber::toolkit

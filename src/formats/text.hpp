@@ -10,6 +10,8 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -63,6 +65,44 @@ inline bool ContainsIgnoringCase(std::string_view strText, std::string_view strN
     return std::search(strText.begin(), strText.end(), strNeedle.begin(), strNeedle.end(),
                        [](char cA, char cB) { return ToLower(cA) == ToLower(cB); }) != strText.end() ||
            strNeedle.empty();
+}
+
+// The texts of the game files use the Windows code page 1252, which differs
+// from Latin-1 in 0x80 to 0x9F. Bytes that code page leaves unused keep their
+// value as a code point.
+inline std::string Windows1252ToUtf8(std::string_view strText)
+{
+    constexpr std::array<std::uint16_t, 32> HIGH_CONTROLS = {
+        0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
+        0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
+        0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178};
+    constexpr std::uint32_t FIRST_CONTROL = 0x80;
+    std::string strResult;
+    strResult.reserve(strText.size());
+    for (const char cCharacter : strText)
+    {
+        std::uint32_t uCode = static_cast<unsigned char>(cCharacter);
+        if (uCode < FIRST_CONTROL)
+        {
+            strResult += cCharacter;
+            continue;
+        }
+        if (uCode < FIRST_CONTROL + HIGH_CONTROLS.size())
+        {
+            uCode = HIGH_CONTROLS[uCode - FIRST_CONTROL];
+        }
+        if (uCode < 0x800)
+        {
+            strResult += static_cast<char>(0xC0U | (uCode >> 6U));
+        }
+        else
+        {
+            strResult += static_cast<char>(0xE0U | (uCode >> 12U));
+            strResult += static_cast<char>(0x80U | ((uCode >> 6U) & 0x3FU));
+        }
+        strResult += static_cast<char>(0x80U | (uCode & 0x3FU));
+    }
+    return strResult;
 }
 
 } // namespace amber::formats

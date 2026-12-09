@@ -191,6 +191,14 @@ void CPropertiesPanel::SetTextures(const toolkit::SLevelTextures* pTextures)
     }
 }
 
+void CPropertiesPanel::SetAudio(const toolkit::SAudioFile* pAudio, const toolkit::SSoundNames* pNames)
+{
+    m_pAudio = pAudio;
+    m_pSoundNames = pNames;
+    // The names of the sound shown may have come.
+    m_shown.reset();
+}
+
 SPropertiesLink CPropertiesPanel::Draw(const char* szName, bool* pOpen, const SPropertiesSubject& subject,
                                        const formats::SImage* pImage)
 {
@@ -201,11 +209,13 @@ SPropertiesLink CPropertiesPanel::Draw(const char* szName, bool* pOpen, const SP
                             subject.uIndex < m_pContainer->GetEntries().size();
         const bool bTexture = subject.eKind == SPropertiesSubject::EKind::TEXTURE && m_pContainer != nullptr &&
                               m_pTextures != nullptr && subject.uIndex < m_pTextures->list.vecTextures.size();
-        if (m_pContainer == nullptr || !m_references)
+        const bool bSound = subject.eKind == SPropertiesSubject::EKind::SOUND && m_pAudio != nullptr &&
+                            subject.uIndex < m_pAudio->archive.vecEntries.size();
+        if ((m_pContainer == nullptr || !m_references) && m_pAudio == nullptr)
         {
             ImGui::TextColored(palette::TEXT_MUTED, "No file open");
         }
-        else if (!bEntry && !bTexture)
+        else if (!bEntry && !bTexture && !bSound)
         {
             ImGui::TextColored(palette::TEXT_MUTED, "Nothing selected");
         }
@@ -228,6 +238,13 @@ void CPropertiesPanel::UpdateDetails(const SPropertiesSubject& subject, const fo
     }
     m_shown = subject;
     m_bShownWithImage = bWithImage;
+    if (subject.eKind == SPropertiesSubject::EKind::SOUND)
+    {
+        m_details = toolkit::DescribeSound(*m_pAudio, subject.uIndex, m_pSoundNames);
+        LogDebug("Properties of sound {:08X}: {} sections", m_pAudio->archive.vecEntries[subject.uIndex].uSoundId,
+                 m_details.vecSections.size());
+        return;
+    }
     if (subject.eKind == SPropertiesSubject::EKind::TEXTURE)
     {
         m_details = toolkit::DescribeTexture(*m_pContainer, *m_pTextures, subject.uIndex,
