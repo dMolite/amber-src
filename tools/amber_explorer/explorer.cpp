@@ -706,6 +706,7 @@ void CExplorer::ReadScene()
         LogWarning("Cannot read the scene: {}", strError);
         return;
     }
+    std::string strHint;
     if (m_scene->placements)
     {
         LogInfo("Scene blocks named by '{}'", m_scene->strLevelPath);
@@ -713,7 +714,9 @@ void CExplorer::ReadScene()
     else
     {
         LogInfo("Scene blocks without names: {}", m_scene->strLevelError);
+        strHint = "Blocks without names: " + m_scene->strLevelError;
     }
+    m_entriesPanel.SetScene(*m_scene, std::move(strHint));
     LogDebug("Scene read and named in {:.1f} ms: {} numbered blocks, {} groups", sceneTime.GetMilliseconds(),
              m_scene->vecBlocks.size(), m_scene->vecGroups.size());
     m_propertiesPanel.SetScene(&*m_scene);

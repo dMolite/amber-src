@@ -10,6 +10,7 @@
 #include "toolkit/entry_list.hpp"
 
 #include "formats/text.hpp"
+#include "toolkit/scene_blocks.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -46,6 +47,14 @@ int CompareColumn(const SEntryRow& a, const SEntryRow& b, EEntryColumn eColumn)
                 return a.bNamed ? -1 : 1;
             }
             return formats::CompareIgnoringCase(a.strName, b.strName);
+        case EEntryColumn::RESOLVED:
+            if (a.strResolved.empty() != b.strResolved.empty())
+            {
+                return a.strResolved.empty() ? 1 : -1;
+            }
+            return formats::CompareIgnoringCase(a.strResolved, b.strResolved);
+        case EEntryColumn::KIND:
+            return formats::CompareIgnoringCase(a.strKind, b.strKind);
     }
     return 0;
 }
@@ -77,6 +86,37 @@ std::vector<SEntryRow> BuildEntryRows(const formats::CContainer& container)
     return rows;
 }
 
+void AddSceneNames(std::vector<SEntryRow>& rows, const formats::CContainer& container, const SSceneIndex& scene)
+{
+    for (SEntryRow& row : rows)
+    {
+        if (const SSceneBlockInfo* pInfo = scene.FindByEntry(row.uId))
+        {
+            row.strResolved = pInfo->strName;
+            row.strKind = SceneBlockKindName(pInfo->kind);
+            continue;
+        }
+        const formats::SContainerEntry* pEntry = container.FindById(row.uId);
+        const std::string* pName = pEntry != nullptr ? container.FindName(pEntry->uKey) : nullptr;
+        if (pName == nullptr)
+        {
+            continue;
+        }
+        if (formats::EqualsIgnoringCase(*pName, "Header"))
+        {
+            row.strKind = "header";
+        }
+        else if (formats::EqualsIgnoringCase(*pName, "Partitions"))
+        {
+            row.strKind = "boxes";
+        }
+        else if (formats::ContainsIgnoringCase(*pName, "Hierarchy"))
+        {
+            row.strKind = "tree";
+        }
+    }
+}
+
 bool MatchesEntryFilter(const SEntryRow& row, const SEntryFilter& filter)
 {
     if (!filter.vecTypes.empty() &&
@@ -84,7 +124,9 @@ bool MatchesEntryFilter(const SEntryRow& row, const SEntryFilter& filter)
     {
         return false;
     }
-    if (filter.strText.empty() || formats::ContainsIgnoringCase(row.strName, filter.strText))
+    if (filter.strText.empty() || formats::ContainsIgnoringCase(row.strName, filter.strText) ||
+        formats::ContainsIgnoringCase(row.strResolved, filter.strText) ||
+        formats::ContainsIgnoringCase(row.strKind, filter.strText))
     {
         return true;
     }

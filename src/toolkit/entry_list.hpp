@@ -32,6 +32,10 @@ struct SEntryRow
     // The name of the key; empty with bNamed false if it has none.
     std::string strName;
     bool bNamed = false;
+    // In a scene: the name of the placement or part the block belongs to,
+    // empty if not known, and the kind of the block, such as "trigger".
+    std::string strResolved;
+    std::string strKind;
 };
 
 enum class EEntryColumn
@@ -43,15 +47,22 @@ enum class EEntryColumn
     KEY,
     OFFSET,
     SIZE,
+    RESOLVED,
+    KIND,
 };
 
 // One row per entry, in the order of the directory.
 std::vector<SEntryRow> BuildEntryRows(const formats::CContainer& container);
 
+struct SSceneIndex;
+
+// Fills strResolved and strKind of the rows of a scene file.
+void AddSceneNames(std::vector<SEntryRow>& rows, const formats::CContainer& container, const SSceneIndex& scene);
+
 struct SEntryFilter
 {
-    // Part of the name, or of the ID or key as eight hex digits; case does not
-    // matter. Empty matches every row.
+    // Part of the name, the resolved name or the kind, or of the ID or key as
+    // eight hex digits; case does not matter. Empty matches every row.
     std::string strText;
     // Block types to show; empty shows all.
     std::vector<std::uint32_t> vecTypes;
@@ -73,7 +84,7 @@ std::vector<STypeCount> CountEntryTypes(const std::vector<SEntryRow>& rows);
 
 // Sorts by the column; rows that are equal there keep the order of the
 // directory. Names are compared without case, and entries without a name come
-// after the named ones when ascending.
+// after the named ones when ascending; the same holds for resolved names.
 void SortEntryRows(std::vector<SEntryRow>& rows, EEntryColumn eColumn, bool bAscending);
 
 } // namespace amber::toolkit

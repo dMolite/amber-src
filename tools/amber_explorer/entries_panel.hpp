@@ -14,6 +14,7 @@
 
 #include "formats/container.hpp"
 #include "toolkit/entry_list.hpp"
+#include "toolkit/scene_blocks.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -30,6 +31,11 @@ public:
     // Shows the entries of pContainer, which must stay valid until the next
     // call; nullptr when no file is open. strFileName is shown above the table.
     void SetContainer(const formats::CContainer* pContainer, std::string strFileName);
+
+    // The scene of the open .scn file, which names its blocks and gives their
+    // kind; call after SetContainer. Without names (no level file beside the
+    // scene) strHint says why above the table.
+    void SetScene(const toolkit::SSceneIndex& scene, std::string strHint);
 
     // Draws the panel as window szName; pOpen is cleared by its close button.
     // Returns true when the user clicked an entry, also the selected one.
@@ -55,6 +61,9 @@ private:
 
     const formats::CContainer* m_pContainer = nullptr;
     std::string m_strFileName;
+    // A .scn file shows the columns Resolved name and Kind.
+    bool m_bScene = false;
+    std::string m_strSceneHint;
     // All rows, in the order of the table.
     std::vector<toolkit::SEntryRow> m_rows;
     // Positions in m_rows of the rows that pass the filter.

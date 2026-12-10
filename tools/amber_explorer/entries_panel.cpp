@@ -48,6 +48,9 @@ constexpr SColumn COLUMNS[] = {
     {"ID", EEntryColumn::ID, ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_NoHide, "00000000"},
     {"Type", EEntryColumn::TYPE, ImGuiTableColumnFlags_None, "value table"},
     {"Name", EEntryColumn::NAME, ImGuiTableColumnFlags_WidthStretch, nullptr},
+    // Only for scene files.
+    {"Resolved name", EEntryColumn::RESOLVED, ImGuiTableColumnFlags_WidthStretch, nullptr},
+    {"Kind", EEntryColumn::KIND, ImGuiTableColumnFlags_None, "not understood"},
     {"Key", EEntryColumn::KEY, ImGuiTableColumnFlags_DefaultHide, "00000000"},
     {"Offset", EEntryColumn::OFFSET, ImGuiTableColumnFlags_DefaultHide, "000000000"},
     {"Size", EEntryColumn::SIZE, ImGuiTableColumnFlags_None, "000000000"},
@@ -93,6 +96,19 @@ void DrawCell(const toolkit::SEntryRow& row, EEntryColumn eColumn)
                 ImGui::TextUnformatted(row.strName.c_str());
             }
             break;
+        case EEntryColumn::RESOLVED:
+            if (row.strResolved.empty())
+            {
+                ImGui::TextColored(palette::TEXT_DISABLED, "-");
+            }
+            else
+            {
+                ImGui::TextUnformatted(row.strResolved.c_str());
+            }
+            break;
+        case EEntryColumn::KIND:
+            ImGui::TextUnformatted(row.strKind.c_str());
+            break;
         case EEntryColumn::KEY:
             ImGui::Text("%08X", row.uKey);
             break;
@@ -123,6 +139,8 @@ void CEntriesPanel::SetContainer(const formats::CContainer* pContainer, std::str
     m_strFileName = std::move(strFileName);
     m_rows = pContainer != nullptr ? toolkit::BuildEntryRows(*pContainer) : std::vector<toolkit::SEntryRow>();
     m_selected.reset();
+    m_bScene = false;
+    m_strSceneHint.clear();
     // The rows come in directory order; the chosen order applies again before
     // the first filter, so the filter runs only once for a new file.
     if (!m_rows.empty())
@@ -133,6 +151,19 @@ void CEntriesPanel::SetContainer(const formats::CContainer* pContainer, std::str
     m_typeCounts = toolkit::CountEntryTypes(m_rows);
     m_typeShown.assign(m_typeCounts.size(), true);
     m_bFilterDirty = true;
+}
+
+void CEntriesPanel::SetScene(const toolkit::SSceneIndex& scene, std::string strHint)
+{
+    if (m_pContainer == nullptr)
+    {
+        return;
+    }
+    toolkit::AddSceneNames(m_rows, *m_pContainer, scene);
+    m_bScene = true;
+    m_strSceneHint = std::move(strHint);
+    // The order may depend on the new columns.
+    SortRows();
 }
 
 bool CEntriesPanel::Draw(const char* szName, bool* pOpen)
@@ -159,6 +190,10 @@ bool CEntriesPanel::Draw(const char* szName, bool* pOpen)
             else
             {
                 ImGui::TextColored(palette::TEXT_MUTED, "%zu of %zu entries", m_visible.size(), m_rows.size());
+            }
+            if (!m_strSceneHint.empty())
+            {
+                ImGui::TextColored(palette::TEXT_DISABLED, "%s", m_strSceneHint.c_str());
             }
             DrawFilter();
             DrawTable(bClicked);
@@ -204,7 +239,9 @@ void CEntriesPanel::DrawFilter()
         ImGui::SetKeyboardFocusHere();
     }
     ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
-    if (ImGui::InputTextWithHint("##search", "Search name, ID or key (Ctrl+F)", m_szSearch, sizeof(m_szSearch)))
+    const char* szHint =
+        m_bScene ? "Search name, resolved name, kind, ID or key (Ctrl+F)" : "Search name, ID or key (Ctrl+F)";
+    if (ImGui::InputTextWithHint("##search", szHint, m_szSearch, sizeof(m_szSearch)))
     {
         m_bFilterDirty = true;
     }
@@ -326,7 +363,10 @@ void CEntriesPanel::DrawTable(bool& bClicked)
     for (const SColumn& column : COLUMNS)
     {
         const float flWidth = column.szWidthSample != nullptr ? ImGui::CalcTextSize(column.szWidthSample).x : 0.0F;
-        ImGui::TableSetupColumn(column.szName, column.flags, flWidth, static_cast<ImGuiID>(column.eColumn));
+        const bool bSceneColumn = column.eColumn == EEntryColumn::RESOLVED || column.eColumn == EEntryColumn::KIND;
+        const ImGuiTableColumnFlags flags =
+            column.flags | (bSceneColumn && !m_bScene ? ImGuiTableColumnFlags_Disabled : ImGuiTableColumnFlags_None);
+        ImGui::TableSetupColumn(column.szName, flags, flWidth, static_cast<ImGuiID>(column.eColumn));
     }
     ImGui::TableHeadersRow();
     SortIfNeeded();
