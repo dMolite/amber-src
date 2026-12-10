@@ -129,10 +129,14 @@ private:
     std::unordered_map<std::uint32_t, std::vector<STextureUse>> m_uses;
 };
 
+struct SSceneIndex;
+
 // pTextures finds the textures of material slots; without it (no texture files)
-// the names stay plain text.
+// the names stay plain text. pScene, given for a scene file, describes its
+// blocks.
 SEntryDetails DescribeEntry(const formats::CContainer& container, const formats::SContainerEntry& entry,
-                            const CReferenceIndex& references, const CTextureFinder* pTextures = nullptr);
+                            const CReferenceIndex& references, const CTextureFinder* pTextures = nullptr,
+                            const SSceneIndex* pScene = nullptr);
 
 // "Texture" with the fields of the texture at uIndex in textures.list, then
 // "Used by" with the material slots of pUses that show it. pImage, the decoded

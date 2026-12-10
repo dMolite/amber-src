@@ -11,6 +11,7 @@
 
 #include "formats/crc32.hpp"
 #include "toolkit/files.hpp"
+#include "toolkit/level.hpp"
 
 #include <array>
 #include <utility>
@@ -326,6 +327,74 @@ std::optional<SceneBlockContent> ParseSceneBlock(std::span<const std::uint8_t> d
             break;
     }
     return SceneBlockContent();
+}
+
+const SSceneBlockInfo* SSceneIndex::FindByEntry(std::uint32_t uEntryId) const
+{
+    const auto found = byEntry.find(uEntryId);
+    return found != byEntry.end() ? &vecBlocks[found->second] : nullptr;
+}
+
+const SSceneBlockInfo* SSceneIndex::FindByNumber(std::uint32_t uNumber) const
+{
+    const auto found = byNumber.find(uNumber);
+    return found != byNumber.end() ? &vecBlocks[found->second] : nullptr;
+}
+
+std::string SSceneIndex::NameOf(std::uint32_t uNumber) const
+{
+    if (const SSceneBlockInfo* pBlock = FindByNumber(uNumber); pBlock != nullptr && !pBlock->strName.empty())
+    {
+        return pBlock->strName;
+    }
+    if (!placements)
+    {
+        return {};
+    }
+    if (const auto placement = placements->placements.find(uNumber); placement != placements->placements.end())
+    {
+        return placement->second.strName;
+    }
+    if (const auto part = placements->parts.find(uNumber); part != placements->parts.end())
+    {
+        return part->second;
+    }
+    return {};
+}
+
+std::optional<SSceneIndex> ReadSceneIndex(const formats::CContainer& container, const std::filesystem::path& scenePath,
+                                          std::string& strError)
+{
+    auto scene = formats::ParseScene(container, strError);
+    if (!scene)
+    {
+        return std::nullopt;
+    }
+    SSceneIndex index;
+    index.scene = std::move(*scene);
+    if (const auto levelPath = FindSceneLevel(scenePath, index.scene.header.strLevelPath, index.strLevelError))
+    {
+        index.strLevelPath = PathToUtf8(*levelPath);
+        if (const auto level = OpenLevel(*levelPath, index.strLevelError))
+        {
+            index.placements = ReadScenePlacements(*level, index.strLevelError);
+        }
+    }
+    index.vecBlocks = NameSceneBlocks(container, index.scene, index.placements ? &*index.placements : nullptr);
+    for (std::size_t uBlock = 0; uBlock < index.vecBlocks.size(); ++uBlock)
+    {
+        index.byEntry.emplace(index.vecBlocks[uBlock].block.uEntryId, uBlock);
+        index.byNumber.emplace(index.vecBlocks[uBlock].block.uNumber, uBlock);
+    }
+    if (index.placements)
+    {
+        std::string strGroupError;
+        if (auto groups = formats::FindGroups(index.scene, SceneLeafIds(index.scene, *index.placements), strGroupError))
+        {
+            index.vecGroups = std::move(*groups);
+        }
+    }
+    return index;
 }
 
 } // namespace amber::toolkit

@@ -126,6 +126,7 @@ amber_set_warnings(amber_formats)
 # by stb_image_write.
 add_library(amber_toolkit STATIC
   src/toolkit/entry_details.cpp
+  src/toolkit/entry_fields.cpp
   src/toolkit/entry_list.cpp
   src/toolkit/file_names.cpp
   src/toolkit/files.cpp
@@ -134,6 +135,7 @@ add_library(amber_toolkit STATIC
   src/toolkit/png.cpp
   src/toolkit/recent_files.cpp
   src/toolkit/scene_blocks.cpp
+  src/toolkit/scene_details.cpp
   src/toolkit/sound_cache.cpp
   src/toolkit/sound_list.cpp
   src/toolkit/sound_names.cpp

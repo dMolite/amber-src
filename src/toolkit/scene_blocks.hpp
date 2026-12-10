@@ -127,4 +127,37 @@ using SceneBlockContent = std::variant<std::monostate, formats::STransform, form
 std::optional<SceneBlockContent> ParseSceneBlock(std::span<const std::uint8_t> data, std::uint32_t uVersion,
                                                  const SSceneBlockInfo& info, std::string& strError);
 
+// A scene file with the names of its blocks, as the explorer shows it.
+struct SSceneIndex
+{
+    formats::SScene scene;
+    // The placements of the level file, nothing without it; then strLevelError
+    // says why.
+    std::optional<SScenePlacements> placements;
+    // UTF-8 path of the level file the names come from.
+    std::string strLevelPath;
+    std::string strLevelError;
+    std::vector<SSceneBlockInfo> vecBlocks;
+    // The groups of the trees with their boxes; empty if they cannot be found,
+    // which needs the level file.
+    std::vector<formats::SSceneGroup> vecGroups;
+
+    // The block of the entry, nullptr if the entry is no numbered block.
+    const SSceneBlockInfo* FindByEntry(std::uint32_t uEntryId) const;
+    const SSceneBlockInfo* FindByNumber(std::uint32_t uNumber) const;
+    // The name of a node of a tree or of a CRC32 in a block: a block, a
+    // placement or a part. Empty if it is not known.
+    std::string NameOf(std::uint32_t uNumber) const;
+
+    // Position in vecBlocks by entry ID and by number.
+    std::unordered_map<std::uint32_t, std::size_t> byEntry;
+    std::unordered_map<std::uint32_t, std::size_t> byNumber;
+};
+
+// Reads the scene and names its blocks with the level file beside it. Without
+// that file the scene is read all the same. Returns nothing and a reason in
+// strError if the container is no scene.
+std::optional<SSceneIndex> ReadSceneIndex(const formats::CContainer& container, const std::filesystem::path& scenePath,
+                                          std::string& strError);
+
 } // namespace amber::toolkit

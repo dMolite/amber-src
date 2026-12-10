@@ -10,6 +10,9 @@
 
 #include "toolkit/entry_details.hpp"
 
+#include "toolkit/entry_fields.hpp"
+#include "toolkit/scene_details.hpp"
+
 #include "formats/geometry.hpp"
 #include "formats/mapping.hpp"
 #include "formats/material.hpp"
@@ -37,94 +40,18 @@ using formats::EBlockType;
 // The names of the three textures of a material slot, in their order.
 constexpr std::array<const char*, formats::TEXTURES_PER_SLOT> SLOT_TEXTURES = {"texture", "opacity", "bump map"};
 
+using fields::AddCells;
+using fields::AddTable;
+using fields::Float;
+using fields::Hex;
+using fields::HexWords;
+using fields::Number;
+using fields::Reference;
+using fields::TypeName;
+
 bool HasType(const formats::SContainerEntry& entry, EBlockType eType)
 {
     return entry.uType == static_cast<std::uint32_t>(eType);
-}
-
-std::string Hex(std::uint32_t uValue)
-{
-    return std::format("{:08X}", uValue);
-}
-
-std::string TypeName(std::uint32_t uType)
-{
-    const char* szType = formats::BlockTypeName(uType);
-    return szType != nullptr ? szType : Hex(uType);
-}
-
-// "80000003 geometry" and the name, if the key has one.
-std::string DescribeTarget(const formats::CContainer& container, const formats::SContainerEntry& entry)
-{
-    std::string strText = Hex(entry.uId) + " " + TypeName(entry.uType);
-    if (const std::string* pName = container.FindName(entry.uKey); pName != nullptr && !pName->empty())
-    {
-        strText += " ";
-        strText += *pName;
-    }
-    return strText;
-}
-
-// A field that refers to the block uId; 0 means none.
-SEntryField Reference(const formats::CContainer& container, std::string strLabel, std::uint32_t uId)
-{
-    if (uId == 0)
-    {
-        return {std::move(strLabel), "none", std::nullopt};
-    }
-    if (const formats::SContainerEntry* pTarget = container.FindById(uId))
-    {
-        return {std::move(strLabel), DescribeTarget(container, *pTarget), uId};
-    }
-    return {std::move(strLabel), Hex(uId) + " (not in the file)", std::nullopt};
-}
-
-SEntryField Number(std::string strLabel, std::size_t uValue)
-{
-    return {std::move(strLabel), std::to_string(uValue), std::nullopt};
-}
-
-template <std::size_t COUNT> std::string HexWords(const std::array<std::uint32_t, COUNT>& words)
-{
-    std::string strText;
-    for (const std::uint32_t uWord : words)
-    {
-        if (!strText.empty())
-        {
-            strText += ' ';
-        }
-        strText += Hex(uWord);
-    }
-    return strText;
-}
-
-// The shortest text that reads back as the same float.
-std::string Float(float flValue)
-{
-    return std::format("{}", flValue);
-}
-
-// A new table of the block, cells reserved for uRows rows; nothing for an empty
-// list, which gets no table.
-SEntryTable* AddTable(std::vector<SEntryTable>& vecTables, std::string strTitle,
-                      std::initializer_list<const char*> columns, std::size_t uRows)
-{
-    if (uRows == 0)
-    {
-        return nullptr;
-    }
-    SEntryTable& table = vecTables.emplace_back();
-    table.strTitle = std::move(strTitle);
-    table.vecColumns.assign(columns.begin(), columns.end());
-    table.vecCells.reserve(table.vecColumns.size() * uRows);
-    return &table;
-}
-
-void AddCells(std::vector<std::string>& vecCells, const SVector3& vector)
-{
-    vecCells.push_back(Float(vector.flX));
-    vecCells.push_back(Float(vector.flY));
-    vecCells.push_back(Float(vector.flZ));
 }
 
 // A list of positions: number, x, y, z.
@@ -669,7 +596,8 @@ std::span<const std::uint32_t> CReferenceIndex::GetReferrers(std::uint32_t uId) 
 }
 
 SEntryDetails DescribeEntry(const formats::CContainer& container, const formats::SContainerEntry& entry,
-                            const CReferenceIndex& references, const CTextureFinder* pTextures)
+                            const CReferenceIndex& references, const CTextureFinder* pTextures,
+                            const SSceneIndex* pScene)
 {
     SEntryDetails details;
 
@@ -686,7 +614,11 @@ SEntryDetails DescribeEntry(const formats::CContainer& container, const formats:
     SEntrySection content;
     content.strTitle = "Content";
     const std::span<const std::uint8_t> data = container.GetData(entry);
-    if (HasType(entry, EBlockType::OBJECT))
+    if (pScene != nullptr)
+    {
+        DescribeSceneBlock(container, entry, *pScene, content, details.vecTables, details.strError);
+    }
+    else if (HasType(entry, EBlockType::OBJECT))
     {
         DescribeObject(container, data, content, details.strError);
     }

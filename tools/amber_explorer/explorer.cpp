@@ -689,6 +689,36 @@ void CExplorer::OpenAudio(const std::string& strPath)
     UpdateSoundNames();
 }
 
+void CExplorer::ReadScene()
+{
+    m_propertiesPanel.SetScene(nullptr);
+    m_scene.reset();
+    const std::filesystem::path path = toolkit::PathFromUtf8(m_strLevelPath);
+    if (!formats::EqualsIgnoringCase(toolkit::PathToUtf8(path.extension()), ".scn"))
+    {
+        return;
+    }
+    std::string strError;
+    const CStopwatch sceneTime;
+    m_scene = toolkit::ReadSceneIndex(*m_level, path, strError);
+    if (!m_scene)
+    {
+        LogWarning("Cannot read the scene: {}", strError);
+        return;
+    }
+    if (m_scene->placements)
+    {
+        LogInfo("Scene blocks named by '{}'", m_scene->strLevelPath);
+    }
+    else
+    {
+        LogInfo("Scene blocks without names: {}", m_scene->strLevelError);
+    }
+    LogDebug("Scene read and named in {:.1f} ms: {} numbered blocks, {} groups", sceneTime.GetMilliseconds(),
+             m_scene->vecBlocks.size(), m_scene->vecGroups.size());
+    m_propertiesPanel.SetScene(&*m_scene);
+}
+
 void CExplorer::LoadSoundCache()
 {
     if (m_soundCache)
@@ -710,7 +740,8 @@ void CExplorer::LoadSoundCache()
 
 void CExplorer::CacheLevelSounds()
 {
-    if (!m_level || !m_audio || !m_soundCache)
+    // A scene holds no value tables.
+    if (!m_level || !m_audio || !m_soundCache || m_scene)
     {
         return;
     }
@@ -853,6 +884,7 @@ void CExplorer::OpenLevel(const std::string& strPath)
     LogDebug("Read, unpacked and parsed in {:.1f} ms, entry list built in {:.1f} ms", dReadMilliseconds,
              listTime.GetMilliseconds());
     LogInfo("Opened '{}': {} entries, {} names", strPath, m_level->GetEntries().size(), m_level->GetNames().size());
+    ReadScene();
     LoadTextures(strPath);
     m_bFirstViewShown = false;
     // With an archive open, the level names its sounds right away.
@@ -1075,6 +1107,8 @@ void CExplorer::CloseLevel()
     m_entriesPanel.SetContainer(nullptr, "");
     m_propertiesPanel.SetTextures(nullptr);
     m_propertiesPanel.SetContainer(nullptr);
+    m_propertiesPanel.SetScene(nullptr);
+    m_scene.reset();
     m_texturesPanel.SetTextures(nullptr, {});
     m_texturePanel.SetTextures(nullptr);
     m_modelPanel.SetLevel(nullptr, nullptr);

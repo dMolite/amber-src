@@ -14,6 +14,7 @@
 #include "formats/container.hpp"
 #include "formats/texture.hpp"
 #include "toolkit/entry_details.hpp"
+#include "toolkit/scene_blocks.hpp"
 #include "toolkit/sound_list.hpp"
 #include "toolkit/sound_names.hpp"
 #include "toolkit/textures.hpp"
@@ -64,6 +65,10 @@ public:
     // nullptr without texture files. Builds the index of the texture users.
     void SetTextures(const toolkit::SLevelTextures* pTextures);
 
+    // The scene of the open .scn file, which must stay valid until the next
+    // call; nullptr for other files.
+    void SetScene(const toolkit::SSceneIndex* pScene);
+
     // The open audio archive and the names of its sounds, which must stay valid
     // until the next call; nullptr when no archive is open or no names are
     // known.
@@ -83,6 +88,7 @@ private:
     const formats::CContainer* m_pContainer = nullptr;
     const toolkit::SLevelTextures* m_pTextures = nullptr;
     const toolkit::SAudioFile* m_pAudio = nullptr;
+    const toolkit::SSceneIndex* m_pScene = nullptr;
     const toolkit::SSoundNames* m_pSoundNames = nullptr;
     std::optional<toolkit::CTextureUseIndex> m_textureUses;
     std::optional<toolkit::CReferenceIndex> m_references;

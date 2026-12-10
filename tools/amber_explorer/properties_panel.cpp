@@ -185,6 +185,12 @@ void CPropertiesPanel::SetContainer(const formats::CContainer* pContainer)
     }
 }
 
+void CPropertiesPanel::SetScene(const toolkit::SSceneIndex* pScene)
+{
+    m_pScene = pScene;
+    m_shown.reset();
+}
+
 void CPropertiesPanel::SetTextures(const toolkit::SLevelTextures* pTextures)
 {
     m_pTextures = pTextures;
@@ -264,7 +270,7 @@ void CPropertiesPanel::UpdateDetails(const SPropertiesSubject& subject, const fo
     const formats::SContainerEntry& entry = m_pContainer->GetEntries()[subject.uIndex];
     const toolkit::CTextureFinder* pFinder =
         m_pTextures != nullptr && m_pTextures->finder ? &*m_pTextures->finder : nullptr;
-    m_details = toolkit::DescribeEntry(*m_pContainer, entry, *m_references, pFinder);
+    m_details = toolkit::DescribeEntry(*m_pContainer, entry, *m_references, pFinder, m_pScene);
     LogDebug("Properties of entry {:08X}: {} sections{}", entry.uId, m_details.vecSections.size(),
              m_details.strError.empty() ? "" : ", content not readable");
 }

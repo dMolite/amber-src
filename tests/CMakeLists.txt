@@ -44,6 +44,7 @@ add_executable(amber_tests
   toolkit/png_test.cpp
   toolkit/recent_files_test.cpp
   toolkit/scene_blocks_test.cpp
+  toolkit/scene_details_test.cpp
   toolkit/sound_cache_test.cpp
   toolkit/sound_list_test.cpp
   toolkit/sound_names_test.cpp
