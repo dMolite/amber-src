@@ -98,10 +98,63 @@ void DrawValue(const toolkit::SEntryField& field, SPropertiesLink& link, std::op
     ImGui::TextWrapped("%s", field.strValue.c_str());
 }
 
+// The cells of a row, separated by tabs like TableToText.
+std::string RowText(const toolkit::SEntryTable& table, std::size_t uRow)
+{
+    std::string strText;
+    for (std::size_t uColumn = 0; uColumn < table.vecColumns.size(); ++uColumn)
+    {
+        if (uColumn != 0)
+        {
+            strText += '	';
+        }
+        strText += table.GetCell(uRow, uColumn);
+    }
+    return strText;
+}
+
+// Right click on a cell marks it and offers to copy it or its row.
+void DrawCellMenu(const toolkit::SEntryTable& table, const SMarkedCell& cell, std::optional<SMarkedCell>& marked)
+{
+    if (!ImGui::BeginPopupContextItem("cell"))
+    {
+        return;
+    }
+    marked = cell;
+    if (ImGui::MenuItem("Copy cell", "Ctrl+C"))
+    {
+        ImGui::SetClipboardText(table.GetCell(cell.uRow, cell.uColumn).c_str());
+    }
+    if (ImGui::MenuItem("Copy row"))
+    {
+        ImGui::SetClipboardText(RowText(table, cell.uRow).c_str());
+    }
+    ImGui::EndPopup();
+}
+
+// Right click on a value offers to copy it.
+void DrawValueMenu(const toolkit::SEntryField& field)
+{
+    if (!ImGui::BeginPopupContextItem("value"))
+    {
+        return;
+    }
+    if (ImGui::MenuItem("Copy value"))
+    {
+        ImGui::SetClipboardText(field.strValue.c_str());
+    }
+    if (ImGui::MenuItem("Copy label and value"))
+    {
+        ImGui::SetClipboardText((field.strLabel + "	" + field.strValue).c_str());
+    }
+    ImGui::EndPopup();
+}
+
 // The rows of a list with a Copy button. Only the visible rows are drawn, as a
-// model or region may have thousands. Returns the block of the link the user
-// clicked, if any.
-std::optional<std::uint32_t> DrawList(const toolkit::SEntryTable& table)
+// model or region may have thousands. A click marks a cell, a link selects its
+// entry instead. Returns the block of the link the user clicked, if any.
+std::optional<std::uint32_t> DrawList(const toolkit::SEntryTable& table, std::size_t uTable,
+                                      std::optional<SMarkedCell>& marked)
 {
     const std::size_t uRows = table.GetRowCount();
     if (ImGui::SmallButton("Copy"))
@@ -109,7 +162,8 @@ std::optional<std::uint32_t> DrawList(const toolkit::SEntryTable& table)
         ImGui::SetClipboardText(toolkit::TableToText(table).c_str());
         LogDebug("Copied the table {} with {} rows", table.strTitle, uRows);
     }
-    ImGui::SetItemTooltip("Copy the table as text with tabs, for a spreadsheet");
+    ImGui::SetItemTooltip("Copy the table as text with tabs, for a spreadsheet. A click marks a cell, which "
+                          "Ctrl+C copies; a right click copies a cell or its row.");
 
     constexpr int MAX_VISIBLE_ROWS = 15;
     const float flRowHeight = ImGui::GetTextLineHeight() + (ImGui::GetStyle().CellPadding.y * 2.0F);
@@ -145,21 +199,32 @@ std::optional<std::uint32_t> DrawList(const toolkit::SEntryTable& table)
             {
                 ImGui::TableNextColumn();
                 const std::string& strCell = table.GetCell(uRow, uColumn);
+                const SMarkedCell cell{uTable, uRow, uColumn};
+                const bool bMarked = marked == cell;
                 const bool bLink =
                     table.linkColumn == uColumn && uRow < table.vecTargets.size() && table.vecTargets[uRow].has_value();
-                if (!bLink)
-                {
-                    ImGui::TextUnformatted(strCell.c_str());
-                    continue;
-                }
                 ImGui::PushID(iRow);
-                ImGui::PushStyleColor(ImGuiCol_TextLink, palette::AMBER);
-                if (ImGui::TextLink(strCell.c_str()))
+                ImGui::PushID(static_cast<int>(uColumn));
+                if (bLink)
                 {
-                    clicked = table.vecTargets[uRow];
+                    if (bMarked)
+                    {
+                        ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, ImGui::GetColorU32(ImGuiCol_Header));
+                    }
+                    ImGui::PushStyleColor(ImGuiCol_TextLink, palette::AMBER);
+                    if (ImGui::TextLink(strCell.c_str()))
+                    {
+                        clicked = table.vecTargets[uRow];
+                    }
+                    ImGui::PopStyleColor();
+                    ImGui::SetItemTooltip("Select this entry; right click to copy");
                 }
-                ImGui::PopStyleColor();
-                ImGui::SetItemTooltip("Select this entry");
+                else if (ImGui::Selectable(strCell.empty() ? " " : strCell.c_str(), bMarked))
+                {
+                    marked = cell;
+                }
+                DrawCellMenu(table, cell, marked);
+                ImGui::PopID();
                 ImGui::PopID();
             }
         }
@@ -252,6 +317,7 @@ void CPropertiesPanel::UpdateDetails(const SPropertiesSubject& subject, const fo
     }
     m_shown = subject;
     m_bShownWithImage = bWithImage;
+    m_marked.reset();
     if (subject.eKind == SPropertiesSubject::EKind::SOUND)
     {
         m_details = toolkit::DescribeSound(*m_pAudio, subject.uIndex, m_pSoundNames);
@@ -277,6 +343,23 @@ void CPropertiesPanel::UpdateDetails(const SPropertiesSubject& subject, const fo
 
 // One table per section: the label muted, the value as text or as a link. The
 // label of a field that counts a list opens the list below it.
+void CPropertiesPanel::CopyMarkedCell() const
+{
+    if (!m_marked || m_marked->uTable >= m_details.vecTables.size() ||
+        !ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) ||
+        !ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_C))
+    {
+        return;
+    }
+    const toolkit::SEntryTable& table = m_details.vecTables[m_marked->uTable];
+    if (m_marked->uRow < table.GetRowCount() && m_marked->uColumn < table.vecColumns.size())
+    {
+        const std::string& strCell = table.GetCell(m_marked->uRow, m_marked->uColumn);
+        ImGui::SetClipboardText(strCell.c_str());
+        LogDebug("Copied the cell '{}'", strCell);
+    }
+}
+
 SPropertiesLink CPropertiesPanel::DrawDetails(std::optional<std::size_t> activeLine)
 {
     SPropertiesLink link;
@@ -300,6 +383,7 @@ SPropertiesLink CPropertiesPanel::DrawDetails(std::optional<std::size_t> activeL
                 bListOpen = DrawLabel(field, pList != nullptr);
                 ImGui::TableNextColumn();
                 DrawValue(field, link, activeLine);
+                DrawValueMenu(field);
             }
             ImGui::PopID();
             if (!bListOpen)
@@ -314,7 +398,7 @@ SPropertiesLink CPropertiesPanel::DrawDetails(std::optional<std::size_t> activeL
             }
             ImGui::PushID(field.strLabel.c_str());
             ImGui::Indent();
-            if (const std::optional<std::uint32_t> target = DrawList(*pList))
+            if (const std::optional<std::uint32_t> target = DrawList(*pList, *field.table, m_marked))
             {
                 link = {target, std::nullopt};
             }
@@ -328,6 +412,7 @@ SPropertiesLink CPropertiesPanel::DrawDetails(std::optional<std::size_t> activeL
         }
         ImGui::PopID();
     }
+    CopyMarkedCell();
     if (!m_details.strError.empty())
     {
         ImGui::SeparatorText("Content");

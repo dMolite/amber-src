@@ -144,9 +144,11 @@ TEST_CASE("a tree lists its nodes with names and links to their blocks")
     const toolkit::SEntryTable& table = details.vecTables[0];
     REQUIRE(table.GetRowCount() == 3);
     CHECK(table.GetCell(0, 1) == "00C0FFEE");
-    CHECK(table.GetCell(0, 2) == "none");
-    CHECK(table.GetCell(1, 1).ends_with(" Rock"));
-    CHECK(table.GetCell(1, 2) == "00C0FFEE");
+    CHECK(table.GetCell(0, 2).empty());
+    CHECK(table.GetCell(0, 3) == "none");
+    CHECK(table.GetCell(1, 2) == "Rock");
+    CHECK(table.GetCell(1, 3) == "00C0FFEE");
+    CHECK(table.GetCell(2, 2) == "Gun");
     CHECK(table.linkColumn == 1);
     CHECK_FALSE(table.vecTargets[0].has_value());
     CHECK(table.vecTargets[1] == ROCK_ID);

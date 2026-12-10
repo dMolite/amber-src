@@ -144,7 +144,7 @@ void DescribeTree(const SSceneIndex& index, formats::ETree tree, const std::vect
         }
         content.vecFields.push_back(Number("Groups", uGroups));
     }
-    SEntryTable* pTable = AddTable(vecTables, "Nodes", {"#", "Node", "Parent"}, vecNodes.size());
+    SEntryTable* pTable = AddTable(vecTables, "Nodes", {"#", "Node", "Name", "Parent", "Parent name"}, vecNodes.size());
     if (pTable == nullptr)
     {
         return;
@@ -156,8 +156,10 @@ void DescribeTree(const SSceneIndex& index, formats::ETree tree, const std::vect
     {
         const formats::SHierarchyNode& node = vecNodes[uNode];
         pTable->vecCells.push_back(std::to_string(uNode));
-        pTable->vecCells.push_back(NamedNumber(index, node.uNodeId));
-        pTable->vecCells.push_back(node.uParentId == 0 ? "none" : NamedNumber(index, node.uParentId));
+        pTable->vecCells.push_back(Hex(node.uNodeId));
+        pTable->vecCells.push_back(index.NameOf(node.uNodeId));
+        pTable->vecCells.push_back(node.uParentId == 0 ? "none" : Hex(node.uParentId));
+        pTable->vecCells.push_back(node.uParentId == 0 ? "" : index.NameOf(node.uParentId));
         const SSceneBlockInfo* pBlock = index.FindByNumber(node.uNodeId);
         pTable->vecTargets.push_back(pBlock != nullptr ? std::optional(pBlock->block.uEntryId) : std::nullopt);
     }
@@ -284,7 +286,7 @@ void AddAnimals(const SSceneIndex& index, const std::vector<std::uint32_t>& vecA
                 std::vector<SEntryTable>& vecTables)
 {
     content.vecFields.push_back(Number("Animals", vecAnimals.size()));
-    SEntryTable* pTable = AddTable(vecTables, "Animals", {"#", "Animal"}, vecAnimals.size());
+    SEntryTable* pTable = AddTable(vecTables, "Animals", {"#", "Animal", "Name"}, vecAnimals.size());
     if (pTable == nullptr)
     {
         return;
@@ -293,7 +295,8 @@ void AddAnimals(const SSceneIndex& index, const std::vector<std::uint32_t>& vecA
     for (std::size_t uAnimal = 0; uAnimal < vecAnimals.size(); ++uAnimal)
     {
         pTable->vecCells.push_back(std::to_string(uAnimal));
-        pTable->vecCells.push_back(NamedNumber(index, vecAnimals[uAnimal]));
+        pTable->vecCells.push_back(Hex(vecAnimals[uAnimal]));
+        pTable->vecCells.push_back(index.NameOf(vecAnimals[uAnimal]));
         const SSceneBlockInfo* pBlock = index.FindByNumber(vecAnimals[uAnimal]);
         pTable->vecTargets.push_back(pBlock != nullptr ? std::optional(pBlock->block.uEntryId) : std::nullopt);
     }

@@ -54,6 +54,16 @@ struct SPropertiesSubject
     bool operator==(const SPropertiesSubject&) const = default;
 };
 
+// A cell of one of the lists of the details.
+struct SMarkedCell
+{
+    std::size_t uTable = 0;
+    std::size_t uRow = 0;
+    std::size_t uColumn = 0;
+
+    bool operator==(const SMarkedCell&) const = default;
+};
+
 class CPropertiesPanel
 {
 public:
@@ -84,6 +94,8 @@ private:
     // Reads the details again if the subject or the image changed.
     void UpdateDetails(const SPropertiesSubject& subject, const formats::SImage* pImage);
     SPropertiesLink DrawDetails(std::optional<std::size_t> activeLine);
+    // Ctrl+C in the panel copies the marked cell.
+    void CopyMarkedCell() const;
 
     const formats::CContainer* m_pContainer = nullptr;
     const toolkit::SLevelTextures* m_pTextures = nullptr;
@@ -96,6 +108,8 @@ private:
     std::optional<SPropertiesSubject> m_shown;
     bool m_bShownWithImage = false;
     toolkit::SEntryDetails m_details;
+    // The cell of a list that the user marked, which Ctrl+C copies.
+    std::optional<SMarkedCell> m_marked;
 };
 
 } // namespace amber::explorer
