@@ -133,6 +133,7 @@ add_library(amber_toolkit STATIC
   src/toolkit/level.cpp
   src/toolkit/png.cpp
   src/toolkit/recent_files.cpp
+  src/toolkit/scene_blocks.cpp
   src/toolkit/sound_cache.cpp
   src/toolkit/sound_list.cpp
   src/toolkit/sound_names.cpp
