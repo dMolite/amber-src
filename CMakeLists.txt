@@ -247,6 +247,7 @@ if(AMBER_BUILD_TOOLS)
     tools/amber_explorer/log_panel.cpp
     tools/amber_explorer/main.cpp
     tools/amber_explorer/menu.cpp
+    tools/amber_explorer/level_panel.cpp
     tools/amber_explorer/model_panel.cpp
     tools/amber_explorer/properties_panel.cpp
     tools/amber_explorer/sounds_panel.cpp

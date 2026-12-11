@@ -15,6 +15,7 @@
 #include "formats/container.hpp"
 #include "hex_panel.hpp"
 #include "layout.hpp"
+#include "level_panel.hpp"
 #include "log_panel.hpp"
 #include "model_panel.hpp"
 #include "platform/sound_player.hpp"
@@ -128,6 +129,8 @@ private:
     // Shows the model of the object the selected entry belongs to, if there is
     // one. bFront brings the Model panel to the front, opening it if needed.
     void ShowModelOfSelectedEntry(bool bFront);
+    // Hands the open level and pTextures (may be nullptr) to the Level panel.
+    void UpdateLevelPanel(const toolkit::SLevelTextures* pTextures);
     // Make the selected entry or texture the subject of the Properties panel.
     void SelectEntryForProperties();
     void SelectTextureForProperties();
@@ -154,6 +157,8 @@ private:
     // the next frame.
     bool m_bFocusTexture = false;
     bool m_bFocusModel = false;
+    // Whether the Level panel was shown in the last frame.
+    bool m_bLevelShown = false;
     bool m_bFocusStart = false;
     bool m_bFocusSounds = false;
     // The entry or texture chosen last, which the Properties panel describes.
@@ -166,6 +171,7 @@ private:
     CSoundsPanel m_soundsPanel;
     CTexturePanel m_texturePanel;
     CModelPanel m_modelPanel;
+    CLevelPanel m_levelPanel;
     CHexPanel m_hexPanel;
     CPropertiesPanel m_propertiesPanel;
     CLogPanel m_logPanel;

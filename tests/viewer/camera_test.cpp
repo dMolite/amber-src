@@ -85,3 +85,15 @@ TEST_CASE("the fly camera looks along Y at first angles and stops short of strai
     CHECK(camera.flPitch == doctest::Approx(amber::SFlyCamera::MAX_PITCH));
     CHECK(camera.GetForward().flZ > 0.99F);
 }
+
+TEST_CASE("the fly camera flies along its view and faster when asked")
+{
+    amber::SFlyCamera camera;
+    camera.flPitch = 0.0F;
+    camera.Fly(1.0F, 0.0F, 0.0F, 1.0F, false);
+    CHECK(camera.position.flY == doctest::Approx(amber::SFlyCamera::MOVE_SPEED));
+    camera.Fly(0.0F, 1.0F, 1.0F, 0.5F, true);
+    const float flFast = amber::SFlyCamera::MOVE_SPEED * amber::SFlyCamera::FAST_FACTOR * 0.5F;
+    CHECK(camera.position.flX == doctest::Approx(flFast));
+    CHECK(camera.position.flZ == doctest::Approx(flFast));
+}

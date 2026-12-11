@@ -132,6 +132,10 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, std::unique_ptr<tool
 std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std::string& strPath,
                                 std::unique_ptr<toolkit::SLevelTextures>& upTextures);
 
+// The same with textures that are already loaded; pTextures may be nullptr.
+std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std::string& strPath,
+                                const toolkit::SLevelTextures* pTextures);
+
 // Hands models to a renderer and decodes each of their textures once.
 class CLevelUploader
 {

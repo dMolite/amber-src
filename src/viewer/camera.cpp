@@ -58,6 +58,13 @@ void SFlyCamera::Turn(float flYawStep, float flPitchStep)
     flPitch = std::clamp(flPitch + flPitchStep, -MAX_PITCH, MAX_PITCH);
 }
 
+void SFlyCamera::Fly(float flForward, float flRight, float flUp, float flSeconds, bool bFast)
+{
+    const float flDistance = MOVE_SPEED * flSeconds * (bFast ? FAST_FACTOR : 1.0F);
+    position = position + GetForward() * (flForward * flDistance) + GetRight() * (flRight * flDistance) +
+               SVector3{0.0F, 0.0F, flUp * flDistance};
+}
+
 SVector3 SFlyCamera::GetForward() const
 {
     return {-std::sin(flYaw) * std::cos(flPitch), std::cos(flYaw) * std::cos(flPitch), std::sin(flPitch)};

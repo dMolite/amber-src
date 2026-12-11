@@ -81,7 +81,10 @@ private:
 // angles. Z is up.
 struct SFlyCamera
 {
-    static constexpr float MAX_PITCH = 1.5F; // just short of straight up
+    static constexpr float MAX_PITCH = 1.5F;   // just short of straight up
+    static constexpr float MOVE_SPEED = 15.0F; // units per second
+    // Speed while the fast key is held, as a multiple of MOVE_SPEED.
+    static constexpr float FAST_FACTOR = 8.0F;
 
     SVector3 position = {0.0F, 0.0F, 0.0F};
     // Around Z; 0 looks along Y.
@@ -91,6 +94,10 @@ struct SFlyCamera
 
     // Radians; the pitch stops short of straight up and down.
     void Turn(float flYawStep, float flPitchStep);
+
+    // Flies along the view, to the right and straight up, each from -1 to 1,
+    // for flSeconds at MOVE_SPEED, or FAST_FACTOR times that if bFast.
+    void Fly(float flForward, float flRight, float flUp, float flSeconds, bool bFast);
 
     // Of length 1.
     SVector3 GetForward() const;

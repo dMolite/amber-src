@@ -25,6 +25,7 @@ constexpr const char* SOUNDS = "Sounds";
 constexpr const char* START = "Start";
 constexpr const char* TEXTURE = "Texture";
 constexpr const char* MODEL = "Model";
+constexpr const char* LEVEL = "Level";
 constexpr const char* HEX = "Hex";
 constexpr const char* PROPERTIES = "Properties";
 constexpr const char* LOG = "Log";
@@ -41,6 +42,8 @@ struct SPanelVisibility
     bool bTexture = false;
     // Opened when an object or one of its parts is chosen.
     bool bModel = false;
+    // Opened by the user from the View menu; loading a level takes a while.
+    bool bLevel = false;
     // Opened by the user from the View menu when needed.
     bool bHex = false;
     bool bProperties = true;

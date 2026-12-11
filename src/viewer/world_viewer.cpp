@@ -27,8 +27,6 @@ namespace
 
 constexpr float MOUSE_SENSITIVITY = 0.003F; // radians per pixel
 constexpr float STICK_TURN_SPEED = 2.0F;    // radians per second
-constexpr float MOVE_SPEED = 15.0F;         // units per second
-constexpr float FAST_FACTOR = 8.0F;
 
 } // namespace
 
@@ -185,9 +183,7 @@ void CWorldViewer::MoveCamera(const CInput& input, float flSeconds)
     }
 
     const float flUp = (input.IsDown(EAction::JUMP) ? 1.0F : 0.0F) - (input.IsDown(EAction::MOVE_DOWN) ? 1.0F : 0.0F);
-    const float flDistance = MOVE_SPEED * flSeconds * (input.IsDown(EAction::FAST) ? FAST_FACTOR : 1.0F);
-    m_camera.position = m_camera.position + m_camera.GetForward() * (flMoveY * flDistance) +
-                        m_camera.GetRight() * (flMoveX * flDistance) + SVector3{0.0F, 0.0F, flUp * flDistance};
+    m_camera.Fly(flMoveY, flMoveX, flUp, flSeconds, input.IsDown(EAction::FAST));
 }
 
 void CWorldViewer::Render(int iWidth, int iHeight, double dAlpha) const

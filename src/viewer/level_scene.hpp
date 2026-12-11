@@ -59,8 +59,11 @@ public:
     // and logs the reason.
     bool Load(const std::string& strPath);
 
-    // The same for the open container of the .grf file at strPath.
-    bool Load(const formats::CContainer& container, const std::string& strPath);
+    // The same for the open container of the .grf file at strPath, with
+    // textures that are already loaded. pTextures may be nullptr; else it has
+    // to outlive the scene.
+    bool Load(const formats::CContainer& container, const std::string& strPath,
+              const toolkit::SLevelTextures* pTextures);
 
     // Draws into the viewport 0, 0, iWidth, iHeight of the bound target.
     // flTime counts seconds and moves the clouds.
@@ -191,8 +194,10 @@ private:
     SFog DrawBackground(const SFlyCamera& camera, float flAspect, float flTime) const;
 
     CSceneRenderer m_renderer;
-    // Nothing if the level has no texture files.
+    // Loaded by the scene itself, nothing if the level has no texture files.
     std::unique_ptr<toolkit::SLevelTextures> m_upTextures;
+    // The textures used: m_upTextures or those handed over; may be nullptr.
+    const toolkit::SLevelTextures* m_pTextures = nullptr;
     SLevel m_level;
     // Number of every level model in the renderer.
     std::vector<std::size_t> m_vecRendererModels;

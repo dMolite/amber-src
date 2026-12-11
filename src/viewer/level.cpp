@@ -385,8 +385,14 @@ std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std:
     std::string strError;
     upTextures = toolkit::LoadLevelTextures(toolkit::PathFromUtf8(strPath), container, strError);
     ReportTextures(upTextures.get(), strError);
+    return LoadLevel(container, strPath, upTextures.get());
+}
+
+std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std::string& strPath,
+                                const toolkit::SLevelTextures* pTextures)
+{
     const SLevelBlocks blocks = ReadLevelBlocks(container);
-    auto level = BuildLevel(container, blocks.vecPlacements, blocks.table ? &*blocks.table : nullptr, upTextures.get());
+    auto level = BuildLevel(container, blocks.vecPlacements, blocks.table ? &*blocks.table : nullptr, pTextures);
     if (!level)
     {
         LogError("Cannot show '{}'", strPath);

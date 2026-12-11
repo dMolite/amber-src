@@ -213,6 +213,7 @@ void CExplorer::Shutdown()
     m_startPicture.Reset();
     m_texturePanel.Reset();
     m_modelPanel.Reset();
+    m_levelPanel.Reset();
     // Before SDL_Quit; without a log line, as nothing may throw here.
     m_soundPlayer.Stop();
     m_playingSound.reset();
@@ -400,6 +401,18 @@ void CExplorer::DrawPanels()
             }
         }
     }
+    if (m_panels.bLevel)
+    {
+        // Switched on in the View menu: comes to the front of its area.
+        if (!m_bLevelShown)
+        {
+            ImGui::SetNextWindowFocus();
+            LogDebug("Level panel shown");
+        }
+        DockNextBeside(panel::START);
+        m_levelPanel.Draw(panel::LEVEL, &m_panels.bLevel);
+    }
+    m_bLevelShown = m_panels.bLevel;
     if (m_panels.bHex)
     {
         // Switched on in the View menu: comes to the front of its area.
@@ -1001,9 +1014,26 @@ void CExplorer::UseTextureFilesFrom(const std::string& strPath)
     AttachTextures();
 }
 
+void CExplorer::UpdateLevelPanel(const toolkit::SLevelTextures* pTextures)
+{
+    if (!m_level)
+    {
+        m_levelPanel.SetLevel(nullptr, "", nullptr, "");
+    }
+    else if (IsSceneFile(toolkit::PathFromUtf8(m_strLevelPath)))
+    {
+        m_levelPanel.SetLevel(nullptr, "", nullptr, "A scene file has no placements; open the .grf level beside it");
+    }
+    else
+    {
+        m_levelPanel.SetLevel(&*m_level, m_strLevelPath, pTextures, "");
+    }
+}
+
 void CExplorer::DetachTextures()
 {
     m_modelPanel.SetLevel(m_level ? &*m_level : nullptr, nullptr);
+    UpdateLevelPanel(nullptr);
     m_texturePanel.SetTextures(nullptr);
     m_texturesPanel.SetTextures(nullptr, {});
     m_propertiesPanel.SetTextures(nullptr);
@@ -1018,6 +1048,7 @@ void CExplorer::AttachTextures()
     // The model shown gets the new textures.
     m_modelPanel.SetLevel(&*m_level, m_textures.get());
     ShowModelOfSelectedEntry(false);
+    UpdateLevelPanel(m_textures.get());
     STexturesHint hint;
     if (!m_textures)
     {
@@ -1160,6 +1191,7 @@ void CExplorer::CloseLevel()
     m_texturesPanel.SetTextures(nullptr, {});
     m_texturePanel.SetTextures(nullptr);
     m_modelPanel.SetLevel(nullptr, nullptr);
+    m_levelPanel.SetLevel(nullptr, "", nullptr, "");
     m_textures.reset();
     m_nameSource.reset();
     m_strNameSourcePath.clear();

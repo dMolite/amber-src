@@ -104,12 +104,17 @@ std::vector<SVector3> BuildTerrainGrid(const formats::STerrain& terrain, float f
 
 bool CLevelScene::Load(const std::string& strPath)
 {
-    return Upload(LoadLevel(strPath, m_upTextures), strPath);
+    auto level = LoadLevel(strPath, m_upTextures);
+    m_pTextures = m_upTextures.get();
+    return Upload(std::move(level), strPath);
 }
 
-bool CLevelScene::Load(const formats::CContainer& container, const std::string& strPath)
+bool CLevelScene::Load(const formats::CContainer& container, const std::string& strPath,
+                       const toolkit::SLevelTextures* pTextures)
 {
-    return Upload(LoadLevel(container, strPath, m_upTextures), strPath);
+    m_upTextures.reset();
+    m_pTextures = pTextures;
+    return Upload(LoadLevel(container, strPath, pTextures), strPath);
 }
 
 bool CLevelScene::Upload(std::optional<SLevel> level, const std::string& strPath)
@@ -119,7 +124,7 @@ bool CLevelScene::Upload(std::optional<SLevel> level, const std::string& strPath
         return false;
     }
     // Without textures the models are shown flat shaded.
-    if (!m_upTextures || !m_upTextures->finder)
+    if (m_pTextures == nullptr || !m_pTextures->finder)
     {
         m_eStyle = ERenderStyle::FLAT;
     }
@@ -130,7 +135,7 @@ bool CLevelScene::Upload(std::optional<SLevel> level, const std::string& strPath
         return false;
     }
 
-    CLevelUploader uploader(m_renderer, m_upTextures.get());
+    CLevelUploader uploader(m_renderer, m_pTextures);
     m_vecRendererModels.clear();
     for (const SLevelModel& model : m_level.vecModels)
     {
@@ -140,10 +145,10 @@ bool CLevelScene::Upload(std::optional<SLevel> level, const std::string& strPath
             uploader.GetMissingCount());
     UploadHelperModels();
 
-    if (m_level.uSkyTextureId && m_upTextures)
+    if (m_level.uSkyTextureId && m_pTextures != nullptr)
     {
         std::string strError;
-        if (const auto image = toolkit::DecodeLevelTexture(*m_upTextures, *m_level.uSkyTextureId, strError))
+        if (const auto image = toolkit::DecodeLevelTexture(*m_pTextures, *m_level.uSkyTextureId, strError))
         {
             m_uSkyTexture = m_renderer.AddTexture(*image);
         }
