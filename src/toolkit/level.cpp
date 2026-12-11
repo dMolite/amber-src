@@ -58,6 +58,18 @@ const formats::SContainerEntry* FindBlock(const formats::CContainer& container, 
     return pEntry != nullptr && pEntry->uType == static_cast<std::uint32_t>(type) ? pEntry : nullptr;
 }
 
+const formats::SContainerEntry* FindRegion(const formats::CContainer& level)
+{
+    for (const formats::SContainerEntry& entry : level.GetEntries())
+    {
+        if (entry.uType == static_cast<std::uint32_t>(formats::EBlockType::REGION))
+        {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
 std::optional<SObjectModel> ReadObjectModel(const formats::CContainer& container,
                                             const formats::SContainerEntry& object)
 {

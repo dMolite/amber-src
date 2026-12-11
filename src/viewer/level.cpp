@@ -18,6 +18,7 @@
 #include "formats/value_table.hpp"
 #include "toolkit/files.hpp"
 #include "toolkit/level.hpp"
+#include "toolkit/level_structure.hpp"
 #include "toolkit/textures.hpp"
 
 #include <algorithm>
@@ -45,10 +46,9 @@ constexpr std::string_view OCCLUDER_TEXTURE = "socclude";
 // For objects whose placements have no value of "Diffuse".
 const std::vector<float> NO_DIFFUSE;
 
-// The placements of a level and what their properties say about each object.
+// What the properties of the placements of a level say about each object.
 struct SProperties
 {
-    std::vector<formats::SPlacement> vecPlacements;
     // Per placement: the properties say that it is not drawn.
     std::vector<bool> vecNotDrawn;
     // Values of the property "Diffuse" by the block ID of the object. They take
@@ -106,11 +106,12 @@ void ReadAtmosphere(const formats::SValueTable& table, std::uint32_t uSet, SProp
     }
 }
 
-void ReadPropertyValues(const formats::SValueTable& table, SProperties& properties)
+void ReadPropertyValues(const formats::SValueTable& table, const std::vector<formats::SPlacement>& vecPlacements,
+                        SProperties& properties)
 {
-    for (std::size_t i = 0; i < properties.vecPlacements.size(); ++i)
+    for (std::size_t i = 0; i < vecPlacements.size(); ++i)
     {
-        const formats::SPlacement& placement = properties.vecPlacements[i];
+        const formats::SPlacement& placement = vecPlacements[i];
         if (placement.uPropertySet == 0)
         {
             continue;
@@ -155,42 +156,38 @@ void ReadPropertyValues(const formats::SValueTable& table, SProperties& properti
     }
 }
 
-// Fills properties as far as the blocks of the level can be read.
-void ReadProperties(const formats::CContainer& container, SProperties& properties)
+// The placements of a level and its value table.
+struct SLevelBlocks
 {
-    for (const formats::SContainerEntry& entry : container.GetEntries())
-    {
-        if (entry.uType != static_cast<std::uint32_t>(formats::EBlockType::REGION))
-        {
-            continue;
-        }
-        std::string strError;
-        auto region = formats::ParseRegion(container.GetData(entry), strError);
-        if (!region)
-        {
-            LogWarning("Cannot read the placements: {}", strError);
-            break;
-        }
-        properties.vecPlacements = std::move(region->vecPlacements);
-        properties.vecNotDrawn.assign(properties.vecPlacements.size(), false);
+    std::vector<formats::SPlacement> vecPlacements;
+    // Nothing if it cannot be read.
+    std::optional<formats::SValueTable> table;
+};
 
-        const formats::SContainerEntry* pTable =
-            FindBlock(container, region->uValueTableId, formats::EBlockType::VALUE_TABLE);
-        if (pTable != nullptr)
-        {
-            const auto table = formats::ParseValueTable(container.GetData(*pTable), strError);
-            if (table)
-            {
-                ReadPropertyValues(*table, properties);
-            }
-            else
-            {
-                LogWarning("Cannot read the value table: {}", strError);
-            }
-        }
-        // A level has one region.
-        break;
+// Without a readable value table the placements of the region alone, if it
+// can be read. Logs what cannot be read.
+SLevelBlocks ReadLevelBlocks(const formats::CContainer& container)
+{
+    SLevelBlocks blocks;
+    std::string strError;
+    if (auto regionWithTable = toolkit::ReadRegionWithTable(container, strError))
+    {
+        blocks.vecPlacements = std::move(regionWithTable->region.vecPlacements);
+        blocks.table = std::move(regionWithTable->table);
+        return blocks;
     }
+    LogWarning("Cannot read the placements with their properties: {}", strError);
+    const formats::SContainerEntry* pRegion = toolkit::FindRegion(container);
+    if (pRegion == nullptr)
+    {
+        return blocks;
+    }
+    if (auto region = formats::ParseRegion(container.GetData(*pRegion), strError))
+    {
+        LogWarning("Showing the placements without their properties");
+        blocks.vecPlacements = std::move(region->vecPlacements);
+    }
+    return blocks;
 }
 
 // pDiffuse holds the values of "Diffuse" of the placements of the object; with
@@ -309,24 +306,21 @@ std::optional<SLevelModel> ReadLevelModel(const formats::CContainer& container, 
     return ReadModel(container, object, pTextures, nullptr);
 }
 
-std::optional<SLevel> LoadLevel(const std::string& strPath, std::unique_ptr<toolkit::SLevelTextures>& upTextures)
+std::optional<SLevel> BuildLevel(const formats::CContainer& container,
+                                 const std::vector<formats::SPlacement>& vecPlacements,
+                                 const formats::SValueTable* pTable, const toolkit::SLevelTextures* pTextures)
 {
-    std::string strError;
-    const auto container = toolkit::OpenLevel(toolkit::PathFromUtf8(strPath), strError);
-    if (!container)
-    {
-        LogError("Cannot load '{}': {}", strPath, strError);
-        return std::nullopt;
-    }
-    upTextures = toolkit::LoadLevelTextures(toolkit::PathFromUtf8(strPath), *container, strError);
-    ReportTextures(upTextures.get(), strError);
     SProperties properties;
-    ReadProperties(*container, properties);
+    properties.vecNotDrawn.assign(vecPlacements.size(), false);
+    if (pTable != nullptr)
+    {
+        ReadPropertyValues(*pTable, vecPlacements, properties);
+    }
 
     SLevel level;
     // Block ID of an object to its position in the models.
     std::unordered_map<std::uint32_t, std::size_t> modelNumbers;
-    for (const formats::SContainerEntry& entry : container->GetEntries())
+    for (const formats::SContainerEntry& entry : container.GetEntries())
     {
         if (entry.uType != static_cast<std::uint32_t>(formats::EBlockType::OBJECT))
         {
@@ -334,7 +328,7 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, std::unique_ptr<tool
         }
         const auto it = properties.diffuse.find(entry.uId);
         const std::vector<float>& vecDiffuse = it != properties.diffuse.end() ? it->second : NO_DIFFUSE;
-        if (auto model = ReadModel(*container, entry, upTextures.get(), &vecDiffuse))
+        if (auto model = ReadModel(container, entry, pTextures, &vecDiffuse))
         {
             modelNumbers.emplace(entry.uId, level.vecModels.size());
             level.vecModels.push_back(std::move(*model));
@@ -342,13 +336,13 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, std::unique_ptr<tool
     }
     if (level.vecModels.empty())
     {
-        LogError("'{}' contains no models", strPath);
+        LogError("The level contains no models");
         return std::nullopt;
     }
 
-    for (std::size_t i = 0; i < properties.vecPlacements.size(); ++i)
+    for (std::size_t i = 0; i < vecPlacements.size(); ++i)
     {
-        const formats::SPlacement& placement = properties.vecPlacements[i];
+        const formats::SPlacement& placement = vecPlacements[i];
         const auto it = modelNumbers.find(placement.uObjectId);
         if (it == modelNumbers.end())
         {
@@ -356,7 +350,8 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, std::unique_ptr<tool
         }
         const SLevelModel& model = level.vecModels[it->second];
         const bool bHidden = !model.bHasMapping || model.bOccluder || properties.vecNotDrawn[i];
-        level.vecPlacements.push_back({it->second, placement.position, placement.rotation, placement.flScale, bHidden});
+        level.vecPlacements.push_back(
+            {it->second, placement.position, placement.rotation, placement.flScale, bHidden, i});
     }
     level.fog = properties.fog;
     level.sky = properties.sky;
@@ -368,11 +363,40 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, std::unique_ptr<tool
             level.uSkyTextureId = level.vecModels[it->second].vecSlots.front().uTextureId;
         }
     }
-    if (!properties.strTerrainName.empty())
+    level.strTerrainName = std::move(properties.strTerrainName);
+    return level;
+}
+
+std::optional<SLevel> LoadLevel(const std::string& strPath, std::unique_ptr<toolkit::SLevelTextures>& upTextures)
+{
+    std::string strError;
+    const auto container = toolkit::OpenLevel(toolkit::PathFromUtf8(strPath), strError);
+    if (!container)
     {
-        level.terrain = LoadTerrain(strPath, properties.strTerrainName);
+        LogError("Cannot load '{}': {}", strPath, strError);
+        return std::nullopt;
     }
-    LogInfo("Level '{}': {} models, {} placements", strPath, level.vecModels.size(), level.vecPlacements.size());
+    return LoadLevel(*container, strPath, upTextures);
+}
+
+std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std::string& strPath,
+                                std::unique_ptr<toolkit::SLevelTextures>& upTextures)
+{
+    std::string strError;
+    upTextures = toolkit::LoadLevelTextures(toolkit::PathFromUtf8(strPath), container, strError);
+    ReportTextures(upTextures.get(), strError);
+    const SLevelBlocks blocks = ReadLevelBlocks(container);
+    auto level = BuildLevel(container, blocks.vecPlacements, blocks.table ? &*blocks.table : nullptr, upTextures.get());
+    if (!level)
+    {
+        LogError("Cannot show '{}'", strPath);
+        return std::nullopt;
+    }
+    if (!level->strTerrainName.empty())
+    {
+        level->terrain = LoadTerrain(strPath, level->strTerrainName);
+    }
+    LogInfo("Level '{}': {} models, {} placements", strPath, level->vecModels.size(), level->vecPlacements.size());
     return level;
 }
 

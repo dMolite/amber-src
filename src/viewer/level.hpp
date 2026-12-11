@@ -11,7 +11,9 @@
 #pragma once
 
 #include "formats/container.hpp"
+#include "formats/region.hpp"
 #include "formats/terrain.hpp"
+#include "formats/value_table.hpp"
 #include "render/mesh_data.hpp"
 #include "render/scene_renderer.hpp"
 #include "toolkit/textures.hpp"
@@ -62,6 +64,9 @@ struct SLevelPlacement
     // True for objects without a material, occluders, triggers, the sky object and
     // placements with the property "Visible" set to false.
     bool bHidden;
+    // Position in the region of the level, the same as in
+    // toolkit::SLevelStructure::vecPlacements.
+    std::size_t uPlacement;
 };
 
 // Fog as a start trigger of the level sets it.
@@ -94,6 +99,8 @@ struct SLevel
     std::optional<SLevelSky> sky;
     // Texture of the sky object.
     std::optional<std::uint32_t> uSkyTextureId;
+    // Name of the terrain file without ending, empty if the level names none.
+    std::string strTerrainName;
     // From the file which the level names for its terrain.
     std::optional<formats::STerrain> terrain;
 };
@@ -105,11 +112,25 @@ struct SLevel
 std::optional<SLevelModel> ReadLevelModel(const formats::CContainer& container, const formats::SContainerEntry& object,
                                           const toolkit::SLevelTextures* pTextures);
 
+// The models of a level and the placements of the ones that can be shown, with
+// fog, sky and the name of the terrain as far as pTable tells. pTable may be
+// nullptr if the value table cannot be read; pTextures may be nullptr. The
+// terrain itself is not loaded. Returns nothing and logs the reason if the
+// level has no model.
+std::optional<SLevel> BuildLevel(const formats::CContainer& container,
+                                 const std::vector<formats::SPlacement>& vecPlacements,
+                                 const formats::SValueTable* pTable, const toolkit::SLevelTextures* pTextures);
+
 // Reads a .grf file (UTF-8 path) and the texture files beside it into
 // upTextures, matched to its materials. Missing textures are no failure:
 // upTextures is then nullptr, or has no finder if they do not match. Returns
 // nothing and logs the reason.
 std::optional<SLevel> LoadLevel(const std::string& strPath, std::unique_ptr<toolkit::SLevelTextures>& upTextures);
+
+// The same for the open container of the .grf file at strPath, which only
+// serves to find the textures and the terrain beside it.
+std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std::string& strPath,
+                                std::unique_ptr<toolkit::SLevelTextures>& upTextures);
 
 // Hands models to a renderer and decodes each of their textures once.
 class CLevelUploader

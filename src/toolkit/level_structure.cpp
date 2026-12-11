@@ -83,15 +83,7 @@ SLevelObject ReadObjectLinks(const formats::CContainer& level, std::uint32_t uOb
 std::optional<SRegionWithTable> ReadRegionWithTable(const formats::CContainer& level, std::string& strError)
 {
     SRegionWithTable result;
-    const formats::SContainerEntry* pRegion = nullptr;
-    for (const formats::SContainerEntry& entry : level.GetEntries())
-    {
-        if (entry.uType == static_cast<std::uint32_t>(formats::EBlockType::REGION))
-        {
-            pRegion = &entry;
-            break;
-        }
-    }
+    const formats::SContainerEntry* pRegion = FindRegion(level);
     if (pRegion == nullptr)
     {
         strError = "the level file has no region";

@@ -40,6 +40,9 @@ std::optional<formats::CContainer> OpenLevel(const std::filesystem::path& path, 
 const formats::SContainerEntry* FindBlock(const formats::CContainer& container, std::uint32_t uId,
                                           formats::EBlockType type);
 
+// The region of a level, nullptr if it has none. A level has one region.
+const formats::SContainerEntry* FindRegion(const formats::CContainer& level);
+
 // The model of an object, which is exactly one of the two kinds.
 struct SObjectModel
 {
