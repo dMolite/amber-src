@@ -24,6 +24,7 @@
 #include "sounds_panel.hpp"
 #include "texture_panel.hpp"
 #include "textures_panel.hpp"
+#include "toolkit/level_structure.hpp"
 #include "toolkit/recent_files.hpp"
 #include "toolkit/scene_blocks.hpp"
 #include "toolkit/sound_cache.hpp"
@@ -96,6 +97,9 @@ private:
     void LoadSoundCache();
     // Reads the scene and names its blocks when the open file is a .scn.
     void ReadScene();
+    // Reads how the placements of the open level belong together and gives the
+    // Entries panel the tree; nothing for a .scn.
+    void ReadStructure();
     // Puts the sounds the open level names into the sound cache, when a level
     // and an archive are open.
     void CacheLevelSounds();
@@ -179,6 +183,9 @@ private:
     std::string m_strLevelPath;
     // The scene with the names of its blocks, when the open file is a .scn.
     std::optional<toolkit::SSceneIndex> m_scene;
+    // How the placements of the open level belong together; none for a scene
+    // or a level that cannot be read.
+    std::optional<toolkit::SLevelStructure> m_structure;
 
     // The open audio archive, nullptr if none is open, and its UTF-8 path.
     std::unique_ptr<toolkit::SAudioFile> m_audio;

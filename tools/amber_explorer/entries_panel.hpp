@@ -4,8 +4,9 @@
  * File:    entries_panel.hpp
  * Purpose: The Entries panel of the explorer: the entries of the open
  *          container as a sortable table (ID, type, name, size; key and
- *          offset on demand), a search box and a filter by block type. One
- *          entry can be selected.
+ *          offset on demand), a search box and a filter by block type. A
+ *          level file can also be shown as a tree of its placements by
+ *          class. One entry can be selected.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -14,6 +15,7 @@
 
 #include "formats/container.hpp"
 #include "toolkit/entry_list.hpp"
+#include "toolkit/level_tree.hpp"
 #include "toolkit/scene_blocks.hpp"
 
 #include <cstddef>
@@ -37,6 +39,11 @@ public:
     // scene) strHint says why above the table.
     void SetScene(const toolkit::SSceneIndex& scene, std::string strHint);
 
+    // The placements of the open level as a tree, which the view Level shows;
+    // call after SetContainer. Without a tree (the level cannot be read)
+    // strHint says why in the view Level.
+    void SetLevelTree(std::optional<toolkit::SLevelTree> tree, std::string strHint);
+
     // Draws the panel as window szName; pOpen is cleared by its close button.
     // Returns true when the user clicked an entry, also the selected one.
     bool Draw(const char* szName, bool* pOpen);
@@ -53,7 +60,18 @@ public:
     bool SelectById(std::uint32_t uId);
 
 private:
+    enum class EView
+    {
+        BLOCKS,
+        LEVEL,
+    };
+
+    void DrawViewSwitch();
     void DrawFilter();
+    void DrawTree(const toolkit::SLevelTree& tree, bool& bClicked);
+    void UpdateTreeVisible();
+    // Selects the entry of the block of the node; false if it has none.
+    bool SelectNode(const toolkit::SLevelTree& tree, std::size_t uNode);
     void DrawTable(bool& bClicked);
     void SortIfNeeded();
     void SortRows();
@@ -80,6 +98,19 @@ private:
     std::vector<toolkit::STypeCount> m_typeCounts;
     std::vector<bool> m_typeShown;
     bool m_bFilterDirty = false;
+
+    // The view stays when the next file is opened, if that file has it.
+    EView m_eView = EView::BLOCKS;
+    // Whether the file is a level, which has the view Level.
+    bool m_bLevel = false;
+    std::optional<toolkit::SLevelTree> m_tree;
+    std::string m_strLevelHint;
+    // Per node of m_tree whether its branch is open; all closed at first.
+    std::vector<bool> m_open;
+    // Positions in the nodes of m_tree of the rows shown.
+    std::vector<std::size_t> m_treeVisible;
+    bool m_bTreeDirty = false;
+    std::optional<std::size_t> m_selectedNode;
 };
 
 } // namespace amber::explorer

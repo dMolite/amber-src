@@ -19,6 +19,7 @@
 #include "theme.hpp"
 #include "toolkit/files.hpp"
 #include "toolkit/level.hpp"
+#include "toolkit/level_tree.hpp"
 
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
@@ -88,6 +89,12 @@ void CenteredText(const ImVec4& color, const char* szText)
 // The section of the layout file that holds the recent files.
 constexpr const char* SETTINGS_TYPE = "AmberRecentFiles";
 constexpr const char* SETTINGS_FILE_KEY = "File=";
+
+// A scene names its blocks through the level beside it and has no placements.
+bool IsSceneFile(const std::filesystem::path& path)
+{
+    return formats::EqualsIgnoringCase(toolkit::PathToUtf8(path.extension()), ".scn");
+}
 
 } // namespace
 
@@ -694,7 +701,7 @@ void CExplorer::ReadScene()
     m_propertiesPanel.SetScene(nullptr);
     m_scene.reset();
     const std::filesystem::path path = toolkit::PathFromUtf8(m_strLevelPath);
-    if (!formats::EqualsIgnoringCase(toolkit::PathToUtf8(path.extension()), ".scn"))
+    if (!IsSceneFile(path))
     {
         return;
     }
@@ -720,6 +727,31 @@ void CExplorer::ReadScene()
     LogDebug("Scene read and named in {:.1f} ms: {} numbered blocks, {} groups", sceneTime.GetMilliseconds(),
              m_scene->vecBlocks.size(), m_scene->vecGroups.size());
     m_propertiesPanel.SetScene(&*m_scene);
+}
+
+void CExplorer::ReadStructure()
+{
+    m_structure.reset();
+    if (IsSceneFile(toolkit::PathFromUtf8(m_strLevelPath)))
+    {
+        return;
+    }
+    std::string strError;
+    const CStopwatch structureTime;
+    m_structure = toolkit::ReadLevelStructure(*m_level, strError);
+    if (!m_structure)
+    {
+        LogWarning("Cannot read the placements of the level: {}", strError);
+        m_entriesPanel.SetLevelTree(std::nullopt, "Cannot read the placements: " + strError);
+        return;
+    }
+    const double dReadMilliseconds = structureTime.GetMilliseconds();
+    const CStopwatch treeTime;
+    toolkit::SLevelTree tree = toolkit::BuildLevelTree(*m_level, *m_structure);
+    LogDebug("Level structure read in {:.1f} ms, tree of {} rows built in {:.1f} ms", dReadMilliseconds,
+             tree.vecNodes.size(), treeTime.GetMilliseconds());
+    LogInfo("Level has {} placements of {} objects", m_structure->vecPlacements.size(), m_structure->vecObjects.size());
+    m_entriesPanel.SetLevelTree(std::move(tree), "");
 }
 
 void CExplorer::LoadSoundCache()
@@ -888,6 +920,7 @@ void CExplorer::OpenLevel(const std::string& strPath)
              listTime.GetMilliseconds());
     LogInfo("Opened '{}': {} entries, {} names", strPath, m_level->GetEntries().size(), m_level->GetNames().size());
     ReadScene();
+    ReadStructure();
     LoadTextures(strPath);
     m_bFirstViewShown = false;
     // With an archive open, the level names its sounds right away.
@@ -1112,6 +1145,7 @@ void CExplorer::CloseLevel()
     m_propertiesPanel.SetContainer(nullptr);
     m_propertiesPanel.SetScene(nullptr);
     m_scene.reset();
+    m_structure.reset();
     m_texturesPanel.SetTextures(nullptr, {});
     m_texturePanel.SetTextures(nullptr);
     m_modelPanel.SetLevel(nullptr, nullptr);
