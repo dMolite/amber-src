@@ -12,6 +12,7 @@
 #include "formats/crc32.hpp"
 #include "toolkit/files.hpp"
 #include "toolkit/level.hpp"
+#include "toolkit/level_structure.hpp"
 
 #include <array>
 #include <utility>
@@ -31,12 +32,6 @@ constexpr std::array<std::string_view, 4> LEVEL_BLOCK_NAMES = {PLAYER_NAME, AI_S
 
 // Properties whose text, a "+" and the placement name name a part.
 constexpr std::array<std::string_view, 5> PART_PROPERTIES = {"Body", "Head", "Tail", "Hand", "Foot"};
-
-const std::string* FindText(const formats::SValueTable& table, std::uint32_t uGroup, std::string_view strName)
-{
-    const formats::SValue* pValue = formats::FindMember(table, uGroup, strName);
-    return pValue != nullptr ? std::get_if<std::string>(&pValue->content) : nullptr;
-}
 
 // True if this group or one of its Action groups has an ActionType of 22 or 28.
 bool HasActionTail(const formats::SValueTable& table, std::uint32_t uGroup)
@@ -111,35 +106,12 @@ std::optional<std::filesystem::path> FindSceneLevel(const std::filesystem::path&
 
 std::optional<SScenePlacements> ReadScenePlacements(const formats::CContainer& level, std::string& strError)
 {
-    std::optional<formats::SRegion> region;
-    for (const formats::SContainerEntry& entry : level.GetEntries())
-    {
-        if (entry.uType == static_cast<std::uint32_t>(formats::EBlockType::REGION))
-        {
-            region = formats::ParseRegion(level.GetData(entry), strError);
-            break;
-        }
-    }
-    if (!region)
-    {
-        if (strError.empty())
-        {
-            strError = "the level file has no region";
-        }
-        return std::nullopt;
-    }
-    const formats::SContainerEntry* pTable = level.FindById(region->uValueTableId);
-    if (pTable == nullptr)
-    {
-        strError = "the level file has no value table";
-        return std::nullopt;
-    }
-    const auto table = formats::ParseValueTable(level.GetData(*pTable), strError);
-    if (!table)
+    const auto regionWithTable = ReadRegionWithTable(level, strError);
+    if (!regionWithTable)
     {
         return std::nullopt;
     }
-    return CollectScenePlacements(level, *region, *table);
+    return CollectScenePlacements(level, regionWithTable->region, regionWithTable->table);
 }
 
 SScenePlacements CollectScenePlacements(const formats::CContainer& level, const formats::SRegion& region,
