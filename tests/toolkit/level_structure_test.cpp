@@ -8,6 +8,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
+#include "support/level_region.hpp"
 #include "support/object_container.hpp"
 #include "toolkit/level_structure.hpp"
 
@@ -20,43 +21,14 @@
 namespace formats = amber::formats;
 namespace toolkit = amber::toolkit;
 using SIds = amber::tests::SObjectContainerIds;
-
-namespace
-{
-
-constexpr std::uint32_t MISSING_OBJECT = 99;
-constexpr std::uint32_t NAMELESS_KEY = 77;
-
-// Two placements of the rock, one with the class CInstance; one of an object
-// that is not in the file; one without a name.
-toolkit::SRegionWithTable MakeRegionWithTable()
-{
-    toolkit::SRegionWithTable result;
-    result.uRegionId = 0x80000001;
-    result.uValueTableId = 0x80000002;
-    result.table.vecStrings = {{"Set", 1}, {"Class", 1}};
-    result.table.vecValues = {
-        {0, 0, std::string("unused")},
-        {1, 0, std::string("CInstance")},
-        {0, 0, formats::ValueGroup{1}},
-        {0, 0, formats::ValueGroup{}},
-    };
-    result.region.vecPlacements = {
-        {SIds::OBJECT, SIds::OBJECT_KEY, {1, 2, 3}, {}, 1.0F, 2},
-        {MISSING_OBJECT, SIds::OBJECT_KEY, {}, {}, 1.0F, 0},
-        {SIds::OBJECT, NAMELESS_KEY, {}, {}, 2.0F, 3},
-    };
-    return result;
-}
-
-} // namespace
+using SRegionIds = amber::tests::SLevelRegionIds;
 
 TEST_CASE("placements are joined with their class and the parts of their object")
 {
     const formats::CContainer level = amber::tests::MakeObjectContainer();
-    const toolkit::SLevelStructure structure = toolkit::BuildLevelStructure(level, MakeRegionWithTable());
-    CHECK(structure.uRegionId == 0x80000001);
-    CHECK(structure.uValueTableId == 0x80000002);
+    const toolkit::SLevelStructure structure = toolkit::BuildLevelStructure(level, amber::tests::MakeLevelRegion());
+    CHECK(structure.uRegionId == SRegionIds::REGION);
+    CHECK(structure.uValueTableId == SRegionIds::VALUE_TABLE);
 
     REQUIRE(structure.vecPlacements.size() == 3);
     const toolkit::SLevelPlacement& first = structure.vecPlacements[0];
@@ -83,7 +55,7 @@ TEST_CASE("placements are joined with their class and the parts of their object"
 
     const toolkit::SLevelObject& missing = structure.vecObjects[structure.vecPlacements[1].uObject];
     CHECK(missing.strError == "object 00000063 is not in the file");
-    CHECK(structure.objectsById.at(MISSING_OBJECT) == structure.vecPlacements[1].uObject);
+    CHECK(structure.objectsById.at(SRegionIds::MISSING_OBJECT) == structure.vecPlacements[1].uObject);
 }
 
 TEST_CASE("a level without a region has no structure")
