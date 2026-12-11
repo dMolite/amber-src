@@ -168,6 +168,7 @@ add_library(amber_engine STATIC
   src/render/scene_renderer.cpp
   src/render/texture.cpp
   src/viewer/level.cpp
+  src/viewer/level_scene.cpp
   src/viewer/model_viewer.cpp
   src/viewer/camera.cpp
   src/viewer/picking.cpp

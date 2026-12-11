@@ -77,4 +77,26 @@ private:
     float m_flDistance = 3.0F;
 };
 
+// A camera that flies freely through a level, given by its position and two
+// angles. Z is up.
+struct SFlyCamera
+{
+    static constexpr float MAX_PITCH = 1.5F; // just short of straight up
+
+    SVector3 position = {0.0F, 0.0F, 0.0F};
+    // Around Z; 0 looks along Y.
+    float flYaw = 0.0F;
+    // Up from the horizontal, within MAX_PITCH.
+    float flPitch = -0.2F;
+
+    // Radians; the pitch stops short of straight up and down.
+    void Turn(float flYawStep, float flPitchStep);
+
+    // Of length 1.
+    SVector3 GetForward() const;
+
+    // Horizontal and of length 1, to the right of the view.
+    SVector3 GetRight() const;
+};
+
 } // namespace amber

@@ -52,4 +52,20 @@ SOrbitView COrbitCamera::GetView(const SBounds& bounds, float flAspect, float fl
     return view;
 }
 
+void SFlyCamera::Turn(float flYawStep, float flPitchStep)
+{
+    flYaw += flYawStep;
+    flPitch = std::clamp(flPitch + flPitchStep, -MAX_PITCH, MAX_PITCH);
+}
+
+SVector3 SFlyCamera::GetForward() const
+{
+    return {-std::sin(flYaw) * std::cos(flPitch), std::cos(flYaw) * std::cos(flPitch), std::sin(flPitch)};
+}
+
+SVector3 SFlyCamera::GetRight() const
+{
+    return {std::cos(flYaw), std::sin(flYaw), 0.0F};
+}
+
 } // namespace amber

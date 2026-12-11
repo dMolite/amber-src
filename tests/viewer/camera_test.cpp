@@ -64,3 +64,24 @@ TEST_CASE("the orbit camera blends the yaw between two steps")
     CHECK(halfway.flX > 0.0F);
     CHECK(halfway.flX < after.flX);
 }
+
+TEST_CASE("the fly camera looks along Y at first angles and stops short of straight up")
+{
+    amber::SFlyCamera camera;
+    camera.flPitch = 0.0F;
+    const amber::SVector3 forward = camera.GetForward();
+    CHECK(forward.flX == doctest::Approx(0.0F));
+    CHECK(forward.flY == doctest::Approx(1.0F));
+    CHECK(forward.flZ == doctest::Approx(0.0F));
+    const amber::SVector3 right = camera.GetRight();
+    CHECK(right.flX == doctest::Approx(1.0F));
+    CHECK(right.flY == doctest::Approx(0.0F));
+
+    // A quarter turn to the left looks along -X.
+    camera.Turn(1.5707964F, 0.0F);
+    CHECK(camera.GetForward().flX == doctest::Approx(-1.0F));
+
+    camera.Turn(0.0F, 10.0F);
+    CHECK(camera.flPitch == doctest::Approx(amber::SFlyCamera::MAX_PITCH));
+    CHECK(camera.GetForward().flZ > 0.99F);
+}
