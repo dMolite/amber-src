@@ -58,6 +58,9 @@ template <std::size_t COUNT> std::string HexWords(const std::array<std::uint32_t
 SEntryTable* AddTable(std::vector<SEntryTable>& vecTables, std::string strTitle,
                       std::initializer_list<const char*> columns, std::size_t uRows);
 
+// x, y and z in one text, separated by commas.
+std::string VectorText(const SVector3& vector);
+
 // x, y and z as three cells.
 void AddCells(std::vector<std::string>& vecCells, const SVector3& vector);
 

@@ -43,6 +43,7 @@ add_executable(amber_tests
   toolkit/level_structure_test.cpp
   toolkit/level_test.cpp
   toolkit/level_tree_test.cpp
+  toolkit/placement_details_test.cpp
   toolkit/png_test.cpp
   toolkit/recent_files_test.cpp
   toolkit/scene_blocks_test.cpp

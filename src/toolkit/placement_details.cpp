@@ -1,0 +1,168 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    placement_details.cpp
+ * Purpose: One placement of a level as labelled text and tables, see
+ *          placement_details.hpp.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#include "toolkit/placement_details.hpp"
+
+#include "toolkit/entry_fields.hpp"
+
+#include <format>
+#include <numbers>
+#include <string>
+#include <utility>
+#include <variant>
+
+namespace amber::toolkit
+{
+
+namespace
+{
+
+using fields::AddTable;
+using fields::Float;
+using fields::Number;
+using fields::Reference;
+using fields::VectorText;
+
+void AddField(SEntrySection& section, std::string strLabel, std::string strValue)
+{
+    section.vecFields.push_back({std::move(strLabel), std::move(strValue), std::nullopt});
+}
+
+std::string ValueName(const formats::SValueTable& table, const formats::SValue& value)
+{
+    return value.uName < table.vecStrings.size() ? table.vecStrings[value.uName].strText
+                                                 : std::format("string {} (not in the table)", value.uName);
+}
+
+// The value as text and the name of its type.
+std::pair<std::string, std::string> ValueText(const formats::SValue& value)
+{
+    struct SVisitor
+    {
+        std::pair<std::string, std::string> operator()(bool bValue) const
+        {
+            return {bValue ? "true" : "false", "bool"};
+        }
+        std::pair<std::string, std::string> operator()(std::int32_t iValue) const
+        {
+            return {std::to_string(iValue), "int"};
+        }
+        std::pair<std::string, std::string> operator()(float flValue) const
+        {
+            return {Float(flValue), "float"};
+        }
+        std::pair<std::string, std::string> operator()(const std::string& strValue) const
+        {
+            return {strValue, "text"};
+        }
+        std::pair<std::string, std::string> operator()(const formats::ValueGroup& group) const
+        {
+            return {std::format("({} members)", group.size()), "group"};
+        }
+    };
+    return std::visit(SVisitor{}, value.content);
+}
+
+// One row per member of the group uGroup and, below each group, its members,
+// the names indented by their depth.
+void AddMembers(const formats::SValueTable& table, std::uint32_t uGroup, std::size_t uDepth, SEntryTable& rows)
+{
+    const auto* pGroup = std::get_if<formats::ValueGroup>(&table.vecValues[uGroup].content);
+    if (pGroup == nullptr)
+    {
+        return;
+    }
+    for (const std::uint32_t uMember : *pGroup)
+    {
+        const formats::SValue& value = table.vecValues[uMember];
+        auto [strValue, strType] = ValueText(value);
+        rows.vecCells.push_back(std::string(uDepth * 2, ' ') + ValueName(table, value));
+        rows.vecCells.push_back(std::move(strValue));
+        rows.vecCells.push_back(std::move(strType));
+        rows.vecCells.push_back(std::to_string(uMember));
+        AddMembers(table, uMember, uDepth + 1, rows);
+    }
+}
+
+std::size_t CountMembers(const formats::SValueTable& table, std::uint32_t uGroup)
+{
+    std::size_t uCount = 0;
+    if (const auto* pGroup = std::get_if<formats::ValueGroup>(&table.vecValues[uGroup].content))
+    {
+        for (const std::uint32_t uMember : *pGroup)
+        {
+            uCount += 1 + CountMembers(table, uMember);
+        }
+    }
+    return uCount;
+}
+
+void AddPropertySet(const SLevelStructure& structure, std::uint32_t uSet, SEntrySection& section,
+                    std::vector<SEntryTable>& vecTables)
+{
+    const formats::SValueTable& table = structure.table;
+    if (uSet == 0)
+    {
+        AddField(section, "Property set", "none");
+        return;
+    }
+    if (uSet >= table.vecValues.size() || !std::holds_alternative<formats::ValueGroup>(table.vecValues[uSet].content))
+    {
+        AddField(section, "Property set", std::format("value {} (no group)", uSet));
+        return;
+    }
+    const std::size_t uRows = CountMembers(table, uSet);
+    SEntryField field{"Property set", std::format("group {}, {} values", uSet, uRows), std::nullopt};
+    if (SEntryTable* pRows = AddTable(vecTables, "Property set", {"Name", "Value", "Type", "#"}, uRows))
+    {
+        AddMembers(table, uSet, 0, *pRows);
+        field.table = vecTables.size() - 1;
+    }
+    section.vecFields.push_back(std::move(field));
+}
+
+SVector3 InDegrees(const SVector3& radians)
+{
+    constexpr float DEGREES = 180.0F / std::numbers::pi_v<float>;
+    return {radians.flX * DEGREES, radians.flY * DEGREES, radians.flZ * DEGREES};
+}
+
+} // namespace
+
+SEntryDetails DescribePlacement(const formats::CContainer& level, const SLevelStructure& structure,
+                                std::size_t uPlacement)
+{
+    SEntryDetails details;
+    const SLevelPlacement& placement = structure.vecPlacements[uPlacement];
+    const SLevelObject& object = structure.vecObjects[placement.uObject];
+    SEntrySection& section = details.vecSections.emplace_back();
+    section.strTitle = "Placement";
+
+    AddField(section, "Name",
+             placement.bNamed ? placement.strName
+                              : std::format("key {} without name", fields::Hex(placement.placement.uNameKey)));
+    AddField(section, "Class", placement.strClass.empty() ? "none" : placement.strClass);
+    section.vecFields.push_back(Number("Number", uPlacement));
+    section.vecFields.push_back(Reference(level, "Region", structure.uRegionId));
+    section.vecFields.push_back(Reference(level, "Object", object.uObjectId));
+    if (!object.strError.empty())
+    {
+        AddField(section, "Object error", object.strError);
+    }
+    section.vecFields.push_back(Number("Placements of the object", object.vecPlacements.size()));
+    AddField(section, "Position", VectorText(placement.placement.position));
+    AddField(section, "Rotation (radians)", VectorText(placement.placement.rotation));
+    AddField(section, "Rotation (degrees)", VectorText(InDegrees(placement.placement.rotation)));
+    AddField(section, "Scale", Float(placement.placement.flScale));
+    AddPropertySet(structure, placement.placement.uPropertySet, section, details.vecTables);
+    return details;
+}
+
+} // namespace amber::toolkit

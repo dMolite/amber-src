@@ -14,6 +14,7 @@
 #include "formats/container.hpp"
 #include "formats/texture.hpp"
 #include "toolkit/entry_details.hpp"
+#include "toolkit/level_structure.hpp"
 #include "toolkit/scene_blocks.hpp"
 #include "toolkit/sound_list.hpp"
 #include "toolkit/sound_names.hpp"
@@ -45,10 +46,11 @@ struct SPropertiesSubject
         ENTRY,
         TEXTURE,
         SOUND,
+        PLACEMENT,
     };
     EKind eKind = EKind::NONE;
     // Position in the directory or in the texture list of the level, or in the
-    // directory of the audio archive.
+    // directory of the audio archive, or in the placements of the level.
     std::size_t uIndex = 0;
 
     bool operator==(const SPropertiesSubject&) const = default;
@@ -79,6 +81,10 @@ public:
     // call; nullptr for other files.
     void SetScene(const toolkit::SSceneIndex* pScene);
 
+    // How the placements of the open level belong together, which must stay
+    // valid until the next call; nullptr for other files.
+    void SetStructure(const toolkit::SLevelStructure* pStructure);
+
     // The open audio archive and the names of its sounds, which must stay valid
     // until the next call; nullptr when no archive is open or no names are
     // known.
@@ -101,6 +107,7 @@ private:
     const toolkit::SLevelTextures* m_pTextures = nullptr;
     const toolkit::SAudioFile* m_pAudio = nullptr;
     const toolkit::SSceneIndex* m_pScene = nullptr;
+    const toolkit::SLevelStructure* m_pStructure = nullptr;
     const toolkit::SSoundNames* m_pSoundNames = nullptr;
     std::optional<toolkit::CTextureUseIndex> m_textureUses;
     std::optional<toolkit::CReferenceIndex> m_references;

@@ -82,6 +82,11 @@ SEntryTable* AddTable(std::vector<SEntryTable>& vecTables, std::string strTitle,
     return &table;
 }
 
+std::string VectorText(const SVector3& vector)
+{
+    return Float(vector.flX) + ", " + Float(vector.flY) + ", " + Float(vector.flZ);
+}
+
 void AddCells(std::vector<std::string>& vecCells, const SVector3& vector)
 {
     vecCells.push_back(Float(vector.flX));

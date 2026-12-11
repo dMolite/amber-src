@@ -149,6 +149,7 @@ void CEntriesPanel::SetContainer(const formats::CContainer* pContainer, std::str
     m_open.clear();
     m_treeVisible.clear();
     m_selectedNode.reset();
+    m_selectedPlacement.reset();
     // The rows come in directory order; the chosen order applies again before
     // the first filter, so the filter runs only once for a new file.
     if (!m_rows.empty())
@@ -275,6 +276,7 @@ bool CEntriesPanel::SelectById(std::uint32_t uId)
         LogDebug("Cleared the filter to show entry {:08X}", uId);
     }
     m_selected = found->uIndex;
+    m_selectedPlacement.reset();
     m_bScrollToSelected = true;
     LogSelection(*found);
     return true;
@@ -395,6 +397,16 @@ bool CEntriesPanel::SelectNode(const toolkit::SLevelTree& tree, std::size_t uNod
 {
     const toolkit::SLevelNode& node = tree.vecNodes[uNode];
     m_selectedNode = uNode;
+    // A property set shows the placement it belongs to.
+    m_selectedPlacement.reset();
+    if (node.kind == toolkit::ELevelNode::PLACEMENT)
+    {
+        m_selectedPlacement = node.uIndex;
+    }
+    else if (node.kind == toolkit::ELevelNode::PROPERTIES)
+    {
+        m_selectedPlacement = tree.vecNodes[node.uParent].uIndex;
+    }
     if (node.uBlockId == 0)
     {
         return false;
@@ -625,6 +637,7 @@ void CEntriesPanel::DrawTable(bool& bClicked)
                                       ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_SelectOnNav))
                 {
                     bClicked = true;
+                    m_selectedPlacement.reset();
                     if (!bSelected)
                     {
                         m_selected = row.uIndex;

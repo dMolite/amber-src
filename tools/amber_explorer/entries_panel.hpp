@@ -54,6 +54,14 @@ public:
         return m_selected;
     }
 
+    // The placement chosen in the view Level, as its position in the level
+    // structure; nothing when the selection came from elsewhere or is a part of
+    // its object.
+    std::optional<std::size_t> GetSelectedPlacement() const
+    {
+        return m_selectedPlacement;
+    }
+
     // Selects the entry with this block ID and scrolls the table to it. Clears
     // the search and shows all types if the filter hides it. Returns false if
     // the file has no such entry.
@@ -111,6 +119,7 @@ private:
     std::vector<std::size_t> m_treeVisible;
     bool m_bTreeDirty = false;
     std::optional<std::size_t> m_selectedNode;
+    std::optional<std::size_t> m_selectedPlacement;
 };
 
 } // namespace amber::explorer

@@ -31,6 +31,7 @@ using fields::AddTable;
 using fields::Float;
 using fields::Hex;
 using fields::Number;
+using fields::VectorText;
 
 struct SFlagName
 {
@@ -68,11 +69,6 @@ std::string FlagText(std::uint32_t uFlags, std::span<const SFlagName> names, std
         }
     }
     return strNames.empty() ? Hex(uFlags) : Hex(uFlags) + " " + strNames;
-}
-
-std::string VectorText(const SVector3& vector)
-{
-    return Float(vector.flX) + ", " + Float(vector.flY) + ", " + Float(vector.flZ);
 }
 
 std::string QuaternionText(const formats::SQuaternion& rotation)

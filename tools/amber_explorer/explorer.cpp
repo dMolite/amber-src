@@ -731,6 +731,7 @@ void CExplorer::ReadScene()
 
 void CExplorer::ReadStructure()
 {
+    m_propertiesPanel.SetStructure(nullptr);
     m_structure.reset();
     if (IsSceneFile(toolkit::PathFromUtf8(m_strLevelPath)))
     {
@@ -752,6 +753,7 @@ void CExplorer::ReadStructure()
              tree.vecNodes.size(), treeTime.GetMilliseconds());
     LogInfo("Level has {} placements of {} objects", m_structure->vecPlacements.size(), m_structure->vecObjects.size());
     m_entriesPanel.SetLevelTree(std::move(tree), "");
+    m_propertiesPanel.SetStructure(&*m_structure);
 }
 
 void CExplorer::LoadSoundCache()
@@ -1111,7 +1113,11 @@ void CExplorer::ShowModelOfSelectedEntry(bool bFront)
 
 void CExplorer::SelectEntryForProperties()
 {
-    if (const auto selected = m_entriesPanel.GetSelected())
+    if (const auto placement = m_entriesPanel.GetSelectedPlacement())
+    {
+        m_subject = {SPropertiesSubject::EKind::PLACEMENT, *placement};
+    }
+    else if (const auto selected = m_entriesPanel.GetSelected())
     {
         m_subject = {SPropertiesSubject::EKind::ENTRY, *selected};
     }
@@ -1145,6 +1151,7 @@ void CExplorer::CloseLevel()
     m_propertiesPanel.SetContainer(nullptr);
     m_propertiesPanel.SetScene(nullptr);
     m_scene.reset();
+    m_propertiesPanel.SetStructure(nullptr);
     m_structure.reset();
     m_texturesPanel.SetTextures(nullptr, {});
     m_texturePanel.SetTextures(nullptr);

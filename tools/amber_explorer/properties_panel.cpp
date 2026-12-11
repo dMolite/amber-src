@@ -12,6 +12,7 @@
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
 #include "theme.hpp"
+#include "toolkit/placement_details.hpp"
 
 #include <imgui.h>
 
@@ -256,6 +257,12 @@ void CPropertiesPanel::SetScene(const toolkit::SSceneIndex* pScene)
     m_shown.reset();
 }
 
+void CPropertiesPanel::SetStructure(const toolkit::SLevelStructure* pStructure)
+{
+    m_pStructure = pStructure;
+    m_shown.reset();
+}
+
 void CPropertiesPanel::SetTextures(const toolkit::SLevelTextures* pTextures)
 {
     m_pTextures = pTextures;
@@ -290,11 +297,13 @@ SPropertiesLink CPropertiesPanel::Draw(const char* szName, bool* pOpen, const SP
                               m_pTextures != nullptr && subject.uIndex < m_pTextures->list.vecTextures.size();
         const bool bSound = subject.eKind == SPropertiesSubject::EKind::SOUND && m_pAudio != nullptr &&
                             subject.uIndex < m_pAudio->archive.vecEntries.size();
+        const bool bPlacement = subject.eKind == SPropertiesSubject::EKind::PLACEMENT && m_pContainer != nullptr &&
+                                m_pStructure != nullptr && subject.uIndex < m_pStructure->vecPlacements.size();
         if ((m_pContainer == nullptr || !m_references) && m_pAudio == nullptr)
         {
             ImGui::TextColored(palette::TEXT_MUTED, "No file open");
         }
-        else if (!bEntry && !bTexture && !bSound)
+        else if (!bEntry && !bTexture && !bSound && !bPlacement)
         {
             ImGui::TextColored(palette::TEXT_MUTED, "Nothing selected");
         }
@@ -331,6 +340,13 @@ void CPropertiesPanel::UpdateDetails(const SPropertiesSubject& subject, const fo
                                              m_textureUses ? &*m_textureUses : nullptr, pImage);
         LogDebug("Properties of texture {:08X}: {} sections",
                  m_pTextures->list.vecTextures[subject.uIndex].pRecord->uTextureId, m_details.vecSections.size());
+        return;
+    }
+    if (subject.eKind == SPropertiesSubject::EKind::PLACEMENT)
+    {
+        m_details = toolkit::DescribePlacement(*m_pContainer, *m_pStructure, subject.uIndex);
+        LogDebug("Properties of placement {} '{}'", subject.uIndex,
+                 m_pStructure->vecPlacements[subject.uIndex].strName);
         return;
     }
     const formats::SContainerEntry& entry = m_pContainer->GetEntries()[subject.uIndex];
