@@ -4,7 +4,7 @@
  * File:    level_tree.hpp
  * Purpose: The structure of a level as a tree for a list: placements grouped
  *          by class, each with its property set and object, the object with
- *          its geometry and mapping and their materials. Filtering keeps the
+ *          its geometry and mapping and their materials. A search opens the
  *          path to every hit.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -85,8 +86,30 @@ SLevelTree BuildLevelTree(const formats::CContainer& level, const SLevelStructur
 // strText, case does not matter.
 bool MatchesLevelNode(const SLevelNode& node, std::string_view strText);
 
-// Positions in vecNodes of the nodes to show for strText, in tree order: every
-// hit with the nodes above and below it. Empty text shows every node.
-std::vector<std::size_t> FilterLevelTree(const SLevelTree& tree, std::string_view strText);
+// The nodes that a search text hits and the nodes above them, one flag per
+// node of the tree.
+struct SLevelTreeMatches
+{
+    std::vector<bool> vecHit;
+    // Set for a node with a hit below it.
+    std::vector<bool> vecOnPath;
+    std::size_t uHits = 0;
+};
+
+SLevelTreeMatches MatchLevelTree(const SLevelTree& tree, std::string_view strText);
+
+// Positions in vecNodes of the rows to show, in tree order. vecOpen tells for
+// each node whether the user opened its branch. With pMatches only the hits
+// and the nodes on the path to them show, the path open by itself; below a
+// hit its branches show as the user opened them.
+std::vector<std::size_t> VisibleLevelRows(const SLevelTree& tree, const std::vector<bool>& vecOpen,
+                                          const SLevelTreeMatches* pMatches);
+
+// The first node that is the block uBlockId itself: an object, geometry,
+// mapping or material. Nothing for other blocks, such as the region.
+std::optional<std::size_t> FindBlockNode(const SLevelTree& tree, std::uint32_t uBlockId);
+
+// The node of the placement at uPlacement in SLevelStructure::vecPlacements.
+std::optional<std::size_t> FindPlacementNode(const SLevelTree& tree, std::size_t uPlacement);
 
 } // namespace amber::toolkit

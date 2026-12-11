@@ -15,6 +15,7 @@
 #include <doctest/doctest.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -61,6 +62,15 @@ TEST_CASE("a placement shows where it stands and what it shows")
     CHECK(FieldValue(rock, "Position") == "1, 2, 3");
     CHECK(FieldValue(rock, "Scale") == "1");
     CHECK(FieldValue(rock, "Placements of the object") == "2");
+    // The placements of the same object link to each other.
+    const toolkit::SEntryField* pSharing = FindField(rock, "Placements of the object");
+    REQUIRE(pSharing != nullptr);
+    REQUIRE(pSharing->table == 0U);
+    const toolkit::SEntryTable& sharing = rock.vecTables[0];
+    CHECK(sharing.vecCells == std::vector<std::string>{"0", "Rock01", "CInstance", "2", "key 0000004D", "none"});
+    CHECK(sharing.linkKind == toolkit::ETableLink::PLACEMENT);
+    CHECK(sharing.linkColumn == 1U);
+    CHECK(sharing.vecTargets == std::vector<std::optional<std::uint32_t>>{0U, 2U});
     const toolkit::SEntryField* pObject = FindField(rock, "Object");
     REQUIRE(pObject != nullptr);
     CHECK(pObject->target == SIds::OBJECT);
@@ -77,9 +87,13 @@ TEST_CASE("a placement shows where it stands and what it shows")
 
     const toolkit::SEntryDetails nameless = toolkit::DescribePlacement(level, structure, 2);
     CHECK(FieldValue(nameless, "Name") == "key 0000004D without name");
-    // An empty group gives no table.
+    // An empty group gives no table, only the shared object has one.
     CHECK(FieldValue(nameless, "Property set") == "group 3, 0 values");
-    CHECK(nameless.vecTables.empty());
+    REQUIRE(nameless.vecTables.size() == 1);
+    CHECK(nameless.vecTables[0].strTitle == "Placements of the object");
+    // An object of one placement has no list.
+    CHECK(FieldValue(missing, "Placements of the object") == "1");
+    CHECK(missing.vecTables.empty());
     CHECK(FieldValue(nameless, "Rotation (degrees)") == "0, 0, 0");
 }
 
@@ -99,8 +113,8 @@ TEST_CASE("the property set of a placement is a table in tree order")
     const toolkit::SEntryField* pSet = FindField(details, "Property set");
     REQUIRE(pSet != nullptr);
     CHECK(pSet->strValue == "group 4, 3 values");
-    REQUIRE(pSet->table == 0U);
-    const toolkit::SEntryTable& table = details.vecTables[0];
+    REQUIRE(pSet->table == 1U);
+    const toolkit::SEntryTable& table = details.vecTables[1];
     CHECK(table.strTitle == "Property set");
     REQUIRE(table.GetRowCount() == 3);
     const std::vector<std::string> vecExpected = {

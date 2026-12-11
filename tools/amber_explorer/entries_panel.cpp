@@ -148,6 +148,8 @@ void CEntriesPanel::SetContainer(const formats::CContainer* pContainer, std::str
     m_strLevelHint.clear();
     m_open.clear();
     m_treeVisible.clear();
+    m_matches.reset();
+    m_scrollNode.reset();
     m_selectedNode.reset();
     m_selectedPlacement.reset();
     // The rows come in directory order; the chosen order applies again before
@@ -186,7 +188,9 @@ void CEntriesPanel::SetLevelTree(std::optional<toolkit::SLevelTree> tree, std::s
     m_strLevelHint = std::move(strHint);
     m_open.assign(m_tree ? m_tree->vecNodes.size() : 0, false);
     m_selectedNode.reset();
+    m_scrollNode.reset();
     m_bTreeDirty = true;
+    m_bMatchesDirty = true;
 }
 
 bool CEntriesPanel::Draw(const char* szName, bool* pOpen)
@@ -218,9 +222,14 @@ bool CEntriesPanel::Draw(const char* szName, bool* pOpen)
             ImGui::SameLine();
             if (bLevelView)
             {
-                ImGui::TextColored(palette::TEXT_MUTED, "%zu rows",
-                                   m_tree && m_szSearch[0] != '\0' ? m_treeVisible.size()
-                                                                   : (m_tree ? m_tree->vecNodes.size() : 0));
+                if (m_matches)
+                {
+                    ImGui::TextColored(palette::TEXT_MUTED, "%zu hits", m_matches->uHits);
+                }
+                else
+                {
+                    ImGui::TextColored(palette::TEXT_MUTED, "%zu rows", m_tree ? m_tree->vecNodes.size() : 0);
+                }
             }
             else if (m_visible.size() == m_rows.size())
             {
@@ -262,24 +271,108 @@ bool CEntriesPanel::SelectById(std::uint32_t uId)
         LogDebug("Entry {:08X} is not in the file", uId);
         return false;
     }
+    m_selected = found->uIndex;
+    m_selectedPlacement.reset();
+    LogSelection(*found);
+    if (m_bLevel && m_eView == EView::LEVEL)
+    {
+        SyncTreeToSelection();
+    }
+    else
+    {
+        ShowSelectedRow();
+    }
+    return true;
+}
+
+bool CEntriesPanel::SelectPlacement(std::size_t uPlacement)
+{
+    if (!m_tree)
+    {
+        return false;
+    }
+    const std::optional<std::size_t> node = toolkit::FindPlacementNode(*m_tree, uPlacement);
+    if (!node)
+    {
+        LogDebug("Placement {} is not in the level", uPlacement);
+        return false;
+    }
+    m_eView = EView::LEVEL;
+    SelectNode(*m_tree, *node);
+    RevealNode(*node);
+    UpdateTreeVisible();
+    if (std::find(m_treeVisible.begin(), m_treeVisible.end(), *node) == m_treeVisible.end())
+    {
+        m_szSearch[0] = '\0';
+        m_bFilterDirty = true;
+        m_bTreeDirty = true;
+        m_bMatchesDirty = true;
+        LogDebug("Cleared the search to show placement {}", uPlacement);
+    }
+    return true;
+}
+
+void CEntriesPanel::ShowSelectedRow()
+{
+    if (!m_selected)
+    {
+        return;
+    }
     if (m_bFilterDirty)
     {
         UpdateVisible();
     }
-    const auto uPosition = static_cast<std::size_t>(found - m_rows.begin());
-    if (std::find(m_visible.begin(), m_visible.end(), uPosition) == m_visible.end())
+    const auto found = std::find_if(m_visible.begin(), m_visible.end(),
+                                    [this](std::size_t uRow) { return m_rows[uRow].uIndex == m_selected; });
+    if (found == m_visible.end())
     {
         m_szSearch[0] = '\0';
         m_typeShown.assign(m_typeShown.size(), true);
         m_bFilterDirty = true;
         m_bTreeDirty = true;
-        LogDebug("Cleared the filter to show entry {:08X}", uId);
+        m_bMatchesDirty = true;
+        LogDebug("Cleared the filter to show the selected entry");
     }
-    m_selected = found->uIndex;
-    m_selectedPlacement.reset();
     m_bScrollToSelected = true;
-    LogSelection(*found);
-    return true;
+}
+
+void CEntriesPanel::SyncTreeToSelection()
+{
+    if (!m_tree || !m_selected || m_pContainer == nullptr)
+    {
+        return;
+    }
+    // A placement chosen in the tree stays chosen.
+    if (m_selectedPlacement && m_selectedNode)
+    {
+        RevealNode(*m_selectedNode);
+        return;
+    }
+    const std::uint32_t uId = m_pContainer->GetEntries()[*m_selected].uId;
+    if (!m_selectedNode || m_tree->vecNodes[*m_selectedNode].uBlockId != uId)
+    {
+        m_selectedNode = toolkit::FindBlockNode(*m_tree, uId);
+    }
+    if (m_selectedNode)
+    {
+        RevealNode(*m_selectedNode);
+    }
+}
+
+void CEntriesPanel::RevealNode(std::size_t uNode)
+{
+    if (!m_tree)
+    {
+        return;
+    }
+    const std::vector<toolkit::SLevelNode>& vecNodes = m_tree->vecNodes;
+    for (std::size_t uParent = vecNodes[uNode].uParent; uParent != toolkit::NO_PARENT;
+         uParent = vecNodes[uParent].uParent)
+    {
+        m_open[uParent] = true;
+    }
+    m_scrollNode = uNode;
+    m_bTreeDirty = true;
 }
 
 // The search box, then one toggle button per block type with its count.
@@ -299,6 +392,7 @@ void CEntriesPanel::DrawFilter()
     {
         m_bFilterDirty = true;
         m_bTreeDirty = true;
+        m_bMatchesDirty = true;
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(m_szSearch[0] == '\0');
@@ -307,6 +401,7 @@ void CEntriesPanel::DrawFilter()
         m_szSearch[0] = '\0';
         m_bFilterDirty = true;
         m_bTreeDirty = true;
+        m_bMatchesDirty = true;
     }
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("Clear the search");
@@ -351,23 +446,31 @@ void CEntriesPanel::DrawViewSwitch()
     bool bBlocks = m_eView == EView::BLOCKS;
     if (ToggleButton("Blocks", bBlocks, palette::TEXT))
     {
-        m_eView = EView::BLOCKS;
-        LogDebug("Entries show the blocks");
+        if (m_eView != EView::BLOCKS)
+        {
+            m_eView = EView::BLOCKS;
+            ShowSelectedRow();
+            LogDebug("Entries show the blocks");
+        }
     }
     ImGui::SetItemTooltip("All blocks of the file as a table");
     ImGui::SameLine();
     bool bLevel = m_eView == EView::LEVEL;
     if (ToggleButton("Level", bLevel, palette::TEXT))
     {
-        m_eView = EView::LEVEL;
-        m_bTreeDirty = true;
-        LogDebug("Entries show the level");
+        if (m_eView != EView::LEVEL)
+        {
+            m_eView = EView::LEVEL;
+            m_bTreeDirty = true;
+            SyncTreeToSelection();
+            LogDebug("Entries show the level");
+        }
     }
     ImGui::SetItemTooltip("The placements of the level by class, with property set and object");
 }
 
 // Builds the list of shown tree rows again after a branch opened or closed or
-// the search changed. A search shows every hit with its path, all open.
+// the search changed. A search shows the paths to its hits.
 void CEntriesPanel::UpdateTreeVisible()
 {
     m_bTreeDirty = false;
@@ -376,21 +479,25 @@ void CEntriesPanel::UpdateTreeVisible()
     {
         return;
     }
-    const CStopwatch filterTime;
-    const std::vector<toolkit::SLevelNode>& vecNodes = m_tree->vecNodes;
-    if (m_szSearch[0] != '\0')
+    if (m_bMatchesDirty)
     {
-        m_treeVisible = toolkit::FilterLevelTree(*m_tree, m_szSearch);
-        LogDebug("Level filter '{}': {} of {} rows in {:.1f} ms", m_szSearch, m_treeVisible.size(), vecNodes.size(),
-                 filterTime.GetMilliseconds());
-        return;
+        m_bMatchesDirty = false;
+        const bool bWasSearching = m_matches.has_value();
+        m_matches.reset();
+        if (m_szSearch[0] != '\0')
+        {
+            const CStopwatch matchTime;
+            m_matches = toolkit::MatchLevelTree(*m_tree, m_szSearch);
+            LogDebug("Level search '{}': {} hits of {} rows in {:.1f} ms", m_szSearch, m_matches->uHits,
+                     m_tree->vecNodes.size(), matchTime.GetMilliseconds());
+        }
+        else if (bWasSearching && m_selectedNode)
+        {
+            // The row chosen during the search stays in view.
+            RevealNode(*m_selectedNode);
+        }
     }
-    std::size_t uNode = 0;
-    while (uNode < vecNodes.size())
-    {
-        m_treeVisible.push_back(uNode);
-        uNode = m_open[uNode] ? uNode + 1 : vecNodes[uNode].uEnd;
-    }
+    m_treeVisible = toolkit::VisibleLevelRows(*m_tree, m_open, m_matches ? &*m_matches : nullptr);
 }
 
 bool CEntriesPanel::SelectNode(const toolkit::SLevelTree& tree, std::size_t uNode)
@@ -439,11 +546,22 @@ void CEntriesPanel::DrawTree(const toolkit::SLevelTree& tree, bool& bClicked)
     ImGui::TableSetupColumn("ID", ImGuiTableColumnFlags_None, ImGui::CalcTextSize("00000000").x);
     ImGui::TableHeadersRow();
 
-    const bool bSearching = m_szSearch[0] != '\0';
     const std::vector<toolkit::SLevelNode>& vecNodes = tree.vecNodes;
     const float flIndent = ImGui::GetStyle().IndentSpacing;
     ImGuiListClipper clipper;
     clipper.Begin(static_cast<int>(m_treeVisible.size()));
+    // The row to scroll to must be drawn even while it is outside the view.
+    std::optional<int> scrollRow;
+    if (m_scrollNode)
+    {
+        const auto found = std::find(m_treeVisible.begin(), m_treeVisible.end(), *m_scrollNode);
+        if (found != m_treeVisible.end())
+        {
+            scrollRow = static_cast<int>(found - m_treeVisible.begin());
+            clipper.IncludeItemByIndex(*scrollRow);
+        }
+        m_scrollNode.reset();
+    }
     while (clipper.Step())
     {
         for (int iRow = clipper.DisplayStart; iRow < clipper.DisplayEnd; ++iRow)
@@ -464,15 +582,29 @@ void CEntriesPanel::DrawTree(const toolkit::SLevelTree& tree, bool& bClicked)
             {
                 flags |= ImGuiTreeNodeFlags_Selected;
             }
-            // While searching every branch with a hit is open.
-            ImGui::SetNextItemOpen(bSearching || m_open[uNode]);
+            // A branch is open when the next row lies in it; a search opens the
+            // paths to its hits by itself.
+            const auto uRow = static_cast<std::size_t>(iRow);
+            const bool bExpanded =
+                uRow + 1 < m_treeVisible.size() && vecNodes[m_treeVisible[uRow + 1]].uParent == uNode;
+            const bool bOnPath = m_matches && m_matches->vecOnPath[uNode];
+            const bool bHit = m_matches && m_matches->vecHit[uNode];
+            ImGui::SetNextItemOpen(bExpanded);
             const std::string strLabel = node.kind == toolkit::ELevelNode::CLASS
                                              ? std::format("{} ({})", node.strLabel, node.uIndex)
                                              : node.strLabel;
+            if (bHit)
+            {
+                ImGui::PushStyleColor(ImGuiCol_Text, palette::AMBER);
+            }
             const bool bOpen = ImGui::TreeNodeEx("node", flags, "%s", strLabel.c_str());
+            if (bHit)
+            {
+                ImGui::PopStyleColor();
+            }
             if (ImGui::IsItemToggledOpen())
             {
-                if (!bSearching)
+                if (!bOnPath)
                 {
                     m_open[uNode] = bOpen;
                     m_bTreeDirty = true;
@@ -481,6 +613,16 @@ void CEntriesPanel::DrawTree(const toolkit::SLevelTree& tree, bool& bClicked)
             else if (ImGui::IsItemClicked() && m_selectedNode != uNode)
             {
                 bClicked = SelectNode(tree, uNode) || bClicked;
+            }
+            if (scrollRow == iRow)
+            {
+                ImGui::SetScrollHereY(0.5F);
+            }
+            if (node.uUses > 1)
+            {
+                ImGui::SameLine();
+                LinkIcon(palette::BRASS);
+                ImGui::SetItemTooltip("Shown by %zu placements", node.uUses);
             }
             if (!node.strError.empty())
             {

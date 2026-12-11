@@ -19,4 +19,8 @@ namespace amber::explorer
 // Returns true when it was clicked.
 bool ToggleButton(const char* szLabel, bool& bOn, const ImVec4& color);
 
+// Two linked rings as high as a line of text, for something that is shared.
+// It is an item, so a tooltip can follow.
+void LinkIcon(const ImVec4& color);
+
 } // namespace amber::explorer

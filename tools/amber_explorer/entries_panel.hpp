@@ -62,6 +62,11 @@ public:
         return m_selectedPlacement;
     }
 
+    // Shows the view Level and selects the placement at uPlacement of the level
+    // structure there, opening the path to it. Clears the search if it hides
+    // the placement. Returns false if the level has no such placement.
+    bool SelectPlacement(std::size_t uPlacement);
+
     // Selects the entry with this block ID and scrolls the table to it. Clears
     // the search and shows all types if the filter hides it. Returns false if
     // the file has no such entry.
@@ -78,6 +83,13 @@ private:
     void DrawFilter();
     void DrawTree(const toolkit::SLevelTree& tree, bool& bClicked);
     void UpdateTreeVisible();
+    // Opens the branches above the node and scrolls the tree to it.
+    void RevealNode(std::size_t uNode);
+    // Selects in the tree the node of the entry chosen in the table, if the
+    // entry is a part of an object.
+    void SyncTreeToSelection();
+    // Clears the search and the type filter if they hide the selected entry.
+    void ShowSelectedRow();
     // Selects the entry of the block of the node; false if it has none.
     bool SelectNode(const toolkit::SLevelTree& tree, std::size_t uNode);
     void DrawTable(bool& bClicked);
@@ -118,6 +130,11 @@ private:
     // Positions in the nodes of m_tree of the rows shown.
     std::vector<std::size_t> m_treeVisible;
     bool m_bTreeDirty = false;
+    // The hits of the search in the tree, nothing without search text.
+    std::optional<toolkit::SLevelTreeMatches> m_matches;
+    bool m_bMatchesDirty = false;
+    // Set by RevealNode; the tree scrolls to the node once.
+    std::optional<std::size_t> m_scrollNode;
     std::optional<std::size_t> m_selectedNode;
     std::optional<std::size_t> m_selectedPlacement;
 };

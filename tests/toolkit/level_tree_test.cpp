@@ -96,18 +96,58 @@ TEST_CASE("the tree of a level groups the placements by class")
     CHECK(vecNodes[10].uIndex == 2);
 }
 
-TEST_CASE("filtering the tree of a level keeps the path to every hit")
+TEST_CASE("the rows of the tree of a level follow the open branches")
 {
     const toolkit::SLevelTree tree = MakeTree();
-    CHECK(toolkit::FilterLevelTree(tree, "").size() == tree.vecNodes.size());
-    CHECK(toolkit::FilterLevelTree(tree, "nothing like this").empty());
+    std::vector<bool> vecOpen(tree.vecNodes.size(), false);
+    CHECK(toolkit::VisibleLevelRows(tree, vecOpen, nullptr) == std::vector<std::size_t>{0, 7});
+    vecOpen[0] = true;
+    vecOpen[1] = true;
+    // A branch inside a closed one stays hidden.
+    vecOpen[3] = false;
+    vecOpen[5] = true;
+    CHECK(toolkit::VisibleLevelRows(tree, vecOpen, nullptr) == std::vector<std::size_t>{0, 1, 2, 3, 7});
+}
 
-    // A class shows its whole group.
-    CHECK(toolkit::FilterLevelTree(tree, "cinst") == std::vector<std::size_t>{0, 1, 2, 3, 4, 5, 6});
-    // A placement shows its class and everything below it.
-    CHECK(toolkit::FilterLevelTree(tree, "4d") == std::vector<std::size_t>{7, 10, 11, 12, 13, 14, 15});
-    // A block ID shows every path to it.
-    CHECK(toolkit::FilterLevelTree(tree, "00000004") == std::vector<std::size_t>{0, 1, 3, 5, 6, 7, 10, 12, 14, 15});
+TEST_CASE("a search in the tree of a level opens the path to every hit")
+{
+    const toolkit::SLevelTree tree = MakeTree();
+    std::vector<bool> vecOpen(tree.vecNodes.size(), false);
+
+    const toolkit::SLevelTreeMatches none = toolkit::MatchLevelTree(tree, "nothing like this");
+    CHECK(none.uHits == 0);
+    CHECK(toolkit::VisibleLevelRows(tree, vecOpen, &none).empty());
+
+    // A hit stays closed until the user opens it, then all below it shows.
+    const toolkit::SLevelTreeMatches instance = toolkit::MatchLevelTree(tree, "cinst");
+    CHECK(instance.uHits == 1);
+    CHECK(toolkit::VisibleLevelRows(tree, vecOpen, &instance) == std::vector<std::size_t>{0});
+    vecOpen[0] = true;
+    CHECK(toolkit::VisibleLevelRows(tree, vecOpen, &instance) == std::vector<std::size_t>{0, 1});
+    vecOpen[0] = false;
+
+    const toolkit::SLevelTreeMatches nameless = toolkit::MatchLevelTree(tree, "4d");
+    CHECK(nameless.vecHit[10]);
+    CHECK(nameless.vecOnPath[7]);
+    CHECK(toolkit::VisibleLevelRows(tree, vecOpen, &nameless) == std::vector<std::size_t>{7, 10});
+
+    // A block ID shows every path to it and nothing beside the paths.
+    const toolkit::SLevelTreeMatches material = toolkit::MatchLevelTree(tree, "00000004");
+    CHECK(material.uHits == 2);
+    CHECK(toolkit::VisibleLevelRows(tree, vecOpen, &material) ==
+          std::vector<std::size_t>{0, 1, 3, 5, 6, 7, 10, 12, 14, 15});
+}
+
+TEST_CASE("blocks and placements are found in the tree of a level")
+{
+    const toolkit::SLevelTree tree = MakeTree();
+    CHECK(toolkit::FindBlockNode(tree, SIds::OBJECT) == 3U);
+    CHECK(toolkit::FindBlockNode(tree, SIds::MATERIAL) == 6U);
+    // The region and the value table have no node of their own.
+    CHECK_FALSE(toolkit::FindBlockNode(tree, SRegionIds::REGION).has_value());
+    CHECK_FALSE(toolkit::FindBlockNode(tree, SRegionIds::VALUE_TABLE).has_value());
+    CHECK(toolkit::FindPlacementNode(tree, 2) == 10U);
+    CHECK_FALSE(toolkit::FindPlacementNode(tree, 3).has_value());
 }
 
 TEST_CASE("the kinds of the nodes of a level have names")

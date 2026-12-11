@@ -432,6 +432,10 @@ void CExplorer::DrawPanels()
         {
             ShowTexture(*link.texture);
         }
+        if (link.placement && m_entriesPanel.SelectPlacement(*link.placement))
+        {
+            SelectEntryForProperties();
+        }
     }
     m_logPanel.Update();
     if (m_panels.bLog)

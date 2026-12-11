@@ -204,44 +204,120 @@ bool MatchesLevelNode(const SLevelNode& node, std::string_view strText)
     return formats::ContainsIgnoringCase(std::string_view(hex.data(), hex.size()), strText);
 }
 
-std::vector<std::size_t> FilterLevelTree(const SLevelTree& tree, std::string_view strText)
+SLevelTreeMatches MatchLevelTree(const SLevelTree& tree, std::string_view strText)
 {
     const std::vector<SLevelNode>& vecNodes = tree.vecNodes;
-    std::vector<bool> vecShown(vecNodes.size(), strText.empty());
-    if (!strText.empty())
+    SLevelTreeMatches matches;
+    matches.vecHit.assign(vecNodes.size(), false);
+    matches.vecOnPath.assign(vecNodes.size(), false);
+    for (std::size_t uNode = 0; uNode < vecNodes.size(); ++uNode)
     {
-        std::size_t uNode = 0;
-        while (uNode < vecNodes.size())
+        if (!MatchesLevelNode(vecNodes[uNode], strText))
         {
-            const SLevelNode& node = vecNodes[uNode];
-            if (!MatchesLevelNode(node, strText))
+            continue;
+        }
+        matches.vecHit[uNode] = true;
+        ++matches.uHits;
+        for (std::size_t uParent = vecNodes[uNode].uParent; uParent != NO_PARENT && !matches.vecOnPath[uParent];
+             uParent = vecNodes[uParent].uParent)
+        {
+            matches.vecOnPath[uParent] = true;
+        }
+    }
+    return matches;
+}
+
+namespace
+{
+
+class CRowCollector
+{
+public:
+    CRowCollector(const SLevelTree& tree, const std::vector<bool>& vecOpen, const SLevelTreeMatches* pMatches)
+        : m_vecNodes(tree.vecNodes), m_vecOpen(vecOpen), m_pMatches(pMatches)
+    {
+    }
+
+    std::vector<std::size_t> Collect()
+    {
+        AddChildren(0, m_vecNodes.size(), false);
+        return std::move(m_vecRows);
+    }
+
+private:
+    // Whether the node shows below a parent that is no hit and not inside one.
+    bool OnSearchPath(std::size_t uNode) const
+    {
+        return m_pMatches == nullptr || m_pMatches->vecHit[uNode] || m_pMatches->vecOnPath[uNode];
+    }
+
+    void AddChildren(std::size_t uFirst, std::size_t uEnd, bool bInsideHit)
+    {
+        for (std::size_t uChild = uFirst; uChild < uEnd; uChild = m_vecNodes[uChild].uEnd)
+        {
+            if (bInsideHit || OnSearchPath(uChild))
             {
-                ++uNode;
-                continue;
+                AddRow(uChild, bInsideHit);
             }
-            for (std::size_t uParent = node.uParent; uParent != NO_PARENT && !vecShown[uParent];
-                 uParent = vecNodes[uParent].uParent)
-            {
-                vecShown[uParent] = true;
-            }
-            // Everything below a hit is shown, so it needs no test of its own.
-            for (std::size_t uBelow = uNode; uBelow < node.uEnd; ++uBelow)
-            {
-                vecShown[uBelow] = true;
-            }
-            uNode = node.uEnd;
         }
     }
 
-    std::vector<std::size_t> vecResult;
-    for (std::size_t uNode = 0; uNode < vecNodes.size(); ++uNode)
+    void AddRow(std::size_t uNode, bool bInsideHit)
     {
-        if (vecShown[uNode])
+        m_vecRows.push_back(uNode);
+        const bool bOpen = m_vecOpen[uNode];
+        bool bExpand = bOpen;
+        if (m_pMatches != nullptr)
         {
-            vecResult.push_back(uNode);
+            bInsideHit = bInsideHit || m_pMatches->vecHit[uNode];
+            bExpand = m_pMatches->vecOnPath[uNode] || (bInsideHit && bOpen);
+        }
+        if (bExpand)
+        {
+            AddChildren(uNode + 1, m_vecNodes[uNode].uEnd, bInsideHit);
         }
     }
-    return vecResult;
+
+    const std::vector<SLevelNode>& m_vecNodes;
+    const std::vector<bool>& m_vecOpen;
+    const SLevelTreeMatches* m_pMatches;
+    std::vector<std::size_t> m_vecRows;
+};
+
+} // namespace
+
+std::vector<std::size_t> VisibleLevelRows(const SLevelTree& tree, const std::vector<bool>& vecOpen,
+                                          const SLevelTreeMatches* pMatches)
+{
+    return CRowCollector(tree, vecOpen, pMatches).Collect();
+}
+
+std::optional<std::size_t> FindBlockNode(const SLevelTree& tree, std::uint32_t uBlockId)
+{
+    for (std::size_t uNode = 0; uNode < tree.vecNodes.size(); ++uNode)
+    {
+        const SLevelNode& node = tree.vecNodes[uNode];
+        // A placement and a property set stand for the region and value table.
+        if (node.uBlockId == uBlockId && node.kind != ELevelNode::PLACEMENT && node.kind != ELevelNode::PROPERTIES &&
+            node.kind != ELevelNode::CLASS)
+        {
+            return uNode;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<std::size_t> FindPlacementNode(const SLevelTree& tree, std::size_t uPlacement)
+{
+    for (std::size_t uNode = 0; uNode < tree.vecNodes.size(); ++uNode)
+    {
+        const SLevelNode& node = tree.vecNodes[uNode];
+        if (node.kind == ELevelNode::PLACEMENT && node.uIndex == uPlacement)
+        {
+            return uNode;
+        }
+    }
+    return std::nullopt;
 }
 
 } // namespace amber::toolkit

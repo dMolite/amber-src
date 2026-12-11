@@ -34,6 +34,8 @@ struct SPropertiesLink
     std::optional<std::uint32_t> entry;
     // Texture ID of a texture.
     std::optional<std::uint32_t> texture;
+    // Position of a placement in the level structure.
+    std::optional<std::size_t> placement;
 };
 
 // What the Properties panel describes: the entry, texture or sound the user

@@ -218,7 +218,9 @@ std::optional<std::uint32_t> DrawList(const toolkit::SEntryTable& table, std::si
                         clicked = table.vecTargets[uRow];
                     }
                     ImGui::PopStyleColor();
-                    ImGui::SetItemTooltip("Select this entry; right click to copy");
+                    ImGui::SetItemTooltip(table.linkKind == toolkit::ETableLink::PLACEMENT
+                                              ? "Select this placement; right click to copy"
+                                              : "Select this entry; right click to copy");
                 }
                 else if (ImGui::Selectable(strCell.empty() ? " " : strCell.c_str(), bMarked))
                 {
@@ -416,7 +418,15 @@ SPropertiesLink CPropertiesPanel::DrawDetails(std::optional<std::size_t> activeL
             ImGui::Indent();
             if (const std::optional<std::uint32_t> target = DrawList(*pList, *field.table, m_marked))
             {
-                link = {target, std::nullopt};
+                link = {};
+                if (pList->linkKind == toolkit::ETableLink::PLACEMENT)
+                {
+                    link.placement = *target;
+                }
+                else
+                {
+                    link.entry = target;
+                }
             }
             ImGui::Unindent();
             ImGui::PopID();
@@ -443,6 +453,10 @@ SPropertiesLink CPropertiesPanel::DrawDetails(std::optional<std::size_t> activeL
     if (link.texture)
     {
         LogDebug("Following the link to texture {:08X}", *link.texture);
+    }
+    if (link.placement)
+    {
+        LogDebug("Following the link to placement {}", *link.placement);
     }
     return link;
 }

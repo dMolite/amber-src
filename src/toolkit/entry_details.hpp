@@ -58,6 +58,15 @@ struct SEntrySection
     std::vector<SEntryField> vecFields;
 };
 
+// What the links of a table lead to.
+enum class ETableLink
+{
+    // Block IDs of entries of the container.
+    ENTRY,
+    // Positions of placements in SLevelStructure::vecPlacements.
+    PLACEMENT,
+};
+
 // A list in the content of a block, such as the points of a model: one row per
 // item, as many cells per row as there are columns. The field with the number
 // of items refers to it, and the explorer opens it there.
@@ -71,6 +80,7 @@ struct SEntryTable
     // block of each row there; nothing for a row that links to none.
     std::optional<std::size_t> linkColumn;
     std::vector<std::optional<std::uint32_t>> vecTargets;
+    ETableLink linkKind = ETableLink::ENTRY;
 
     std::size_t GetRowCount() const;
     const std::string& GetCell(std::size_t uRow, std::size_t uColumn) const;

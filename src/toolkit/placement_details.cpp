@@ -128,6 +128,31 @@ void AddPropertySet(const SLevelStructure& structure, std::uint32_t uSet, SEntry
     section.vecFields.push_back(std::move(field));
 }
 
+// The placements that show the same object, which link to each other.
+void AddSharingPlacements(const SLevelStructure& structure, const SLevelObject& object, SEntrySection& section,
+                          std::vector<SEntryTable>& vecTables)
+{
+    SEntryField field = Number("Placements of the object", object.vecPlacements.size());
+    const std::size_t uRows = object.vecPlacements.size() > 1 ? object.vecPlacements.size() : 0;
+    if (SEntryTable* pRows = AddTable(vecTables, "Placements of the object", {"#", "Name", "Class"}, uRows))
+    {
+        pRows->linkColumn = 1;
+        pRows->linkKind = ETableLink::PLACEMENT;
+        pRows->vecTargets.reserve(uRows);
+        for (const std::size_t uPlacement : object.vecPlacements)
+        {
+            const SLevelPlacement& placement = structure.vecPlacements[uPlacement];
+            pRows->vecCells.push_back(std::to_string(uPlacement));
+            pRows->vecCells.push_back(placement.bNamed ? placement.strName
+                                                       : "key " + fields::Hex(placement.placement.uNameKey));
+            pRows->vecCells.push_back(placement.strClass.empty() ? "none" : placement.strClass);
+            pRows->vecTargets.emplace_back(static_cast<std::uint32_t>(uPlacement));
+        }
+        field.table = vecTables.size() - 1;
+    }
+    section.vecFields.push_back(std::move(field));
+}
+
 SVector3 InDegrees(const SVector3& radians)
 {
     constexpr float DEGREES = 180.0F / std::numbers::pi_v<float>;
@@ -156,7 +181,7 @@ SEntryDetails DescribePlacement(const formats::CContainer& level, const SLevelSt
     {
         AddField(section, "Object error", object.strError);
     }
-    section.vecFields.push_back(Number("Placements of the object", object.vecPlacements.size()));
+    AddSharingPlacements(structure, object, section, details.vecTables);
     AddField(section, "Position", VectorText(placement.placement.position));
     AddField(section, "Rotation (radians)", VectorText(placement.placement.rotation));
     AddField(section, "Rotation (degrees)", VectorText(InDegrees(placement.placement.rotation)));
