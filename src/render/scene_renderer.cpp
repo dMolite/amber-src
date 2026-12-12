@@ -212,8 +212,9 @@ GLuint CompileShader(GLenum eType, const char* szSource)
     return uShader;
 }
 
-// Returns 0 on failure.
-GLuint BuildProgram(const char* szVertexShader, const char* szFragmentShader)
+// Returns 0 on failure. szName labels the program for debuggers and the log,
+// which also tells its number, as the messages of the driver use it.
+GLuint BuildProgram(const char* szName, const char* szVertexShader, const char* szFragmentShader)
 {
     const GLuint uVertexShader = CompileShader(GL_VERTEX_SHADER, szVertexShader);
     const GLuint uFragmentShader = CompileShader(GL_FRAGMENT_SHADER, szFragmentShader);
@@ -243,6 +244,8 @@ GLuint BuildProgram(const char* szVertexShader, const char* szFragmentShader)
         gl::DeleteProgram(uProgram);
         return 0;
     }
+    gl::ObjectLabel(GL_PROGRAM, uProgram, -1, szName);
+    LogDebug("Shader program {} is '{}'", uProgram, szName);
     return uProgram;
 }
 
@@ -287,9 +290,9 @@ CSceneRenderer::~CSceneRenderer()
 
 bool CSceneRenderer::Create()
 {
-    m_uProgram = BuildProgram(VERTEX_SHADER, FRAGMENT_SHADER);
-    m_uSkyProgram = BuildProgram(SKY_VERTEX_SHADER, SKY_FRAGMENT_SHADER);
-    m_uLineProgram = BuildProgram(LINE_VERTEX_SHADER, LINE_FRAGMENT_SHADER);
+    m_uProgram = BuildProgram("scene", VERTEX_SHADER, FRAGMENT_SHADER);
+    m_uSkyProgram = BuildProgram("scene sky", SKY_VERTEX_SHADER, SKY_FRAGMENT_SHADER);
+    m_uLineProgram = BuildProgram("scene lines", LINE_VERTEX_SHADER, LINE_FRAGMENT_SHADER);
     if (m_uProgram == 0 || m_uSkyProgram == 0 || m_uLineProgram == 0)
     {
         return false;
@@ -321,6 +324,14 @@ bool CSceneRenderer::Create()
 
 void CSceneRenderer::Clear()
 {
+    // Deleting the vertex array that is bound while the program is in use
+    // makes the driver build the shader again for the empty state. Released
+    // first, nothing is in use.
+    if (m_uProgram != 0)
+    {
+        gl::UseProgram(0);
+        gl::BindVertexArray(0);
+    }
     for (const SModel& model : m_vecModels)
     {
         gl::DeleteVertexArrays(1, &model.uVertexArray);
