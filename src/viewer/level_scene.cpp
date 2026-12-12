@@ -266,9 +266,10 @@ std::optional<SLevelSceneData> CLevelScene::Prepare(const formats::CContainer& c
     return data;
 }
 
-bool CLevelScene::Load(const std::string& strPath)
+bool CLevelScene::Load(const formats::CContainer& container, const std::string& strPath,
+                       const toolkit::SLevelTextures* pTextures)
 {
-    auto data = Prepare(strPath);
+    auto data = Prepare(container, strPath, pTextures);
     if (!data || !BeginUpload(std::move(*data)))
     {
         return false;

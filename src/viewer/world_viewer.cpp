@@ -15,6 +15,9 @@
 #include "input/input.hpp"
 #include "math/placement.hpp"
 #include "render/gl/gl_loader.hpp"
+#include "toolkit/files.hpp"
+#include "toolkit/level.hpp"
+#include "toolkit/placement_details.hpp"
 #include "viewer/picking.hpp"
 
 #include <format>
@@ -32,14 +35,65 @@ constexpr float STICK_TURN_SPEED = 2.0F;    // radians per second
 
 bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject)
 {
-    if (!m_scene.Load(strPath))
+    std::string strError;
+    m_container = toolkit::OpenLevel(toolkit::PathFromUtf8(strPath), strError);
+    if (!m_container)
+    {
+        LogError("Cannot load '{}': {}", strPath, strError);
+        return false;
+    }
+    m_upTextures = LoadLevelTextures(*m_container, strPath);
+    if (!m_scene.Load(*m_container, strPath, m_upTextures.get()))
     {
         return false;
+    }
+    // Without it the overlay names the selection only by its model.
+    m_structure = toolkit::ReadLevelStructure(*m_container, strError);
+    if (!m_structure)
+    {
+        LogWarning("Cannot read the placements of the level: {}", strError);
     }
     m_camera = m_scene.GetStartCamera(strObject);
     m_previousPosition = m_camera.position;
     m_bWalking = false;
     return true;
+}
+
+void CWorldViewer::SelectAt(float flX, float flY, float flAspect)
+{
+    Select(m_scene.Inspect(CLevelScene::GetViewRay(m_camera, flX, flY, flAspect)));
+    if (!m_strSelected.empty())
+    {
+        LogInfo("Selected {}", m_strSelected);
+    }
+    else
+    {
+        LogDebug("Nothing selected");
+    }
+}
+
+void CWorldViewer::Select(const SSceneHit& hit)
+{
+    const std::optional<std::size_t> selected = hit.seen ? hit.seen : hit.laid;
+    m_scene.SetSelected(selected);
+    m_strSelected.clear();
+    m_selectedDetails.reset();
+    if (!selected)
+    {
+        return;
+    }
+    const std::size_t uPlacement = m_scene.GetLevel().vecPlacements[*selected].uPlacement;
+    std::string strName;
+    if (m_structure && uPlacement < m_structure->vecPlacements.size())
+    {
+        const toolkit::SLevelPlacement& named = m_structure->vecPlacements[uPlacement];
+        if (named.bNamed)
+        {
+            strName = named.strClass.empty() ? named.strName : std::format("{}  [{}]", named.strName, named.strClass);
+        }
+        m_selectedDetails = toolkit::DescribePlacement(*m_container, *m_structure, uPlacement);
+    }
+    m_strSelected = m_scene.DescribePlacement(*selected, strName);
 }
 
 bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMouseX, float flMouseY)
@@ -215,6 +269,7 @@ void CWorldViewer::DrawCrosshair(int iWidth, int iHeight)
 void CWorldViewer::Inspect()
 {
     const SSceneHit hit = m_scene.Inspect({m_camera.position, m_camera.GetForward()});
+    Select(hit);
     if (hit.seen)
     {
         m_strInspected = m_scene.DescribePlacement(*hit.seen);

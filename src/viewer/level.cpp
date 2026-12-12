@@ -394,10 +394,17 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, std::unique_ptr<tool
 std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std::string& strPath,
                                 std::unique_ptr<toolkit::SLevelTextures>& upTextures)
 {
-    std::string strError;
-    upTextures = toolkit::LoadLevelTextures(toolkit::PathFromUtf8(strPath), container, strError);
-    ReportTextures(upTextures.get(), strError);
+    upTextures = LoadLevelTextures(container, strPath);
     return LoadLevel(container, strPath, upTextures.get());
+}
+
+std::unique_ptr<toolkit::SLevelTextures> LoadLevelTextures(const formats::CContainer& container,
+                                                           const std::string& strPath)
+{
+    std::string strError;
+    auto upTextures = toolkit::LoadLevelTextures(toolkit::PathFromUtf8(strPath), container, strError);
+    ReportTextures(upTextures.get(), strError);
+    return upTextures;
 }
 
 std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std::string& strPath,

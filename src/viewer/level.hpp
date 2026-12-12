@@ -136,6 +136,11 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, std::unique_ptr<tool
 std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std::string& strPath,
                                 std::unique_ptr<toolkit::SLevelTextures>& upTextures);
 
+// The texture files beside the .grf file at strPath, matched to the
+// materials of container, with a log line about them; nullptr without them.
+std::unique_ptr<toolkit::SLevelTextures> LoadLevelTextures(const formats::CContainer& container,
+                                                           const std::string& strPath);
+
 // The same with textures that are already loaded; pTextures may be nullptr.
 // pProgress, if given, gets parts for the models and the terrain; nothing is
 // returned, without a log, if it is canceled.

@@ -20,6 +20,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <cmath>
 #include <utility>
 
 namespace amber
@@ -31,6 +32,11 @@ namespace
 constexpr double STATISTICS_INTERVAL_SECONDS = 1.0;
 // Pause per frame while minimized, because V-Sync may not block then.
 constexpr Uint32 MINIMIZED_DELAY_MS = 10;
+// A press with the overlay open that moves the mouse less than this many
+// pixels is a click, which selects, not a drag.
+constexpr float CLICK_DISTANCE = 4.0F;
+// Width of the Selected window in lines of text.
+constexpr float SELECTION_WIDTH = 28.0F;
 
 } // namespace
 
@@ -199,18 +205,35 @@ void CEngine::Update()
         m_window.SetMouseCaptured(true);
     }
 
-    // With the overlay open the mouse stays free and turns the camera while a
-    // button is held that was pressed in the scene.
-    if (m_bOverlay)
-    {
-        m_bDragging = (m_bDragging || m_input.WasPressed(EAction::PRIMARY)) && m_input.IsDown(EAction::PRIMARY);
-    }
-    const bool bLook = m_window.IsMouseCaptured() || m_bDragging;
-
     // Always consumed, so that movement cannot pile up.
     float flMouseX = 0.0F;
     float flMouseY = 0.0F;
     m_input.ConsumeMouseDelta(flMouseX, flMouseY);
+
+    // With the overlay open the mouse stays free and turns the camera while a
+    // button is held that was pressed in the scene. A press that hardly moves
+    // selects what lies under the mouse when it is let go.
+    if (m_bOverlay)
+    {
+        if (m_input.WasPressed(EAction::PRIMARY))
+        {
+            m_bDragging = true;
+            m_flDragDistance = 0.0F;
+        }
+        if (m_bDragging)
+        {
+            m_flDragDistance += std::abs(flMouseX) + std::abs(flMouseY);
+            if (!m_input.IsDown(EAction::PRIMARY))
+            {
+                m_bDragging = false;
+                if (m_flDragDistance < CLICK_DISTANCE)
+                {
+                    SelectAtMouse();
+                }
+            }
+        }
+    }
+    const bool bLook = m_window.IsMouseCaptured() || (m_bDragging && m_flDragDistance >= CLICK_DISTANCE);
 
     if (m_upViewer && m_upViewer->Update(m_input, bLook, flMouseX, flMouseY))
     {
@@ -297,7 +320,58 @@ void CEngine::SetOverlay(bool bOpen)
     LogInfo("Debug overlay {}", bOpen ? "open" : "closed");
 }
 
-void CEngine::DrawOverlay() const
+void CEngine::SelectAtMouse() const
+{
+    if (!m_upWorld)
+    {
+        return;
+    }
+    float flMouseX = 0.0F;
+    float flMouseY = 0.0F;
+    SDL_GetMouseState(&flMouseX, &flMouseY);
+    int iWidth = 0;
+    int iHeight = 0;
+    SDL_GetWindowSize(m_window.GetSdlWindow(), &iWidth, &iHeight);
+    if (iWidth <= 0 || iHeight <= 0)
+    {
+        return;
+    }
+    const auto flWidth = static_cast<float>(iWidth);
+    const auto flHeight = static_cast<float>(iHeight);
+    m_upWorld->SelectAt((flMouseX / flWidth * 2.0F) - 1.0F, 1.0F - (flMouseY / flHeight * 2.0F), flWidth / flHeight);
+}
+
+void CEngine::DrawSelection()
+{
+    if (!m_upWorld || !m_upWorld->GetSelected())
+    {
+        m_shownSelection.reset();
+        return;
+    }
+    if (m_shownSelection != m_upWorld->GetSelected())
+    {
+        m_shownSelection = m_upWorld->GetSelected();
+        m_detailsView.Reset();
+    }
+    const ImGuiIO& io = ImGui::GetIO();
+    const float flMargin = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - flMargin, flMargin), ImGuiCond_FirstUseEver, ImVec2(1.0F, 0.0F));
+    ImGui::SetNextWindowSize(ImVec2(flMargin * SELECTION_WIDTH, io.DisplaySize.y * 0.6F), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Selected"))
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::AMBER);
+        ImGui::TextWrapped("%s", m_upWorld->GetSelectedLine().c_str());
+        ImGui::PopStyleColor();
+        if (const toolkit::SEntryDetails* pDetails = m_upWorld->GetSelectedDetails(); pDetails != nullptr)
+        {
+            // The engine cannot follow links, they stay text.
+            m_detailsView.Draw(*pDetails, std::nullopt, false);
+        }
+    }
+    ImGui::End();
+}
+
+void CEngine::DrawOverlay()
 {
     const ImGuiIO& io = ImGui::GetIO();
     const float flMargin = ImGui::GetFontSize();
@@ -318,8 +392,13 @@ void CEngine::DrawOverlay() const
         ImGui::Separator();
         ImGui::TextColored(ui::palette::TEXT_DISABLED, "F1 or Escape closes the overlay");
         ImGui::TextColored(ui::palette::TEXT_DISABLED, "Drag in the scene to turn, W A S D to move");
+        if (m_upWorld)
+        {
+            ImGui::TextColored(ui::palette::TEXT_DISABLED, "Click or I selects");
+        }
     }
     ImGui::End();
+    DrawSelection();
 }
 
 void CEngine::LogStatistics(double dFrameSeconds)

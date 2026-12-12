@@ -133,9 +133,11 @@ public:
         return m_uUploadCount;
     }
 
-    // Prepare, BeginUpload and UploadNext at once. Returns false and logs the
-    // reason.
-    bool Load(const std::string& strPath);
+    // Prepare, BeginUpload and UploadNext at once, for the open container of
+    // the .grf file at strPath. Both container and pTextures must outlive the
+    // scene; pTextures may be nullptr. Returns false and logs the reason.
+    bool Load(const formats::CContainer& container, const std::string& strPath,
+              const toolkit::SLevelTextures* pTextures);
 
     // Hands the renderer on to the scene of the next level without its meshes
     // and textures, so that its shaders need not be built again. Afterwards the

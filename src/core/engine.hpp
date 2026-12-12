@@ -14,9 +14,12 @@
 #include "input/input.hpp"
 #include "platform/window.hpp"
 #include "render/framebuffer.hpp"
+#include "ui/details_view.hpp"
 #include "ui/imgui_layer.hpp"
 
+#include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace amber
@@ -63,7 +66,11 @@ private:
     bool IsForGame(const SDL_Event& event) const;
     // Opens or closes the debug overlay; while it is open the mouse is free.
     void SetOverlay(bool bOpen);
-    void DrawOverlay() const;
+    void DrawOverlay();
+    // The window with the placement selected in the level.
+    void DrawSelection();
+    // Selects what lies under the mouse in the level.
+    void SelectAtMouse() const;
 
     const CConfig& m_config;
     CWindow m_window;
@@ -79,8 +86,12 @@ private:
     // The debug overlay of Dear ImGui, switched with F1.
     ui::CImGuiLayer m_imgui;
     bool m_bOverlay = false;
-    // While the overlay is open, dragging in the scene turns the camera.
+    // While the overlay is open, dragging in the scene turns the camera; a
+    // press that hardly moves selects instead.
     bool m_bDragging = false;
+    float m_flDragDistance = 0.0F;
+    ui::CDetailsView m_detailsView;
+    std::optional<std::size_t> m_shownSelection;
 
     double m_dStatisticsSeconds = 0.0;
     int m_iFrameCount = 0;
