@@ -40,9 +40,15 @@ public:
     void SetLevel(const formats::CContainer* pContainer, const std::string& strPath,
                   const toolkit::SLevelTextures* pTextures, const std::string& strHint);
 
-    // The placements of the open level, for the names under the crosshair;
+    // The placements of the open level, for the names of the selection;
     // nullptr if they cannot be read. Must stay valid until the next call.
     void SetStructure(const toolkit::SLevelStructure* pStructure);
+
+    // Highlights the placement at uPlacement of toolkit::SLevelStructure::
+    // vecPlacements, chosen elsewhere; nothing clears the highlight. Only a
+    // change is applied, so that a click in the view stays selected. Kept
+    // until the scene is loaded.
+    void SetSelectedPlacement(std::optional<std::size_t> uPlacement);
 
     // Draws the panel as window szName; pOpen is cleared by its close button.
     // Loads the level with loader the first time the panel is seen. Returns
@@ -68,12 +74,20 @@ private:
     void ToggleHidden();
     // The name of the placement at uPlacement of the scene, with its class.
     std::string NamePlacement(std::size_t uPlacement) const;
+    // The same for the placement at uPlacement of the level structure;
+    // strModel names it without the structure.
+    std::string NameStructurePlacement(std::size_t uPlacement, const std::string& strModel) const;
+    // Highlights m_wanted in the scene.
+    void ApplySelection();
     // Gives a new scene the settings the toolbar chose for the scene before.
     void ApplySettings();
     // Turns the camera while the view is dragged and flies with the keys while
     // the mouse is over the view.
     void MoveCamera();
     void RenderScene() const;
+    // A ring around the selection in the view at min of size, or an arrow to
+    // it while it is out of view.
+    void DrawSelectionMarker(const ImVec2& min, const ImVec2& size) const;
 
     const formats::CContainer* m_pContainer = nullptr;
     std::string m_strPath;
@@ -96,6 +110,11 @@ private:
     // is ignored.
     std::size_t m_uGeneration = 0;
     CFramebuffer m_framebuffer;
+
+    // The placement chosen elsewhere, a position in the level structure.
+    std::optional<std::size_t> m_wanted;
+    // Set when m_wanted has no model in the scene, for the header.
+    bool m_bWantedNotDrawn = false;
 
     SFlyCamera m_camera;
     // The camera stays where it was when the same level is loaded again, for

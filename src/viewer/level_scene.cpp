@@ -641,7 +641,22 @@ std::vector<std::size_t> CLevelScene::FindLaid(const SVector3& point) const
 void CLevelScene::SetSelected(std::optional<std::size_t> uPlacement)
 {
     m_selected = uPlacement && *uPlacement < m_level.vecPlacements.size() ? uPlacement : std::nullopt;
+    if (m_selected)
+    {
+        const SLevelPlacement& placement = m_level.vecPlacements[*m_selected];
+        m_selectedBounds = ComputeBounds(m_level.vecModels[placement.uModel].mesh.vecVertices);
+    }
     UpdateSelection();
+}
+
+std::optional<std::size_t> CLevelScene::FindPlacement(std::size_t uPlacement) const
+{
+    const auto it = std::ranges::find(m_level.vecPlacements, uPlacement, &SLevelPlacement::uPlacement);
+    if (it == m_level.vecPlacements.end())
+    {
+        return std::nullopt;
+    }
+    return static_cast<std::size_t>(it - m_level.vecPlacements.begin());
 }
 
 void CLevelScene::UpdateSelection()
@@ -757,6 +772,43 @@ SRay CLevelScene::GetViewRay(const SFlyCamera& camera, float flX, float flY, flo
     const float flHalfHeight = std::tan(VERTICAL_FOV * 0.5F);
     const SVector3 direction = forward + right * (flX * flHalfHeight * flAspect) + up * (flY * flHalfHeight);
     return {camera.position, Normalize(direction)};
+}
+
+SViewCircle CLevelScene::ProjectSphere(const SFlyCamera& camera, const SVector3& center, float flRadius, float flAspect)
+{
+    // Nearer than this the sphere counts as behind the camera.
+    constexpr float MIN_DEPTH = 0.01F;
+    const SVector3 forward = camera.GetForward();
+    const SVector3 right = Normalize(Cross(forward, {0.0F, 0.0F, 1.0F}));
+    const SVector3 up = Cross(right, forward);
+    const float flHalfHeight = std::tan(VERTICAL_FOV * 0.5F);
+    const SVector3 offset = center - camera.position;
+    const float flDepth = Dot(offset, forward);
+    SViewCircle circle;
+    circle.flDistance = Length(offset);
+    if (flDepth < MIN_DEPTH)
+    {
+        circle.flX = Dot(offset, right);
+        circle.flY = Dot(offset, up);
+        return circle;
+    }
+    circle.bInFront = true;
+    circle.flX = Dot(offset, right) / (flDepth * flHalfHeight * flAspect);
+    circle.flY = Dot(offset, up) / (flDepth * flHalfHeight);
+    circle.flRadius = flRadius / (flDepth * flHalfHeight);
+    return circle;
+}
+
+std::optional<SBounds> CLevelScene::GetSelectedSphere() const
+{
+    if (!m_selected)
+    {
+        return std::nullopt;
+    }
+    const SLevelPlacement& placement = m_level.vecPlacements[*m_selected];
+    const SMatrix4 transform =
+        PlacementMatrix(placement.position, placement.rotation, placement.flScale, ROTATION_CONVENTIONS[m_uConvention]);
+    return SBounds{TransformPoint(transform, m_selectedBounds.center), m_selectedBounds.flRadius * placement.flScale};
 }
 
 SFlyCamera CLevelScene::GetStartCamera(const std::string& strObject) const

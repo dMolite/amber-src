@@ -171,6 +171,7 @@ add_library(amber_engine STATIC
   src/ui/details_view.cpp
   src/ui/imgui_layer.cpp
   src/ui/theme.cpp
+  src/ui/view_marker.cpp
   src/viewer/level.cpp
   src/viewer/level_scene.cpp
   src/viewer/model_viewer.cpp

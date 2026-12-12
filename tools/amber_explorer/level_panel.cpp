@@ -13,6 +13,7 @@
 #include "core/stopwatch.hpp"
 #include "toolkit/files.hpp"
 #include "ui/theme.hpp"
+#include "ui/view_marker.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -72,6 +73,36 @@ void CLevelPanel::SetLevel(const formats::CContainer* pContainer, const std::str
     m_bFailed = false;
     m_bCanceled = false;
     ++m_uGeneration;
+}
+
+void CLevelPanel::SetSelectedPlacement(std::optional<std::size_t> uPlacement)
+{
+    if (uPlacement == m_wanted)
+    {
+        return;
+    }
+    m_wanted = uPlacement;
+    ApplySelection();
+}
+
+void CLevelPanel::ApplySelection()
+{
+    m_bWantedNotDrawn = false;
+    if (!m_upScene)
+    {
+        return;
+    }
+    const std::optional<std::size_t> shown = m_wanted ? m_upScene->FindPlacement(*m_wanted) : std::nullopt;
+    m_bWantedNotDrawn = m_wanted && !shown;
+    m_upScene->SetSelected(shown);
+    if (shown)
+    {
+        LogDebug("Level view: highlighting {}", NamePlacement(*shown));
+    }
+    else if (m_bWantedNotDrawn)
+    {
+        LogDebug("Level view: placement {} has no model to draw", *m_wanted);
+    }
 }
 
 void CLevelPanel::SetStructure(const toolkit::SLevelStructure* pStructure)
@@ -176,6 +207,7 @@ void CLevelPanel::StartLoading(CLoader& loader)
         }
         m_upScene = std::move(*upScene);
         ApplySettings();
+        ApplySelection();
         if (!m_bKeepCamera)
         {
             m_camera = m_upScene->GetStartCamera("");
@@ -245,6 +277,20 @@ void CLevelPanel::DrawHeader() const
         ImGui::TextColored(ui::palette::TEXT_MUTED, "  Selected:");
         ImGui::SameLine();
         ImGui::TextColored(ui::palette::AMBER, "%s", NamePlacement(*selected).c_str());
+        if (level.vecPlacements[*selected].bHidden && !m_upScene->IsShowingHidden())
+        {
+            ImGui::SameLine();
+            ImGui::TextColored(ui::palette::TEXT_DISABLED, "  hidden, H shows it");
+        }
+    }
+    else if (m_bWantedNotDrawn && m_wanted)
+    {
+        ImGui::SameLine();
+        ImGui::TextColored(ui::palette::TEXT_MUTED, "  Selected:");
+        ImGui::SameLine();
+        ImGui::TextColored(ui::palette::AMBER, "%s", NameStructurePlacement(*m_wanted, "placement").c_str());
+        ImGui::SameLine();
+        ImGui::TextColored(ui::palette::TEXT_DISABLED, "  not drawn, it has no model");
     }
 }
 
@@ -331,6 +377,7 @@ std::optional<std::size_t> CLevelPanel::Pick(const ImVec2& min, const ImVec2& si
     // An object in front of the surface, else a flat object laid onto it.
     const std::optional<std::size_t> selected = hit.seen ? hit.seen : hit.laid;
     m_upScene->SetSelected(selected);
+    m_bWantedNotDrawn = false;
     if (!selected)
     {
         LogDebug("Level view: nothing clicked");
@@ -344,12 +391,16 @@ std::string CLevelPanel::NamePlacement(std::size_t uPlacement) const
 {
     const SLevel& level = m_upScene->GetLevel();
     const SLevelPlacement& placement = level.vecPlacements[uPlacement];
-    const std::string& strModel = level.vecModels[placement.uModel].strName;
-    if (m_pStructure == nullptr || placement.uPlacement >= m_pStructure->vecPlacements.size())
+    return NameStructurePlacement(placement.uPlacement, level.vecModels[placement.uModel].strName);
+}
+
+std::string CLevelPanel::NameStructurePlacement(std::size_t uPlacement, const std::string& strModel) const
+{
+    if (m_pStructure == nullptr || uPlacement >= m_pStructure->vecPlacements.size())
     {
         return strModel;
     }
-    const toolkit::SLevelPlacement& named = m_pStructure->vecPlacements[placement.uPlacement];
+    const toolkit::SLevelPlacement& named = m_pStructure->vecPlacements[uPlacement];
     std::string strText = named.bNamed ? named.strName : "Unnamed placement of " + strModel;
     if (!named.strClass.empty())
     {
@@ -392,10 +443,25 @@ std::optional<std::size_t> CLevelPanel::DrawView()
         ImGui::GetWindowDrawList()->AddImage(TextureRef(m_framebuffer.GetColorTexture()), min,
                                              ImVec2(min.x + size.x, min.y + size.y), ImVec2(0.0F, 1.0F),
                                              ImVec2(1.0F, 0.0F));
+        DrawSelectionMarker(min, size);
     }
     ImGui::TextColored(ui::palette::TEXT_DISABLED, "Click to select, drag to turn, W A S D fly, Q E down and up, Shift "
                                                    "faster, mouse wheel forward, H hidden objects");
     return clicked;
+}
+
+void CLevelPanel::DrawSelectionMarker(const ImVec2& min, const ImVec2& size) const
+{
+    const std::optional<SBounds> sphere = m_upScene->GetSelectedSphere();
+    if (!sphere)
+    {
+        return;
+    }
+    const SViewCircle circle = CLevelScene::ProjectSphere(m_camera, sphere->center, sphere->flRadius, size.x / size.y);
+    const std::string strDistance = std::format("{:.0f} m", circle.flDistance);
+    ui::DrawViewMarker(
+        *ImGui::GetWindowDrawList(), min, size,
+        {circle.flX, circle.flY, circle.flRadius, circle.flDistance, circle.bInFront, strDistance.c_str()});
 }
 
 void CLevelPanel::MoveCamera()

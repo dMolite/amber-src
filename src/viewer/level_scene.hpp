@@ -58,6 +58,20 @@ struct SSceneHit
     std::optional<std::size_t> laid;
 };
 
+// Where a sphere of the level lies in a view.
+struct SViewCircle
+{
+    // The middle, from -1 at the left to 1 at the right and from -1 at the
+    // bottom to 1 at the top; behind the camera only the direction to it.
+    float flX = 0.0F;
+    float flY = 0.0F;
+    // In the units of flY, so a half of the height of the view is 1.
+    float flRadius = 0.0F;
+    // From the camera to the middle.
+    float flDistance = 0.0F;
+    bool bInFront = false;
+};
+
 // What a scene needs of a level before it uses OpenGL, read and computed by
 // CLevelScene::Prepare on any thread.
 struct SLevelSceneData
@@ -155,6 +169,14 @@ public:
     // flAspect is the width of the view by its height.
     static SRay GetViewRay(const SFlyCamera& camera, float flX, float flY, float flAspect);
 
+    // The opposite: where the sphere at center with flRadius lies in the view
+    // of camera with the aspect flAspect.
+    static SViewCircle ProjectSphere(const SFlyCamera& camera, const SVector3& center, float flRadius, float flAspect);
+
+    // The sphere around the selected placement, as it lies now; nothing
+    // without a selection.
+    std::optional<SBounds> GetSelectedSphere() const;
+
     // A line about one placement (position in SLevel::vecPlacements): name,
     // position and how it lies on the surface. strName, if given, names it
     // instead of its model.
@@ -168,6 +190,11 @@ public:
     {
         return m_selected;
     }
+
+    // The position in SLevel::vecPlacements of the placement at uPlacement of
+    // the region (toolkit::SLevelStructure::vecPlacements); nothing if it has
+    // no model to draw.
+    std::optional<std::size_t> FindPlacement(std::size_t uPlacement) const;
 
     // A line about a point of the surface and the flat objects lying there.
     std::string DescribeGround(const SVector3& point) const;
@@ -330,6 +357,8 @@ private:
     // Per level model: the copy for placements which are not drawn, or no model.
     std::vector<std::size_t> m_vecHelperModels;
     std::optional<std::size_t> m_selected;
+    // The sphere around the model of m_selected, before it is placed.
+    SBounds m_selectedBounds = {{0.0F, 0.0F, 0.0F}, 0.0F};
     // Renderer models of the selection copies: per model, and per flat object
     // laid onto the surface. Made the first time they are needed.
     std::unordered_map<std::size_t, std::size_t> m_selectionModels;
