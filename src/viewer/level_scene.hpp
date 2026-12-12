@@ -19,10 +19,15 @@
 #include "viewer/picking.hpp"
 #include "viewer/terrain_surface.hpp"
 
+#include <condition_variable>
 #include <cstddef>
+#include <cstdint>
+#include <deque>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace amber
@@ -49,21 +54,82 @@ struct SSceneHit
     std::optional<SVector3> ground;
 };
 
-// Needs the OpenGL context from Load until destruction.
+// What a scene needs of a level before it uses OpenGL, read and computed by
+// CLevelScene::Prepare on any thread.
+struct SLevelSceneData
+{
+    // UTF-8 path of the .grf file, for the log.
+    std::string strPath;
+    SLevel level;
+    // Loaded by Prepare itself when it was given no textures; may be nullptr.
+    std::unique_ptr<toolkit::SLevelTextures> upTextures;
+    // The textures used: upTextures or those handed to Prepare; may be nullptr.
+    const toolkit::SLevelTextures* pTextures = nullptr;
+    std::optional<formats::SImage> sky;
+    // The surface of the terrain, if one could be built.
+    std::optional<STerrainSurface> surface;
+    // The flat terrain objects laid onto the surface, as one model drawn over
+    // it, and per placement whether it is one of them.
+    std::optional<SLevelModel> draped;
+    std::vector<bool> vecDraped;
+    // Without a surface: the edges of the terrain cells, flat at the middle
+    // height of the placements.
+    std::vector<SVector3> vecFlatGrid;
+};
+
+// Needs the OpenGL context from BeginUpload or Load until destruction.
 class CLevelScene
 {
 public:
     static constexpr float VERTICAL_FOV = 1.0F;
 
-    // Reads a .grf file (UTF-8 path) and the textures beside it. Returns false
-    // and logs the reason.
-    bool Load(const std::string& strPath);
+    CLevelScene() = default;
+    // Stops the thread that decodes the textures during the upload.
+    ~CLevelScene();
+
+    CLevelScene(const CLevelScene&) = delete;
+    CLevelScene& operator=(const CLevelScene&) = delete;
+    CLevelScene(CLevelScene&&) = delete;
+    CLevelScene& operator=(CLevelScene&&) = delete;
+
+    // Reads a .grf file (UTF-8 path) and the textures beside it, without
+    // OpenGL. Returns nothing and logs the reason. pProgress, if given, gets
+    // the parts of the work; nothing is returned, without a log, if it is
+    // canceled.
+    static std::optional<SLevelSceneData> Prepare(const std::string& strPath, formats::CProgress* pProgress = nullptr);
 
     // The same for the open container of the .grf file at strPath, with
-    // textures that are already loaded. pTextures may be nullptr; else it has
-    // to outlive the scene.
-    bool Load(const formats::CContainer& container, const std::string& strPath,
-              const toolkit::SLevelTextures* pTextures);
+    // textures that are already loaded. Both must outlive the scene; pTextures
+    // may be nullptr.
+    static std::optional<SLevelSceneData> Prepare(const formats::CContainer& container, const std::string& strPath,
+                                                  const toolkit::SLevelTextures* pTextures,
+                                                  formats::CProgress* pProgress = nullptr);
+
+    // Starts handing the data to the renderer. Returns false and logs the
+    // reason if the renderer cannot be made or the level has no placements.
+    bool BeginUpload(SLevelSceneData data);
+
+    // Hands the next texture, model or helper copy to the renderer, and after
+    // the last one the rest. The textures are decoded on a thread of their
+    // own meanwhile; if the next one is not ready yet, this waits a moment and
+    // returns. Returns true once everything is uploaded; only then may the
+    // scene be drawn.
+    bool UploadNext();
+
+    // Uploads done and to do in all, for the progress of the upload.
+    std::size_t GetUploadsDone() const
+    {
+        return m_uUploadsDone;
+    }
+
+    std::size_t GetUploadCount() const
+    {
+        return m_uUploadCount;
+    }
+
+    // Prepare, BeginUpload and UploadNext at once. Returns false and logs the
+    // reason.
+    bool Load(const std::string& strPath);
 
     // Draws into the viewport 0, 0, iWidth, iHeight of the bound target.
     // flTime counts seconds and moves the clouds.
@@ -176,18 +242,22 @@ private:
         SMesh surface;
     };
 
-    // Hands a loaded level to the renderer; strPath only names it in the log.
-    bool Upload(std::optional<SLevel> level, const std::string& strPath);
+    // Lays the flat objects onto the surface and builds the grid without one.
+    static void PrepareTerrain(SLevelSceneData& data, formats::CProgress* pProgress);
+    // Uploads what follows the models and textures: sky and terrain.
+    void FinishUpload();
+    // Runs on the decoding thread: decodes m_vecTextureOrder one by one into
+    // m_decoded, which holds a few at most.
+    void DecodeTextures();
+    // Ends the decoding thread, if it runs.
+    void StopDecoding();
     // Hands the transformations of the shown placements to the renderer.
     void UpdateInstances();
-    // Gives every model which has a placement that is not drawn a second copy in
+    // Gives a model which has a placement that is not drawn a second copy in
     // the color of helper objects.
-    void UploadHelperModels();
-    // Builds the surface and the grid of the terrain, if the level has one.
-    void UploadTerrain(CLevelUploader& uploader);
-    // Lays the flat terrain objects of the level onto the surface and adds them
-    // to look.
-    void UploadDrapedObjects(CLevelUploader& uploader, const SMesh& surface, STerrainLook& look);
+    void UploadHelperModel(std::size_t uModel);
+    // Hands the surface and what lies on it, or the flat grid, to the renderer.
+    void UploadTerrain();
     // Hands what the current view of the terrain shows to the renderer.
     void ApplyTerrainView();
     // Draws the background for a camera at eye and returns the matching fog.
@@ -199,6 +269,29 @@ private:
     // The textures used: m_upTextures or those handed over; may be nullptr.
     const toolkit::SLevelTextures* m_pTextures = nullptr;
     SLevel m_level;
+    // Between BeginUpload and the end of the upload: what is still to upload.
+    std::optional<SLevelSceneData> m_pending;
+    std::optional<CLevelUploader> m_uploader;
+    // What UploadNext hands over: the textures of the models and of the flat
+    // terrain objects, in the order of their first use, then the models, then
+    // the models that get a helper copy.
+    std::vector<std::uint32_t> m_vecTextureOrder;
+    std::vector<std::size_t> m_vecHelperQueue;
+    // A texture decoded on the decoding thread; without image strError says why.
+    struct SDecodedTexture
+    {
+        std::uint32_t uTextureId = 0;
+        std::optional<formats::SImage> image;
+        std::string strError;
+    };
+    std::thread m_decoder;
+    std::mutex m_decodedMutex;
+    std::condition_variable m_decodedChanged;
+    // Guarded by m_decodedMutex.
+    std::deque<SDecodedTexture> m_decoded;
+    bool m_bStopDecoding = false;
+    std::size_t m_uUploadsDone = 0;
+    std::size_t m_uUploadCount = 0;
     // Number of every level model in the renderer.
     std::vector<std::size_t> m_vecRendererModels;
     // Per level model: the copy for placements which are not drawn, or no model.

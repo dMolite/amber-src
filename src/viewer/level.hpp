@@ -11,6 +11,7 @@
 #pragma once
 
 #include "formats/container.hpp"
+#include "formats/progress.hpp"
 #include "formats/region.hpp"
 #include "formats/terrain.hpp"
 #include "formats/value_table.hpp"
@@ -24,6 +25,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace amber
@@ -116,10 +118,12 @@ std::optional<SLevelModel> ReadLevelModel(const formats::CContainer& container, 
 // fog, sky and the name of the terrain as far as pTable tells. pTable may be
 // nullptr if the value table cannot be read; pTextures may be nullptr. The
 // terrain itself is not loaded. Returns nothing and logs the reason if the
-// level has no model.
+// level has no model. pProgress, if given, gets a part counting the objects;
+// nothing is returned, without a log, if it is canceled.
 std::optional<SLevel> BuildLevel(const formats::CContainer& container,
                                  const std::vector<formats::SPlacement>& vecPlacements,
-                                 const formats::SValueTable* pTable, const toolkit::SLevelTextures* pTextures);
+                                 const formats::SValueTable* pTable, const toolkit::SLevelTextures* pTextures,
+                                 formats::CProgress* pProgress = nullptr);
 
 // Reads a .grf file (UTF-8 path) and the texture files beside it into
 // upTextures, matched to its materials. Missing textures are no failure:
@@ -133,8 +137,10 @@ std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std:
                                 std::unique_ptr<toolkit::SLevelTextures>& upTextures);
 
 // The same with textures that are already loaded; pTextures may be nullptr.
+// pProgress, if given, gets parts for the models and the terrain; nothing is
+// returned, without a log, if it is canceled.
 std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std::string& strPath,
-                                const toolkit::SLevelTextures* pTextures);
+                                const toolkit::SLevelTextures* pTextures, formats::CProgress* pProgress = nullptr);
 
 // Hands models to a renderer and decodes each of their textures once.
 class CLevelUploader
@@ -147,6 +153,10 @@ public:
     // Returns the number of the model in the renderer. For overlay see
     // CSceneRenderer::AddModel.
     std::size_t Add(const SLevelModel& model, bool bOverlay = false);
+
+    // Hands over a texture decoded elsewhere, ahead of the models that use it.
+    // Without pImage it counts as one that cannot be decoded, for strError.
+    void AddDecoded(std::uint32_t uTextureId, const formats::SImage* pImage, const std::string& strError);
 
     // Textures that materials name but which could not be shown.
     std::size_t GetMissingCount() const
@@ -170,6 +180,12 @@ private:
     // Texture ID to its number in the renderer.
     std::unordered_map<std::uint32_t, std::size_t> m_textureNumbers;
     std::size_t m_uMissing = 0;
+    // Textures that cannot be decoded, so that they are tried only once.
+    std::unordered_set<std::uint32_t> m_failed;
+
+    // The number of the texture in the renderer, decoding it the first time;
+    // nothing if it cannot be decoded.
+    std::optional<std::size_t> FindTexture(std::uint32_t uTextureId);
 };
 
 } // namespace amber

@@ -516,7 +516,7 @@ void CExplorer::DrawPanels()
             LogDebug("Level panel shown");
         }
         DockNextBeside(panel::START);
-        m_levelPanel.Draw(panel::LEVEL, &m_panels.bLevel);
+        m_levelPanel.Draw(panel::LEVEL, &m_panels.bLevel, m_loader);
     }
     m_bLevelShown = m_panels.bLevel;
     if (m_panels.bHex)

@@ -308,7 +308,8 @@ std::optional<SLevelModel> ReadLevelModel(const formats::CContainer& container, 
 
 std::optional<SLevel> BuildLevel(const formats::CContainer& container,
                                  const std::vector<formats::SPlacement>& vecPlacements,
-                                 const formats::SValueTable* pTable, const toolkit::SLevelTextures* pTextures)
+                                 const formats::SValueTable* pTable, const toolkit::SLevelTextures* pTextures,
+                                 formats::CProgress* pProgress)
 {
     SProperties properties;
     properties.vecNotDrawn.assign(vecPlacements.size(), false);
@@ -320,11 +321,22 @@ std::optional<SLevel> BuildLevel(const formats::CContainer& container,
     SLevel level;
     // Block ID of an object to its position in the models.
     std::unordered_map<std::uint32_t, std::size_t> modelNumbers;
+    const auto IsObject = [](const formats::SContainerEntry& entry)
+    { return entry.uType == static_cast<std::uint32_t>(formats::EBlockType::OBJECT); };
+    const auto uObjects =
+        static_cast<std::size_t>(std::count_if(container.GetEntries().begin(), container.GetEntries().end(), IsObject));
+    formats::BeginPart(pProgress, "Building the models", uObjects);
+    std::size_t uObject = 0;
     for (const formats::SContainerEntry& entry : container.GetEntries())
     {
-        if (entry.uType != static_cast<std::uint32_t>(formats::EBlockType::OBJECT))
+        if (!IsObject(entry))
         {
             continue;
+        }
+        formats::SetDone(pProgress, uObject++);
+        if (formats::IsCanceled(pProgress))
+        {
+            return std::nullopt;
         }
         const auto it = properties.diffuse.find(entry.uId);
         const std::vector<float>& vecDiffuse = it != properties.diffuse.end() ? it->second : NO_DIFFUSE;
@@ -389,10 +401,16 @@ std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std:
 }
 
 std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std::string& strPath,
-                                const toolkit::SLevelTextures* pTextures)
+                                const toolkit::SLevelTextures* pTextures, formats::CProgress* pProgress)
 {
+    formats::BeginPart(pProgress, "Reading the placements", 0);
     const SLevelBlocks blocks = ReadLevelBlocks(container);
-    auto level = BuildLevel(container, blocks.vecPlacements, blocks.table ? &*blocks.table : nullptr, pTextures);
+    auto level =
+        BuildLevel(container, blocks.vecPlacements, blocks.table ? &*blocks.table : nullptr, pTextures, pProgress);
+    if (formats::IsCanceled(pProgress))
+    {
+        return std::nullopt;
+    }
     if (!level)
     {
         LogError("Cannot show '{}'", strPath);
@@ -400,6 +418,7 @@ std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std:
     }
     if (!level->strTerrainName.empty())
     {
+        formats::BeginPart(pProgress, "Reading the terrain " + level->strTerrainName, 0);
         level->terrain = LoadTerrain(strPath, level->strTerrainName);
     }
     LogInfo("Level '{}': {} models, {} placements", strPath, level->vecModels.size(), level->vecPlacements.size());
@@ -421,31 +440,57 @@ std::size_t CLevelUploader::Add(const SLevelModel& model, bool bOverlay)
         {
             const SLevelSlot& slot = model.vecSlots[part.uMaterialSlot];
             surface.color = slot.color;
-            if (slot.uTextureId && m_pTextures != nullptr)
+            if (slot.uTextureId)
             {
-                auto it = m_textureNumbers.find(*slot.uTextureId);
-                if (it == m_textureNumbers.end())
-                {
-                    std::string strError;
-                    if (const auto image = toolkit::DecodeLevelTexture(*m_pTextures, *slot.uTextureId, strError))
-                    {
-                        it = m_textureNumbers.emplace(*slot.uTextureId, m_renderer.AddTexture(*image)).first;
-                    }
-                    else
-                    {
-                        LogWarning("Cannot decode texture {:08x}: {}", *slot.uTextureId, strError);
-                    }
-                }
-                if (it != m_textureNumbers.end())
-                {
-                    surface.uTexture = it->second;
-                }
+                surface.uTexture = FindTexture(*slot.uTextureId).value_or(NO_TEXTURE);
             }
             m_uMissing += slot.bNamesTexture && surface.uTexture == NO_TEXTURE ? 1 : 0;
         }
         vecSurfaces.push_back(surface);
     }
     return m_renderer.AddModel(model.mesh, vecSurfaces, bOverlay);
+}
+
+void CLevelUploader::AddDecoded(std::uint32_t uTextureId, const formats::SImage* pImage, const std::string& strError)
+{
+    if (m_textureNumbers.contains(uTextureId) || m_failed.contains(uTextureId))
+    {
+        return;
+    }
+    if (pImage == nullptr)
+    {
+        LogWarning("Cannot decode texture {:08x}: {}", uTextureId, strError);
+        m_failed.insert(uTextureId);
+        return;
+    }
+    m_textureNumbers.emplace(uTextureId, m_renderer.AddTexture(*pImage));
+}
+
+std::optional<std::size_t> CLevelUploader::FindTexture(std::uint32_t uTextureId)
+{
+    if (m_pTextures == nullptr)
+    {
+        return std::nullopt;
+    }
+    const auto it = m_textureNumbers.find(uTextureId);
+    if (it != m_textureNumbers.end())
+    {
+        return it->second;
+    }
+    if (m_failed.contains(uTextureId))
+    {
+        return std::nullopt;
+    }
+    std::string strError;
+    const auto image = toolkit::DecodeLevelTexture(*m_pTextures, uTextureId, strError);
+    if (!image)
+    {
+        LogWarning("Cannot decode texture {:08x}: {}", uTextureId, strError);
+        // Not tried again.
+        m_failed.insert(uTextureId);
+        return std::nullopt;
+    }
+    return m_textureNumbers.emplace(uTextureId, m_renderer.AddTexture(*image)).first->second;
 }
 
 } // namespace amber

@@ -523,7 +523,8 @@ double CTerrainHeights::Point(std::uint32_t uX, std::uint32_t uY, std::uint32_t 
     return dHeight;
 }
 
-std::optional<STerrainSurface> BuildTerrainSurface(const formats::STerrain& terrain, std::string& strError)
+std::optional<STerrainSurface> BuildTerrainSurface(const formats::STerrain& terrain, std::string& strError,
+                                                   formats::CProgress* pProgress)
 {
     if (!std::has_single_bit(terrain.uGridSize) || terrain.uGridSize < 2 || !(terrain.flWidth > 0.0F))
     {
@@ -531,7 +532,9 @@ std::optional<STerrainSurface> BuildTerrainSurface(const formats::STerrain& terr
         return std::nullopt;
     }
     STerrainSurface surface;
+    formats::BeginPart(pProgress, "Building the triangles of the terrain", 0);
     BuildTriangles(terrain, surface);
+    formats::BeginPart(pProgress, "Smoothing the light on the terrain", 0);
     SetSmoothNormals(surface.mesh);
     return surface;
 }

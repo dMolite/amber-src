@@ -12,16 +12,19 @@
 #include "viewer/level_scene.hpp"
 
 #include "core/log.hpp"
+#include "core/stopwatch.hpp"
 #include "formats/text.hpp"
 #include "math/placement.hpp"
 #include "render/gl/gl_loader.hpp"
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <format>
 #include <limits>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 
 namespace amber
@@ -31,6 +34,10 @@ namespace
 {
 
 constexpr float NEAR_PLANE = 0.3F;
+// Decoded textures that wait for the upload, at most.
+constexpr std::size_t MAX_DECODED = 8;
+// How long UploadNext waits for the next decoded texture.
+constexpr std::chrono::milliseconds DECODE_WAIT{2};
 constexpr float FAR_PLANE = 12000.0F;
 // Distance of the camera from an object it starts at, in sizes of that object.
 constexpr float START_DISTANCE = 4.0F;
@@ -100,67 +107,351 @@ std::vector<SVector3> BuildTerrainGrid(const formats::STerrain& terrain, float f
     return vecPoints;
 }
 
+// Lays the flat terrain objects of the level onto the surface, as one model.
+// Marks in vecDraped which placements they are. Nothing if there are none or
+// pProgress is canceled.
+std::optional<SLevelModel> BuildDrapedModel(const SLevel& level, const SMesh& surface, std::vector<bool>& vecDraped,
+                                            formats::CProgress* pProgress)
+{
+    struct SFlatObject
+    {
+        std::size_t uPlacement;
+        SMatrix4 transform;
+        float flArea;
+    };
+    std::vector<SFlatObject> vecObjects;
+    for (std::size_t i = 0; i < level.vecPlacements.size(); ++i)
+    {
+        const SLevelPlacement& placement = level.vecPlacements[i];
+        const SLevelModel& model = level.vecModels[placement.uModel];
+        if (placement.bHidden || !ToLower(model.strName).starts_with(TERRAIN_OBJECT_PREFIX))
+        {
+            continue;
+        }
+        const SMatrix4 transform =
+            PlacementMatrix(placement.position, placement.rotation, placement.flScale, ROTATION_CONVENTIONS.front());
+        SVector3 low = TransformPoint(transform, model.mesh.vecVertices.front().position);
+        SVector3 high = low;
+        for (const SMeshVertex& vertex : model.mesh.vecVertices)
+        {
+            const SVector3 point = TransformPoint(transform, vertex.position);
+            low = {std::min(low.flX, point.flX), std::min(low.flY, point.flY), std::min(low.flZ, point.flZ)};
+            high = {std::max(high.flX, point.flX), std::max(high.flY, point.flY), std::max(high.flZ, point.flZ)};
+        }
+        if (high.flZ - low.flZ < FLAT_THICKNESS)
+        {
+            vecObjects.push_back({i, transform, (high.flX - low.flX) * (high.flY - low.flY)});
+        }
+    }
+    // How the game orders overlapping ones is not known; here small ones lie on
+    // top of large ones.
+    std::stable_sort(vecObjects.begin(), vecObjects.end(),
+                     [](const SFlatObject& a, const SFlatObject& b) { return a.flArea > b.flArea; });
+
+    // All copies go into one overlay in this order, which puts later ones on top.
+    // Its material slots are those of all the models used, one after another.
+    SLevelModel overlay;
+    overlay.strName = "terrain objects";
+    overlay.bHasMapping = true;
+    std::vector<std::optional<std::uint32_t>> vecFirstSlots(level.vecModels.size());
+    vecDraped.assign(level.vecPlacements.size(), false);
+    formats::BeginPart(pProgress, "Finding the heights of the terrain", 0);
+    const CMeshHeights ground(surface);
+    formats::BeginPart(pProgress, "Laying the flat objects onto the terrain", vecObjects.size());
+    std::size_t uLaid = 0;
+    for (const SFlatObject& object : vecObjects)
+    {
+        formats::SetDone(pProgress, uLaid++);
+        if (formats::IsCanceled(pProgress))
+        {
+            return std::nullopt;
+        }
+        vecDraped[object.uPlacement] = true;
+        const std::size_t uModel = level.vecPlacements[object.uPlacement].uModel;
+        const SLevelModel& model = level.vecModels[uModel];
+        if (!vecFirstSlots[uModel])
+        {
+            vecFirstSlots[uModel] = static_cast<std::uint32_t>(overlay.vecSlots.size());
+            overlay.vecSlots.insert(overlay.vecSlots.end(), model.vecSlots.begin(), model.vecSlots.end());
+        }
+        const std::vector<SDrapedInstance> vecInstance = {{object.transform, TERRAIN_OBJECT_LIFT}};
+        const SMesh draped = DrapeMesh(model.mesh, vecInstance, ground);
+        for (const SMeshPart& part : draped.vecParts)
+        {
+            // A slot which the model lacks stays one which does not exist.
+            const std::uint32_t uSlot = part.uMaterialSlot < model.vecSlots.size()
+                                            ? *vecFirstSlots[uModel] + part.uMaterialSlot
+                                            : std::numeric_limits<std::uint32_t>::max();
+            std::vector<SMeshPart>& vecParts = overlay.mesh.vecParts;
+            if (!vecParts.empty() && vecParts.back().uMaterialSlot == uSlot)
+            {
+                vecParts.back().uVertexCount += part.uVertexCount;
+            }
+            else
+            {
+                vecParts.push_back({uSlot, overlay.mesh.vecVertices.size() + part.uFirstVertex, part.uVertexCount});
+            }
+        }
+        overlay.mesh.vecVertices.insert(overlay.mesh.vecVertices.end(), draped.vecVertices.begin(),
+                                        draped.vecVertices.end());
+    }
+    if (overlay.mesh.vecVertices.empty())
+    {
+        return std::nullopt;
+    }
+    return overlay;
+}
+
 } // namespace
+
+std::optional<SLevelSceneData> CLevelScene::Prepare(const std::string& strPath, formats::CProgress* pProgress)
+{
+    SLevelSceneData data;
+    auto level = LoadLevel(strPath, data.upTextures);
+    if (!level)
+    {
+        return std::nullopt;
+    }
+    data.pTextures = data.upTextures.get();
+    data.strPath = strPath;
+    data.level = std::move(*level);
+    if (data.level.uSkyTextureId && data.pTextures != nullptr)
+    {
+        std::string strError;
+        data.sky = toolkit::DecodeLevelTexture(*data.pTextures, *data.level.uSkyTextureId, strError);
+        if (!data.sky)
+        {
+            LogWarning("Cannot decode the sky texture: {}", strError);
+        }
+    }
+    PrepareTerrain(data, pProgress);
+    if (formats::IsCanceled(pProgress))
+    {
+        return std::nullopt;
+    }
+    return data;
+}
+
+std::optional<SLevelSceneData> CLevelScene::Prepare(const formats::CContainer& container, const std::string& strPath,
+                                                    const toolkit::SLevelTextures* pTextures,
+                                                    formats::CProgress* pProgress)
+{
+    SLevelSceneData data;
+    auto level = LoadLevel(container, strPath, pTextures, pProgress);
+    if (!level)
+    {
+        return std::nullopt;
+    }
+    data.pTextures = pTextures;
+    data.strPath = strPath;
+    data.level = std::move(*level);
+    if (data.level.uSkyTextureId && data.pTextures != nullptr)
+    {
+        formats::BeginPart(pProgress, "Decoding the sky", 0);
+        std::string strError;
+        data.sky = toolkit::DecodeLevelTexture(*data.pTextures, *data.level.uSkyTextureId, strError);
+        if (!data.sky)
+        {
+            LogWarning("Cannot decode the sky texture: {}", strError);
+        }
+    }
+    PrepareTerrain(data, pProgress);
+    if (formats::IsCanceled(pProgress))
+    {
+        return std::nullopt;
+    }
+    return data;
+}
 
 bool CLevelScene::Load(const std::string& strPath)
 {
-    auto level = LoadLevel(strPath, m_upTextures);
-    m_pTextures = m_upTextures.get();
-    return Upload(std::move(level), strPath);
-}
-
-bool CLevelScene::Load(const formats::CContainer& container, const std::string& strPath,
-                       const toolkit::SLevelTextures* pTextures)
-{
-    m_upTextures.reset();
-    m_pTextures = pTextures;
-    return Upload(LoadLevel(container, strPath, pTextures), strPath);
-}
-
-bool CLevelScene::Upload(std::optional<SLevel> level, const std::string& strPath)
-{
-    if (!level || !m_renderer.Create())
+    auto data = Prepare(strPath);
+    if (!data || !BeginUpload(std::move(*data)))
     {
         return false;
     }
+    while (!UploadNext())
+    {
+    }
+    return true;
+}
+
+bool CLevelScene::BeginUpload(SLevelSceneData data)
+{
+    if (data.level.vecPlacements.empty())
+    {
+        LogError("'{}' has no placements", data.strPath);
+        return false;
+    }
+    if (!m_renderer.Create())
+    {
+        return false;
+    }
+    m_upTextures = std::move(data.upTextures);
+    m_pTextures = data.pTextures;
     // Without textures the models are shown flat shaded.
     if (m_pTextures == nullptr || !m_pTextures->finder)
     {
         m_eStyle = ERenderStyle::FLAT;
     }
-    m_level = std::move(*level);
-    if (m_level.vecPlacements.empty())
-    {
-        LogError("'{}' has no placements", strPath);
-        return false;
-    }
-
-    CLevelUploader uploader(m_renderer, m_pTextures);
+    m_level = std::move(data.level);
+    m_pending = std::move(data);
+    m_uploader.emplace(m_renderer, m_pTextures);
     m_vecRendererModels.clear();
-    for (const SLevelModel& model : m_level.vecModels)
-    {
-        m_vecRendererModels.push_back(uploader.Add(model));
-    }
-    LogInfo("Level scene: {} textures, {} material slots without their texture", uploader.GetTextureCount(),
-            uploader.GetMissingCount());
-    UploadHelperModels();
+    m_vecRendererModels.reserve(m_level.vecModels.size());
 
-    if (m_level.uSkyTextureId && m_pTextures != nullptr)
+    // Every model with a placement that is not drawn gets a helper copy.
+    std::vector<bool> vecHasHidden(m_level.vecModels.size(), false);
+    for (const SLevelPlacement& placement : m_level.vecPlacements)
     {
-        std::string strError;
-        if (const auto image = toolkit::DecodeLevelTexture(*m_pTextures, *m_level.uSkyTextureId, strError))
+        vecHasHidden[placement.uModel] = vecHasHidden[placement.uModel] || placement.bHidden;
+    }
+    m_vecHelperModels.assign(m_level.vecModels.size(), NO_MODEL);
+    m_vecHelperQueue.clear();
+    for (std::size_t i = 0; i < vecHasHidden.size(); ++i)
+    {
+        if (vecHasHidden[i])
         {
-            m_uSkyTexture = m_renderer.AddTexture(*image);
-        }
-        else
-        {
-            LogWarning("Cannot decode the sky texture: {}", strError);
+            m_vecHelperQueue.push_back(i);
         }
     }
-
-    UploadTerrain(uploader);
-    UpdateInstances();
+    // Every texture once, in the order the models and the flat terrain
+    // objects use them.
+    StopDecoding();
+    m_vecTextureOrder.clear();
+    if (m_pTextures != nullptr)
+    {
+        std::unordered_set<std::uint32_t> seen;
+        const auto AddSlots = [&](const std::vector<SLevelSlot>& vecSlots)
+        {
+            for (const SLevelSlot& slot : vecSlots)
+            {
+                if (slot.uTextureId && seen.insert(*slot.uTextureId).second)
+                {
+                    m_vecTextureOrder.push_back(*slot.uTextureId);
+                }
+            }
+        };
+        for (const SLevelModel& model : m_level.vecModels)
+        {
+            AddSlots(model.vecSlots);
+        }
+        if (m_pending && m_pending->draped)
+        {
+            AddSlots(m_pending->draped->vecSlots);
+        }
+    }
+    m_uUploadsDone = 0;
+    m_uUploadCount = m_vecTextureOrder.size() + m_level.vecModels.size() + m_vecHelperQueue.size() + 1;
+    if (!m_vecTextureOrder.empty())
+    {
+        m_bStopDecoding = false;
+        m_decoder = std::thread([this] { DecodeTextures(); });
+    }
     return true;
+}
+
+CLevelScene::~CLevelScene()
+{
+    StopDecoding();
+}
+
+void CLevelScene::StopDecoding()
+{
+    if (!m_decoder.joinable())
+    {
+        return;
+    }
+    {
+        const std::lock_guard<std::mutex> lock(m_decodedMutex);
+        m_bStopDecoding = true;
+    }
+    m_decodedChanged.notify_all();
+    m_decoder.join();
+    m_decoded.clear();
+}
+
+void CLevelScene::DecodeTextures()
+{
+    for (const std::uint32_t uTextureId : m_vecTextureOrder)
+    {
+        SDecodedTexture decoded;
+        decoded.uTextureId = uTextureId;
+        decoded.image = toolkit::DecodeLevelTexture(*m_pTextures, uTextureId, decoded.strError);
+        std::unique_lock<std::mutex> lock(m_decodedMutex);
+        m_decodedChanged.wait(lock, [this] { return m_bStopDecoding || m_decoded.size() < MAX_DECODED; });
+        if (m_bStopDecoding)
+        {
+            return;
+        }
+        m_decoded.push_back(std::move(decoded));
+        lock.unlock();
+        m_decodedChanged.notify_all();
+    }
+}
+
+bool CLevelScene::UploadNext()
+{
+    if (!m_uploader)
+    {
+        return true;
+    }
+    // The textures, the models, their helper copies, then the rest at once.
+    const std::size_t uTextures = m_vecTextureOrder.size();
+    const std::size_t uModels = m_level.vecModels.size();
+    const std::size_t uIndex = m_uUploadsDone;
+    if (uIndex < uTextures)
+    {
+        std::unique_lock<std::mutex> lock(m_decodedMutex);
+        if (!m_decodedChanged.wait_for(lock, DECODE_WAIT, [this] { return !m_decoded.empty(); }))
+        {
+            return false;
+        }
+        SDecodedTexture decoded = std::move(m_decoded.front());
+        m_decoded.pop_front();
+        lock.unlock();
+        m_decodedChanged.notify_all();
+        m_uploader->AddDecoded(decoded.uTextureId, decoded.image ? &*decoded.image : nullptr, decoded.strError);
+        if (uIndex + 1 == uTextures)
+        {
+            StopDecoding();
+        }
+    }
+    else if (uIndex - uTextures < uModels)
+    {
+        m_vecRendererModels.push_back(m_uploader->Add(m_level.vecModels[uIndex - uTextures]));
+    }
+    else if (uIndex - uTextures - uModels < m_vecHelperQueue.size())
+    {
+        UploadHelperModel(m_vecHelperQueue[uIndex - uTextures - uModels]);
+    }
+    else
+    {
+        FinishUpload();
+        ++m_uUploadsDone;
+        return true;
+    }
+    ++m_uUploadsDone;
+    return false;
+}
+
+void CLevelScene::FinishUpload()
+{
+    const CStopwatch finishTime;
+    if (m_uploader)
+    {
+        LogInfo("Level scene: {} textures, {} material slots without their texture", m_uploader->GetTextureCount(),
+                m_uploader->GetMissingCount());
+    }
+    if (m_pending && m_pending->sky)
+    {
+        m_uSkyTexture = m_renderer.AddTexture(*m_pending->sky);
+    }
+    UploadTerrain();
+    UpdateInstances();
+    m_uploader.reset();
+    m_pending.reset();
+    LogDebug("Level scene: sky, terrain and placements handed over in {:.1f} ms", finishTime.GetMilliseconds());
 }
 
 void CLevelScene::SetShowHidden(bool bShow)
@@ -399,142 +690,66 @@ void CLevelScene::ApplyTerrainView()
     UpdateInstances();
 }
 
-void CLevelScene::UploadDrapedObjects(CLevelUploader& uploader, const SMesh& surface, STerrainLook& look)
+void CLevelScene::PrepareTerrain(SLevelSceneData& data, formats::CProgress* pProgress)
 {
-    struct SFlatObject
-    {
-        std::size_t uPlacement;
-        SMatrix4 transform;
-        float flArea;
-    };
-    std::vector<SFlatObject> vecObjects;
-    for (std::size_t i = 0; i < m_level.vecPlacements.size(); ++i)
-    {
-        const SLevelPlacement& placement = m_level.vecPlacements[i];
-        const SLevelModel& model = m_level.vecModels[placement.uModel];
-        if (placement.bHidden || !ToLower(model.strName).starts_with(TERRAIN_OBJECT_PREFIX))
-        {
-            continue;
-        }
-        const SMatrix4 transform =
-            PlacementMatrix(placement.position, placement.rotation, placement.flScale, ROTATION_CONVENTIONS.front());
-        SVector3 low = TransformPoint(transform, model.mesh.vecVertices.front().position);
-        SVector3 high = low;
-        for (const SMeshVertex& vertex : model.mesh.vecVertices)
-        {
-            const SVector3 point = TransformPoint(transform, vertex.position);
-            low = {std::min(low.flX, point.flX), std::min(low.flY, point.flY), std::min(low.flZ, point.flZ)};
-            high = {std::max(high.flX, point.flX), std::max(high.flY, point.flY), std::max(high.flZ, point.flZ)};
-        }
-        if (high.flZ - low.flZ < FLAT_THICKNESS)
-        {
-            vecObjects.push_back({i, transform, (high.flX - low.flX) * (high.flY - low.flY)});
-        }
-    }
-    // How the game orders overlapping ones is not known; here small ones lie on
-    // top of large ones.
-    std::stable_sort(vecObjects.begin(), vecObjects.end(),
-                     [](const SFlatObject& a, const SFlatObject& b) { return a.flArea > b.flArea; });
-
-    // All copies go into one overlay in this order, which puts later ones on top.
-    // Its material slots are those of all the models used, one after another.
-    SLevelModel overlay;
-    overlay.strName = "terrain objects";
-    overlay.bHasMapping = true;
-    std::vector<std::optional<std::uint32_t>> vecFirstSlots(m_level.vecModels.size());
-    m_vecDraped.assign(m_level.vecPlacements.size(), false);
-    const CMeshHeights ground(surface);
-    for (const SFlatObject& object : vecObjects)
-    {
-        m_vecDraped[object.uPlacement] = true;
-        const std::size_t uModel = m_level.vecPlacements[object.uPlacement].uModel;
-        const SLevelModel& model = m_level.vecModels[uModel];
-        if (!vecFirstSlots[uModel])
-        {
-            vecFirstSlots[uModel] = static_cast<std::uint32_t>(overlay.vecSlots.size());
-            overlay.vecSlots.insert(overlay.vecSlots.end(), model.vecSlots.begin(), model.vecSlots.end());
-        }
-        const std::vector<SDrapedInstance> vecInstance = {{object.transform, TERRAIN_OBJECT_LIFT}};
-        const SMesh draped = DrapeMesh(model.mesh, vecInstance, ground);
-        for (const SMeshPart& part : draped.vecParts)
-        {
-            // A slot which the model lacks stays one which does not exist.
-            const std::uint32_t uSlot = part.uMaterialSlot < model.vecSlots.size()
-                                            ? *vecFirstSlots[uModel] + part.uMaterialSlot
-                                            : std::numeric_limits<std::uint32_t>::max();
-            std::vector<SMeshPart>& vecParts = overlay.mesh.vecParts;
-            if (!vecParts.empty() && vecParts.back().uMaterialSlot == uSlot)
-            {
-                vecParts.back().uVertexCount += part.uVertexCount;
-            }
-            else
-            {
-                vecParts.push_back({uSlot, overlay.mesh.vecVertices.size() + part.uFirstVertex, part.uVertexCount});
-            }
-        }
-        overlay.mesh.vecVertices.insert(overlay.mesh.vecVertices.end(), draped.vecVertices.begin(),
-                                        draped.vecVertices.end());
-    }
-    if (!overlay.mesh.vecVertices.empty())
-    {
-        look.vecModels.push_back(uploader.Add(overlay, true));
-    }
-}
-
-void CLevelScene::UploadTerrain(CLevelUploader& uploader)
-{
-    m_ground.reset();
-    if (!m_level.terrain)
+    const SLevel& level = data.level;
+    if (!level.terrain)
     {
         return;
     }
     std::string strError;
-    if (const auto surface = BuildTerrainSurface(*m_level.terrain, strError))
+    data.surface = BuildTerrainSurface(*level.terrain, strError, pProgress);
+    if (data.surface)
     {
-        STerrainLook look;
-        look.vecModels.push_back(uploader.GetRenderer().AddModel(surface->mesh, {{TERRAIN_COLOR, NO_TEXTURE}}));
-        look.vecLines = surface->vecLines;
-        look.surface = surface->mesh;
-        UploadDrapedObjects(uploader, surface->mesh, look);
-        LogInfo("Terrain surface: {} triangles, {} flat objects laid onto it", surface->mesh.vecVertices.size() / 3,
-                std::count(m_vecDraped.begin(), m_vecDraped.end(), true));
-        m_terrainLook = std::move(look);
-        m_ground.emplace(m_terrainLook->surface);
+        data.draped = BuildDrapedModel(level, data.surface->mesh, data.vecDraped, pProgress);
         return;
     }
     LogWarning("No terrain surface: {}", strError);
     // Without a surface the middle height of the placements puts the grid close
     // to where most of them stand.
     std::vector<float> vecZ;
-    vecZ.reserve(m_level.vecPlacements.size());
-    for (const SLevelPlacement& placement : m_level.vecPlacements)
+    vecZ.reserve(level.vecPlacements.size());
+    for (const SLevelPlacement& placement : level.vecPlacements)
     {
         vecZ.push_back(placement.position.flZ);
     }
-    m_renderer.SetLines(BuildTerrainGrid(*m_level.terrain, vecZ.empty() ? 0.0F : Median(vecZ)));
+    data.vecFlatGrid = BuildTerrainGrid(*level.terrain, vecZ.empty() ? 0.0F : Median(vecZ));
 }
 
-void CLevelScene::UploadHelperModels()
+void CLevelScene::UploadTerrain()
 {
-    std::vector<bool> vecHasHidden(m_level.vecModels.size(), false);
-    for (const SLevelPlacement& placement : m_level.vecPlacements)
+    m_ground.reset();
+    m_terrainLook.reset();
+    if (!m_level.terrain || !m_pending)
     {
-        if (placement.bHidden)
-        {
-            vecHasHidden[placement.uModel] = true;
-        }
+        return;
     }
-    m_vecHelperModels.assign(m_level.vecModels.size(), NO_MODEL);
-    for (std::size_t i = 0; i < m_level.vecModels.size(); ++i)
+    SLevelSceneData& data = *m_pending;
+    m_vecDraped = std::move(data.vecDraped);
+    if (data.surface)
     {
-        if (!vecHasHidden[i])
+        STerrainLook look;
+        look.vecModels.push_back(m_renderer.AddModel(data.surface->mesh, {{TERRAIN_COLOR, NO_TEXTURE}}));
+        if (data.draped && m_uploader)
         {
-            continue;
+            look.vecModels.push_back(m_uploader->Add(*data.draped, true));
         }
-        const SMesh& mesh = m_level.vecModels[i].mesh;
-        const std::vector<SSurface> vecSurfaces(mesh.vecParts.size(), {HELPER_COLOR, NO_TEXTURE, HELPER_OPACITY});
-        m_vecHelperModels[i] = m_renderer.AddModel(mesh, vecSurfaces);
+        look.vecLines = std::move(data.surface->vecLines);
+        look.surface = std::move(data.surface->mesh);
+        LogInfo("Terrain surface: {} triangles, {} flat objects laid onto it", look.surface.vecVertices.size() / 3,
+                std::count(m_vecDraped.begin(), m_vecDraped.end(), true));
+        m_terrainLook = std::move(look);
+        m_ground.emplace(m_terrainLook->surface);
+        return;
     }
+    m_renderer.SetLines(data.vecFlatGrid);
+}
+
+void CLevelScene::UploadHelperModel(std::size_t uModel)
+{
+    const SMesh& mesh = m_level.vecModels[uModel].mesh;
+    const std::vector<SSurface> vecSurfaces(mesh.vecParts.size(), {HELPER_COLOR, NO_TEXTURE, HELPER_OPACITY});
+    m_vecHelperModels[uModel] = m_renderer.AddModel(mesh, vecSurfaces);
 }
 
 void CLevelScene::UpdateInstances()

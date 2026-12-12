@@ -16,6 +16,8 @@
 
 #include <imgui.h>
 
+#include <memory>
+#include <optional>
 #include <utility>
 
 namespace amber::explorer
@@ -27,6 +29,8 @@ namespace
 constexpr float MOUSE_SENSITIVITY = 0.005F; // radians per pixel
 // How long one step of the mouse wheel flies forward, in seconds.
 constexpr float WHEEL_SECONDS = 0.4F;
+// Time of a frame spent uploading the level, so that the dialog keeps moving.
+constexpr double UPLOAD_MILLISECONDS = 30.0;
 
 ImTextureRef TextureRef(GLuint uTexture)
 {
@@ -53,38 +57,92 @@ void CLevelPanel::SetLevel(const formats::CContainer* pContainer, const std::str
     m_pTextures = pTextures;
     m_strHint = strHint;
     m_upScene.reset();
-    m_bLoadingShown = false;
     m_bFailed = false;
+    m_bCanceled = false;
+    ++m_uGeneration;
 }
 
 void CLevelPanel::Reset()
 {
     m_upScene.reset();
     m_framebuffer.Reset();
-    m_bLoadingShown = false;
 }
 
-void CLevelPanel::Load()
+void CLevelPanel::StartLoading(CLoader& loader)
 {
-    const CStopwatch loadTime;
-    auto upScene = std::make_unique<CLevelScene>();
-    if (!upScene->Load(*m_pContainer, m_strPath, m_pTextures))
+    // Shared by the work, the steps on the main thread and the finish.
+    auto data = std::make_shared<std::optional<SLevelSceneData>>();
+    auto upScene = std::make_shared<std::unique_ptr<CLevelScene>>();
+    const formats::CContainer* pContainer = m_pContainer;
+    const toolkit::SLevelTextures* pTextures = m_pTextures;
+    const std::string strPath = m_strPath;
+    const std::size_t uGeneration = m_uGeneration;
+    const auto Work = [data, pContainer, pTextures, strPath](formats::CProgress& progress)
     {
-        LogError("Cannot show the level '{}'", m_strPath);
-        m_bFailed = true;
-        return;
-    }
-    m_dLoadMilliseconds = loadTime.GetMilliseconds();
-    m_upScene = std::move(upScene);
-    if (!m_bKeepCamera)
+        progress.BeginStep("Preparing the level view");
+        *data = CLevelScene::Prepare(*pContainer, strPath, pTextures, &progress);
+    };
+    const auto Upload = [data, upScene](formats::CProgress& progress)
     {
-        m_camera = m_upScene->GetStartCamera("");
-    }
-    LogDebug("Level view: {} of {} placements shown, built in {:.1f} ms", m_upScene->GetShownPlacements(),
-             m_upScene->GetLevel().vecPlacements.size(), m_dLoadMilliseconds);
+        if (!*upScene)
+        {
+            if (!*data)
+            {
+                return true;
+            }
+            progress.BeginStep("Uploading to the graphics card");
+            auto scene = std::make_unique<CLevelScene>();
+            const bool bStarted = scene->BeginUpload(std::move(**data));
+            data->reset();
+            if (!bStarted)
+            {
+                return true;
+            }
+            progress.BeginPart("Uploading the models and their textures", scene->GetUploadCount());
+            *upScene = std::move(scene);
+        }
+        // Only a part of the frame, so that the dialog keeps moving.
+        const CStopwatch frameTime;
+        bool bDone = false;
+        while (!bDone && frameTime.GetMilliseconds() < UPLOAD_MILLISECONDS)
+        {
+            bDone = (*upScene)->UploadNext();
+        }
+        progress.SetDone((*upScene)->GetUploadsDone());
+        return bDone;
+    };
+    const auto Finish = [this, upScene, uGeneration](bool bCanceled)
+    {
+        m_bLoading = false;
+        // The level changed meanwhile.
+        if (uGeneration != m_uGeneration)
+        {
+            return;
+        }
+        if (bCanceled)
+        {
+            m_bCanceled = true;
+            LogInfo("Level view of '{}' canceled", m_strPath);
+            return;
+        }
+        if (!*upScene)
+        {
+            m_bFailed = true;
+            LogError("Cannot show the level '{}'", m_strPath);
+            return;
+        }
+        m_upScene = std::move(*upScene);
+        if (!m_bKeepCamera)
+        {
+            m_camera = m_upScene->GetStartCamera("");
+        }
+        LogDebug("Level view: {} of {} placements shown", m_upScene->GetShownPlacements(),
+                 m_upScene->GetLevel().vecPlacements.size());
+    };
+    m_bLoading = loader.Start(m_strName + " (level view)", 2, Work, Finish, Upload);
 }
 
-void CLevelPanel::Draw(const char* szName, bool* pOpen)
+void CLevelPanel::Draw(const char* szName, bool* pOpen, CLoader& loader)
 {
     if (ImGui::Begin(szName, pOpen, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
     {
@@ -96,15 +154,21 @@ void CLevelPanel::Draw(const char* szName, bool* pOpen)
         {
             ImGui::TextColored(palette::RUST_LIGHT, "The level cannot be shown, see the Log panel");
         }
+        else if (m_bCanceled)
+        {
+            ImGui::TextColored(palette::TEXT_MUTED, "Loading the level view was canceled");
+            if (ImGui::Button("Load Again"))
+            {
+                m_bCanceled = false;
+            }
+        }
         else if (!m_upScene)
         {
             ImGui::TextColored(palette::TEXT_MUTED, "Loading the level ...");
-            // The text is on screen before the frame that loads.
-            if (m_bLoadingShown)
+            if (!m_bLoading && !loader.IsBusy())
             {
-                Load();
+                StartLoading(loader);
             }
-            m_bLoadingShown = true;
         }
         else
         {
