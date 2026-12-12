@@ -14,6 +14,8 @@
 
 #pragma once
 
+#include "formats/progress.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -36,9 +38,11 @@ struct SLzssWindow
 };
 
 // Unpacks the stream until uExpected bytes exist. Returns nothing if it ends
-// before. uExpected must not exceed MAX_UNPACKED_SIZE.
+// before, or if pProgress is canceled. uExpected must not exceed
+// MAX_UNPACKED_SIZE. pProgress, if given, learns uExpected as the size of its
+// current part and the bytes unpacked so far.
 std::optional<std::vector<std::uint8_t>> UnpackLzss(std::span<const std::uint8_t> stream, std::size_t uExpected,
-                                                    SLzssWindow windowSetup);
+                                                    SLzssWindow windowSetup, CProgress* pProgress = nullptr);
 
 // Packs the data so that UnpackLzss restores it with the same window setup.
 // The window starts a few bytes before its end. That distance is the longest

@@ -21,12 +21,12 @@ namespace amber::toolkit
 {
 
 std::optional<std::vector<std::uint8_t>> ReadLevelData(const std::filesystem::path& path, std::string& strError,
-                                                       bool* pbPacked)
+                                                       bool* pbPacked, formats::CProgress* pProgress)
 {
-    auto data = ReadWholeFile(path);
+    auto data = ReadWholeFile(path, pProgress);
     if (!data)
     {
-        strError = "cannot be read";
+        strError = formats::IsCanceled(pProgress) ? std::string(formats::CANCELED) : "cannot be read";
         return std::nullopt;
     }
     const bool bPacked = formats::IsSzdd(*data);
@@ -36,18 +36,21 @@ std::optional<std::vector<std::uint8_t>> ReadLevelData(const std::filesystem::pa
     }
     if (bPacked)
     {
-        return formats::UnpackSzdd(*data, strError);
+        formats::BeginPart(pProgress, "Unpacking " + PathToUtf8(path.filename()), 0, formats::EProgressUnit::BYTES);
+        return formats::UnpackSzdd(*data, strError, pProgress);
     }
     return data;
 }
 
-std::optional<formats::CContainer> OpenLevel(const std::filesystem::path& path, std::string& strError)
+std::optional<formats::CContainer> OpenLevel(const std::filesystem::path& path, std::string& strError,
+                                             formats::CProgress* pProgress)
 {
-    auto data = ReadLevelData(path, strError);
+    auto data = ReadLevelData(path, strError, nullptr, pProgress);
     if (!data)
     {
         return std::nullopt;
     }
+    formats::BeginPart(pProgress, "Parsing the blocks of " + PathToUtf8(path.filename()), 0);
     return formats::CContainer::Parse(std::move(*data), strError);
 }
 

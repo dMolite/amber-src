@@ -56,12 +56,13 @@ int CompareColumn(const SSoundRow& a, const SSoundRow& b, ESoundColumn eColumn)
 
 } // namespace
 
-std::optional<SAudioFile> ReadAudioFile(const std::filesystem::path& path, std::string& strError)
+std::optional<SAudioFile> ReadAudioFile(const std::filesystem::path& path, std::string& strError,
+                                        formats::CProgress* pProgress)
 {
-    auto data = ReadWholeFile(path);
+    auto data = ReadWholeFile(path, pProgress);
     if (!data)
     {
-        strError = "the file cannot be read";
+        strError = formats::IsCanceled(pProgress) ? std::string(formats::CANCELED) : "the file cannot be read";
         return std::nullopt;
     }
     auto archive = formats::ParseAudioArchive(*data, strError);
@@ -72,11 +73,18 @@ std::optional<SAudioFile> ReadAudioFile(const std::filesystem::path& path, std::
     SAudioFile audio{std::move(*data), std::move(*archive), {}, {}, {}, {}};
     audio.vecSounds.reserve(audio.archive.vecEntries.size());
     audio.vecSoundErrors.reserve(audio.archive.vecEntries.size());
+    formats::BeginPart(pProgress, "Reading the sound blocks", audio.archive.vecEntries.size());
     for (const formats::SAudioEntry& entry : audio.archive.vecEntries)
     {
         std::string strBlockError;
         audio.vecSounds.push_back(formats::ParseSoundBlock(audio.vecData, entry, strBlockError));
         audio.vecSoundErrors.push_back(std::move(strBlockError));
+        formats::SetDone(pProgress, audio.vecSounds.size());
+        if (formats::IsCanceled(pProgress))
+        {
+            strError = formats::CANCELED;
+            return std::nullopt;
+        }
     }
     if (auto materials = formats::ParseSoundMaterials(audio.vecData, audio.archive, audio.strMaterialError))
     {

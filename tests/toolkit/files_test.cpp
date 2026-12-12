@@ -48,6 +48,34 @@ TEST_CASE("written files are read back unchanged")
     CHECK_FALSE(amber::toolkit::ReadWholeFile(temporary.Get() / "missing.bin").has_value());
 }
 
+TEST_CASE("a file is read in pieces with its progress and stops when canceled")
+{
+    const CTemporaryFolder temporary("files_progress");
+    std::string strError;
+    REQUIRE(amber::toolkit::CreateFolders(temporary.Get(), strError));
+    // More than one piece.
+    std::vector<std::uint8_t> vecData(3U * 1024U * 1024U + 7U);
+    for (std::size_t i = 0; i < vecData.size(); ++i)
+    {
+        vecData[i] = static_cast<std::uint8_t>(i * 7U);
+    }
+    REQUIRE(amber::toolkit::WriteWholeFile(temporary.Get() / "large.bin", vecData, strError));
+
+    amber::formats::CProgress progress;
+    progress.Start(1);
+    progress.BeginStep("Reading");
+    const auto read = amber::toolkit::ReadWholeFile(temporary.Get() / "large.bin", &progress);
+    REQUIRE(read.has_value());
+    CHECK(*read == vecData);
+    const amber::formats::SProgressState state = progress.GetState();
+    CHECK(state.strPart == "Reading large.bin");
+    CHECK(state.uTotal == vecData.size());
+    CHECK(state.uDone == vecData.size());
+
+    progress.Cancel();
+    CHECK_FALSE(amber::toolkit::ReadWholeFile(temporary.Get() / "large.bin", &progress).has_value());
+}
+
 TEST_CASE("files are found whatever the case of their names")
 {
     const CTemporaryFolder temporary("files_case");

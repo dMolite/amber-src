@@ -11,6 +11,7 @@
 #pragma once
 
 #include "formats/container.hpp"
+#include "formats/progress.hpp"
 #include "formats/region.hpp"
 #include "formats/scene.hpp"
 #include "formats/value_table.hpp"
@@ -156,8 +157,10 @@ struct SSceneIndex
 
 // Reads the scene and names its blocks with the level file beside it. Without
 // that file the scene is read all the same. Returns nothing and a reason in
-// strError if the container is no scene.
+// strError if the container is no scene. pProgress, if given, gets the parts
+// of opening the level file and one for naming, and the reason is
+// formats::CANCELED if it is canceled.
 std::optional<SSceneIndex> ReadSceneIndex(const formats::CContainer& container, const std::filesystem::path& scenePath,
-                                          std::string& strError);
+                                          std::string& strError, formats::CProgress* pProgress = nullptr);
 
 } // namespace amber::toolkit

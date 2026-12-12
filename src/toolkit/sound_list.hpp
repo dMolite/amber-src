@@ -12,6 +12,7 @@
 #pragma once
 
 #include "formats/audio.hpp"
+#include "formats/progress.hpp"
 #include "toolkit/sound_names.hpp"
 
 #include <cstddef>
@@ -42,8 +43,11 @@ struct SAudioFile
 
 // Reads the archive and every sound block of it. Damaged blocks and a damaged
 // material table are kept as errors; only a damaged directory fails. Returns
-// nothing and a reason in strError then.
-std::optional<SAudioFile> ReadAudioFile(const std::filesystem::path& path, std::string& strError);
+// nothing and a reason in strError then. pProgress, if given, gets a part for
+// reading the file and one for its sound blocks, and the reason is
+// formats::CANCELED if it is canceled.
+std::optional<SAudioFile> ReadAudioFile(const std::filesystem::path& path, std::string& strError,
+                                        formats::CProgress* pProgress = nullptr);
 
 // The IDs of the sounds and of the sound materials of the table.
 std::unordered_set<std::uint32_t> CollectSoundIds(const SAudioFile& audio);

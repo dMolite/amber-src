@@ -20,6 +20,7 @@ add_executable(amber_tests
   formats/mapping_test.cpp
   formats/material_test.cpp
   formats/obj_export_test.cpp
+  formats/progress_test.cpp
   formats/object_test.cpp
   formats/region_test.cpp
   formats/scene_test.cpp

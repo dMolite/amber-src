@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include "formats/progress.hpp"
+
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -30,8 +32,11 @@ std::string PathToUtf8(const std::filesystem::path& path);
 // The folder of a file, "." for a path without one.
 std::filesystem::path FolderOf(const std::filesystem::path& file);
 
-// Returns nothing if the file cannot be opened or read completely.
-std::optional<std::vector<std::uint8_t>> ReadWholeFile(const std::filesystem::path& path);
+// Returns nothing if the file cannot be opened or read completely, or if
+// pProgress is canceled. pProgress, if given, gets a part "Reading <name>"
+// counting the bytes.
+std::optional<std::vector<std::uint8_t>> ReadWholeFile(const std::filesystem::path& path,
+                                                       formats::CProgress* pProgress = nullptr);
 
 // Finds a file in the folder whatever its case, as the files of the game differ
 // in it and other systems than Windows tell the cases apart.

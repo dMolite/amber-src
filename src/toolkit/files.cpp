@@ -11,12 +11,20 @@
 
 #include "formats/text.hpp"
 
+#include <algorithm>
 #include <fstream>
-#include <iterator>
 #include <system_error>
 
 namespace amber::toolkit
 {
+
+namespace
+{
+
+// Bytes read at once, between two reports of the progress.
+constexpr std::size_t READ_CHUNK = std::size_t{1024} * 1024;
+
+} // namespace
 
 std::filesystem::path PathFromUtf8(std::string_view strPath)
 {
@@ -35,18 +43,38 @@ std::filesystem::path FolderOf(const std::filesystem::path& file)
     return folder.empty() ? std::filesystem::path(".") : folder;
 }
 
-std::optional<std::vector<std::uint8_t>> ReadWholeFile(const std::filesystem::path& path)
+std::optional<std::vector<std::uint8_t>> ReadWholeFile(const std::filesystem::path& path, formats::CProgress* pProgress)
 {
-    std::ifstream file(path, std::ios::binary);
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (!file)
     {
         return std::nullopt;
     }
-    std::vector<std::uint8_t> vecData;
-    vecData.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
-    if (file.bad())
+    const std::streamoff size = file.tellg();
+    if (size < 0)
     {
         return std::nullopt;
+    }
+    file.seekg(0);
+    const auto uSize = static_cast<std::size_t>(size);
+    formats::BeginPart(pProgress, "Reading " + PathToUtf8(path.filename()), uSize, formats::EProgressUnit::BYTES);
+    std::vector<std::uint8_t> vecData(uSize);
+    std::size_t uRead = 0;
+    while (uRead < uSize)
+    {
+        const std::size_t uChunk = std::min(READ_CHUNK, uSize - uRead);
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): istream reads into char.
+        file.read(reinterpret_cast<char*>(vecData.data() + uRead), static_cast<std::streamsize>(uChunk));
+        if (!file)
+        {
+            return std::nullopt;
+        }
+        uRead += uChunk;
+        formats::SetDone(pProgress, uRead);
+        if (formats::IsCanceled(pProgress))
+        {
+            return std::nullopt;
+        }
     }
     return vecData;
 }

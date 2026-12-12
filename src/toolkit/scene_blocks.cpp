@@ -335,7 +335,7 @@ std::string SSceneIndex::NameOf(std::uint32_t uNumber) const
 }
 
 std::optional<SSceneIndex> ReadSceneIndex(const formats::CContainer& container, const std::filesystem::path& scenePath,
-                                          std::string& strError)
+                                          std::string& strError, formats::CProgress* pProgress)
 {
     auto scene = formats::ParseScene(container, strError);
     if (!scene)
@@ -347,11 +347,17 @@ std::optional<SSceneIndex> ReadSceneIndex(const formats::CContainer& container, 
     if (const auto levelPath = FindSceneLevel(scenePath, index.scene.header.strLevelPath, index.strLevelError))
     {
         index.strLevelPath = PathToUtf8(*levelPath);
-        if (const auto level = OpenLevel(*levelPath, index.strLevelError))
+        if (const auto level = OpenLevel(*levelPath, index.strLevelError, pProgress))
         {
             index.placements = ReadScenePlacements(*level, index.strLevelError);
         }
     }
+    if (formats::IsCanceled(pProgress))
+    {
+        strError = formats::CANCELED;
+        return std::nullopt;
+    }
+    formats::BeginPart(pProgress, "Naming the scene blocks", 0);
     index.vecBlocks = NameSceneBlocks(container, index.scene, index.placements ? &*index.placements : nullptr);
     for (std::size_t uBlock = 0; uBlock < index.vecBlocks.size(); ++uBlock)
     {

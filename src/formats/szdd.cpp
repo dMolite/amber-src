@@ -38,7 +38,8 @@ bool IsSzdd(std::span<const std::uint8_t> data)
     return data.size() >= SIGNATURE.size() && std::equal(SIGNATURE.begin(), SIGNATURE.end(), data.begin());
 }
 
-std::optional<std::vector<std::uint8_t>> UnpackSzdd(std::span<const std::uint8_t> data, std::string& strError)
+std::optional<std::vector<std::uint8_t>> UnpackSzdd(std::span<const std::uint8_t> data, std::string& strError,
+                                                    CProgress* pProgress)
 {
     if (data.size() < HEADER_SIZE || !IsSzdd(data))
     {
@@ -57,10 +58,10 @@ std::optional<std::vector<std::uint8_t>> UnpackSzdd(std::span<const std::uint8_t
         return std::nullopt;
     }
 
-    auto output = UnpackLzss(data.subspan(HEADER_SIZE), uExpected, {WINDOW_START, WINDOW_FILL});
+    auto output = UnpackLzss(data.subspan(HEADER_SIZE), uExpected, {WINDOW_START, WINDOW_FILL}, pProgress);
     if (!output)
     {
-        strError = "SZDD data ends too early";
+        strError = IsCanceled(pProgress) ? std::string(CANCELED) : "SZDD data ends too early";
     }
     return output;
 }

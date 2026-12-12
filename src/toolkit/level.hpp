@@ -15,6 +15,7 @@
 #include "formats/geometry.hpp"
 #include "formats/mapping.hpp"
 #include "formats/material.hpp"
+#include "formats/progress.hpp"
 #include "formats/triangle_model.hpp"
 
 #include <cstdint>
@@ -30,11 +31,14 @@ namespace amber::toolkit
 // SZDD. pbPacked, if given, tells whether it was. Returns nothing and a reason
 // in strError.
 std::optional<std::vector<std::uint8_t>> ReadLevelData(const std::filesystem::path& path, std::string& strError,
-                                                       bool* pbPacked = nullptr);
+                                                       bool* pbPacked = nullptr,
+                                                       formats::CProgress* pProgress = nullptr);
 
 // Reads, unpacks and parses a level file. Returns nothing and a reason in
-// strError.
-std::optional<formats::CContainer> OpenLevel(const std::filesystem::path& path, std::string& strError);
+// strError. pProgress, if given, gets a part for each of these, and the
+// reason is formats::CANCELED if it is canceled.
+std::optional<formats::CContainer> OpenLevel(const std::filesystem::path& path, std::string& strError,
+                                             formats::CProgress* pProgress = nullptr);
 
 // The entry with this block ID if it has the type, else nullptr.
 const formats::SContainerEntry* FindBlock(const formats::CContainer& container, std::uint32_t uId,

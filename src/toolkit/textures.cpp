@@ -36,7 +36,7 @@ constexpr std::string_view FILE_SUFFIX = "-130";
 
 // Reads <strBase>.pid and <strBase>.spz from folder.
 std::optional<STextureFiles> ReadTextureFiles(const std::filesystem::path& folder, const std::string& strBase,
-                                              std::string& strError)
+                                              std::string& strError, formats::CProgress* pProgress)
 {
     const auto directoryPath = FindFileIgnoringCase(folder, strBase + ".pid");
     const auto pixelPath = FindFileIgnoringCase(folder, strBase + ".spz");
@@ -45,8 +45,13 @@ std::optional<STextureFiles> ReadTextureFiles(const std::filesystem::path& folde
         strError = "'" + strBase + ".pid' and '" + strBase + ".spz' are not in '" + folder.string() + "'";
         return std::nullopt;
     }
-    const auto directoryData = ReadWholeFile(*directoryPath);
-    const auto pixelData = ReadWholeFile(*pixelPath);
+    const auto directoryData = ReadWholeFile(*directoryPath, pProgress);
+    const auto pixelData = directoryData ? ReadWholeFile(*pixelPath, pProgress) : std::nullopt;
+    if (formats::IsCanceled(pProgress))
+    {
+        strError = formats::CANCELED;
+        return std::nullopt;
+    }
     if (!directoryData || !pixelData)
     {
         strError = "cannot read '" + strBase + ".pid' or '" + strBase + ".spz'";
@@ -59,10 +64,14 @@ std::optional<STextureFiles> ReadTextureFiles(const std::filesystem::path& folde
         strError = strBase + ".pid: " + strError;
         return std::nullopt;
     }
-    auto pixels = formats::UnpackTextureData(*pixelData, strError);
+    formats::BeginPart(pProgress, "Unpacking " + PathToUtf8(pixelPath->filename()), 0, formats::EProgressUnit::BYTES);
+    auto pixels = formats::UnpackTextureData(*pixelData, strError, pProgress);
     if (!pixels)
     {
-        strError = strBase + ".spz: " + strError;
+        if (!formats::IsCanceled(pProgress))
+        {
+            strError = strBase + ".spz: " + strError;
+        }
         return std::nullopt;
     }
     return STextureFiles{std::move(*directory), std::move(*pixels)};
@@ -70,14 +79,17 @@ std::optional<STextureFiles> ReadTextureFiles(const std::filesystem::path& folde
 
 } // namespace
 
-std::optional<STextureFiles> LoadTextureFiles(const std::filesystem::path& levelFile, std::string& strError)
+std::optional<STextureFiles> LoadTextureFiles(const std::filesystem::path& levelFile, std::string& strError,
+                                              formats::CProgress* pProgress)
 {
-    return ReadTextureFiles(FolderOf(levelFile), levelFile.stem().string() + std::string(FILE_SUFFIX), strError);
+    return ReadTextureFiles(FolderOf(levelFile), levelFile.stem().string() + std::string(FILE_SUFFIX), strError,
+                            pProgress);
 }
 
-std::optional<STextureFiles> LoadTextureFilesFrom(const std::filesystem::path& directoryFile, std::string& strError)
+std::optional<STextureFiles> LoadTextureFilesFrom(const std::filesystem::path& directoryFile, std::string& strError,
+                                                  formats::CProgress* pProgress)
 {
-    return ReadTextureFiles(FolderOf(directoryFile), directoryFile.stem().string(), strError);
+    return ReadTextureFiles(FolderOf(directoryFile), directoryFile.stem().string(), strError, pProgress);
 }
 
 std::optional<std::filesystem::path> FindLevelBeside(const std::filesystem::path& file)
@@ -314,18 +326,21 @@ std::optional<std::uint32_t> CTextureFinder::FindExactly(std::string_view strFir
 }
 
 std::unique_ptr<SLevelTextures> LoadLevelTextures(const std::filesystem::path& levelFile,
-                                                  const formats::CContainer& container, std::string& strError)
+                                                  const formats::CContainer& container, std::string& strError,
+                                                  formats::CProgress* pProgress)
 {
-    auto files = LoadTextureFiles(levelFile, strError);
+    auto files = LoadTextureFiles(levelFile, strError, pProgress);
     if (!files)
     {
         return nullptr;
     }
-    return MatchLevelTextures(std::move(*files), container);
+    return MatchLevelTextures(std::move(*files), container, pProgress);
 }
 
-std::unique_ptr<SLevelTextures> MatchLevelTextures(STextureFiles files, const formats::CContainer& names)
+std::unique_ptr<SLevelTextures> MatchLevelTextures(STextureFiles files, const formats::CContainer& names,
+                                                   formats::CProgress* pProgress)
 {
+    formats::BeginPart(pProgress, "Matching the textures to the materials", 0);
     auto textures = std::make_unique<SLevelTextures>();
     textures->files = std::move(files);
     const std::vector<STextureSlot> vecSlots = CollectTextureSlots(names);

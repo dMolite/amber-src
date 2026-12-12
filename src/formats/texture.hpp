@@ -11,6 +11,7 @@
 
 #pragma once
 
+#include "formats/progress.hpp"
 #include "formats/texture_directory.hpp"
 
 #include <cstdint>
@@ -42,8 +43,11 @@ struct SImage
     bool bBlended = false;
 };
 
-// Returns the unpacked pixel data of a .spz file, or nothing and a reason.
-std::optional<std::vector<std::uint8_t>> UnpackTextureData(std::span<const std::uint8_t> data, std::string& strError);
+// Returns the unpacked pixel data of a .spz file, or nothing and a reason,
+// which is CANCELED if pProgress was canceled. pProgress, if given, learns the
+// size and the bytes unpacked so far as its current part.
+std::optional<std::vector<std::uint8_t>> UnpackTextureData(std::span<const std::uint8_t> data, std::string& strError,
+                                                           CProgress* pProgress = nullptr);
 
 // Color of one record, and for 16 bit textures with a palette their relief. If
 // the first palette color is pure blue, texels using it become transparent (our

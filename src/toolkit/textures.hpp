@@ -12,6 +12,7 @@
 #pragma once
 
 #include "formats/container.hpp"
+#include "formats/progress.hpp"
 #include "formats/texture.hpp"
 #include "formats/texture_directory.hpp"
 
@@ -39,12 +40,16 @@ struct STextureFiles
 
 // Reads <level>-130.pid and <level>-130.spz from the folder of the level file,
 // whatever the case of their names. Returns nothing and a reason in strError.
-std::optional<STextureFiles> LoadTextureFiles(const std::filesystem::path& levelFile, std::string& strError);
+// pProgress, if given, gets a part for each file read and for unpacking, and
+// the reason is formats::CANCELED if it is canceled; the same below.
+std::optional<STextureFiles> LoadTextureFiles(const std::filesystem::path& levelFile, std::string& strError,
+                                              formats::CProgress* pProgress = nullptr);
 
 // Reads a texture directory (.pid) chosen by the user and the pixel data (.spz)
 // of the same name beside it, whatever the case. Returns nothing and a reason
 // in strError.
-std::optional<STextureFiles> LoadTextureFilesFrom(const std::filesystem::path& directoryFile, std::string& strError);
+std::optional<STextureFiles> LoadTextureFilesFrom(const std::filesystem::path& directoryFile, std::string& strError,
+                                                  formats::CProgress* pProgress = nullptr);
 
 // The level (.grf) of the same name as file in its folder, whatever the case.
 // Nothing if there is none or file is that level itself.
@@ -169,11 +174,14 @@ struct SLevelTextures
 // container. Returns nullptr and a reason in strError if the files cannot be
 // read.
 std::unique_ptr<SLevelTextures> LoadLevelTextures(const std::filesystem::path& levelFile,
-                                                  const formats::CContainer& container, std::string& strError);
+                                                  const formats::CContainer& container, std::string& strError,
+                                                  formats::CProgress* pProgress = nullptr);
 
 // Matches texture files to the materials of names, which may be another file
-// than the one the textures were found for.
-std::unique_ptr<SLevelTextures> MatchLevelTextures(STextureFiles files, const formats::CContainer& names);
+// than the one the textures were found for. pProgress, if given, gets a part
+// for it.
+std::unique_ptr<SLevelTextures> MatchLevelTextures(STextureFiles files, const formats::CContainer& names,
+                                                   formats::CProgress* pProgress = nullptr);
 
 // The base image with this texture ID; nullptr if the files have none.
 const SLevelTexture* FindLevelTexture(const SLevelTextures& textures, std::uint32_t uTextureId);

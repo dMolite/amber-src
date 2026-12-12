@@ -124,7 +124,8 @@ std::array<std::uint8_t, 4> ToBytes(float flValue)
 
 } // namespace
 
-std::optional<std::vector<std::uint8_t>> UnpackTextureData(std::span<const std::uint8_t> data, std::string& strError)
+std::optional<std::vector<std::uint8_t>> UnpackTextureData(std::span<const std::uint8_t> data, std::string& strError,
+                                                           CProgress* pProgress)
 {
     if (data.size() < 4)
     {
@@ -137,10 +138,10 @@ std::optional<std::vector<std::uint8_t>> UnpackTextureData(std::span<const std::
         strError = "texture data announces an implausibly large size";
         return std::nullopt;
     }
-    auto output = UnpackLzss(data.subspan(4), uExpected, WINDOW);
+    auto output = UnpackLzss(data.subspan(4), uExpected, WINDOW, pProgress);
     if (!output)
     {
-        strError = "texture data ends too early";
+        strError = IsCanceled(pProgress) ? std::string(CANCELED) : "texture data ends too early";
     }
     return output;
 }

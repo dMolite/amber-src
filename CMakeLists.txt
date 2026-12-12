@@ -107,6 +107,7 @@ add_library(amber_formats STATIC
   src/formats/mapping.cpp
   src/formats/material.cpp
   src/formats/obj_export.cpp
+  src/formats/progress.cpp
   src/formats/object.cpp
   src/formats/region.cpp
   src/formats/scene.cpp
