@@ -364,6 +364,9 @@ void CExplorer::DrawFrame()
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
+    // Before the panels: a task that ends replaces what they show and frees
+    // its textures, which must not be in this frame's drawing.
+    m_loader.Update();
     OpenChosenFile();
 
     SMenuState menu;
@@ -388,7 +391,6 @@ void CExplorer::DrawFrame()
     m_bResetLayout = false;
     DrawPanels();
     DrawAboutWindow();
-    m_loader.Update();
 
     ImGui::Render();
     int iWidth = 0;
