@@ -16,6 +16,7 @@
 #include "hex_panel.hpp"
 #include "layout.hpp"
 #include "level_panel.hpp"
+#include "loader.hpp"
 #include "log_panel.hpp"
 #include "model_panel.hpp"
 #include "platform/sound_player.hpp"
@@ -44,6 +45,9 @@ namespace amber::explorer
 {
 
 struct SMenuRequest;
+struct SLevelLoad;
+struct SAudioLoad;
+struct STextureLoad;
 
 class CExplorer
 {
@@ -91,16 +95,19 @@ private:
 
     // Opens a level, or an audio archive by its ending (.tpa).
     void OpenFile(const std::string& strPath);
+    // Reads the level on the loading thread; FinishOpenLevel takes it over.
     void OpenLevel(const std::string& strPath);
+    void FinishOpenLevel(SLevelLoad& load, bool bCanceled);
     // Opens the archive beside the level; the names of its sounds come from the
-    // sound cache and the open level.
+    // sound cache and the open level. Read on the loading thread like a level.
     void OpenAudio(const std::string& strPath);
+    void FinishOpenAudio(SAudioLoad& load, bool bCanceled);
     void LoadSoundCache();
-    // Reads the scene and names its blocks when the open file is a .scn.
-    void ReadScene();
-    // Reads how the placements of the open level belong together and gives the
+    // Takes over the scene with the names of its blocks when the file is a .scn.
+    void ApplyScene(SLevelLoad& load);
+    // Takes over how the placements of the level belong together and gives the
     // Entries panel the tree; nothing for a .scn.
-    void ReadStructure();
+    void ApplyStructure(SLevelLoad& load);
     // Puts the sounds the open level names into the sound cache, when a level
     // and an archive are open.
     void CacheLevelSounds();
@@ -112,7 +119,6 @@ private:
     void StopSound();
     // What plays, for the panels; ends the playback that has finished.
     SSoundPlayback UpdatePlayback();
-    void LoadTextures(const std::string& strPath);
     // Takes the names of the textures from the materials of another level.
     void UseNamesFrom(const std::string& strPath);
     // Takes the textures from a texture directory chosen by the user.
@@ -210,6 +216,10 @@ private:
     std::string m_strChosenFile;
     // What the open dialog is for; set before it is shown.
     EFileChoice m_eDialogChoice = EFileChoice::OPEN;
+
+    // Last, so that it is destroyed first and waits for its thread before
+    // anything that thread reads goes away.
+    CLoader m_loader;
 };
 
 } // namespace amber::explorer

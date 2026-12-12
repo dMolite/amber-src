@@ -20,6 +20,7 @@
 #include "toolkit/files.hpp"
 #include "toolkit/level.hpp"
 #include "toolkit/level_tree.hpp"
+#include "toolkit/scene_blocks.hpp"
 
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
@@ -31,6 +32,7 @@
 #include <cstddef>
 #include <cstring>
 #include <filesystem>
+#include <memory>
 #include <utility>
 
 namespace amber::explorer
@@ -94,6 +96,107 @@ constexpr const char* SETTINGS_FILE_KEY = "File=";
 bool IsSceneFile(const std::filesystem::path& path)
 {
     return formats::EqualsIgnoringCase(toolkit::PathToUtf8(path.extension()), ".scn");
+}
+
+// The name of a file without its folder, for titles.
+std::string FileNameOf(const std::string& strPath)
+{
+    return toolkit::PathToUtf8(toolkit::PathFromUtf8(strPath).filename());
+}
+
+} // namespace
+
+// What the loading thread reads of a level or scene file.
+struct SLevelLoad
+{
+    std::string strPath;
+    bool bScene = false;
+    std::optional<formats::CContainer> level;
+    std::string strError;
+    double dReadMilliseconds = 0.0;
+    // Only for a scene.
+    std::optional<toolkit::SSceneIndex> scene;
+    std::string strSceneError;
+    double dSceneMilliseconds = 0.0;
+    // Only for a level.
+    std::optional<toolkit::SLevelStructure> structure;
+    std::optional<toolkit::SLevelTree> tree;
+    std::string strStructureError;
+    double dStructureMilliseconds = 0.0;
+    double dTreeMilliseconds = 0.0;
+    // nullptr without texture files; then strTextureError says why.
+    std::unique_ptr<toolkit::SLevelTextures> textures;
+    std::string strTextureError;
+    double dTextureMilliseconds = 0.0;
+};
+
+// What the loading thread reads of a sound archive.
+struct SAudioLoad
+{
+    std::string strPath;
+    std::optional<toolkit::SAudioFile> audio;
+    std::string strError;
+    double dMilliseconds = 0.0;
+};
+
+// What the loading thread reads for other names or files of the textures.
+struct STextureLoad
+{
+    std::string strPath;
+    // The level whose materials name the textures, if it is read.
+    std::optional<formats::CContainer> names;
+    std::unique_ptr<toolkit::SLevelTextures> textures;
+    std::string strError;
+    double dMilliseconds = 0.0;
+};
+
+namespace
+{
+
+// Runs on the loading thread: the level or scene, the blocks it names or the
+// tree of its placements, and its textures.
+void ReadLevelFiles(SLevelLoad& load, formats::CProgress& progress)
+{
+    const std::filesystem::path path = toolkit::PathFromUtf8(load.strPath);
+    progress.BeginStep("Reading the level");
+    const CStopwatch readTime;
+    load.level = toolkit::OpenLevel(path, load.strError, &progress);
+    load.dReadMilliseconds = readTime.GetMilliseconds();
+    if (!load.level || progress.IsCanceled())
+    {
+        return;
+    }
+
+    const CStopwatch structureTime;
+    if (load.bScene)
+    {
+        progress.BeginStep("Naming the scene blocks");
+        load.scene = toolkit::ReadSceneIndex(*load.level, path, load.strSceneError, &progress);
+        load.dSceneMilliseconds = structureTime.GetMilliseconds();
+    }
+    else
+    {
+        progress.BeginStep("Reading the placements");
+        progress.BeginPart("Joining the placements with their objects", 0);
+        load.structure = toolkit::ReadLevelStructure(*load.level, load.strStructureError);
+        load.dStructureMilliseconds = structureTime.GetMilliseconds();
+        if (load.structure)
+        {
+            progress.BeginPart("Building the tree of the placements", 0);
+            const CStopwatch treeTime;
+            load.tree = toolkit::BuildLevelTree(*load.level, *load.structure);
+            load.dTreeMilliseconds = treeTime.GetMilliseconds();
+        }
+    }
+    if (progress.IsCanceled())
+    {
+        return;
+    }
+
+    progress.BeginStep("Reading the textures");
+    const CStopwatch textureTime;
+    load.textures = toolkit::LoadLevelTextures(path, *load.level, load.strTextureError, &progress);
+    load.dTextureMilliseconds = textureTime.GetMilliseconds();
 }
 
 } // namespace
@@ -209,6 +312,8 @@ bool CExplorer::Initialize()
 
 void CExplorer::Shutdown()
 {
+    // Before anything the loading thread may read goes away.
+    m_loader.Stop();
     // Before the window takes the OpenGL context with it.
     m_startPicture.Reset();
     m_texturePanel.Reset();
@@ -283,6 +388,7 @@ void CExplorer::DrawFrame()
     m_bResetLayout = false;
     DrawPanels();
     DrawAboutWindow();
+    m_loader.Update();
 
     ImGui::Render();
     int iWidth = 0;
@@ -567,6 +673,11 @@ void CExplorer::HandleMenu(const SMenuRequest& request)
         m_bRunning = false;
         return;
     }
+    // Files are neither opened nor closed while one is loading.
+    if (m_loader.IsBusy())
+    {
+        return;
+    }
     if (request.bOpen)
     {
         ShowOpenDialog();
@@ -640,6 +751,11 @@ void CExplorer::OnFileChosen(void* pUserData, const char* const* pFiles, int /*i
 
 void CExplorer::OpenChosenFile()
 {
+    // The choice waits until the running task is finished.
+    if (m_loader.IsBusy())
+    {
+        return;
+    }
     std::string strFile;
     {
         const std::lock_guard<std::mutex> lock(m_chosenMutex);
@@ -677,19 +793,38 @@ void CExplorer::OpenFile(const std::string& strPath)
 
 void CExplorer::OpenAudio(const std::string& strPath)
 {
-    std::string strError;
-    const CStopwatch readTime;
-    auto audio = toolkit::ReadAudioFile(toolkit::PathFromUtf8(strPath), strError);
-    if (!audio)
+    auto load = std::make_shared<SAudioLoad>();
+    load->strPath = strPath;
+    m_loader.Start(
+        FileNameOf(strPath), 1,
+        [load](formats::CProgress& progress)
+        {
+            progress.BeginStep("Reading the sound archive");
+            const CStopwatch readTime;
+            load->audio = toolkit::ReadAudioFile(toolkit::PathFromUtf8(load->strPath), load->strError, &progress);
+            load->dMilliseconds = readTime.GetMilliseconds();
+        },
+        [this, load](bool bCanceled) { FinishOpenAudio(*load, bCanceled); });
+}
+
+void CExplorer::FinishOpenAudio(SAudioLoad& load, bool bCanceled)
+{
+    const std::string& strPath = load.strPath;
+    if (bCanceled)
     {
-        LogError("Cannot open '{}': {}", strPath, strError);
+        LogInfo("Opening '{}' canceled", strPath);
+        return;
+    }
+    if (!load.audio)
+    {
+        LogError("Cannot open '{}': {}", strPath, load.strError);
         LogDebug("Removed '{}' from the recent files", strPath);
         m_recentFiles.Remove(strPath);
         ImGui::MarkIniSettingsDirty();
         return;
     }
     CloseAudio();
-    m_audio = std::make_unique<toolkit::SAudioFile>(std::move(*audio));
+    m_audio = std::make_unique<toolkit::SAudioFile>(std::move(*load.audio));
     m_strAudioPath = strPath;
     m_recentFiles.Add(strPath);
     ImGui::MarkIniSettingsDirty();
@@ -697,7 +832,7 @@ void CExplorer::OpenAudio(const std::string& strPath)
         std::count_if(m_audio->vecSounds.begin(), m_audio->vecSounds.end(), [](const auto& sound) { return !sound; }));
     LogInfo("Opened '{}': {} sounds, {} sound material records", strPath, m_audio->archive.vecEntries.size(),
             m_audio->vecMaterials.size());
-    LogDebug("Read in {:.1f} ms", readTime.GetMilliseconds());
+    LogDebug("Read in {:.1f} ms", load.dMilliseconds);
     if (uDamaged != 0)
     {
         LogWarning("{} sound blocks cannot be read", uDamaged);
@@ -713,23 +848,20 @@ void CExplorer::OpenAudio(const std::string& strPath)
     UpdateSoundNames();
 }
 
-void CExplorer::ReadScene()
+void CExplorer::ApplyScene(SLevelLoad& load)
 {
     m_propertiesPanel.SetScene(nullptr);
     m_scene.reset();
-    const std::filesystem::path path = toolkit::PathFromUtf8(m_strLevelPath);
-    if (!IsSceneFile(path))
+    if (!load.bScene)
     {
         return;
     }
-    std::string strError;
-    const CStopwatch sceneTime;
-    m_scene = toolkit::ReadSceneIndex(*m_level, path, strError);
-    if (!m_scene)
+    if (!load.scene)
     {
-        LogWarning("Cannot read the scene: {}", strError);
+        LogWarning("Cannot read the scene: {}", load.strSceneError);
         return;
     }
+    m_scene = std::move(load.scene);
     std::string strHint;
     if (m_scene->placements)
     {
@@ -741,35 +873,30 @@ void CExplorer::ReadScene()
         strHint = "Blocks without names: " + m_scene->strLevelError;
     }
     m_entriesPanel.SetScene(*m_scene, std::move(strHint));
-    LogDebug("Scene read and named in {:.1f} ms: {} numbered blocks, {} groups", sceneTime.GetMilliseconds(),
+    LogDebug("Scene read and named in {:.1f} ms: {} numbered blocks, {} groups", load.dSceneMilliseconds,
              m_scene->vecBlocks.size(), m_scene->vecGroups.size());
     m_propertiesPanel.SetScene(&*m_scene);
 }
 
-void CExplorer::ReadStructure()
+void CExplorer::ApplyStructure(SLevelLoad& load)
 {
     m_propertiesPanel.SetStructure(nullptr);
     m_structure.reset();
-    if (IsSceneFile(toolkit::PathFromUtf8(m_strLevelPath)))
+    if (load.bScene)
     {
         return;
     }
-    std::string strError;
-    const CStopwatch structureTime;
-    m_structure = toolkit::ReadLevelStructure(*m_level, strError);
-    if (!m_structure)
+    if (!load.structure || !load.tree)
     {
-        LogWarning("Cannot read the placements of the level: {}", strError);
-        m_entriesPanel.SetLevelTree(std::nullopt, "Cannot read the placements: " + strError);
+        LogWarning("Cannot read the placements of the level: {}", load.strStructureError);
+        m_entriesPanel.SetLevelTree(std::nullopt, "Cannot read the placements: " + load.strStructureError);
         return;
     }
-    const double dReadMilliseconds = structureTime.GetMilliseconds();
-    const CStopwatch treeTime;
-    toolkit::SLevelTree tree = toolkit::BuildLevelTree(*m_level, *m_structure);
-    LogDebug("Level structure read in {:.1f} ms, tree of {} rows built in {:.1f} ms", dReadMilliseconds,
-             tree.vecNodes.size(), treeTime.GetMilliseconds());
+    m_structure = std::move(load.structure);
+    LogDebug("Level structure read in {:.1f} ms, tree of {} rows built in {:.1f} ms", load.dStructureMilliseconds,
+             load.tree->vecNodes.size(), load.dTreeMilliseconds);
     LogInfo("Level has {} placements of {} objects", m_structure->vecPlacements.size(), m_structure->vecObjects.size());
-    m_entriesPanel.SetLevelTree(std::move(tree), "");
+    m_entriesPanel.SetLevelTree(std::move(load.tree), "");
     m_propertiesPanel.SetStructure(&*m_structure);
 }
 
@@ -908,24 +1035,36 @@ SSoundPlayback CExplorer::UpdatePlayback()
 
 void CExplorer::OpenLevel(const std::string& strPath)
 {
-    std::string strError;
-    const CStopwatch readTime;
-    auto level = toolkit::OpenLevel(toolkit::PathFromUtf8(strPath), strError);
-    const double dReadMilliseconds = readTime.GetMilliseconds();
-    if (!level)
+    auto load = std::make_shared<SLevelLoad>();
+    load->strPath = strPath;
+    load->bScene = IsSceneFile(toolkit::PathFromUtf8(strPath));
+    m_loader.Start(
+        FileNameOf(strPath), 3, [load](formats::CProgress& progress) { ReadLevelFiles(*load, progress); },
+        [this, load](bool bCanceled) { FinishOpenLevel(*load, bCanceled); });
+}
+
+void CExplorer::FinishOpenLevel(SLevelLoad& load, bool bCanceled)
+{
+    const std::string& strPath = load.strPath;
+    if (bCanceled)
     {
-        LogError("Cannot open '{}': {}", strPath, strError);
+        LogInfo("Opening '{}' canceled", strPath);
+        return;
+    }
+    if (!load.level)
+    {
+        LogError("Cannot open '{}': {}", strPath, load.strError);
         // A file that cannot be opened is no help in the recent list.
         LogDebug("Removed '{}' from the recent files", strPath);
         m_recentFiles.Remove(strPath);
         ImGui::MarkIniSettingsDirty();
         return;
     }
-    m_level = std::move(level);
+    m_level = std::move(load.level);
     m_strLevelPath = strPath;
     m_recentFiles.Add(strPath);
     ImGui::MarkIniSettingsDirty();
-    const std::string strName = toolkit::PathToUtf8(toolkit::PathFromUtf8(strPath).filename());
+    const std::string strName = FileNameOf(strPath);
     m_window.SetTitle("Amber Explorer - " + strName);
     const CStopwatch listTime;
     m_entriesPanel.SetContainer(&*m_level, strName);
@@ -935,12 +1074,24 @@ void CExplorer::OpenLevel(const std::string& strPath)
     {
         m_subject = {};
     }
-    LogDebug("Read, unpacked and parsed in {:.1f} ms, entry list built in {:.1f} ms", dReadMilliseconds,
+    LogDebug("Read, unpacked and parsed in {:.1f} ms, entry list built in {:.1f} ms", load.dReadMilliseconds,
              listTime.GetMilliseconds());
     LogInfo("Opened '{}': {} entries, {} names", strPath, m_level->GetEntries().size(), m_level->GetNames().size());
-    ReadScene();
-    ReadStructure();
-    LoadTextures(strPath);
+    ApplyScene(load);
+    ApplyStructure(load);
+    DetachTextures();
+    m_nameSource.reset();
+    m_strNameSourcePath.clear();
+    m_textures = std::move(load.textures);
+    if (!m_textures)
+    {
+        LogInfo("No textures: {}", load.strTextureError);
+    }
+    else
+    {
+        LogDebug("Texture files read, unpacked and matched in {:.1f} ms", load.dTextureMilliseconds);
+    }
+    AttachTextures();
     m_bFirstViewShown = false;
     // With an archive open, the level names its sounds right away.
     if (m_audio)
@@ -950,47 +1101,52 @@ void CExplorer::OpenLevel(const std::string& strPath)
     }
 }
 
-// The texture files lie beside a .grf level; a .scn has none.
-void CExplorer::LoadTextures(const std::string& strPath)
-{
-    DetachTextures();
-    m_nameSource.reset();
-    m_strNameSourcePath.clear();
-    std::string strError;
-    const CStopwatch loadTime;
-    m_textures = toolkit::LoadLevelTextures(toolkit::PathFromUtf8(strPath), *m_level, strError);
-    if (!m_textures)
-    {
-        LogInfo("No textures: {}", strError);
-    }
-    else
-    {
-        LogDebug("Texture files read, unpacked and matched in {:.1f} ms", loadTime.GetMilliseconds());
-    }
-    AttachTextures();
-}
-
 void CExplorer::UseNamesFrom(const std::string& strPath)
 {
     if (!m_textures || !m_level)
     {
         return;
     }
-    std::string strError;
-    const CStopwatch loadTime;
-    auto names = toolkit::OpenLevel(toolkit::PathFromUtf8(strPath), strError);
-    if (!names)
-    {
-        LogError("Cannot read the names from '{}': {}", strPath, strError);
-        return;
-    }
-    DetachTextures();
-    m_nameSource = std::move(names);
-    m_strNameSourcePath = strPath;
-    m_textures = toolkit::MatchLevelTextures(std::move(m_textures->files), *m_nameSource);
-    LogInfo("Texture names from '{}'", strPath);
-    LogDebug("Read '{}' and matched the textures in {:.1f} ms", strPath, loadTime.GetMilliseconds());
-    AttachTextures();
+    auto load = std::make_shared<STextureLoad>();
+    load->strPath = strPath;
+    // Stays as it is while the task runs: the dialog keeps the user from
+    // changing the textures.
+    const toolkit::SLevelTextures* pTextures = m_textures.get();
+    m_loader.Start(
+        FileNameOf(strPath), 2,
+        [load, pTextures](formats::CProgress& progress)
+        {
+            const CStopwatch loadTime;
+            progress.BeginStep("Reading the level with the names");
+            load->names = toolkit::OpenLevel(toolkit::PathFromUtf8(load->strPath), load->strError, &progress);
+            if (!load->names || progress.IsCanceled())
+            {
+                return;
+            }
+            progress.BeginStep("Matching the textures");
+            load->textures = toolkit::MatchLevelTextures(pTextures->files, *load->names, &progress);
+            load->dMilliseconds = loadTime.GetMilliseconds();
+        },
+        [this, load](bool bCanceled)
+        {
+            if (bCanceled)
+            {
+                LogInfo("Reading the names from '{}' canceled", load->strPath);
+                return;
+            }
+            if (!load->names)
+            {
+                LogError("Cannot read the names from '{}': {}", load->strPath, load->strError);
+                return;
+            }
+            DetachTextures();
+            m_nameSource = std::move(load->names);
+            m_strNameSourcePath = load->strPath;
+            m_textures = std::move(load->textures);
+            LogInfo("Texture names from '{}'", load->strPath);
+            LogDebug("Read '{}' and matched the textures in {:.1f} ms", load->strPath, load->dMilliseconds);
+            AttachTextures();
+        });
 }
 
 void CExplorer::UseTextureFilesFrom(const std::string& strPath)
@@ -999,19 +1155,43 @@ void CExplorer::UseTextureFilesFrom(const std::string& strPath)
     {
         return;
     }
-    std::string strError;
-    const CStopwatch loadTime;
-    auto files = toolkit::LoadTextureFilesFrom(toolkit::PathFromUtf8(strPath), strError);
-    if (!files)
-    {
-        LogError("Cannot read the texture files '{}': {}", strPath, strError);
-        return;
-    }
-    DetachTextures();
-    m_textures = toolkit::MatchLevelTextures(std::move(*files), m_nameSource ? *m_nameSource : *m_level);
-    LogInfo("Texture files from '{}'", strPath);
-    LogDebug("Texture files read, unpacked and matched in {:.1f} ms", loadTime.GetMilliseconds());
-    AttachTextures();
+    auto load = std::make_shared<STextureLoad>();
+    load->strPath = strPath;
+    // Both stay as they are while the task runs.
+    const formats::CContainer* pNames = m_nameSource ? &*m_nameSource : &*m_level;
+    m_loader.Start(
+        FileNameOf(strPath), 2,
+        [load, pNames](formats::CProgress& progress)
+        {
+            const CStopwatch loadTime;
+            progress.BeginStep("Reading the texture files");
+            auto files = toolkit::LoadTextureFilesFrom(toolkit::PathFromUtf8(load->strPath), load->strError, &progress);
+            if (!files || progress.IsCanceled())
+            {
+                return;
+            }
+            progress.BeginStep("Matching the textures");
+            load->textures = toolkit::MatchLevelTextures(std::move(*files), *pNames, &progress);
+            load->dMilliseconds = loadTime.GetMilliseconds();
+        },
+        [this, load](bool bCanceled)
+        {
+            if (bCanceled)
+            {
+                LogInfo("Reading the texture files '{}' canceled", load->strPath);
+                return;
+            }
+            if (!load->textures)
+            {
+                LogError("Cannot read the texture files '{}': {}", load->strPath, load->strError);
+                return;
+            }
+            DetachTextures();
+            m_textures = std::move(load->textures);
+            LogInfo("Texture files from '{}'", load->strPath);
+            LogDebug("Texture files read, unpacked and matched in {:.1f} ms", load->dMilliseconds);
+            AttachTextures();
+        });
 }
 
 void CExplorer::UpdateLevelPanel(const toolkit::SLevelTextures* pTextures)
