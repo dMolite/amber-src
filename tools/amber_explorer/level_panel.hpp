@@ -50,6 +50,10 @@ public:
     // until the scene is loaded.
     void SetSelectedPlacement(std::optional<std::size_t> uPlacement);
 
+    // Flies the camera to the selection. Before the scene is loaded the
+    // camera starts there instead.
+    void FlyToSelection();
+
     // Draws the panel as window szName; pOpen is cleared by its close button.
     // Loads the level with loader the first time the panel is seen. Returns
     // the placement clicked in the view, as a position in
@@ -117,6 +121,9 @@ private:
     bool m_bWantedNotDrawn = false;
 
     SFlyCamera m_camera;
+    CCameraFlight m_flight;
+    // FlyToSelection was called before the scene was loaded.
+    bool m_bFlyPending = false;
     // The camera stays where it was when the same level is loaded again, for
     // example with other textures.
     bool m_bKeepCamera = false;

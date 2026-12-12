@@ -467,6 +467,9 @@ void CExplorer::DrawPanels()
             }
         }
     }
+    // A placement double-clicked in the tree; taken also while the panel is
+    // closed, so that it does not fly later.
+    const bool bFly = m_entriesPanel.TakeFlyRequest();
     if (m_panels.bLevel)
     {
         // Switched on in the View menu: comes to the front of its area.
@@ -479,6 +482,10 @@ void CExplorer::DrawPanels()
         // A placement chosen in the tree is highlighted in the view, one clicked
         // in the view is selected in the tree.
         m_levelPanel.SetSelectedPlacement(m_entriesPanel.GetSelectedPlacement());
+        if (bFly)
+        {
+            m_levelPanel.FlyToSelection();
+        }
         const auto clicked = m_levelPanel.Draw(panel::LEVEL, &m_panels.bLevel, m_loader);
         if (clicked && m_entriesPanel.SelectPlacement(*clicked))
         {

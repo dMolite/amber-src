@@ -105,6 +105,23 @@ void CLevelPanel::ApplySelection()
     }
 }
 
+void CLevelPanel::FlyToSelection()
+{
+    if (!m_upScene)
+    {
+        m_bFlyPending = true;
+        return;
+    }
+    const std::optional<SBounds> sphere = m_upScene->GetSelectedSphere();
+    if (!sphere)
+    {
+        LogDebug("Level view: nothing drawn to fly to");
+        return;
+    }
+    m_flight.Start(m_camera, CLevelScene::FaceSphere(m_camera, *sphere));
+    LogDebug("Level view: flying to {}", NamePlacement(*m_upScene->GetSelected()));
+}
+
 void CLevelPanel::SetStructure(const toolkit::SLevelStructure* pStructure)
 {
     m_pStructure = pStructure;
@@ -211,6 +228,15 @@ void CLevelPanel::StartLoading(CLoader& loader)
         if (!m_bKeepCamera)
         {
             m_camera = m_upScene->GetStartCamera("");
+        }
+        m_flight.Stop();
+        if (m_bFlyPending)
+        {
+            m_bFlyPending = false;
+            if (const std::optional<SBounds> sphere = m_upScene->GetSelectedSphere())
+            {
+                m_camera = CLevelScene::FaceSphere(m_camera, *sphere);
+            }
         }
         LogDebug("Level view: {} of {} placements shown", m_upScene->GetShownPlacements(),
                  m_upScene->GetLevel().vecPlacements.size());
@@ -430,6 +456,7 @@ std::optional<std::size_t> CLevelPanel::DrawView()
         clicked = Pick(min, size);
     }
     MoveCamera();
+    m_flight.Update(io.DeltaTime, m_camera);
     m_flTime += io.DeltaTime;
 
     // In pixels of the screen, which may be more than units of Dear ImGui.
@@ -445,8 +472,9 @@ std::optional<std::size_t> CLevelPanel::DrawView()
                                              ImVec2(1.0F, 0.0F));
         DrawSelectionMarker(min, size);
     }
-    ImGui::TextColored(ui::palette::TEXT_DISABLED, "Click to select, drag to turn, W A S D fly, Q E down and up, Shift "
-                                                   "faster, mouse wheel forward, H hidden objects");
+    ImGui::TextColored(ui::palette::TEXT_DISABLED,
+                       "Click to select, drag to turn, W A S D fly, Q E down and up, Shift "
+                       "faster, mouse wheel forward, H hidden objects, F flies to the selection");
     return clicked;
 }
 
@@ -471,6 +499,8 @@ void CLevelPanel::MoveCamera()
                                                      ImGui::IsMouseDragging(ImGuiMouseButton_Right, 0.0F));
     if (bDragging)
     {
+        // The user takes over from a flight.
+        m_flight.Stop();
         m_camera.Turn(-io.MouseDelta.x * MOUSE_SENSITIVITY, -io.MouseDelta.y * MOUSE_SENSITIVITY);
     }
     // The keys fly only while the mouse is over the view, so that they still
@@ -483,10 +513,18 @@ void CLevelPanel::MoveCamera()
     {
         ToggleHidden();
     }
+    if (ImGui::IsKeyPressed(ImGuiKey_F, false))
+    {
+        FlyToSelection();
+    }
     const bool bFast = io.KeyShift;
     const float flForward = KeyValue(ImGuiKey_W) - KeyValue(ImGuiKey_S);
     const float flRight = KeyValue(ImGuiKey_D) - KeyValue(ImGuiKey_A);
     const float flUp = KeyValue(ImGuiKey_E) - KeyValue(ImGuiKey_Q);
+    if (flForward != 0.0F || flRight != 0.0F || flUp != 0.0F || io.MouseWheel != 0.0F)
+    {
+        m_flight.Stop();
+    }
     if (flForward != 0.0F || flRight != 0.0F || flUp != 0.0F)
     {
         m_camera.Fly(flForward, flRight, flUp, io.DeltaTime, bFast);

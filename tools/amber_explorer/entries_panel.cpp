@@ -614,6 +614,11 @@ void CEntriesPanel::DrawTree(const toolkit::SLevelTree& tree, bool& bClicked)
             {
                 bClicked = SelectNode(tree, uNode) || bClicked;
             }
+            if (m_selectedNode == uNode && m_selectedPlacement && ImGui::IsItemHovered() &&
+                ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+            {
+                m_bFlyRequested = true;
+            }
             if (scrollRow == iRow)
             {
                 ImGui::SetScrollHereY(0.5F);

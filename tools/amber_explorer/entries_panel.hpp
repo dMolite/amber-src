@@ -67,6 +67,15 @@ public:
     // the placement. Returns false if the level has no such placement.
     bool SelectPlacement(std::size_t uPlacement);
 
+    // True once after a placement was double-clicked in the view Level, which
+    // asks to fly there.
+    bool TakeFlyRequest()
+    {
+        const bool bRequested = m_bFlyRequested;
+        m_bFlyRequested = false;
+        return bRequested;
+    }
+
     // Selects the entry with this block ID and scrolls the table to it. Clears
     // the search and shows all types if the filter hides it. Returns false if
     // the file has no such entry.
@@ -137,6 +146,7 @@ private:
     std::optional<std::size_t> m_scrollNode;
     std::optional<std::size_t> m_selectedNode;
     std::optional<std::size_t> m_selectedPlacement;
+    bool m_bFlyRequested = false;
 };
 
 } // namespace amber::explorer

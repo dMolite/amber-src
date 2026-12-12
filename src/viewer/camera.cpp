@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace amber
 {
@@ -21,6 +22,19 @@ namespace
 constexpr float VERTICAL_FOV = 0.8F;
 // Below this radius a model counts as a point.
 constexpr float MIN_RADIUS = 0.001F;
+
+// Slow at the start and the end.
+float Ease(float flT)
+{
+    return flT * flT * (3.0F - (2.0F * flT));
+}
+
+// The turn from flFrom to flTo the short way round, in radians.
+float AngleStep(float flFrom, float flTo)
+{
+    constexpr float PI = std::numbers::pi_v<float>;
+    return std::remainder(flTo - flFrom, 2.0F * PI);
+}
 
 } // namespace
 
@@ -73,6 +87,32 @@ SVector3 SFlyCamera::GetForward() const
 SVector3 SFlyCamera::GetRight() const
 {
     return {std::cos(flYaw), std::sin(flYaw), 0.0F};
+}
+
+void CCameraFlight::Start(const SFlyCamera& from, const SFlyCamera& to)
+{
+    m_from = from;
+    m_to = to;
+    m_flElapsed = 0.0F;
+    m_bFlying = true;
+}
+
+void CCameraFlight::Update(float flSeconds, SFlyCamera& camera)
+{
+    if (!m_bFlying)
+    {
+        return;
+    }
+    m_flElapsed += flSeconds;
+    const float flT = Ease(std::clamp(m_flElapsed / FLIGHT_SECONDS, 0.0F, 1.0F));
+    camera.position = m_from.position + ((m_to.position - m_from.position) * flT);
+    camera.flYaw = m_from.flYaw + (AngleStep(m_from.flYaw, m_to.flYaw) * flT);
+    camera.flPitch = m_from.flPitch + ((m_to.flPitch - m_from.flPitch) * flT);
+    if (m_flElapsed >= FLIGHT_SECONDS)
+    {
+        camera = m_to;
+        m_bFlying = false;
+    }
 }
 
 } // namespace amber

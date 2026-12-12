@@ -39,8 +39,10 @@ constexpr std::size_t MAX_DECODED = 8;
 // How long UploadNext waits for the next decoded texture.
 constexpr std::chrono::milliseconds DECODE_WAIT{2};
 constexpr float FAR_PLANE = 12000.0F;
-// Distance of the camera from an object it starts at, in sizes of that object.
-constexpr float START_DISTANCE = 4.0F;
+// A framed object fills this part of the height of the view.
+constexpr float FRAME_PART = 0.5F;
+// But the camera comes no nearer to its middle than this.
+constexpr float MIN_FRAME_DISTANCE = 2.0F;
 // Distance of the camera from the middle of a level it starts above.
 constexpr float OVERVIEW_DISTANCE = 60.0F;
 // Shown where the level sets no fog.
@@ -811,6 +813,29 @@ std::optional<SBounds> CLevelScene::GetSelectedSphere() const
     return SBounds{TransformPoint(transform, m_selectedBounds.center), m_selectedBounds.flRadius * placement.flScale};
 }
 
+SFlyCamera CLevelScene::FrameSphere(SFlyCamera camera, const SBounds& sphere)
+{
+    const float flHalfHeight = std::tan(VERTICAL_FOV * 0.5F);
+    const float flDistance = std::max(sphere.flRadius / (flHalfHeight * FRAME_PART), MIN_FRAME_DISTANCE);
+    camera.position = sphere.center - camera.GetForward() * flDistance;
+    return camera;
+}
+
+SFlyCamera CLevelScene::FaceSphere(SFlyCamera camera, const SBounds& sphere)
+{
+    const SVector3 offset = sphere.center - camera.position;
+    const float flHorizontal = std::hypot(offset.flX, offset.flY);
+    // Standing in its middle the camera keeps looking where it looks.
+    if (flHorizontal > 0.0F || offset.flZ != 0.0F)
+    {
+        // The inverse of SFlyCamera::GetForward.
+        camera.flYaw = std::atan2(-offset.flX, offset.flY);
+        camera.flPitch =
+            std::clamp(std::atan2(offset.flZ, flHorizontal), -SFlyCamera::MAX_PITCH, SFlyCamera::MAX_PITCH);
+    }
+    return FrameSphere(camera, sphere);
+}
+
 SFlyCamera CLevelScene::GetStartCamera(const std::string& strObject) const
 {
     const SLevelPlacement* pStart = nullptr;
@@ -834,14 +859,16 @@ SFlyCamera CLevelScene::GetStartCamera(const std::string& strObject) const
     }
 
     SFlyCamera camera;
-    float flDistance = 0.0F;
-    SVector3 target = {0.0F, 0.0F, 0.0F};
     if (pStart != nullptr)
     {
-        target = pStart->position;
-        flDistance = pStart->flScale * START_DISTANCE;
+        const SMatrix4 transform =
+            PlacementMatrix(pStart->position, pStart->rotation, pStart->flScale, ROTATION_CONVENTIONS[m_uConvention]);
+        const SBounds bounds = ComputeBounds(m_level.vecModels[pStart->uModel].mesh.vecVertices);
+        return FrameSphere(camera, {TransformPoint(transform, bounds.center), bounds.flRadius * pStart->flScale});
     }
-    else if (!m_level.vecPlacements.empty())
+    float flDistance = 0.0F;
+    SVector3 target = {0.0F, 0.0F, 0.0F};
+    if (!m_level.vecPlacements.empty())
     {
         // Above the middle of the level.
         std::vector<float> vecX;

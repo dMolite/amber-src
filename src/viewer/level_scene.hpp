@@ -177,6 +177,13 @@ public:
     // without a selection.
     std::optional<SBounds> GetSelectedSphere() const;
 
+    // camera, moved along its view so that sphere fills about half of the
+    // height of the view.
+    static SFlyCamera FrameSphere(SFlyCamera camera, const SBounds& sphere);
+
+    // The same after turning camera towards the sphere, as when flying there.
+    static SFlyCamera FaceSphere(SFlyCamera camera, const SBounds& sphere);
+
     // A line about one placement (position in SLevel::vecPlacements): name,
     // position and how it lies on the surface. strName, if given, names it
     // instead of its model.

@@ -2,9 +2,9 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    camera.hpp
- * Purpose: The cameras of the views. For now the orbit camera, which circles
- *          around a model and looks at its middle, as the model viewer of
- *          amber_render and the Model panel of the explorer use it.
+ * Purpose: The cameras of the views: the orbit camera, which circles around
+ *          a model and looks at its middle, the fly camera of the levels and
+ *          the smooth flight of a fly camera to another place.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -104,6 +104,38 @@ struct SFlyCamera
 
     // Horizontal and of length 1, to the right of the view.
     SVector3 GetRight() const;
+};
+
+// Moves a fly camera smoothly to another place and direction, so that the
+// user keeps the bearings when the view jumps to an object.
+class CCameraFlight
+{
+public:
+    static constexpr float FLIGHT_SECONDS = 0.5F;
+
+    // Starts a flight from from to to; a flight underway is replaced.
+    void Start(const SFlyCamera& from, const SFlyCamera& to);
+
+    // Ends the flight where it is, for example when the user moves.
+    void Stop()
+    {
+        m_bFlying = false;
+    }
+
+    bool IsFlying() const
+    {
+        return m_bFlying;
+    }
+
+    // Flies on by flSeconds and sets camera to where the flight is. Does
+    // nothing without a flight.
+    void Update(float flSeconds, SFlyCamera& camera);
+
+private:
+    SFlyCamera m_from;
+    SFlyCamera m_to;
+    float m_flElapsed = 0.0F;
+    bool m_bFlying = false;
 };
 
 } // namespace amber
