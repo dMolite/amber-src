@@ -881,6 +881,7 @@ void CExplorer::ApplyScene(SLevelLoad& load)
 void CExplorer::ApplyStructure(SLevelLoad& load)
 {
     m_propertiesPanel.SetStructure(nullptr);
+    m_levelPanel.SetStructure(nullptr);
     m_structure.reset();
     if (load.bScene)
     {
@@ -898,6 +899,7 @@ void CExplorer::ApplyStructure(SLevelLoad& load)
     LogInfo("Level has {} placements of {} objects", m_structure->vecPlacements.size(), m_structure->vecObjects.size());
     m_entriesPanel.SetLevelTree(std::move(load.tree), "");
     m_propertiesPanel.SetStructure(&*m_structure);
+    m_levelPanel.SetStructure(&*m_structure);
 }
 
 void CExplorer::LoadSoundCache()
@@ -1367,6 +1369,7 @@ void CExplorer::CloseLevel()
     m_propertiesPanel.SetScene(nullptr);
     m_scene.reset();
     m_propertiesPanel.SetStructure(nullptr);
+    m_levelPanel.SetStructure(nullptr);
     m_structure.reset();
     m_texturesPanel.SetTextures(nullptr, {});
     m_texturePanel.SetTextures(nullptr);

@@ -13,9 +13,12 @@
 #include "core/stopwatch.hpp"
 #include "theme.hpp"
 #include "toolkit/files.hpp"
+#include "widgets.hpp"
 
 #include <imgui.h>
 
+#include <cmath>
+#include <format>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -35,6 +38,16 @@ constexpr double UPLOAD_MILLISECONDS = 30.0;
 ImTextureRef TextureRef(GLuint uTexture)
 {
     return ImTextureRef(static_cast<ImTextureID>(uTexture));
+}
+
+// Half the length of the arms of the crosshair, in units of Dear ImGui.
+constexpr float CROSSHAIR_SIZE = 7.0F;
+
+// True if the vectors differ by more than a little.
+bool Differs(const SVector3& a, const SVector3& b)
+{
+    constexpr float EPSILON = 1e-4F;
+    return std::abs(a.flX - b.flX) > EPSILON || std::abs(a.flY - b.flY) > EPSILON || std::abs(a.flZ - b.flZ) > EPSILON;
 }
 
 // 1 while the key is held, else 0.
@@ -59,7 +72,40 @@ void CLevelPanel::SetLevel(const formats::CContainer* pContainer, const std::str
     m_upScene.reset();
     m_bFailed = false;
     m_bCanceled = false;
+    m_bAimValid = false;
     ++m_uGeneration;
+}
+
+void CLevelPanel::SetStructure(const toolkit::SLevelStructure* pStructure)
+{
+    m_pStructure = pStructure;
+    m_bAimValid = false;
+}
+
+void CLevelPanel::ApplySettings()
+{
+    if (!m_settings)
+    {
+        // The first scene tells the defaults; a scene without textures is
+        // flat, but the next one may have them.
+        m_settings = SSettings{ERenderStyle::TEXTURED, m_upScene->IsShowingHidden(), m_upScene->GetTerrainView(),
+                               m_upScene->HasAtmosphere(), m_upScene->HasRelief()};
+        return;
+    }
+    // Without textures the scene stays flat.
+    if (m_upScene->GetStyle() != ERenderStyle::FLAT)
+    {
+        m_upScene->SetStyle(m_settings->eStyle);
+    }
+    m_upScene->SetShowHidden(m_settings->bShowHidden);
+    ETerrainView eView = m_settings->eTerrainView;
+    if (eView == ETerrainView::SURFACE && !m_upScene->HasSurface())
+    {
+        eView = ETerrainView::GRID;
+    }
+    m_upScene->SetTerrainView(eView);
+    m_upScene->SetAtmosphere(m_settings->bAtmosphere);
+    m_upScene->SetRelief(m_settings->bRelief);
 }
 
 void CLevelPanel::Reset()
@@ -132,6 +178,7 @@ void CLevelPanel::StartLoading(CLoader& loader)
             return;
         }
         m_upScene = std::move(*upScene);
+        ApplySettings();
         if (!m_bKeepCamera)
         {
             m_camera = m_upScene->GetStartCamera("");
@@ -173,6 +220,7 @@ void CLevelPanel::Draw(const char* szName, bool* pOpen, CLoader& loader)
         else
         {
             DrawHeader();
+            DrawToolbar();
             DrawView();
         }
     }
@@ -192,6 +240,142 @@ void CLevelPanel::DrawHeader() const
         ImGui::SameLine();
         ImGui::TextColored(palette::TEXT_DISABLED, "  no textures");
     }
+}
+
+void CLevelPanel::DrawToolbar()
+{
+    const bool bTextures = m_pTextures != nullptr && m_pTextures->finder;
+    SSettings& settings = *m_settings;
+    int iStyle = static_cast<int>(m_upScene->GetStyle());
+    ImGui::BeginDisabled(!bTextures);
+    ImGui::RadioButton("Textured", &iStyle, static_cast<int>(ERenderStyle::TEXTURED));
+    ImGui::SetItemTooltip(bTextures ? "Textures and colors of the materials" : "The level has no textures");
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::RadioButton("Flat", &iStyle, static_cast<int>(ERenderStyle::FLAT));
+    ImGui::SetItemTooltip("One color, every triangle evenly lit");
+    if (iStyle != static_cast<int>(m_upScene->GetStyle()))
+    {
+        settings.eStyle = static_cast<ERenderStyle>(iStyle);
+        m_upScene->SetStyle(settings.eStyle);
+        LogDebug("Level view: {}", settings.eStyle == ERenderStyle::FLAT ? "flat" : "textured");
+    }
+
+    ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
+    if (ToggleButton("Hidden Objects", settings.bShowHidden, palette::TEXT))
+    {
+        m_upScene->SetShowHidden(settings.bShowHidden);
+        m_bAimValid = false;
+        LogDebug("Level view: hidden objects {}", settings.bShowHidden ? "shown" : "not shown");
+    }
+    ImGui::SetItemTooltip("Occluders, triggers and other objects the game does not draw, in a helper color");
+
+    ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
+    ImGui::BeginDisabled(!m_upScene->HasTerrain());
+    ImGui::TextColored(palette::TEXT_MUTED, "Terrain");
+    ImGui::SameLine();
+    int iTerrain = static_cast<int>(m_upScene->GetTerrainView());
+    ImGui::RadioButton("Off", &iTerrain, static_cast<int>(ETerrainView::OFF));
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!m_upScene->HasSurface());
+    ImGui::RadioButton("Surface", &iTerrain, static_cast<int>(ETerrainView::SURFACE));
+    ImGui::SetItemTooltip(m_upScene->HasSurface() ? "The ground with the flat objects laid onto it"
+                                                  : "No surface could be built from the terrain");
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::RadioButton("Grid", &iTerrain, static_cast<int>(ETerrainView::GRID));
+    ImGui::SetItemTooltip("The edges of the terrain cells");
+    ImGui::EndDisabled();
+    if (iTerrain != static_cast<int>(m_upScene->GetTerrainView()))
+    {
+        settings.eTerrainView = static_cast<ETerrainView>(iTerrain);
+        m_upScene->SetTerrainView(settings.eTerrainView);
+        m_bAimValid = false;
+    }
+
+    ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
+    if (ToggleButton("Atmosphere", settings.bAtmosphere, palette::TEXT))
+    {
+        m_upScene->SetAtmosphere(settings.bAtmosphere);
+    }
+    ImGui::SetItemTooltip("Fog and sky as the level sets them");
+    ImGui::SameLine();
+    if (ToggleButton("Relief", settings.bRelief, palette::TEXT))
+    {
+        m_upScene->SetRelief(settings.bRelief);
+    }
+    ImGui::SetItemTooltip("Light textures with a relief by it");
+}
+
+void CLevelPanel::UpdateAim()
+{
+    const SVector3 direction = m_camera.GetForward();
+    if (m_bAimValid && !Differs(m_camera.position, m_aimPosition) && !Differs(direction, m_aimDirection))
+    {
+        return;
+    }
+    m_bAimValid = true;
+    m_aimPosition = m_camera.position;
+    m_aimDirection = direction;
+    const SSceneHit hit = m_upScene->Inspect({m_camera.position, direction});
+    if (hit.seen)
+    {
+        m_strAim = NamePlacement(*hit.seen);
+    }
+    else if (hit.ground)
+    {
+        m_strAim = std::format("Terrain at height {:.1f}", hit.ground->flZ);
+    }
+    else
+    {
+        m_strAim.clear();
+    }
+}
+
+std::string CLevelPanel::NamePlacement(std::size_t uPlacement) const
+{
+    const SLevel& level = m_upScene->GetLevel();
+    const SLevelPlacement& placement = level.vecPlacements[uPlacement];
+    const std::string& strModel = level.vecModels[placement.uModel].strName;
+    if (m_pStructure == nullptr || placement.uPlacement >= m_pStructure->vecPlacements.size())
+    {
+        return strModel;
+    }
+    const toolkit::SLevelPlacement& named = m_pStructure->vecPlacements[placement.uPlacement];
+    std::string strText = named.bNamed ? named.strName : "Unnamed placement of " + strModel;
+    if (!named.strClass.empty())
+    {
+        strText += std::format("  [{}]", named.strClass);
+    }
+    return strText;
+}
+
+void CLevelPanel::DrawCrosshair(const ImVec2& min, const ImVec2& size)
+{
+    UpdateAim();
+    ImDrawList* pDrawList = ImGui::GetWindowDrawList();
+    const ImVec2 center(std::floor(min.x + size.x / 2.0F), std::floor(min.y + size.y / 2.0F));
+    const ImU32 uShadow = ImGui::GetColorU32(ImVec4(0.0F, 0.0F, 0.0F, 0.6F));
+    const ImU32 uColor = ImGui::GetColorU32(m_strAim.empty() ? palette::TEXT_MUTED : palette::AMBER);
+    for (const auto& [flThickness, uLineColor] : {std::pair{3.0F, uShadow}, std::pair{1.0F, uColor}})
+    {
+        pDrawList->AddLine(ImVec2(center.x - CROSSHAIR_SIZE, center.y),
+                           ImVec2(center.x + CROSSHAIR_SIZE + 1.0F, center.y), uLineColor, flThickness);
+        pDrawList->AddLine(ImVec2(center.x, center.y - CROSSHAIR_SIZE),
+                           ImVec2(center.x, center.y + CROSSHAIR_SIZE + 1.0F), uLineColor, flThickness);
+    }
+    if (m_strAim.empty())
+    {
+        return;
+    }
+    // The name below the crosshair, on a dark ground.
+    const ImVec2 textSize = ImGui::CalcTextSize(m_strAim.c_str());
+    const float flPadding = ImGui::GetFontSize() * 0.3F;
+    const ImVec2 textMin(std::floor(center.x - textSize.x / 2.0F), center.y + CROSSHAIR_SIZE * 2.0F);
+    pDrawList->AddRectFilled(ImVec2(textMin.x - flPadding, textMin.y - flPadding),
+                             ImVec2(textMin.x + textSize.x + flPadding, textMin.y + textSize.y + flPadding),
+                             ImGui::GetColorU32(ImVec4(0.0F, 0.0F, 0.0F, 0.55F)), flPadding);
+    pDrawList->AddText(textMin, ImGui::GetColorU32(palette::TEXT_BRIGHT), m_strAim.c_str());
 }
 
 void CLevelPanel::DrawView()
@@ -220,6 +404,7 @@ void CLevelPanel::DrawView()
         ImGui::GetWindowDrawList()->AddImage(TextureRef(m_framebuffer.GetColorTexture()), min,
                                              ImVec2(min.x + size.x, min.y + size.y), ImVec2(0.0F, 1.0F),
                                              ImVec2(1.0F, 0.0F));
+        DrawCrosshair(min, size);
     }
     ImGui::TextColored(palette::TEXT_DISABLED,
                        "Drag to turn, W A S D fly, Q E down and up, Shift faster, mouse wheel forward");
