@@ -12,6 +12,7 @@
 
 #include "toolkit/entry_fields.hpp"
 
+#include <algorithm>
 #include <format>
 #include <numbers>
 #include <string>
@@ -71,7 +72,8 @@ std::pair<std::string, std::string> ValueText(const formats::SValue& value)
 }
 
 // One row per member of the group uGroup and, below each group, its members,
-// the names indented by their depth.
+// the names indented by their depth. The member Class comes first, the others
+// in the order of the group.
 void AddMembers(const formats::SValueTable& table, std::uint32_t uGroup, std::size_t uDepth, SEntryTable& rows)
 {
     const auto* pGroup = std::get_if<formats::ValueGroup>(&table.vecValues[uGroup].content);
@@ -79,7 +81,10 @@ void AddMembers(const formats::SValueTable& table, std::uint32_t uGroup, std::si
     {
         return;
     }
-    for (const std::uint32_t uMember : *pGroup)
+    std::vector<std::uint32_t> vecMembers(pGroup->begin(), pGroup->end());
+    std::stable_partition(vecMembers.begin(), vecMembers.end(), [&table](std::uint32_t uMember)
+                          { return ValueName(table, table.vecValues[uMember]) == "Class"; });
+    for (const std::uint32_t uMember : vecMembers)
     {
         const formats::SValue& value = table.vecValues[uMember];
         auto [strValue, strType] = ValueText(value);

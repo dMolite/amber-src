@@ -97,15 +97,15 @@ TEST_CASE("a placement shows where it stands and what it shows")
     CHECK(FieldValue(nameless, "Rotation (degrees)") == "0, 0, 0");
 }
 
-TEST_CASE("the property set of a placement is a table in tree order")
+TEST_CASE("the property set of a placement is a table in tree order with the class first")
 {
     const formats::CContainer level = amber::tests::MakeObjectContainer();
     toolkit::SLevelStructure structure = toolkit::BuildLevelStructure(level, amber::tests::MakeLevelRegion());
-    // Set 4 holds the class and the group Set 3, which holds the number 5.
+    // Set 4 holds the group Set 3, which holds the number 5, and then the class.
     structure.table.vecStrings = {{"Set", 2}, {"Class", 1}};
     structure.table.vecValues = {
         {0, 0, std::string("unused")},  {1, 0, std::string("CInstance")},  {0, 0, std::int32_t{5}},
-        {0, 0, formats::ValueGroup{2}}, {0, 0, formats::ValueGroup{1, 3}},
+        {0, 0, formats::ValueGroup{2}}, {0, 0, formats::ValueGroup{3, 1}},
     };
     structure.vecPlacements[0].placement.uPropertySet = 4;
 
