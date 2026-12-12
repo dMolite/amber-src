@@ -33,6 +33,7 @@
 #include "toolkit/sound_list.hpp"
 #include "toolkit/sound_names.hpp"
 #include "toolkit/textures.hpp"
+#include "ui/imgui_layer.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -154,8 +155,8 @@ private:
     CTexture m_startPicture;
     bool m_bSdlStarted = false;
     bool m_bAudioStarted = false;
-    bool m_bImGuiStarted = false;
     bool m_bRunning = false;
+    ui::CImGuiLayer m_imgui;
     SPanelVisibility m_panels;
     // Whether the Hex panel was drawn in the last frame.
     bool m_bHexShown = false;

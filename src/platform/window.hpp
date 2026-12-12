@@ -47,7 +47,7 @@ public:
     bool IsMinimized() const;
 
     // For libraries that work on SDL and OpenGL directly, such as the backends
-    // of Dear ImGui in the explorer. Null before Create.
+    // of Dear ImGui. Null before Create.
     SDL_Window* GetSdlWindow() const
     {
         return m_pWindow;

@@ -2,8 +2,8 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    engine.cpp
- * Purpose: Main loop. Update and Render are placeholders until there is a
- *          world to simulate and draw.
+ * Purpose: Main loop: events, fixed simulation steps, drawing the viewers
+ *          and the debug overlay.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -12,8 +12,11 @@
 
 #include "core/log.hpp"
 #include "render/gl/gl_loader.hpp"
+#include "ui/theme.hpp"
 #include "viewer/model_viewer.hpp"
 #include "viewer/world_viewer.hpp"
+
+#include <imgui.h>
 
 #include <SDL3/SDL.h>
 
@@ -94,6 +97,12 @@ bool CEngine::Initialize()
     {
         return false;
     }
+    // Without Dear ImGui the engine runs on, only without the overlay.
+    if (!m_imgui.Start(m_window, nullptr, false))
+    {
+        m_imgui.Stop();
+        LogWarning("The debug overlay is not available");
+    }
 
     if (!m_viewOptions.strFile.empty() && m_viewOptions.bWorld)
     {
@@ -124,6 +133,7 @@ void CEngine::Shutdown()
     m_upViewer.reset();
     m_upWorld.reset();
     m_framebuffer.Reset();
+    m_imgui.Stop();
     m_window.Destroy();
     SDL_Quit();
 }
@@ -137,7 +147,16 @@ void CEngine::ProcessEvents()
         {
             m_bRunning = false;
         }
-        m_input.HandleEvent(event);
+        // Only while it is drawn: Dear ImGui keeps the events until its next
+        // frame.
+        if (m_bOverlay)
+        {
+            m_imgui.ProcessEvent(event);
+        }
+        if (IsForGame(event))
+        {
+            m_input.HandleEvent(event);
+        }
     }
 }
 
@@ -154,10 +173,19 @@ void CEngine::Update()
         }
     }
 
-    // The first press of Menu frees the mouse, the next one quits.
+    if (m_input.WasPressed(EAction::TOGGLE_OVERLAY) && m_imgui.IsStarted())
+    {
+        SetOverlay(!m_bOverlay);
+    }
+    // The first press of Menu closes the overlay or frees the mouse, the next
+    // one quits.
     if (m_input.WasPressed(EAction::MENU))
     {
-        if (m_window.IsMouseCaptured())
+        if (m_bOverlay)
+        {
+            SetOverlay(false);
+        }
+        else if (m_window.IsMouseCaptured())
         {
             m_window.SetMouseCaptured(false);
         }
@@ -166,21 +194,29 @@ void CEngine::Update()
             m_bRunning = false;
         }
     }
-    else if (m_input.WasPressed(EAction::PRIMARY) && !m_window.IsMouseCaptured())
+    else if (m_input.WasPressed(EAction::PRIMARY) && !m_window.IsMouseCaptured() && !m_bOverlay)
     {
         m_window.SetMouseCaptured(true);
     }
+
+    // With the overlay open the mouse stays free and turns the camera while a
+    // button is held that was pressed in the scene.
+    if (m_bOverlay)
+    {
+        m_bDragging = (m_bDragging || m_input.WasPressed(EAction::PRIMARY)) && m_input.IsDown(EAction::PRIMARY);
+    }
+    const bool bLook = m_window.IsMouseCaptured() || m_bDragging;
 
     // Always consumed, so that movement cannot pile up.
     float flMouseX = 0.0F;
     float flMouseY = 0.0F;
     m_input.ConsumeMouseDelta(flMouseX, flMouseY);
 
-    if (m_upViewer && m_upViewer->Update(m_input, m_window.IsMouseCaptured(), flMouseX, flMouseY))
+    if (m_upViewer && m_upViewer->Update(m_input, bLook, flMouseX, flMouseY))
     {
         m_window.SetTitle(m_upViewer->GetTitle());
     }
-    if (m_upWorld && m_upWorld->Update(m_input, m_window.IsMouseCaptured(), flMouseX, flMouseY))
+    if (m_upWorld && m_upWorld->Update(m_input, bLook, flMouseX, flMouseY))
     {
         m_window.SetTitle(m_upWorld->GetTitle());
     }
@@ -195,9 +231,21 @@ void CEngine::Render(double dAlpha)
     {
         gl::ClearColor(0.95F, 0.62F, 0.15F, 1.0F); // amber
         gl::Clear(GL_COLOR_BUFFER_BIT);
-        return;
     }
+    else
+    {
+        RenderViewers(iWidth, iHeight, dAlpha);
+    }
+    if (m_bOverlay)
+    {
+        m_imgui.BeginFrame();
+        DrawOverlay();
+        m_imgui.EndFrame();
+    }
+}
 
+void CEngine::RenderViewers(int iWidth, int iHeight, double dAlpha)
+{
     // Without a picture, for example at the size 0, the viewers draw straight
     // into the window.
     const bool bOffscreen = m_framebuffer.Resize(iWidth, iHeight);
@@ -217,6 +265,61 @@ void CEngine::Render(double dAlpha)
     {
         m_framebuffer.CopyToWindow(iWidth, iHeight);
     }
+}
+
+bool CEngine::IsForGame(const SDL_Event& event) const
+{
+    if (!m_bOverlay)
+    {
+        return true;
+    }
+    const ImGuiIO& io = ImGui::GetIO();
+    switch (event.type)
+    {
+        // Releases always pass, so that nothing stays held.
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            return !io.WantCaptureMouse;
+        case SDL_EVENT_KEY_DOWN:
+            return !io.WantCaptureKeyboard;
+        default:
+            return true;
+    }
+}
+
+void CEngine::SetOverlay(bool bOpen)
+{
+    m_bOverlay = bOpen;
+    m_bDragging = false;
+    if (bOpen)
+    {
+        m_window.SetMouseCaptured(false);
+    }
+    LogInfo("Debug overlay {}", bOpen ? "open" : "closed");
+}
+
+void CEngine::DrawOverlay() const
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    const float flMargin = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos(ImVec2(flMargin, flMargin), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Amber Render", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        ImGui::TextColored(ui::palette::AMBER, "%.0f frames/s", io.Framerate);
+        ImGui::SameLine();
+        ImGui::TextColored(ui::palette::TEXT_MUTED, "(%.1f ms)", io.Framerate > 0.0F ? 1000.0F / io.Framerate : 0.0F);
+        if (m_upWorld)
+        {
+            ImGui::TextUnformatted(m_upWorld->GetTitle().c_str());
+        }
+        else if (m_upViewer)
+        {
+            ImGui::TextUnformatted(m_upViewer->GetTitle().c_str());
+        }
+        ImGui::Separator();
+        ImGui::TextColored(ui::palette::TEXT_DISABLED, "F1 or Escape closes the overlay");
+        ImGui::TextColored(ui::palette::TEXT_DISABLED, "Drag in the scene to turn, W A S D to move");
+    }
+    ImGui::End();
 }
 
 void CEngine::LogStatistics(double dFrameSeconds)

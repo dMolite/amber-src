@@ -9,8 +9,8 @@
 
 #include "menu.hpp"
 
-#include "theme.hpp"
 #include "toolkit/files.hpp"
+#include "ui/theme.hpp"
 
 #include <imgui.h>
 
@@ -132,17 +132,17 @@ void DrawAboutWindow()
     {
         return;
     }
-    ImGui::TextColored(palette::AMBER, "Amber Explorer %s", AMBER_VERSION);
+    ImGui::TextColored(ui::palette::AMBER, "Amber Explorer %s", AMBER_VERSION);
     ImGui::TextUnformatted("A dig site for the fossils of Site B.");
     ImGui::TextUnformatted("Part of Amber Render, licensed under GPL-3.0-or-later.");
     ImGui::TextUnformatted(AMBER_COPYRIGHT);
     ImGui::Spacing();
-    ImGui::TextColored(palette::TEXT_MUTED, "Trespasser is a trademark of its respective owners.");
-    ImGui::TextColored(palette::TEXT_MUTED, "Amber Render is an independent fan project.");
-    ImGui::TextColored(palette::TEXT_MUTED,
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "Trespasser is a trademark of its respective owners.");
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "Amber Render is an independent fan project.");
+    ImGui::TextColored(ui::palette::TEXT_MUTED,
                        "It is not affiliated with or endorsed by the owners of Trespasser or its original developers.");
     ImGui::Spacing();
-    ImGui::TextColored(palette::TEXT_DISABLED, "Dear ImGui %s (MIT)", ImGui::GetVersion());
+    ImGui::TextColored(ui::palette::TEXT_DISABLED, "Dear ImGui %s (MIT)", ImGui::GetVersion());
     ImGui::Separator();
     if (ImGui::Button("Close", ImVec2(120.0F, 0.0F)) || ImGui::IsKeyPressed(ImGuiKey_Escape))
     {

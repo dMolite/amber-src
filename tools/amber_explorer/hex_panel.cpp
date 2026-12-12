@@ -10,8 +10,8 @@
 #include "hex_panel.hpp"
 
 #include "core/log.hpp"
-#include "theme.hpp"
 #include "toolkit/hex_dump.hpp"
+#include "ui/theme.hpp"
 
 #include <cstdint>
 #include <span>
@@ -27,11 +27,11 @@ void CHexPanel::Draw(const char* szName, bool* pOpen, const formats::CContainer*
     {
         if (pContainer == nullptr)
         {
-            ImGui::TextColored(palette::TEXT_MUTED, "No file open");
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "No file open");
         }
         else if (!selected || *selected >= pContainer->GetEntries().size())
         {
-            ImGui::TextColored(palette::TEXT_MUTED, "Select an entry in the Entries panel");
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "Select an entry in the Entries panel");
         }
         else
         {
@@ -64,7 +64,7 @@ void CHexPanel::DrawEntry(const formats::CContainer& container, std::size_t uSel
         ImGui::TextUnformatted(pName->c_str());
     }
     ImGui::SameLine();
-    ImGui::TextColored(palette::TEXT_MUTED, "%zu bytes", data.size());
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu bytes", data.size());
     ImGui::SameLine();
     ImGui::BeginDisabled(data.empty());
     if (ImGui::SmallButton("Copy"))
@@ -78,7 +78,7 @@ void CHexPanel::DrawEntry(const formats::CContainer& container, std::size_t uSel
 
     if (data.empty())
     {
-        ImGui::TextColored(palette::TEXT_MUTED, "The entry holds no bytes");
+        ImGui::TextColored(ui::palette::TEXT_MUTED, "The entry holds no bytes");
         return;
     }
     // Another entry starts at the top.
@@ -97,11 +97,11 @@ void CHexPanel::DrawEntry(const formats::CContainer& container, std::size_t uSel
             for (int iLine = clipper.DisplayStart; iLine < clipper.DisplayEnd; ++iLine)
             {
                 const toolkit::SHexLine line = toolkit::FormatHexLine(data, static_cast<std::size_t>(iLine));
-                ImGui::TextColored(palette::TEXT_MUTED, "%s", line.strOffset.c_str());
+                ImGui::TextColored(ui::palette::TEXT_MUTED, "%s", line.strOffset.c_str());
                 ImGui::SameLine(0.0F, flGap);
                 ImGui::TextUnformatted(line.strHex.c_str());
                 ImGui::SameLine(0.0F, flGap);
-                ImGui::TextColored(palette::AMBER, "%s", line.strText.c_str());
+                ImGui::TextColored(ui::palette::AMBER, "%s", line.strText.c_str());
             }
         }
         ImGui::PopFont();

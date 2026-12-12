@@ -2,19 +2,19 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    theme.cpp
- * Purpose: Colors, shapes and font of the explorer, see theme.hpp.
+ * Purpose: Colors, shapes and fonts of Dear ImGui, see theme.hpp.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
-#include "theme.hpp"
+#include "ui/theme.hpp"
 
 #include <array>
 #include <filesystem>
 #include <span>
 #include <system_error>
 
-namespace amber::explorer
+namespace amber::ui
 {
 
 namespace
@@ -184,4 +184,4 @@ SFont LoadMonospaceFont()
     return LoadFirstFont(MONOSPACE_FONTS);
 }
 
-} // namespace amber::explorer
+} // namespace amber::ui

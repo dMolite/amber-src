@@ -16,15 +16,13 @@
 #include "menu.hpp"
 #include "render/gl/gl_loader.hpp"
 #include "status_bar.hpp"
-#include "theme.hpp"
 #include "toolkit/files.hpp"
 #include "toolkit/level.hpp"
 #include "toolkit/level_tree.hpp"
 #include "toolkit/scene_blocks.hpp"
+#include "ui/theme.hpp"
 
 #include <imgui.h>
-#include <imgui_impl_opengl3.h>
-#include <imgui_impl_sdl3.h>
 #include <imgui_internal.h>
 
 #include <algorithm>
@@ -41,8 +39,6 @@ namespace amber::explorer
 namespace
 {
 
-// The shader version of the OpenGL context the window creates.
-constexpr const char* GLSL_VERSION = "#version 460 core";
 // While minimized the loop only waits for events, at most this long.
 constexpr Sint32 MINIMIZED_WAIT_MS = 100;
 
@@ -259,35 +255,14 @@ bool CExplorer::Initialize()
     }
     m_window.SetTitle("Amber Explorer");
 
-    IMGUI_CHECKVERSION();
-    ImGui::CreateContext();
-    m_bImGuiStarted = true;
-    RegisterSettings();
-    ImGuiIO& io = ImGui::GetIO();
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
-    io.IniFilename = m_strLayoutFile.c_str();
-    if (!ImGui_ImplSDL3_InitForOpenGL(m_window.GetSdlWindow(), m_window.GetGlContext()) ||
-        !ImGui_ImplOpenGL3_Init(GLSL_VERSION))
+    if (!m_imgui.Start(m_window, m_strLayoutFile.c_str(), true))
     {
-        LogError("Dear ImGui cannot use the window");
         return false;
     }
-    LogInfo("Dear ImGui {}", ImGui::GetVersion());
-
-    const float flScale = SDL_GetWindowDisplayScale(m_window.GetSdlWindow());
-    ApplyTheme(flScale > 0.0F ? flScale : 1.0F);
-    LogDebug("Display scale {:.2f}, layout file '{}'", flScale, m_strLayoutFile);
-    if (const SFont font = LoadInterfaceFont(); font.pFont != nullptr)
-    {
-        LogInfo("Interface font: {}", font.szPath);
-    }
-    else
-    {
-        // Added first, so that it stays the default before the monospace font.
-        ImGui::GetIO().Fonts->AddFontDefault();
-        LogWarning("No interface font found, using the built-in font of Dear ImGui");
-    }
-    if (const SFont font = LoadMonospaceFont(); font.pFont != nullptr)
+    // Before the first frame, which reads the layout file.
+    RegisterSettings();
+    LogDebug("Layout file '{}'", m_strLayoutFile);
+    if (const ui::SFont font = ui::LoadMonospaceFont(); font.pFont != nullptr)
     {
         m_hexPanel.SetFont(font.pFont);
         LogInfo("Monospace font: {}", font.szPath);
@@ -322,21 +297,7 @@ void CExplorer::Shutdown()
     // Before SDL_Quit; without a log line, as nothing may throw here.
     m_soundPlayer.Stop();
     m_playingSound.reset();
-    if (m_bImGuiStarted)
-    {
-        // The backends report whether they were started, so this is safe after a
-        // failed Initialize as well.
-        if (ImGui::GetIO().BackendRendererUserData != nullptr)
-        {
-            ImGui_ImplOpenGL3_Shutdown();
-        }
-        if (ImGui::GetIO().BackendPlatformUserData != nullptr)
-        {
-            ImGui_ImplSDL3_Shutdown();
-        }
-        ImGui::DestroyContext();
-        m_bImGuiStarted = false;
-    }
+    m_imgui.Stop();
     m_window.Destroy();
     if (m_bSdlStarted)
     {
@@ -350,7 +311,7 @@ void CExplorer::ProcessEvents()
     SDL_Event event;
     while (SDL_PollEvent(&event))
     {
-        ImGui_ImplSDL3_ProcessEvent(&event);
+        m_imgui.ProcessEvent(event);
         if (event.type == SDL_EVENT_QUIT || (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
                                              event.window.windowID == SDL_GetWindowID(m_window.GetSdlWindow())))
         {
@@ -361,9 +322,7 @@ void CExplorer::ProcessEvents()
 
 void CExplorer::DrawFrame()
 {
-    ImGui_ImplOpenGL3_NewFrame();
-    ImGui_ImplSDL3_NewFrame();
-    ImGui::NewFrame();
+    m_imgui.BeginFrame();
     // Before the panels: a task that ends replaces what they show and frees
     // its textures, which must not be in this frame's drawing.
     m_loader.Update();
@@ -392,15 +351,14 @@ void CExplorer::DrawFrame()
     DrawPanels();
     DrawAboutWindow();
 
-    ImGui::Render();
     int iWidth = 0;
     int iHeight = 0;
     m_window.GetPixelSize(iWidth, iHeight);
     gl::Viewport(0, 0, iWidth, iHeight);
-    const ImVec4& background = palette::WOOD_DEEP;
+    const ImVec4& background = ui::palette::WOOD_DEEP;
     gl::ClearColor(background.x, background.y, background.z, 1.0F);
     gl::Clear(GL_COLOR_BUFFER_BIT);
-    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    m_imgui.EndFrame();
     m_window.SwapBuffers();
 }
 
@@ -586,9 +544,9 @@ void CExplorer::DrawStartPanel()
         }
         ImGui::Spacing();
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.4F);
-        CenteredText(palette::AMBER, "Amber Explorer");
+        CenteredText(ui::palette::AMBER, "Amber Explorer");
         ImGui::PopFont();
-        CenteredText(palette::TEXT_MUTED, "Site B, preserved in amber");
+        CenteredText(ui::palette::TEXT_MUTED, "Site B, preserved in amber");
         ImGui::Spacing();
         ImGui::Spacing();
 
@@ -610,11 +568,11 @@ void CExplorer::DrawStartPanel()
             {
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
-                ImGui::TextColored(palette::AMBER, "%zu", uStep + 1);
+                ImGui::TextColored(ui::palette::AMBER, "%zu", uStep + 1);
                 ImGui::TableNextColumn();
                 ImGui::TextUnformatted(START_STEPS[uStep][0]);
                 ImGui::TableNextColumn();
-                ImGui::TextColored(palette::TEXT_MUTED, "%s", START_STEPS[uStep][1]);
+                ImGui::TextColored(ui::palette::TEXT_MUTED, "%s", START_STEPS[uStep][1]);
             }
             ImGui::EndTable();
         }
@@ -630,7 +588,7 @@ void CExplorer::DrawStartPanel()
             ShowOpenDialog();
         }
         ImGui::SameLine();
-        ImGui::TextColored(palette::TEXT_MUTED, "%s", szHint);
+        ImGui::TextColored(ui::palette::TEXT_MUTED, "%s", szHint);
     }
     ImGui::End();
 }

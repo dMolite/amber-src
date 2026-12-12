@@ -9,7 +9,7 @@
 
 #include "log_panel.hpp"
 
-#include "theme.hpp"
+#include "ui/theme.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -38,15 +38,15 @@ const ImVec4& LevelColor(ELogLevel eLevel)
     switch (eLevel)
     {
         case ELogLevel::LEVEL_DEBUG:
-            return palette::TEXT_DISABLED;
+            return ui::palette::TEXT_DISABLED;
         case ELogLevel::LEVEL_WARNING:
-            return palette::AMBER;
+            return ui::palette::AMBER;
         case ELogLevel::LEVEL_ERROR:
-            return palette::RUST_LIGHT;
+            return ui::palette::RUST_LIGHT;
         case ELogLevel::LEVEL_INFO:
             break;
     }
-    return palette::TEXT;
+    return ui::palette::TEXT;
 }
 
 // Seconds since the start, like "12.345".
@@ -155,7 +155,7 @@ void CLogPanel::DrawMessages()
             const ImVec4& color = LevelColor(message.eLevel);
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            ImGui::TextColored(palette::TEXT_MUTED, "%s", FormatTime(message.iMilliseconds).c_str());
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "%s", FormatTime(message.iMilliseconds).c_str());
             ImGui::TableNextColumn();
             ImGui::TextColored(color, "%s", LogLevelName(message.eLevel));
             ImGui::TableNextColumn();

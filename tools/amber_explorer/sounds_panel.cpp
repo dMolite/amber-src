@@ -11,7 +11,7 @@
 
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
-#include "theme.hpp"
+#include "ui/theme.hpp"
 
 #include <imgui.h>
 
@@ -78,7 +78,7 @@ void DrawCell(const toolkit::SSoundRow& row, const toolkit::SAudioFile& audio, E
         case ESoundColumn::NAME:
             if (row.strName.empty())
             {
-                ImGui::TextColored(palette::TEXT_DISABLED, "(no name)");
+                ImGui::TextColored(ui::palette::TEXT_DISABLED, "(no name)");
             }
             else
             {
@@ -92,7 +92,7 @@ void DrawCell(const toolkit::SSoundRow& row, const toolkit::SAudioFile& audio, E
             }
             else
             {
-                ImGui::TextColored(palette::RUST_LIGHT, "damaged");
+                ImGui::TextColored(ui::palette::RUST_LIGHT, "damaged");
                 ImGui::SetItemTooltip("%s", audio.vecSoundErrors[row.uIndex].c_str());
             }
             break;
@@ -145,7 +145,7 @@ SSoundsRequest CSoundsPanel::Draw(const char* szName, bool* pOpen, const SSoundP
     {
         if (m_pAudio == nullptr)
         {
-            ImGui::TextColored(palette::TEXT_MUTED, "No audio archive open");
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "No audio archive open");
         }
         else
         {
@@ -155,17 +155,17 @@ SSoundsRequest CSoundsPanel::Draw(const char* szName, bool* pOpen, const SSoundP
             }
             if (m_visible.size() != m_rows.size())
             {
-                ImGui::TextColored(palette::TEXT_MUTED, "%zu of %zu sounds", m_visible.size(), m_rows.size());
+                ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu of %zu sounds", m_visible.size(), m_rows.size());
             }
             else
             {
-                ImGui::TextColored(palette::TEXT_MUTED, "%zu sounds, %zu named", m_rows.size(), m_uNamed);
+                ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu sounds, %zu named", m_rows.size(), m_uNamed);
             }
             ImGui::SetItemTooltip("The names come from the levels opened with an audio archive and are kept in "
                                   "soundcache.ae.");
             if (m_uNamed == 0)
             {
-                ImGui::TextColored(palette::TEXT_DISABLED, "Open a level (.grf) to name the sounds.");
+                ImGui::TextColored(ui::palette::TEXT_DISABLED, "Open a level (.grf) to name the sounds.");
             }
             ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
             if (ImGui::InputTextWithHint("##search", "Search name, ID or subtitles", m_szSearch, sizeof(m_szSearch)))

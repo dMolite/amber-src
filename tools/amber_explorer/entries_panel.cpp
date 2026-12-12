@@ -11,7 +11,7 @@
 
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
-#include "theme.hpp"
+#include "ui/theme.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -81,17 +81,17 @@ void DrawCell(const toolkit::SEntryRow& row, EEntryColumn eColumn)
             }
             else
             {
-                ImGui::TextColored(palette::TEXT_MUTED, "%08X", row.uType);
+                ImGui::TextColored(ui::palette::TEXT_MUTED, "%08X", row.uType);
             }
             break;
         case EEntryColumn::NAME:
             if (!row.bNamed)
             {
-                ImGui::TextColored(palette::TEXT_DISABLED, "(no name)");
+                ImGui::TextColored(ui::palette::TEXT_DISABLED, "(no name)");
             }
             else if (row.strName.empty())
             {
-                ImGui::TextColored(palette::TEXT_DISABLED, "(empty name)");
+                ImGui::TextColored(ui::palette::TEXT_DISABLED, "(empty name)");
             }
             else
             {
@@ -101,7 +101,7 @@ void DrawCell(const toolkit::SEntryRow& row, EEntryColumn eColumn)
         case EEntryColumn::RESOLVED:
             if (row.strResolved.empty())
             {
-                ImGui::TextColored(palette::TEXT_DISABLED, "-");
+                ImGui::TextColored(ui::palette::TEXT_DISABLED, "-");
             }
             else
             {
@@ -200,7 +200,7 @@ bool CEntriesPanel::Draw(const char* szName, bool* pOpen)
     {
         if (m_pContainer == nullptr)
         {
-            ImGui::TextColored(palette::TEXT_MUTED, "No file open");
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "No file open");
         }
         else
         {
@@ -224,24 +224,24 @@ bool CEntriesPanel::Draw(const char* szName, bool* pOpen)
             {
                 if (m_matches)
                 {
-                    ImGui::TextColored(palette::TEXT_MUTED, "%zu hits", m_matches->uHits);
+                    ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu hits", m_matches->uHits);
                 }
                 else
                 {
-                    ImGui::TextColored(palette::TEXT_MUTED, "%zu rows", m_tree ? m_tree->vecNodes.size() : 0);
+                    ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu rows", m_tree ? m_tree->vecNodes.size() : 0);
                 }
             }
             else if (m_visible.size() == m_rows.size())
             {
-                ImGui::TextColored(palette::TEXT_MUTED, "%zu entries", m_rows.size());
+                ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu entries", m_rows.size());
             }
             else
             {
-                ImGui::TextColored(palette::TEXT_MUTED, "%zu of %zu entries", m_visible.size(), m_rows.size());
+                ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu of %zu entries", m_visible.size(), m_rows.size());
             }
             if (!m_strSceneHint.empty())
             {
-                ImGui::TextColored(palette::TEXT_DISABLED, "%s", m_strSceneHint.c_str());
+                ImGui::TextColored(ui::palette::TEXT_DISABLED, "%s", m_strSceneHint.c_str());
             }
             DrawFilter();
             if (!bLevelView)
@@ -254,7 +254,7 @@ bool CEntriesPanel::Draw(const char* szName, bool* pOpen)
             }
             else
             {
-                ImGui::TextColored(palette::TEXT_DISABLED, "%s", m_strLevelHint.c_str());
+                ImGui::TextColored(ui::palette::TEXT_DISABLED, "%s", m_strLevelHint.c_str());
             }
         }
     }
@@ -430,7 +430,7 @@ void CEntriesPanel::DrawFilter()
             }
         }
         bool bShown = m_typeShown[uIndex];
-        if (ToggleButton(strLabel.c_str(), bShown, palette::TEXT))
+        if (ToggleButton(strLabel.c_str(), bShown, ui::palette::TEXT))
         {
             m_typeShown[uIndex] = bShown;
             m_bFilterDirty = true;
@@ -444,7 +444,7 @@ void CEntriesPanel::DrawFilter()
 void CEntriesPanel::DrawViewSwitch()
 {
     bool bBlocks = m_eView == EView::BLOCKS;
-    if (ToggleButton("Blocks", bBlocks, palette::TEXT))
+    if (ToggleButton("Blocks", bBlocks, ui::palette::TEXT))
     {
         if (m_eView != EView::BLOCKS)
         {
@@ -456,7 +456,7 @@ void CEntriesPanel::DrawViewSwitch()
     ImGui::SetItemTooltip("All blocks of the file as a table");
     ImGui::SameLine();
     bool bLevel = m_eView == EView::LEVEL;
-    if (ToggleButton("Level", bLevel, palette::TEXT))
+    if (ToggleButton("Level", bLevel, ui::palette::TEXT))
     {
         if (m_eView != EView::LEVEL)
         {
@@ -595,7 +595,7 @@ void CEntriesPanel::DrawTree(const toolkit::SLevelTree& tree, bool& bClicked)
                                              : node.strLabel;
             if (bHit)
             {
-                ImGui::PushStyleColor(ImGuiCol_Text, palette::AMBER);
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::AMBER);
             }
             const bool bOpen = ImGui::TreeNodeEx("node", flags, "%s", strLabel.c_str());
             if (bHit)
@@ -621,20 +621,20 @@ void CEntriesPanel::DrawTree(const toolkit::SLevelTree& tree, bool& bClicked)
             if (node.uUses > 1)
             {
                 ImGui::SameLine();
-                LinkIcon(palette::BRASS);
+                LinkIcon(ui::palette::BRASS);
                 ImGui::SetItemTooltip("Shown by %zu placements", node.uUses);
             }
             if (!node.strError.empty())
             {
                 ImGui::SameLine();
-                ImGui::TextColored(palette::RUST_LIGHT, "(cannot read)");
+                ImGui::TextColored(ui::palette::RUST_LIGHT, "(cannot read)");
                 ImGui::SetItemTooltip("%s", node.strError.c_str());
             }
             ImGui::PopID();
 
             ImGui::TableNextColumn();
             const std::string_view strKind = toolkit::LevelNodeKindName(node.kind);
-            ImGui::TextColored(palette::TEXT_MUTED, "%.*s", static_cast<int>(strKind.size()), strKind.data());
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "%.*s", static_cast<int>(strKind.size()), strKind.data());
             ImGui::TableNextColumn();
             if (node.uBlockId != 0)
             {

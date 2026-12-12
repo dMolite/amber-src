@@ -41,6 +41,7 @@ enum class EAction
     TOGGLE_RELIEF,
     INSPECT,
     TOGGLE_WALK,
+    TOGGLE_OVERLAY,
     COUNT,
 };
 

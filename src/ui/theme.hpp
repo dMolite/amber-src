@@ -2,8 +2,9 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    theme.hpp
- * Purpose: Colors, shapes and font of the explorer: dark wood with brass and
- *          amber, after the "Schaukasten" mockup.
+ * Purpose: Colors, shapes and fonts of Dear ImGui in the explorer and the
+ *          debug overlay of the engine: dark wood with brass and amber, after
+ *          the "Schaukasten" mockup.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -12,7 +13,7 @@
 
 #include <imgui.h>
 
-namespace amber::explorer
+namespace amber::ui
 {
 
 // The palette of the mockup, also for panels that color single entries (the
@@ -71,4 +72,4 @@ SFont LoadInterfaceFont();
 // after LoadInterfaceFont, so that it does not become the default.
 SFont LoadMonospaceFont();
 
-} // namespace amber::explorer
+} // namespace amber::ui

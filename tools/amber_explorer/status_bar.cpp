@@ -9,8 +9,8 @@
 
 #include "status_bar.hpp"
 
-#include "theme.hpp"
 #include "toolkit/files.hpp"
+#include "ui/theme.hpp"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -37,7 +37,7 @@ void DrawStatusBar(const SStatus& status)
         const float flMargin = ImGui::GetCursorScreenPos().x - flLeft;
         if (status.strPath.empty() && status.strAudioPath.empty())
         {
-            ImGui::TextColored(palette::TEXT_DISABLED, "No file open");
+            ImGui::TextColored(ui::palette::TEXT_DISABLED, "No file open");
         }
         bool bFirst = true;
         for (const auto& [pPath, uCount, szUnit] : {std::tuple{&status.strPath, status.uEntries, "entries"},
@@ -50,15 +50,15 @@ void DrawStatusBar(const SStatus& status)
             if (!bFirst)
             {
                 ImGui::SameLine();
-                ImGui::TextColored(palette::TEXT_DISABLED, "|");
+                ImGui::TextColored(ui::palette::TEXT_DISABLED, "|");
                 ImGui::SameLine();
             }
             bFirst = false;
             const std::string strName = toolkit::PathToUtf8(toolkit::PathFromUtf8(*pPath).filename());
-            ImGui::TextColored(palette::AMBER, "%s", strName.c_str());
+            ImGui::TextColored(ui::palette::AMBER, "%s", strName.c_str());
             ImGui::SetItemTooltip("%s", pPath->c_str());
             ImGui::SameLine();
-            ImGui::TextColored(palette::TEXT_MUTED, "%zu %s", uCount, szUnit);
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu %s", uCount, szUnit);
         }
 
         const std::string strVersion = std::format("Amber Explorer {}", AMBER_VERSION);
@@ -67,7 +67,7 @@ void DrawStatusBar(const SStatus& status)
         ImGui::SameLine();
         const ImVec2 cursor = ImGui::GetCursorScreenPos();
         ImGui::SetCursorScreenPos(ImVec2(std::max(flRight, cursor.x), cursor.y));
-        ImGui::TextColored(palette::TEXT_DISABLED, "%s", strVersion.c_str());
+        ImGui::TextColored(ui::palette::TEXT_DISABLED, "%s", strVersion.c_str());
         ImGui::EndMenuBar();
     }
     ImGui::End();

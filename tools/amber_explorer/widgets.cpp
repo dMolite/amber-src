@@ -9,15 +9,15 @@
 
 #include "widgets.hpp"
 
-#include "theme.hpp"
+#include "ui/theme.hpp"
 
 namespace amber::explorer
 {
 
 bool ToggleButton(const char* szLabel, bool& bOn, const ImVec4& color)
 {
-    ImGui::PushStyleColor(ImGuiCol_Text, bOn ? color : palette::TEXT_DISABLED);
-    ImGui::PushStyleColor(ImGuiCol_Button, bOn ? palette::WOOD_RAISED : ImVec4(0.0F, 0.0F, 0.0F, 0.0F));
+    ImGui::PushStyleColor(ImGuiCol_Text, bOn ? color : ui::palette::TEXT_DISABLED);
+    ImGui::PushStyleColor(ImGuiCol_Button, bOn ? ui::palette::WOOD_RAISED : ImVec4(0.0F, 0.0F, 0.0F, 0.0F));
     const bool bClicked = ImGui::SmallButton(szLabel);
     ImGui::PopStyleColor(2);
     if (bClicked)

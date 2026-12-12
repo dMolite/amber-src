@@ -11,7 +11,7 @@
 
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
-#include "theme.hpp"
+#include "ui/theme.hpp"
 
 #include <imgui.h>
 
@@ -66,7 +66,7 @@ void DrawCell(const toolkit::STextureRow& row, ETextureColumn eColumn)
         case ETextureColumn::NAME:
             if (row.strName.empty())
             {
-                ImGui::TextColored(palette::TEXT_DISABLED, "(no name)");
+                ImGui::TextColored(ui::palette::TEXT_DISABLED, "(no name)");
             }
             else
             {
@@ -113,7 +113,7 @@ STexturesRequest CTexturesPanel::Draw(const char* szName, bool* pOpen)
     {
         if (m_pTextures == nullptr && m_hint.eKind == STexturesHint::EKind::NONE)
         {
-            ImGui::TextColored(palette::TEXT_MUTED, "No file open");
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "No file open");
         }
         else if (m_pTextures == nullptr)
         {
@@ -127,12 +127,12 @@ STexturesRequest CTexturesPanel::Draw(const char* szName, bool* pOpen)
             }
             if (m_visible.size() == m_rows.size())
             {
-                ImGui::TextColored(palette::TEXT_MUTED, "%zu textures, %zu named", m_rows.size(),
+                ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu textures, %zu named", m_rows.size(),
                                    m_pTextures->list.uNamed);
             }
             else
             {
-                ImGui::TextColored(palette::TEXT_MUTED, "%zu of %zu textures", m_visible.size(), m_rows.size());
+                ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu of %zu textures", m_visible.size(), m_rows.size());
             }
             DrawHint(request);
             ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
@@ -186,14 +186,14 @@ void CTexturesPanel::DrawHint(STexturesRequest& request) const
             break;
     }
     const bool bProblem = m_hint.eKind == STexturesHint::EKind::NOT_MATCHED;
-    ImGui::PushStyleColor(ImGuiCol_Border, bProblem ? palette::RUST_LIGHT : palette::BRASS_GOLD);
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, palette::WOOD_LIGHT);
+    ImGui::PushStyleColor(ImGuiCol_Border, bProblem ? ui::palette::RUST_LIGHT : ui::palette::BRASS_GOLD);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ui::palette::WOOD_LIGHT);
     if (ImGui::BeginChild("hint", ImVec2(0.0F, 0.0F), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
     {
-        ImGui::PushStyleColor(ImGuiCol_Text, palette::TEXT_BRIGHT);
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::TEXT_BRIGHT);
         ImGui::TextWrapped("%s", szText);
         ImGui::PopStyleColor();
-        ImGui::PushStyleColor(ImGuiCol_Text, palette::TEXT_MUTED);
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::TEXT_MUTED);
         ImGui::TextWrapped("%s", szDetail);
         ImGui::PopStyleColor();
         bool bFirst = true;

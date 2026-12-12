@@ -14,6 +14,7 @@
 #include "input/input.hpp"
 #include "platform/window.hpp"
 #include "render/framebuffer.hpp"
+#include "ui/imgui_layer.hpp"
 
 #include <memory>
 #include <string>
@@ -54,7 +55,15 @@ private:
     void ProcessEvents();
     void Update();
     void Render(double dAlpha);
+    // Draws the model or level viewer into the window.
+    void RenderViewers(int iWidth, int iHeight, double dAlpha);
     void LogStatistics(double dFrameSeconds);
+    // False for an event the open overlay takes for itself, so that typing or
+    // clicking in its windows does not move the camera.
+    bool IsForGame(const SDL_Event& event) const;
+    // Opens or closes the debug overlay; while it is open the mouse is free.
+    void SetOverlay(bool bOpen);
+    void DrawOverlay() const;
 
     const CConfig& m_config;
     CWindow m_window;
@@ -67,6 +76,11 @@ private:
     // The viewers draw into this picture, which is then copied into the window.
     CFramebuffer m_framebuffer;
     bool m_bRunning = false;
+    // The debug overlay of Dear ImGui, switched with F1.
+    ui::CImGuiLayer m_imgui;
+    bool m_bOverlay = false;
+    // While the overlay is open, dragging in the scene turns the camera.
+    bool m_bDragging = false;
 
     double m_dStatisticsSeconds = 0.0;
     int m_iFrameCount = 0;

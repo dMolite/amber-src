@@ -11,8 +11,8 @@
 
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
-#include "theme.hpp"
 #include "toolkit/placement_details.hpp"
+#include "ui/theme.hpp"
 
 #include <imgui.h>
 
@@ -60,10 +60,10 @@ bool DrawLabel(const toolkit::SEntryField& field, bool bList)
 {
     if (!bList)
     {
-        ImGui::TextColored(palette::TEXT_MUTED, "%s", field.strLabel.c_str());
+        ImGui::TextColored(ui::palette::TEXT_MUTED, "%s", field.strLabel.c_str());
         return false;
     }
-    ImGui::PushStyleColor(ImGuiCol_Text, palette::TEXT_MUTED);
+    ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::TEXT_MUTED);
     const bool bOpen = ImGui::TreeNodeEx(field.strLabel.c_str(), ImGuiTreeNodeFlags_NoTreePushOnOpen);
     ImGui::PopStyleColor();
     return bOpen;
@@ -75,14 +75,14 @@ void DrawValue(const toolkit::SEntryField& field, SPropertiesLink& link, std::op
 {
     if (field.subtitleLine && field.subtitleLine == activeLine)
     {
-        ImGui::PushStyleColor(ImGuiCol_Text, palette::AMBER);
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::AMBER);
         ImGui::TextWrapped("%s", field.strValue.c_str());
         ImGui::PopStyleColor();
         return;
     }
     if (field.target || field.texture)
     {
-        ImGui::PushStyleColor(ImGuiCol_TextLink, palette::AMBER);
+        ImGui::PushStyleColor(ImGuiCol_TextLink, ui::palette::AMBER);
         if (ImGui::TextLink(field.strValue.c_str()))
         {
             link = {field.target, field.texture};
@@ -212,7 +212,7 @@ std::optional<std::uint32_t> DrawList(const toolkit::SEntryTable& table, std::si
                     {
                         ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, ImGui::GetColorU32(ImGuiCol_Header));
                     }
-                    ImGui::PushStyleColor(ImGuiCol_TextLink, palette::AMBER);
+                    ImGui::PushStyleColor(ImGuiCol_TextLink, ui::palette::AMBER);
                     if (ImGui::TextLink(strCell.c_str()))
                     {
                         clicked = table.vecTargets[uRow];
@@ -303,11 +303,11 @@ SPropertiesLink CPropertiesPanel::Draw(const char* szName, bool* pOpen, const SP
                                 m_pStructure != nullptr && subject.uIndex < m_pStructure->vecPlacements.size();
         if ((m_pContainer == nullptr || !m_references) && m_pAudio == nullptr)
         {
-            ImGui::TextColored(palette::TEXT_MUTED, "No file open");
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "No file open");
         }
         else if (!bEntry && !bTexture && !bSound && !bPlacement)
         {
-            ImGui::TextColored(palette::TEXT_MUTED, "Nothing selected");
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "Nothing selected");
         }
         else
         {
@@ -442,7 +442,7 @@ SPropertiesLink CPropertiesPanel::DrawDetails(std::optional<std::size_t> activeL
     if (!m_details.strError.empty())
     {
         ImGui::SeparatorText("Content");
-        ImGui::PushStyleColor(ImGuiCol_Text, palette::RUST_LIGHT);
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::RUST_LIGHT);
         ImGui::TextWrapped("Not readable: %s", m_details.strError.c_str());
         ImGui::PopStyleColor();
     }

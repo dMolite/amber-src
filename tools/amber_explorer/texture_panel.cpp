@@ -11,7 +11,7 @@
 
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
-#include "theme.hpp"
+#include "ui/theme.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -46,8 +46,8 @@ ImTextureRef TextureRef(const CTexture& texture)
 // Two shades of wood behind the picture, so that transparency shows.
 void DrawChecker(ImDrawList& drawList, const ImVec2& min, const ImVec2& max)
 {
-    const ImU32 uDark = ImGui::GetColorU32(palette::WOOD_LIGHT);
-    const ImU32 uLight = ImGui::GetColorU32(palette::WOOD_RAISED);
+    const ImU32 uDark = ImGui::GetColorU32(ui::palette::WOOD_LIGHT);
+    const ImU32 uLight = ImGui::GetColorU32(ui::palette::WOOD_RAISED);
     drawList.AddRectFilled(min, max, uDark);
     // Only the squares in sight; a large zoom would make very many.
     const ImVec2 clipMin = drawList.GetClipRectMin();
@@ -146,11 +146,11 @@ void CTexturePanel::Draw(const char* szName, bool* pOpen)
     {
         if (m_pTextures == nullptr)
         {
-            ImGui::TextColored(palette::TEXT_MUTED, "No texture files open");
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "No texture files open");
         }
         else if (!m_shown)
         {
-            ImGui::TextColored(palette::TEXT_MUTED,
+            ImGui::TextColored(ui::palette::TEXT_MUTED,
                                "Select a texture in the Textures panel or follow a texture link in the Properties");
         }
         else
@@ -172,15 +172,15 @@ void CTexturePanel::DrawHeader()
     const toolkit::SLevelTexture& texture = m_pTextures->list.vecTextures[*m_shown];
     if (texture.strName.empty())
     {
-        ImGui::TextColored(palette::TEXT_DISABLED, "(no name) %08X", texture.pRecord->uTextureId);
+        ImGui::TextColored(ui::palette::TEXT_DISABLED, "(no name) %08X", texture.pRecord->uTextureId);
     }
     else
     {
-        ImGui::TextColored(palette::AMBER, "%s", texture.strName.c_str());
+        ImGui::TextColored(ui::palette::AMBER, "%s", texture.strName.c_str());
     }
     if (!m_image)
     {
-        ImGui::PushStyleColor(ImGuiCol_Text, palette::RUST_LIGHT);
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::RUST_LIGHT);
         ImGui::TextWrapped("Cannot decode: %s", m_strError.c_str());
         ImGui::PopStyleColor();
     }
@@ -209,7 +209,7 @@ void CTexturePanel::DrawToolbar(const formats::SImage& image)
     }
 
     ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
-    if (ToggleButton("Fit", m_bFit, palette::TEXT))
+    if (ToggleButton("Fit", m_bFit, ui::palette::TEXT))
     {
         LogDebug("Texture zoom: {}", m_bFit ? "fit" : "free");
     }
@@ -223,7 +223,7 @@ void CTexturePanel::DrawToolbar(const formats::SImage& image)
     }
     ImGui::SetItemTooltip("One pixel of the screen per texel");
     ImGui::SameLine();
-    ImGui::TextColored(palette::TEXT_MUTED, "%.0f %%", static_cast<double>(m_flZoom * 100.0F));
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "%.0f %%", static_cast<double>(m_flZoom * 100.0F));
 }
 
 void CTexturePanel::DrawCanvas(const formats::SImage& image)
@@ -293,18 +293,18 @@ void CTexturePanel::DrawTexelInfo(const formats::SImage& image) const
         // The row in the file, which starts at the bottom.
         const std::size_t uTexel = ((std::size_t{image.uHeight - 1 - uY} * image.uWidth) + uX) * BYTES_PER_TEXEL;
         const std::uint8_t* pColor = &image.vecRgba[uTexel];
-        ImGui::TextColored(palette::TEXT_MUTED, "Texel %u, %u   color %u %u %u   alpha %u", uX, uY, pColor[0],
+        ImGui::TextColored(ui::palette::TEXT_MUTED, "Texel %u, %u   color %u %u %u   alpha %u", uX, uY, pColor[0],
                            pColor[1], pColor[2], pColor[3]);
         if (!image.vecNormals.empty())
         {
             const std::uint8_t* pNormal = &image.vecNormals[uTexel];
             ImGui::SameLine();
-            ImGui::TextColored(palette::TEXT_MUTED, "  normal %u %u %u", pNormal[0], pNormal[1], pNormal[2]);
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "  normal %u %u %u", pNormal[0], pNormal[1], pNormal[2]);
         }
     }
     else
     {
-        ImGui::TextColored(palette::TEXT_DISABLED, "Mouse wheel zooms");
+        ImGui::TextColored(ui::palette::TEXT_DISABLED, "Mouse wheel zooms");
     }
 }
 

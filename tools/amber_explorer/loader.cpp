@@ -10,7 +10,7 @@
 #include "loader.hpp"
 
 #include "core/log.hpp"
-#include "theme.hpp"
+#include "ui/theme.hpp"
 
 #include <imgui.h>
 
@@ -148,7 +148,7 @@ void CLoader::DrawDialog()
         return;
     }
     const formats::SProgressState state = m_progress.GetState();
-    ImGui::TextColored(palette::AMBER, "Loading %s", m_strTitle.c_str());
+    ImGui::TextColored(ui::palette::AMBER, "Loading %s", m_strTitle.c_str());
     ImGui::Spacing();
     if (state.uStep != 0)
     {
@@ -160,11 +160,11 @@ void CLoader::DrawDialog()
     }
     // The part may still be empty; the line keeps its place all the same.
     const std::string strAmount = DescribeAmount(state);
-    ImGui::TextColored(palette::TEXT_MUTED, "%s%s%s", state.strPart.c_str(), strAmount.empty() ? "" : "  ",
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "%s%s%s", state.strPart.c_str(), strAmount.empty() ? "" : "  ",
                        strAmount.c_str());
     const std::string strPercent = std::format("{:.0f} %", state.flFraction * 100.0F);
     ImGui::ProgressBar(state.flFraction, ImVec2(-1.0F, 0.0F), strPercent.c_str());
-    ImGui::TextColored(palette::TEXT_DISABLED, "%.1f s", m_time.GetMilliseconds() / 1000.0);
+    ImGui::TextColored(ui::palette::TEXT_DISABLED, "%.1f s", m_time.GetMilliseconds() / 1000.0);
 
     const bool bCanceling = m_progress.IsCanceled();
     ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::GetFontSize() * 5.0F);

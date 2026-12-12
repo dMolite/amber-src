@@ -11,8 +11,8 @@
 
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
-#include "theme.hpp"
 #include "toolkit/files.hpp"
+#include "ui/theme.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -193,15 +193,15 @@ std::optional<std::size_t> CLevelPanel::Draw(const char* szName, bool* pOpen, CL
     {
         if (m_pContainer == nullptr)
         {
-            ImGui::TextColored(palette::TEXT_MUTED, "%s", m_strHint.empty() ? "No file open" : m_strHint.c_str());
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "%s", m_strHint.empty() ? "No file open" : m_strHint.c_str());
         }
         else if (m_bFailed)
         {
-            ImGui::TextColored(palette::RUST_LIGHT, "The level cannot be shown, see the Log panel");
+            ImGui::TextColored(ui::palette::RUST_LIGHT, "The level cannot be shown, see the Log panel");
         }
         else if (m_bCanceled)
         {
-            ImGui::TextColored(palette::TEXT_MUTED, "Loading the level view was canceled");
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "Loading the level view was canceled");
             if (ImGui::Button("Load Again"))
             {
                 m_bCanceled = false;
@@ -209,7 +209,7 @@ std::optional<std::size_t> CLevelPanel::Draw(const char* szName, bool* pOpen, CL
         }
         else if (!m_upScene)
         {
-            ImGui::TextColored(palette::TEXT_MUTED, "Loading the level ...");
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "Loading the level ...");
             if (!m_bLoading && !loader.IsBusy())
             {
                 StartLoading(loader);
@@ -229,22 +229,22 @@ std::optional<std::size_t> CLevelPanel::Draw(const char* szName, bool* pOpen, CL
 // The name of the level and how much of it is shown.
 void CLevelPanel::DrawHeader() const
 {
-    ImGui::TextColored(palette::AMBER, "%s", m_strName.c_str());
+    ImGui::TextColored(ui::palette::AMBER, "%s", m_strName.c_str());
     ImGui::SameLine();
     const SLevel& level = m_upScene->GetLevel();
-    ImGui::TextColored(palette::TEXT_MUTED, "  %zu of %zu placements shown, %zu models",
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "  %zu of %zu placements shown, %zu models",
                        m_upScene->GetShownPlacements(), level.vecPlacements.size(), level.vecModels.size());
     if (m_pTextures == nullptr || !m_pTextures->finder)
     {
         ImGui::SameLine();
-        ImGui::TextColored(palette::TEXT_DISABLED, "  no textures");
+        ImGui::TextColored(ui::palette::TEXT_DISABLED, "  no textures");
     }
     if (const auto selected = m_upScene->GetSelected())
     {
         ImGui::SameLine();
-        ImGui::TextColored(palette::TEXT_MUTED, "  Selected:");
+        ImGui::TextColored(ui::palette::TEXT_MUTED, "  Selected:");
         ImGui::SameLine();
-        ImGui::TextColored(palette::AMBER, "%s", NamePlacement(*selected).c_str());
+        ImGui::TextColored(ui::palette::AMBER, "%s", NamePlacement(*selected).c_str());
     }
 }
 
@@ -269,7 +269,7 @@ void CLevelPanel::DrawToolbar()
 
     ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
     bool bShowHidden = settings.bShowHidden;
-    if (ToggleButton("Hidden Objects", bShowHidden, palette::TEXT))
+    if (ToggleButton("Hidden Objects", bShowHidden, ui::palette::TEXT))
     {
         ToggleHidden();
     }
@@ -277,7 +277,7 @@ void CLevelPanel::DrawToolbar()
 
     ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
     ImGui::BeginDisabled(!m_upScene->HasTerrain());
-    ImGui::TextColored(palette::TEXT_MUTED, "Terrain");
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "Terrain");
     ImGui::SameLine();
     int iTerrain = static_cast<int>(m_upScene->GetTerrainView());
     ImGui::RadioButton("Off", &iTerrain, static_cast<int>(ETerrainView::OFF));
@@ -298,13 +298,13 @@ void CLevelPanel::DrawToolbar()
     }
 
     ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
-    if (ToggleButton("Atmosphere", settings.bAtmosphere, palette::TEXT))
+    if (ToggleButton("Atmosphere", settings.bAtmosphere, ui::palette::TEXT))
     {
         m_upScene->SetAtmosphere(settings.bAtmosphere);
     }
     ImGui::SetItemTooltip("Fog and sky as the level sets them");
     ImGui::SameLine();
-    if (ToggleButton("Relief", settings.bRelief, palette::TEXT))
+    if (ToggleButton("Relief", settings.bRelief, ui::palette::TEXT))
     {
         m_upScene->SetRelief(settings.bRelief);
     }
@@ -393,8 +393,8 @@ std::optional<std::size_t> CLevelPanel::DrawView()
                                              ImVec2(min.x + size.x, min.y + size.y), ImVec2(0.0F, 1.0F),
                                              ImVec2(1.0F, 0.0F));
     }
-    ImGui::TextColored(palette::TEXT_DISABLED, "Click to select, drag to turn, W A S D fly, Q E down and up, Shift "
-                                               "faster, mouse wheel forward, H hidden objects");
+    ImGui::TextColored(ui::palette::TEXT_DISABLED, "Click to select, drag to turn, W A S D fly, Q E down and up, Shift "
+                                                   "faster, mouse wheel forward, H hidden objects");
     return clicked;
 }
 

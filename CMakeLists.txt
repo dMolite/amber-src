@@ -168,6 +168,8 @@ add_library(amber_engine STATIC
   src/render/mesh_data.cpp
   src/render/scene_renderer.cpp
   src/render/texture.cpp
+  src/ui/imgui_layer.cpp
+  src/ui/theme.cpp
   src/viewer/level.cpp
   src/viewer/level_scene.cpp
   src/viewer/model_viewer.cpp
@@ -181,6 +183,7 @@ target_link_libraries(amber_engine
   PUBLIC
     amber_toolkit
     SDL3::SDL3
+    imgui
   PRIVATE
     Jolt
     tomlplusplus::tomlplusplus
@@ -256,7 +259,6 @@ if(AMBER_BUILD_TOOLS)
     tools/amber_explorer/status_bar.cpp
     tools/amber_explorer/texture_panel.cpp
     tools/amber_explorer/textures_panel.cpp
-    tools/amber_explorer/theme.cpp
     tools/amber_explorer/widgets.cpp)
   target_link_libraries(amber_explorer PRIVATE amber_engine imgui)
   target_compile_definitions(amber_explorer PRIVATE

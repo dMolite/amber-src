@@ -11,8 +11,8 @@
 
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
-#include "theme.hpp"
 #include "toolkit/level.hpp"
+#include "ui/theme.hpp"
 #include "viewer/level.hpp"
 #include "widgets.hpp"
 
@@ -126,11 +126,11 @@ void CModelPanel::Draw(const char* szName, bool* pOpen)
     {
         if (m_pContainer == nullptr)
         {
-            ImGui::TextColored(palette::TEXT_MUTED, "No file open");
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "No file open");
         }
         else if (!m_uObjectId)
         {
-            ImGui::TextColored(palette::TEXT_MUTED, "Select an object, or its geometry, mapping or material");
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "Select an object, or its geometry, mapping or material");
         }
         else
         {
@@ -148,25 +148,25 @@ void CModelPanel::Draw(const char* szName, bool* pOpen)
 // The name of the object and what its model is made of.
 void CModelPanel::DrawHeader() const
 {
-    ImGui::TextColored(palette::AMBER, "%s", m_strName.c_str());
+    ImGui::TextColored(ui::palette::AMBER, "%s", m_strName.c_str());
     if (!m_strError.empty())
     {
-        ImGui::PushStyleColor(ImGuiCol_Text, palette::RUST_LIGHT);
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::RUST_LIGHT);
         ImGui::TextWrapped("%s", m_strError.c_str());
         ImGui::PopStyleColor();
         return;
     }
     ImGui::SameLine();
-    ImGui::TextColored(palette::TEXT_MUTED, "  %zu triangles, %zu textures", m_uTriangles, m_uTextures);
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "  %zu triangles, %zu textures", m_uTriangles, m_uTextures);
     if (!m_bHasMapping)
     {
         ImGui::SameLine();
-        ImGui::TextColored(palette::TEXT_DISABLED, "  no material");
+        ImGui::TextColored(ui::palette::TEXT_DISABLED, "  no material");
     }
     else if (m_uMissingTextures != 0)
     {
         ImGui::SameLine();
-        ImGui::TextColored(palette::RUST_LIGHT, "  %zu not shown", m_uMissingTextures);
+        ImGui::TextColored(ui::palette::RUST_LIGHT, "  %zu not shown", m_uMissingTextures);
     }
 }
 
@@ -188,12 +188,12 @@ void CModelPanel::DrawToolbar()
     }
 
     ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
-    if (ToggleButton("Wireframe", m_bWireframe, palette::TEXT))
+    if (ToggleButton("Wireframe", m_bWireframe, ui::palette::TEXT))
     {
         LogDebug("Model wireframe: {}", m_bWireframe ? "on" : "off");
     }
     ImGui::SameLine();
-    if (ToggleButton("Relief", m_bRelief, palette::TEXT))
+    if (ToggleButton("Relief", m_bRelief, ui::palette::TEXT))
     {
         LogDebug("Model relief: {}", m_bRelief ? "on" : "off");
     }
@@ -226,7 +226,7 @@ void CModelPanel::DrawView()
                                              ImVec2(min.x + size.x, min.y + size.y), ImVec2(0.0F, 1.0F),
                                              ImVec2(1.0F, 0.0F));
     }
-    ImGui::TextColored(palette::TEXT_DISABLED, "Drag to turn, mouse wheel zooms");
+    ImGui::TextColored(ui::palette::TEXT_DISABLED, "Drag to turn, mouse wheel zooms");
 }
 
 void CModelPanel::MoveCamera()
@@ -244,7 +244,7 @@ void CModelPanel::MoveCamera()
 
 void CModelPanel::RenderModel() const
 {
-    const ImVec4& background = palette::WOOD_DEEP;
+    const ImVec4& background = ui::palette::WOOD_DEEP;
     gl::ClearColor(background.x, background.y, background.z, 1.0F);
     gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
