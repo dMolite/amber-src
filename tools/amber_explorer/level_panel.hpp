@@ -84,6 +84,8 @@ private:
 
     // Nothing until the level is loaded.
     std::unique_ptr<CLevelScene> m_upScene;
+    // The renderer of the scene before, for the next one.
+    std::unique_ptr<CSceneRenderer> m_upRenderer;
     // While a loading task of the panel runs.
     bool m_bLoading = false;
     // Set when loading failed or was canceled, so that it is not tried again

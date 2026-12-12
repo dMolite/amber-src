@@ -87,7 +87,9 @@ class CLevelScene
 public:
     static constexpr float VERTICAL_FOV = 1.0F;
 
-    CLevelScene() = default;
+    // Draws with upRenderer, if given, instead of a renderer of its own; its
+    // meshes and textures are removed, its shaders are kept.
+    explicit CLevelScene(std::unique_ptr<CSceneRenderer> upRenderer = nullptr);
     // Stops the thread that decodes the textures during the upload.
     ~CLevelScene();
 
@@ -134,6 +136,11 @@ public:
     // Prepare, BeginUpload and UploadNext at once. Returns false and logs the
     // reason.
     bool Load(const std::string& strPath);
+
+    // Hands the renderer on to the scene of the next level without its meshes
+    // and textures, so that its shaders need not be built again. Afterwards the
+    // scene can only be destroyed.
+    std::unique_ptr<CSceneRenderer> TakeRenderer();
 
     // Draws into the viewport 0, 0, iWidth, iHeight of the bound target.
     // flTime counts seconds and moves the clouds.
@@ -286,7 +293,8 @@ private:
     // Draws the background for a camera at eye and returns the matching fog.
     SFog DrawBackground(const SFlyCamera& camera, float flAspect, float flTime) const;
 
-    CSceneRenderer m_renderer;
+    // Never null until TakeRenderer.
+    std::unique_ptr<CSceneRenderer> m_upRenderer;
     // Loaded by the scene itself, nothing if the level has no texture files.
     std::unique_ptr<toolkit::SLevelTextures> m_upTextures;
     // The textures used: m_upTextures or those handed over; may be nullptr.

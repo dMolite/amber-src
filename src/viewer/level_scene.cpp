@@ -286,7 +286,8 @@ bool CLevelScene::BeginUpload(SLevelSceneData data)
         LogError("'{}' has no placements", data.strPath);
         return false;
     }
-    if (!m_renderer.Create())
+    // A renderer from the scene before keeps its shaders.
+    if (!m_upRenderer->IsCreated() && !m_upRenderer->Create())
     {
         return false;
     }
@@ -299,7 +300,7 @@ bool CLevelScene::BeginUpload(SLevelSceneData data)
     }
     m_level = std::move(data.level);
     m_pending = std::move(data);
-    m_uploader.emplace(m_renderer, m_pTextures);
+    m_uploader.emplace(*m_upRenderer, m_pTextures);
     m_vecRendererModels.clear();
     m_vecRendererModels.reserve(m_level.vecModels.size());
 
@@ -354,9 +355,36 @@ bool CLevelScene::BeginUpload(SLevelSceneData data)
     return true;
 }
 
+CLevelScene::CLevelScene(std::unique_ptr<CSceneRenderer> upRenderer) : m_upRenderer(std::move(upRenderer))
+{
+    if (m_upRenderer)
+    {
+        m_upRenderer->Clear();
+    }
+    else
+    {
+        m_upRenderer = std::make_unique<CSceneRenderer>();
+    }
+}
+
 CLevelScene::~CLevelScene()
 {
     StopDecoding();
+}
+
+std::unique_ptr<CSceneRenderer> CLevelScene::TakeRenderer()
+{
+    StopDecoding();
+    // The uploader and the selection copies refer to the renderer.
+    m_uploader.reset();
+    m_selectionModels.clear();
+    m_laidSelectionModels.clear();
+    m_shownSelection.reset();
+    if (m_upRenderer)
+    {
+        m_upRenderer->Clear();
+    }
+    return std::move(m_upRenderer);
 }
 
 void CLevelScene::StopDecoding()
@@ -448,7 +476,7 @@ void CLevelScene::FinishUpload()
     }
     if (m_pending && m_pending->sky)
     {
-        m_uSkyTexture = m_renderer.AddTexture(*m_pending->sky);
+        m_uSkyTexture = m_upRenderer->AddTexture(*m_pending->sky);
     }
     UploadTerrain();
     UpdateInstances();
@@ -494,10 +522,10 @@ void CLevelScene::Render(const SFlyCamera& camera, int iWidth, int iHeight, floa
     // A fixed sun.
     const SVector3 light = Normalize({0.4F, 0.3F, 0.85F});
     const SMatrix4 viewProjection = Multiply(projection, view);
-    m_renderer.Draw(viewProjection, light, m_eStyle, false, fog, m_bRelief);
+    m_upRenderer->Draw(viewProjection, light, m_eStyle, false, fog, m_bRelief);
     if (m_eTerrainView == ETerrainView::GRID)
     {
-        m_renderer.DrawLines(viewProjection, TERRAIN_GRID_COLOR);
+        m_upRenderer->DrawLines(viewProjection, TERRAIN_GRID_COLOR);
     }
 }
 
@@ -619,7 +647,7 @@ void CLevelScene::UpdateSelection()
 {
     if (m_shownSelection)
     {
-        m_renderer.SetInstances(*m_shownSelection, {});
+        m_upRenderer->SetInstances(*m_shownSelection, {});
         m_shownSelection.reset();
     }
     if (!m_selected)
@@ -636,7 +664,7 @@ void CLevelScene::UpdateSelection()
     const auto Add = [this](const SMesh& copy)
     {
         const std::vector<SSurface> vecSurfaces(copy.vecParts.size(), {SELECTION_COLOR, NO_TEXTURE, SELECTION_OPACITY});
-        return m_renderer.AddModel(copy, vecSurfaces, true);
+        return m_upRenderer->AddModel(copy, vecSurfaces, true);
     };
     const bool bLaid =
         m_eTerrainView != ETerrainView::OFF && uPlacement < m_vecDraped.size() && m_vecDraped[uPlacement] && m_ground;
@@ -652,7 +680,7 @@ void CLevelScene::UpdateSelection()
             it = m_laidSelectionModels.emplace(uPlacement, Add(DrapeMesh(mesh, vecInstance, *m_ground))).first;
         }
         m_shownSelection = it->second;
-        m_renderer.SetInstances(it->second, {IDENTITY});
+        m_upRenderer->SetInstances(it->second, {IDENTITY});
         return;
     }
     auto it = m_selectionModels.find(placement.uModel);
@@ -661,8 +689,8 @@ void CLevelScene::UpdateSelection()
         it = m_selectionModels.emplace(placement.uModel, Add(mesh)).first;
     }
     m_shownSelection = it->second;
-    m_renderer.SetInstances(it->second, {PlacementMatrix(placement.position, placement.rotation, placement.flScale,
-                                                         ROTATION_CONVENTIONS[m_uConvention])});
+    m_upRenderer->SetInstances(it->second, {PlacementMatrix(placement.position, placement.rotation, placement.flScale,
+                                                            ROTATION_CONVENTIONS[m_uConvention])});
 }
 
 std::string CLevelScene::DescribeGround(const SVector3& point) const
@@ -716,7 +744,7 @@ SFog CLevelScene::DrawBackground(const SFlyCamera& camera, float flAspect, float
         sky.flHazeFull = (1.0F - values.flFogFar) * SKY_HAZE_PER_FOG;
         sky.flHazeEnd = (1.0F - values.flFogNear) * SKY_HAZE_PER_FOG;
     }
-    m_renderer.DrawSky(sky);
+    m_upRenderer->DrawSky(sky);
     return fog;
 }
 
@@ -786,12 +814,12 @@ void CLevelScene::ApplyTerrainView()
         const bool bShown = m_eTerrainView != ETerrainView::OFF;
         for (const std::size_t uModel : m_terrainLook->vecModels)
         {
-            m_renderer.SetInstances(uModel, bShown ? std::vector<SMatrix4>{IDENTITY} : std::vector<SMatrix4>{});
+            m_upRenderer->SetInstances(uModel, bShown ? std::vector<SMatrix4>{IDENTITY} : std::vector<SMatrix4>{});
         }
         if (bShown)
         {
             // The surface stays under the grid, so that its lines are readable.
-            m_renderer.SetLines(m_terrainLook->vecLines);
+            m_upRenderer->SetLines(m_terrainLook->vecLines);
         }
     }
     // The laid objects replace their flat copies.
@@ -837,7 +865,7 @@ void CLevelScene::UploadTerrain()
     if (data.surface)
     {
         STerrainLook look;
-        look.vecModels.push_back(m_renderer.AddModel(data.surface->mesh, {{TERRAIN_COLOR, NO_TEXTURE}}));
+        look.vecModels.push_back(m_upRenderer->AddModel(data.surface->mesh, {{TERRAIN_COLOR, NO_TEXTURE}}));
         if (data.draped && m_uploader)
         {
             look.vecModels.push_back(m_uploader->Add(*data.draped, true));
@@ -850,14 +878,14 @@ void CLevelScene::UploadTerrain()
         m_ground.emplace(m_terrainLook->surface);
         return;
     }
-    m_renderer.SetLines(data.vecFlatGrid);
+    m_upRenderer->SetLines(data.vecFlatGrid);
 }
 
 void CLevelScene::UploadHelperModel(std::size_t uModel)
 {
     const SMesh& mesh = m_level.vecModels[uModel].mesh;
     const std::vector<SSurface> vecSurfaces(mesh.vecParts.size(), {HELPER_COLOR, NO_TEXTURE, HELPER_OPACITY});
-    m_vecHelperModels[uModel] = m_renderer.AddModel(mesh, vecSurfaces);
+    m_vecHelperModels[uModel] = m_upRenderer->AddModel(mesh, vecSurfaces);
 }
 
 void CLevelScene::UpdateInstances()
@@ -884,10 +912,10 @@ void CLevelScene::UpdateInstances()
     }
     for (std::size_t i = 0; i < vecTransforms.size(); ++i)
     {
-        m_renderer.SetInstances(m_vecRendererModels[i], vecTransforms[i]);
+        m_upRenderer->SetInstances(m_vecRendererModels[i], vecTransforms[i]);
         if (m_vecHelperModels[i] != NO_MODEL)
         {
-            m_renderer.SetInstances(m_vecHelperModels[i], vecHelperTransforms[i]);
+            m_upRenderer->SetInstances(m_vecHelperModels[i], vecHelperTransforms[i]);
         }
     }
     UpdateSelection();

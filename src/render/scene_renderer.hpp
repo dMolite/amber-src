@@ -89,8 +89,14 @@ public:
     // Compiles the shaders. Returns false and logs the reason.
     bool Create();
 
-    // Removes all meshes and textures.
+    // Removes all meshes and textures; the shaders stay.
     void Clear();
+
+    // True after Create succeeded.
+    bool IsCreated() const
+    {
+        return m_uProgram != 0;
+    }
 
     // An image with normals is lit with them, see Draw. A blended image lets what
     // lies behind shine through.

@@ -62,6 +62,12 @@ void CLevelPanel::SetLevel(const formats::CContainer* pContainer, const std::str
     m_strName = toolkit::PathToUtf8(toolkit::PathFromUtf8(m_strPath).filename());
     m_pTextures = pTextures;
     m_strHint = strHint;
+    // The next scene draws with the same renderer, without building its
+    // shaders again.
+    if (m_upScene)
+    {
+        m_upRenderer = m_upScene->TakeRenderer();
+    }
     m_upScene.reset();
     m_bFailed = false;
     m_bCanceled = false;
@@ -101,6 +107,7 @@ void CLevelPanel::ApplySettings()
 void CLevelPanel::Reset()
 {
     m_upScene.reset();
+    m_upRenderer.reset();
     m_framebuffer.Reset();
 }
 
@@ -118,7 +125,7 @@ void CLevelPanel::StartLoading(CLoader& loader)
         progress.BeginStep("Preparing the level view");
         *data = CLevelScene::Prepare(*pContainer, strPath, pTextures, &progress);
     };
-    const auto Upload = [data, upScene](formats::CProgress& progress)
+    const auto Upload = [this, data, upScene](formats::CProgress& progress)
     {
         if (!*upScene)
         {
@@ -127,7 +134,7 @@ void CLevelPanel::StartLoading(CLoader& loader)
                 return true;
             }
             progress.BeginStep("Uploading to the graphics card");
-            auto scene = std::make_unique<CLevelScene>();
+            auto scene = std::make_unique<CLevelScene>(std::move(m_upRenderer));
             const bool bStarted = scene->BeginUpload(std::move(**data));
             data->reset();
             if (!bStarted)
