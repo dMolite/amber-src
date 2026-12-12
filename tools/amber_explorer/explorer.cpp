@@ -516,7 +516,12 @@ void CExplorer::DrawPanels()
             LogDebug("Level panel shown");
         }
         DockNextBeside(panel::START);
-        m_levelPanel.Draw(panel::LEVEL, &m_panels.bLevel, m_loader);
+        // A placement clicked in the view is selected in the tree.
+        const auto clicked = m_levelPanel.Draw(panel::LEVEL, &m_panels.bLevel, m_loader);
+        if (clicked && m_entriesPanel.SelectPlacement(*clicked))
+        {
+            SelectEntryForProperties();
+        }
     }
     m_bLevelShown = m_panels.bLevel;
     if (m_panels.bHex)

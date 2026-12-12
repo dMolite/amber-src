@@ -45,8 +45,10 @@ public:
     void SetStructure(const toolkit::SLevelStructure* pStructure);
 
     // Draws the panel as window szName; pOpen is cleared by its close button.
-    // Loads the level with loader the first time the panel is seen.
-    void Draw(const char* szName, bool* pOpen, CLoader& loader);
+    // Loads the level with loader the first time the panel is seen. Returns
+    // the placement clicked in the view, as a position in
+    // toolkit::SLevelStructure::vecPlacements.
+    std::optional<std::size_t> Draw(const char* szName, bool* pOpen, CLoader& loader);
 
     // Frees the OpenGL objects; call before the context goes away.
     void Reset();
@@ -58,12 +60,12 @@ private:
     void DrawHeader() const;
     // Style, helper objects, terrain, atmosphere and relief of the scene.
     void DrawToolbar();
-    void DrawView();
-    // Marks the middle of the view and names what it meets.
-    void DrawCrosshair(const ImVec2& min, const ImVec2& size);
-    // Finds what the middle of the view meets, if the camera moved or the
-    // scene changed since the last time.
-    void UpdateAim();
+    // Returns the placement clicked, as Draw does.
+    std::optional<std::size_t> DrawView();
+    // The placement under the mouse at the click in the view at min of size;
+    // a position in toolkit::SLevelStructure::vecPlacements.
+    std::optional<std::size_t> Pick(const ImVec2& min, const ImVec2& size);
+    void ToggleHidden();
     // The name of the placement at uPlacement of the scene, with its class.
     std::string NamePlacement(std::size_t uPlacement) const;
     // Gives a new scene the settings the toolbar chose for the scene before.
@@ -110,13 +112,6 @@ private:
         bool bRelief = true;
     };
     std::optional<SSettings> m_settings;
-
-    // The text under the crosshair and the camera it was found for; empty
-    // if the middle of the view meets nothing.
-    std::string m_strAim;
-    bool m_bAimValid = false;
-    SVector3 m_aimPosition;
-    SVector3 m_aimDirection;
 };
 
 } // namespace amber::explorer

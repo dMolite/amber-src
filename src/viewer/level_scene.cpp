@@ -61,6 +61,9 @@ constexpr SVector3 TERRAIN_GRID_COLOR = {0.2F, 1.0F, 0.35F};
 // material says. Grey stays for surfaces whose texture is missing.
 constexpr SVector3 HELPER_COLOR = {0.25F, 0.85F, 1.0F};
 constexpr float HELPER_OPACITY = 0.35F;
+// The see-through copy over the selected placement.
+constexpr SVector3 SELECTION_COLOR = {1.0F, 0.66F, 0.15F};
+constexpr float SELECTION_OPACITY = 0.5F;
 constexpr std::size_t NO_MODEL = static_cast<std::size_t>(-1);
 constexpr SVector3 TERRAIN_COLOR = {0.42F, 0.40F, 0.28F};
 // Name part of the flat objects which, by our interpretation, belong onto the
@@ -552,28 +555,123 @@ SSceneHit CLevelScene::Inspect(const SRay& ray) const
     if (ground)
     {
         hit.ground = ray.origin + ray.direction * *ground;
+        const std::vector<std::size_t> vecLaid = FindLaid(*hit.ground);
+        if (!vecLaid.empty())
+        {
+            hit.laid = vecLaid.front();
+        }
     }
     return hit;
+}
+
+std::vector<std::size_t> CLevelScene::FindLaid(const SVector3& point) const
+{
+    // As BuildDrapedModel orders them: smaller ones lie on top, and of equal
+    // ones the later one.
+    std::vector<std::pair<float, std::size_t>> vecFound;
+    const SRay down = {{point.flX, point.flY, 100000.0F}, {0.0F, 0.0F, -1.0F}};
+    for (std::size_t i = 0; i < m_vecDraped.size(); ++i)
+    {
+        if (!m_vecDraped[i])
+        {
+            continue;
+        }
+        const SLevelPlacement& placement = m_level.vecPlacements[i];
+        const SMesh& mesh = m_level.vecModels[placement.uModel].mesh;
+        const SMatrix4 transform =
+            PlacementMatrix(placement.position, placement.rotation, placement.flScale, ROTATION_CONVENTIONS.front());
+        if (!HitMesh(mesh, transform, down))
+        {
+            continue;
+        }
+        float flLowX = std::numeric_limits<float>::max();
+        float flLowY = flLowX;
+        float flHighX = std::numeric_limits<float>::lowest();
+        float flHighY = flHighX;
+        for (const SMeshVertex& vertex : mesh.vecVertices)
+        {
+            const SVector3 corner = TransformPoint(transform, vertex.position);
+            flLowX = std::min(flLowX, corner.flX);
+            flLowY = std::min(flLowY, corner.flY);
+            flHighX = std::max(flHighX, corner.flX);
+            flHighY = std::max(flHighY, corner.flY);
+        }
+        vecFound.emplace_back((flHighX - flLowX) * (flHighY - flLowY), i);
+    }
+    std::sort(vecFound.begin(), vecFound.end(), [](const auto& a, const auto& b)
+              { return a.first != b.first ? a.first < b.first : a.second > b.second; });
+    std::vector<std::size_t> vecLaid;
+    vecLaid.reserve(vecFound.size());
+    for (const auto& found : vecFound)
+    {
+        vecLaid.push_back(found.second);
+    }
+    return vecLaid;
+}
+
+void CLevelScene::SetSelected(std::optional<std::size_t> uPlacement)
+{
+    m_selected = uPlacement && *uPlacement < m_level.vecPlacements.size() ? uPlacement : std::nullopt;
+    UpdateSelection();
+}
+
+void CLevelScene::UpdateSelection()
+{
+    if (m_shownSelection)
+    {
+        m_renderer.SetInstances(*m_shownSelection, {});
+        m_shownSelection.reset();
+    }
+    if (!m_selected)
+    {
+        return;
+    }
+    const std::size_t uPlacement = *m_selected;
+    const SLevelPlacement& placement = m_level.vecPlacements[uPlacement];
+    if (placement.bHidden && !m_bShowHidden)
+    {
+        return;
+    }
+    const SMesh& mesh = m_level.vecModels[placement.uModel].mesh;
+    const auto Add = [this](const SMesh& copy)
+    {
+        const std::vector<SSurface> vecSurfaces(copy.vecParts.size(), {SELECTION_COLOR, NO_TEXTURE, SELECTION_OPACITY});
+        return m_renderer.AddModel(copy, vecSurfaces, true);
+    };
+    const bool bLaid =
+        m_eTerrainView != ETerrainView::OFF && uPlacement < m_vecDraped.size() && m_vecDraped[uPlacement] && m_ground;
+    if (bLaid)
+    {
+        // Laid onto the surface like the flat object, a little above it.
+        auto it = m_laidSelectionModels.find(uPlacement);
+        if (it == m_laidSelectionModels.end())
+        {
+            const SMatrix4 transform = PlacementMatrix(placement.position, placement.rotation, placement.flScale,
+                                                       ROTATION_CONVENTIONS.front());
+            const std::vector<SDrapedInstance> vecInstance = {{transform, TERRAIN_OBJECT_LIFT * 2.0F}};
+            it = m_laidSelectionModels.emplace(uPlacement, Add(DrapeMesh(mesh, vecInstance, *m_ground))).first;
+        }
+        m_shownSelection = it->second;
+        m_renderer.SetInstances(it->second, {IDENTITY});
+        return;
+    }
+    auto it = m_selectionModels.find(placement.uModel);
+    if (it == m_selectionModels.end())
+    {
+        it = m_selectionModels.emplace(placement.uModel, Add(mesh)).first;
+    }
+    m_shownSelection = it->second;
+    m_renderer.SetInstances(it->second, {PlacementMatrix(placement.position, placement.rotation, placement.flScale,
+                                                         ROTATION_CONVENTIONS[m_uConvention])});
 }
 
 std::string CLevelScene::DescribeGround(const SVector3& point) const
 {
     // The flat objects which lie on this point of the surface.
     std::string strLaid;
-    const SRay down = {{point.flX, point.flY, 100000.0F}, {0.0F, 0.0F, -1.0F}};
-    for (std::size_t i = 0; i < m_vecDraped.size(); ++i)
+    for (const std::size_t uPlacement : FindLaid(point))
     {
-        const SLevelPlacement& placement = m_level.vecPlacements[i];
-        if (!m_vecDraped[i])
-        {
-            continue;
-        }
-        const SMatrix4 transform =
-            PlacementMatrix(placement.position, placement.rotation, placement.flScale, ROTATION_CONVENTIONS.front());
-        if (HitMesh(m_level.vecModels[placement.uModel].mesh, transform, down))
-        {
-            strLaid += (strLaid.empty() ? "" : ", ") + m_level.vecModels[placement.uModel].strName;
-        }
+        strLaid += (strLaid.empty() ? "" : ", ") + m_level.vecModels[m_level.vecPlacements[uPlacement].uModel].strName;
     }
     return std::format("surface at {:.1f} {:.1f} {:.1f}{}{}", point.flX, point.flY, point.flZ,
                        strLaid.empty() ? "" : ", lying there: ", strLaid);
@@ -620,6 +718,16 @@ SFog CLevelScene::DrawBackground(const SFlyCamera& camera, float flAspect, float
     }
     m_renderer.DrawSky(sky);
     return fog;
+}
+
+SRay CLevelScene::GetViewRay(const SFlyCamera& camera, float flX, float flY, float flAspect)
+{
+    const SVector3 forward = camera.GetForward();
+    const SVector3 right = Normalize(Cross(forward, {0.0F, 0.0F, 1.0F}));
+    const SVector3 up = Cross(right, forward);
+    const float flHalfHeight = std::tan(VERTICAL_FOV * 0.5F);
+    const SVector3 direction = forward + right * (flX * flHalfHeight * flAspect) + up * (flY * flHalfHeight);
+    return {camera.position, Normalize(direction)};
 }
 
 SFlyCamera CLevelScene::GetStartCamera(const std::string& strObject) const
@@ -782,9 +890,10 @@ void CLevelScene::UpdateInstances()
             m_renderer.SetInstances(m_vecHelperModels[i], vecHelperTransforms[i]);
         }
     }
+    UpdateSelection();
 }
 
-std::string CLevelScene::DescribePlacement(std::size_t uPlacement) const
+std::string CLevelScene::DescribePlacement(std::size_t uPlacement, const std::string& strName) const
 {
     const SLevelPlacement& placement = m_level.vecPlacements[uPlacement];
     const SLevelModel& model = m_level.vecModels[placement.uModel];
@@ -798,9 +907,10 @@ std::string CLevelScene::DescribePlacement(std::size_t uPlacement) const
         flLowest = std::min(flLowest, flZ);
         flHighest = std::max(flHighest, flZ);
     }
-    std::string strText = std::format("{} (placement {}) at {:.1f} {:.1f} {:.1f}, reaches from {:.1f} to {:.1f}",
-                                      model.strName, uPlacement, placement.position.flX, placement.position.flY,
-                                      placement.position.flZ, flLowest, flHighest);
+    std::string strText = strName.empty() ? std::format("{} (placement {})", model.strName, uPlacement)
+                                          : std::format("{} (model {})", strName, model.strName);
+    strText += std::format(" at {:.1f} {:.1f} {:.1f}, reaches from {:.1f} to {:.1f}", placement.position.flX,
+                           placement.position.flY, placement.position.flZ, flLowest, flHighest);
     if (m_ground)
     {
         if (const auto ground = m_ground->Find(placement.position.flX, placement.position.flY))

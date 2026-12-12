@@ -28,6 +28,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 namespace amber
@@ -52,6 +53,9 @@ struct SSceneHit
     std::optional<std::size_t> hidden;
     // Where the ray meets the surface, if the terrain is shown.
     std::optional<SVector3> ground;
+    // The flat object laid onto the surface where the ray meets it, the one on
+    // top if several lie there.
+    std::optional<std::size_t> laid;
 };
 
 // What a scene needs of a level before it uses OpenGL, read and computed by
@@ -137,9 +141,24 @@ public:
 
     SSceneHit Inspect(const SRay& ray) const;
 
+    // The ray from camera through a point of the view, with flX from -1 at the
+    // left to 1 at the right and flY from -1 at the bottom to 1 at the top;
+    // flAspect is the width of the view by its height.
+    static SRay GetViewRay(const SFlyCamera& camera, float flX, float flY, float flAspect);
+
     // A line about one placement (position in SLevel::vecPlacements): name,
-    // position and how it lies on the surface.
-    std::string DescribePlacement(std::size_t uPlacement) const;
+    // position and how it lies on the surface. strName, if given, names it
+    // instead of its model.
+    std::string DescribePlacement(std::size_t uPlacement, const std::string& strName = {}) const;
+
+    // Lays a see-through copy in the selection color over the placement at
+    // uPlacement of SLevel::vecPlacements while it is shown; nothing for none.
+    void SetSelected(std::optional<std::size_t> uPlacement);
+
+    std::optional<std::size_t> GetSelected() const
+    {
+        return m_selected;
+    }
 
     // A line about a point of the surface and the flat objects lying there.
     std::string DescribeGround(const SVector3& point) const;
@@ -253,6 +272,10 @@ private:
     void StopDecoding();
     // Hands the transformations of the shown placements to the renderer.
     void UpdateInstances();
+    // Shows the copy of the selected placement, if it is shown itself.
+    void UpdateSelection();
+    // The flat objects laid onto the surface at point, the one on top first.
+    std::vector<std::size_t> FindLaid(const SVector3& point) const;
     // Gives a model which has a placement that is not drawn a second copy in
     // the color of helper objects.
     void UploadHelperModel(std::size_t uModel);
@@ -296,6 +319,13 @@ private:
     std::vector<std::size_t> m_vecRendererModels;
     // Per level model: the copy for placements which are not drawn, or no model.
     std::vector<std::size_t> m_vecHelperModels;
+    std::optional<std::size_t> m_selected;
+    // Renderer models of the selection copies: per model, and per flat object
+    // laid onto the surface. Made the first time they are needed.
+    std::unordered_map<std::size_t, std::size_t> m_selectionModels;
+    std::unordered_map<std::size_t, std::size_t> m_laidSelectionModels;
+    // The renderer model of the copy shown now.
+    std::optional<std::size_t> m_shownSelection;
     std::size_t m_uShownPlacements = 0;
     ERenderStyle m_eStyle = ERenderStyle::TEXTURED;
     std::size_t m_uConvention = 0;

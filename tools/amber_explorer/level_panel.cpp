@@ -17,7 +17,6 @@
 
 #include <imgui.h>
 
-#include <cmath>
 #include <format>
 #include <memory>
 #include <optional>
@@ -40,15 +39,9 @@ ImTextureRef TextureRef(GLuint uTexture)
     return ImTextureRef(static_cast<ImTextureID>(uTexture));
 }
 
-// Half the length of the arms of the crosshair, in units of Dear ImGui.
-constexpr float CROSSHAIR_SIZE = 7.0F;
-
-// True if the vectors differ by more than a little.
-bool Differs(const SVector3& a, const SVector3& b)
-{
-    constexpr float EPSILON = 1e-4F;
-    return std::abs(a.flX - b.flX) > EPSILON || std::abs(a.flY - b.flY) > EPSILON || std::abs(a.flZ - b.flZ) > EPSILON;
-}
+// How far the mouse may move between press and release of a click, in units
+// of Dear ImGui; more turns the camera instead.
+constexpr float CLICK_DISTANCE = 4.0F;
 
 // 1 while the key is held, else 0.
 float KeyValue(ImGuiKey eKey)
@@ -72,25 +65,22 @@ void CLevelPanel::SetLevel(const formats::CContainer* pContainer, const std::str
     m_upScene.reset();
     m_bFailed = false;
     m_bCanceled = false;
-    m_bAimValid = false;
     ++m_uGeneration;
 }
 
 void CLevelPanel::SetStructure(const toolkit::SLevelStructure* pStructure)
 {
     m_pStructure = pStructure;
-    m_bAimValid = false;
 }
 
 void CLevelPanel::ApplySettings()
 {
     if (!m_settings)
     {
-        // The first scene tells the defaults; a scene without textures is
-        // flat, but the next one may have them.
-        m_settings = SSettings{ERenderStyle::TEXTURED, m_upScene->IsShowingHidden(), m_upScene->GetTerrainView(),
+        // The first scene tells the defaults, but shows the terrain surface;
+        // a scene without textures is flat, but the next one may have them.
+        m_settings = SSettings{ERenderStyle::TEXTURED, m_upScene->IsShowingHidden(), ETerrainView::SURFACE,
                                m_upScene->HasAtmosphere(), m_upScene->HasRelief()};
-        return;
     }
     // Without textures the scene stays flat.
     if (m_upScene->GetStyle() != ERenderStyle::FLAT)
@@ -189,8 +179,9 @@ void CLevelPanel::StartLoading(CLoader& loader)
     m_bLoading = loader.Start(m_strName + " (level view)", 2, Work, Finish, Upload);
 }
 
-void CLevelPanel::Draw(const char* szName, bool* pOpen, CLoader& loader)
+std::optional<std::size_t> CLevelPanel::Draw(const char* szName, bool* pOpen, CLoader& loader)
 {
+    std::optional<std::size_t> clicked;
     if (ImGui::Begin(szName, pOpen, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
     {
         if (m_pContainer == nullptr)
@@ -221,10 +212,11 @@ void CLevelPanel::Draw(const char* szName, bool* pOpen, CLoader& loader)
         {
             DrawHeader();
             DrawToolbar();
-            DrawView();
+            clicked = DrawView();
         }
     }
     ImGui::End();
+    return clicked;
 }
 
 // The name of the level and how much of it is shown.
@@ -239,6 +231,13 @@ void CLevelPanel::DrawHeader() const
     {
         ImGui::SameLine();
         ImGui::TextColored(palette::TEXT_DISABLED, "  no textures");
+    }
+    if (const auto selected = m_upScene->GetSelected())
+    {
+        ImGui::SameLine();
+        ImGui::TextColored(palette::TEXT_MUTED, "  Selected:");
+        ImGui::SameLine();
+        ImGui::TextColored(palette::AMBER, "%s", NamePlacement(*selected).c_str());
     }
 }
 
@@ -262,13 +261,12 @@ void CLevelPanel::DrawToolbar()
     }
 
     ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
-    if (ToggleButton("Hidden Objects", settings.bShowHidden, palette::TEXT))
+    bool bShowHidden = settings.bShowHidden;
+    if (ToggleButton("Hidden Objects", bShowHidden, palette::TEXT))
     {
-        m_upScene->SetShowHidden(settings.bShowHidden);
-        m_bAimValid = false;
-        LogDebug("Level view: hidden objects {}", settings.bShowHidden ? "shown" : "not shown");
+        ToggleHidden();
     }
-    ImGui::SetItemTooltip("Occluders, triggers and other objects the game does not draw, in a helper color");
+    ImGui::SetItemTooltip("Occluders, triggers and other objects the game does not draw, in a helper color (H)");
 
     ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
     ImGui::BeginDisabled(!m_upScene->HasTerrain());
@@ -290,7 +288,6 @@ void CLevelPanel::DrawToolbar()
     {
         settings.eTerrainView = static_cast<ETerrainView>(iTerrain);
         m_upScene->SetTerrainView(settings.eTerrainView);
-        m_bAimValid = false;
     }
 
     ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
@@ -307,29 +304,33 @@ void CLevelPanel::DrawToolbar()
     ImGui::SetItemTooltip("Light textures with a relief by it");
 }
 
-void CLevelPanel::UpdateAim()
+void CLevelPanel::ToggleHidden()
 {
-    const SVector3 direction = m_camera.GetForward();
-    if (m_bAimValid && !Differs(m_camera.position, m_aimPosition) && !Differs(direction, m_aimDirection))
+    if (!m_settings || !m_upScene)
     {
         return;
     }
-    m_bAimValid = true;
-    m_aimPosition = m_camera.position;
-    m_aimDirection = direction;
-    const SSceneHit hit = m_upScene->Inspect({m_camera.position, direction});
-    if (hit.seen)
+    m_settings->bShowHidden = !m_settings->bShowHidden;
+    m_upScene->SetShowHidden(m_settings->bShowHidden);
+    LogDebug("Level view: hidden objects {}", m_settings->bShowHidden ? "shown" : "not shown");
+}
+
+std::optional<std::size_t> CLevelPanel::Pick(const ImVec2& min, const ImVec2& size)
+{
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const float flX = (mouse.x - min.x) / size.x * 2.0F - 1.0F;
+    const float flY = 1.0F - (mouse.y - min.y) / size.y * 2.0F;
+    const SSceneHit hit = m_upScene->Inspect(CLevelScene::GetViewRay(m_camera, flX, flY, size.x / size.y));
+    // An object in front of the surface, else a flat object laid onto it.
+    const std::optional<std::size_t> selected = hit.seen ? hit.seen : hit.laid;
+    m_upScene->SetSelected(selected);
+    if (!selected)
     {
-        m_strAim = NamePlacement(*hit.seen);
+        LogDebug("Level view: nothing clicked");
+        return std::nullopt;
     }
-    else if (hit.ground)
-    {
-        m_strAim = std::format("Terrain at height {:.1f}", hit.ground->flZ);
-    }
-    else
-    {
-        m_strAim.clear();
-    }
+    LogInfo("Level view: clicked {}", m_upScene->DescribePlacement(*selected, NamePlacement(*selected)));
+    return m_upScene->GetLevel().vecPlacements[*selected].uPlacement;
 }
 
 std::string CLevelPanel::NamePlacement(std::size_t uPlacement) const
@@ -350,35 +351,7 @@ std::string CLevelPanel::NamePlacement(std::size_t uPlacement) const
     return strText;
 }
 
-void CLevelPanel::DrawCrosshair(const ImVec2& min, const ImVec2& size)
-{
-    UpdateAim();
-    ImDrawList* pDrawList = ImGui::GetWindowDrawList();
-    const ImVec2 center(std::floor(min.x + size.x / 2.0F), std::floor(min.y + size.y / 2.0F));
-    const ImU32 uShadow = ImGui::GetColorU32(ImVec4(0.0F, 0.0F, 0.0F, 0.6F));
-    const ImU32 uColor = ImGui::GetColorU32(m_strAim.empty() ? palette::TEXT_MUTED : palette::AMBER);
-    for (const auto& [flThickness, uLineColor] : {std::pair{3.0F, uShadow}, std::pair{1.0F, uColor}})
-    {
-        pDrawList->AddLine(ImVec2(center.x - CROSSHAIR_SIZE, center.y),
-                           ImVec2(center.x + CROSSHAIR_SIZE + 1.0F, center.y), uLineColor, flThickness);
-        pDrawList->AddLine(ImVec2(center.x, center.y - CROSSHAIR_SIZE),
-                           ImVec2(center.x, center.y + CROSSHAIR_SIZE + 1.0F), uLineColor, flThickness);
-    }
-    if (m_strAim.empty())
-    {
-        return;
-    }
-    // The name below the crosshair, on a dark ground.
-    const ImVec2 textSize = ImGui::CalcTextSize(m_strAim.c_str());
-    const float flPadding = ImGui::GetFontSize() * 0.3F;
-    const ImVec2 textMin(std::floor(center.x - textSize.x / 2.0F), center.y + CROSSHAIR_SIZE * 2.0F);
-    pDrawList->AddRectFilled(ImVec2(textMin.x - flPadding, textMin.y - flPadding),
-                             ImVec2(textMin.x + textSize.x + flPadding, textMin.y + textSize.y + flPadding),
-                             ImGui::GetColorU32(ImVec4(0.0F, 0.0F, 0.0F, 0.55F)), flPadding);
-    pDrawList->AddText(textMin, ImGui::GetColorU32(palette::TEXT_BRIGHT), m_strAim.c_str());
-}
-
-void CLevelPanel::DrawView()
+std::optional<std::size_t> CLevelPanel::DrawView()
 {
     // One line below the picture tells how to move the camera.
     const float flHintHeight = ImGui::GetTextLineHeightWithSpacing();
@@ -386,15 +359,23 @@ void CLevelPanel::DrawView()
     const ImVec2 size(available.x, available.y - flHintHeight);
     if (size.x < 1.0F || size.y < 1.0F)
     {
-        return;
+        return std::nullopt;
     }
     const ImVec2 min = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton("view", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+    // A click with the left button that did not turn the camera picks.
+    const ImGuiIO& io = ImGui::GetIO();
+    std::optional<std::size_t> clicked;
+    if (ImGui::IsItemDeactivated() && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+        io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] < CLICK_DISTANCE * CLICK_DISTANCE)
+    {
+        clicked = Pick(min, size);
+    }
     MoveCamera();
-    m_flTime += ImGui::GetIO().DeltaTime;
+    m_flTime += io.DeltaTime;
 
     // In pixels of the screen, which may be more than units of Dear ImGui.
-    const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
+    const ImVec2 scale = io.DisplayFramebufferScale;
     if (m_framebuffer.Resize(static_cast<int>(size.x * scale.x), static_cast<int>(size.y * scale.y)))
     {
         m_framebuffer.Bind();
@@ -404,10 +385,10 @@ void CLevelPanel::DrawView()
         ImGui::GetWindowDrawList()->AddImage(TextureRef(m_framebuffer.GetColorTexture()), min,
                                              ImVec2(min.x + size.x, min.y + size.y), ImVec2(0.0F, 1.0F),
                                              ImVec2(1.0F, 0.0F));
-        DrawCrosshair(min, size);
     }
-    ImGui::TextColored(palette::TEXT_DISABLED,
-                       "Drag to turn, W A S D fly, Q E down and up, Shift faster, mouse wheel forward");
+    ImGui::TextColored(palette::TEXT_DISABLED, "Click to select, drag to turn, W A S D fly, Q E down and up, Shift "
+                                               "faster, mouse wheel forward, H hidden objects");
+    return clicked;
 }
 
 void CLevelPanel::MoveCamera()
@@ -424,6 +405,10 @@ void CLevelPanel::MoveCamera()
     if (!(ImGui::IsItemHovered() || ImGui::IsItemActive()) || io.WantTextInput)
     {
         return;
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_H, false))
+    {
+        ToggleHidden();
     }
     const bool bFast = io.KeyShift;
     const float flForward = KeyValue(ImGuiKey_W) - KeyValue(ImGuiKey_S);
