@@ -19,6 +19,7 @@
 #include "toolkit/sound_list.hpp"
 #include "toolkit/sound_names.hpp"
 #include "toolkit/textures.hpp"
+#include "ui/details_view.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -28,15 +29,7 @@ namespace amber::explorer
 {
 
 // The link the user clicked in the Properties panel.
-struct SPropertiesLink
-{
-    // Block ID of an entry.
-    std::optional<std::uint32_t> entry;
-    // Texture ID of a texture.
-    std::optional<std::uint32_t> texture;
-    // Position of a placement in the level structure.
-    std::optional<std::size_t> placement;
-};
+using SPropertiesLink = ui::SDetailsLink;
 
 // What the Properties panel describes: the entry, texture or sound the user
 // chose last.
@@ -56,16 +49,6 @@ struct SPropertiesSubject
     std::size_t uIndex = 0;
 
     bool operator==(const SPropertiesSubject&) const = default;
-};
-
-// A cell of one of the lists of the details.
-struct SMarkedCell
-{
-    std::size_t uTable = 0;
-    std::size_t uRow = 0;
-    std::size_t uColumn = 0;
-
-    bool operator==(const SMarkedCell&) const = default;
 };
 
 class CPropertiesPanel
@@ -102,8 +85,6 @@ private:
     // Reads the details again if the subject or the image changed.
     void UpdateDetails(const SPropertiesSubject& subject, const formats::SImage* pImage);
     SPropertiesLink DrawDetails(std::optional<std::size_t> activeLine);
-    // Ctrl+C in the panel copies the marked cell.
-    void CopyMarkedCell() const;
 
     const formats::CContainer* m_pContainer = nullptr;
     const toolkit::SLevelTextures* m_pTextures = nullptr;
@@ -117,8 +98,7 @@ private:
     std::optional<SPropertiesSubject> m_shown;
     bool m_bShownWithImage = false;
     toolkit::SEntryDetails m_details;
-    // The cell of a list that the user marked, which Ctrl+C copies.
-    std::optional<SMarkedCell> m_marked;
+    ui::CDetailsView m_view;
 };
 
 } // namespace amber::explorer

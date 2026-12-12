@@ -168,6 +168,7 @@ add_library(amber_engine STATIC
   src/render/mesh_data.cpp
   src/render/scene_renderer.cpp
   src/render/texture.cpp
+  src/ui/details_view.cpp
   src/ui/imgui_layer.cpp
   src/ui/theme.cpp
   src/viewer/level.cpp
