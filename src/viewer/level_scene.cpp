@@ -63,6 +63,9 @@ constexpr SVector3 TERRAIN_GRID_COLOR = {0.2F, 1.0F, 0.35F};
 // material says. Grey stays for surfaces whose texture is missing.
 constexpr SVector3 HELPER_COLOR = {0.25F, 0.85F, 1.0F};
 constexpr float HELPER_OPACITY = 0.35F;
+// The volumes of triggers, when they are shown.
+constexpr SVector3 TRIGGER_COLOR = {0.95F, 0.3F, 0.85F};
+constexpr float TRIGGER_OPACITY = 0.3F;
 // The see-through copy over the selected placement.
 constexpr SVector3 SELECTION_COLOR = {1.0F, 0.66F, 0.15F};
 constexpr float SELECTION_OPACITY = 0.5F;
@@ -307,20 +310,34 @@ bool CLevelScene::BeginUpload(SLevelSceneData data)
     m_vecRendererModels.clear();
     m_vecRendererModels.reserve(m_level.vecModels.size());
 
-    // Every model with a placement that is not drawn gets a helper copy.
+    // Every model with a placement that is not drawn gets a helper copy, and
+    // one in the color of triggers if a trigger shows it.
     std::vector<bool> vecHasHidden(m_level.vecModels.size(), false);
+    std::vector<bool> vecHasTrigger(m_level.vecModels.size(), false);
     for (const SLevelPlacement& placement : m_level.vecPlacements)
     {
-        vecHasHidden[placement.uModel] = vecHasHidden[placement.uModel] || placement.bHidden;
+        vecHasHidden[placement.uModel] = vecHasHidden[placement.uModel] || (placement.bHidden && !placement.bTrigger);
+        vecHasTrigger[placement.uModel] = vecHasTrigger[placement.uModel] || placement.bTrigger;
     }
     m_vecHelperModels.assign(m_level.vecModels.size(), NO_MODEL);
+    m_vecTriggerModels.assign(m_level.vecModels.size(), NO_MODEL);
     m_vecHelperQueue.clear();
-    for (std::size_t i = 0; i < vecHasHidden.size(); ++i)
+    for (std::size_t i = 0; i < m_level.vecModels.size(); ++i)
     {
         if (vecHasHidden[i])
         {
-            m_vecHelperQueue.push_back(i);
+            m_vecHelperQueue.push_back({i, false});
         }
+        if (vecHasTrigger[i])
+        {
+            m_vecHelperQueue.push_back({i, true});
+        }
+    }
+    m_vecModelBounds.clear();
+    m_vecModelBounds.reserve(m_level.vecModels.size());
+    for (const SLevelModel& model : m_level.vecModels)
+    {
+        m_vecModelBounds.push_back(ComputeBounds(model.mesh.vecVertices));
     }
     // Every texture once, in the order the models and the flat terrain
     // objects use them.
@@ -494,6 +511,22 @@ void CLevelScene::SetShowHidden(bool bShow)
     UpdateInstances();
 }
 
+void CLevelScene::SetShowTriggers(bool bShow)
+{
+    m_bShowTriggers = bShow;
+    UpdateInstances();
+}
+
+bool CLevelScene::IsShown(std::size_t uPlacement) const
+{
+    const SLevelPlacement& placement = m_level.vecPlacements[uPlacement];
+    if (placement.bTrigger)
+    {
+        return m_bShowTriggers;
+    }
+    return !placement.bHidden || m_bShowHidden;
+}
+
 void CLevelScene::SetConvention(std::size_t uConvention)
 {
     m_uConvention = uConvention % ROTATION_CONVENTIONS.size();
@@ -543,23 +576,17 @@ SSceneHit CLevelScene::Inspect(const SRay& ray) const
 
     std::optional<std::pair<float, std::size_t>> seen;
     std::optional<std::pair<float, std::size_t>> hidden;
-    std::vector<SBounds> vecBounds;
-    vecBounds.reserve(m_level.vecModels.size());
-    for (const SLevelModel& model : m_level.vecModels)
-    {
-        vecBounds.push_back(ComputeBounds(model.mesh.vecVertices));
-    }
     for (std::size_t i = 0; i < m_level.vecPlacements.size(); ++i)
     {
         const SLevelPlacement& placement = m_level.vecPlacements[i];
         // Objects laid onto the surface are found by the point on the surface.
-        if ((placement.bHidden && !m_bShowHidden) || (bTerrain && i < m_vecDraped.size() && m_vecDraped[i]))
+        if (!IsShown(i) || (bTerrain && i < m_vecDraped.size() && m_vecDraped[i]))
         {
             continue;
         }
         const SMatrix4 transform = PlacementMatrix(placement.position, placement.rotation, placement.flScale,
                                                    ROTATION_CONVENTIONS[m_uConvention]);
-        const SBounds& bounds = vecBounds[placement.uModel];
+        const SBounds& bounds = m_vecModelBounds[placement.uModel];
         if (!PassesSphere(ray, TransformPoint(transform, bounds.center), bounds.flRadius * placement.flScale))
         {
             continue;
@@ -643,11 +670,6 @@ std::vector<std::size_t> CLevelScene::FindLaid(const SVector3& point) const
 void CLevelScene::SetSelected(std::optional<std::size_t> uPlacement)
 {
     m_selected = uPlacement && *uPlacement < m_level.vecPlacements.size() ? uPlacement : std::nullopt;
-    if (m_selected)
-    {
-        const SLevelPlacement& placement = m_level.vecPlacements[*m_selected];
-        m_selectedBounds = ComputeBounds(m_level.vecModels[placement.uModel].mesh.vecVertices);
-    }
     UpdateSelection();
 }
 
@@ -674,7 +696,7 @@ void CLevelScene::UpdateSelection()
     }
     const std::size_t uPlacement = *m_selected;
     const SLevelPlacement& placement = m_level.vecPlacements[uPlacement];
-    if (placement.bHidden && !m_bShowHidden)
+    if (!IsShown(uPlacement))
     {
         return;
     }
@@ -801,16 +823,50 @@ SViewCircle CLevelScene::ProjectSphere(const SFlyCamera& camera, const SVector3&
     return circle;
 }
 
+std::optional<SViewLine> CLevelScene::ProjectLine(const SFlyCamera& camera, const SVector3& from, const SVector3& to,
+                                                  float flAspect)
+{
+    // Nearer than this a point counts as behind the camera.
+    constexpr float MIN_DEPTH = 0.01F;
+    const SVector3 forward = camera.GetForward();
+    float flFrom = Dot(from - camera.position, forward);
+    float flTo = Dot(to - camera.position, forward);
+    if (flFrom < MIN_DEPTH && flTo < MIN_DEPTH)
+    {
+        return std::nullopt;
+    }
+    SVector3 start = from;
+    SVector3 end = to;
+    // Cuts the line where it passes the plane at MIN_DEPTH.
+    if (flFrom < MIN_DEPTH)
+    {
+        start = from + (to - from) * ((MIN_DEPTH - flFrom) / (flTo - flFrom));
+    }
+    else if (flTo < MIN_DEPTH)
+    {
+        end = to + (from - to) * ((MIN_DEPTH - flTo) / (flFrom - flTo));
+    }
+    const SViewCircle first = ProjectSphere(camera, start, 0.0F, flAspect);
+    const SViewCircle second = ProjectSphere(camera, end, 0.0F, flAspect);
+    return SViewLine{first.flX, first.flY, second.flX, second.flY};
+}
+
 std::optional<SBounds> CLevelScene::GetSelectedSphere() const
 {
     if (!m_selected)
     {
         return std::nullopt;
     }
-    const SLevelPlacement& placement = m_level.vecPlacements[*m_selected];
+    return GetPlacementSphere(*m_selected);
+}
+
+SBounds CLevelScene::GetPlacementSphere(std::size_t uPlacement) const
+{
+    const SLevelPlacement& placement = m_level.vecPlacements[uPlacement];
+    const SBounds& bounds = m_vecModelBounds[placement.uModel];
     const SMatrix4 transform =
         PlacementMatrix(placement.position, placement.rotation, placement.flScale, ROTATION_CONVENTIONS[m_uConvention]);
-    return SBounds{TransformPoint(transform, m_selectedBounds.center), m_selectedBounds.flRadius * placement.flScale};
+    return SBounds{TransformPoint(transform, bounds.center), bounds.flRadius * placement.flScale};
 }
 
 SFlyCamera CLevelScene::FrameSphere(SFlyCamera camera, const SBounds& sphere)
@@ -861,10 +917,7 @@ SFlyCamera CLevelScene::GetStartCamera(const std::string& strObject) const
     SFlyCamera camera;
     if (pStart != nullptr)
     {
-        const SMatrix4 transform =
-            PlacementMatrix(pStart->position, pStart->rotation, pStart->flScale, ROTATION_CONVENTIONS[m_uConvention]);
-        const SBounds bounds = ComputeBounds(m_level.vecModels[pStart->uModel].mesh.vecVertices);
-        return FrameSphere(camera, {TransformPoint(transform, bounds.center), bounds.flRadius * pStart->flScale});
+        return FrameSphere(camera, GetPlacementSphere(static_cast<std::size_t>(pStart - m_level.vecPlacements.data())));
     }
     float flDistance = 0.0F;
     SVector3 target = {0.0F, 0.0F, 0.0F};
@@ -961,25 +1014,28 @@ void CLevelScene::UploadTerrain()
     m_upRenderer->SetLines(data.vecFlatGrid);
 }
 
-void CLevelScene::UploadHelperModel(std::size_t uModel)
+void CLevelScene::UploadHelperModel(const SHelperCopy& copy)
 {
-    const SMesh& mesh = m_level.vecModels[uModel].mesh;
-    const std::vector<SSurface> vecSurfaces(mesh.vecParts.size(), {HELPER_COLOR, NO_TEXTURE, HELPER_OPACITY});
-    m_vecHelperModels[uModel] = m_upRenderer->AddModel(mesh, vecSurfaces);
+    const SMesh& mesh = m_level.vecModels[copy.uModel].mesh;
+    const SSurface surface = copy.bTrigger ? SSurface{TRIGGER_COLOR, NO_TEXTURE, TRIGGER_OPACITY}
+                                           : SSurface{HELPER_COLOR, NO_TEXTURE, HELPER_OPACITY};
+    const std::vector<SSurface> vecSurfaces(mesh.vecParts.size(), surface);
+    (copy.bTrigger ? m_vecTriggerModels : m_vecHelperModels)[copy.uModel] = m_upRenderer->AddModel(mesh, vecSurfaces);
 }
 
 void CLevelScene::UpdateInstances()
 {
     std::vector<std::vector<SMatrix4>> vecTransforms(m_level.vecModels.size());
     std::vector<std::vector<SMatrix4>> vecHelperTransforms(m_level.vecModels.size());
+    std::vector<std::vector<SMatrix4>> vecTriggerTransforms(m_level.vecModels.size());
     m_uShownPlacements = 0;
-    for (const SLevelPlacement& placement : m_level.vecPlacements)
+    for (std::size_t uPlacement = 0; uPlacement < m_level.vecPlacements.size(); ++uPlacement)
     {
-        if (placement.bHidden && !m_bShowHidden)
+        if (!IsShown(uPlacement))
         {
             continue;
         }
-        const auto uPlacement = static_cast<std::size_t>(&placement - m_level.vecPlacements.data());
+        const SLevelPlacement& placement = m_level.vecPlacements[uPlacement];
         if (m_eTerrainView != ETerrainView::OFF && uPlacement < m_vecDraped.size() && m_vecDraped[uPlacement])
         {
             ++m_uShownPlacements;
@@ -987,7 +1043,10 @@ void CLevelScene::UpdateInstances()
         }
         const SMatrix4 transform = PlacementMatrix(placement.position, placement.rotation, placement.flScale,
                                                    ROTATION_CONVENTIONS[m_uConvention]);
-        (placement.bHidden ? vecHelperTransforms : vecTransforms)[placement.uModel].push_back(transform);
+        auto& vecTarget = placement.bTrigger  ? vecTriggerTransforms
+                          : placement.bHidden ? vecHelperTransforms
+                                              : vecTransforms;
+        vecTarget[placement.uModel].push_back(transform);
         ++m_uShownPlacements;
     }
     for (std::size_t i = 0; i < vecTransforms.size(); ++i)
@@ -996,6 +1055,10 @@ void CLevelScene::UpdateInstances()
         if (m_vecHelperModels[i] != NO_MODEL)
         {
             m_upRenderer->SetInstances(m_vecHelperModels[i], vecHelperTransforms[i]);
+        }
+        if (m_vecTriggerModels[i] != NO_MODEL)
+        {
+            m_upRenderer->SetInstances(m_vecTriggerModels[i], vecTriggerTransforms[i]);
         }
     }
     UpdateSelection();

@@ -44,6 +44,8 @@ constexpr ImVec4 AMBER = FromRgb(0xE0A84A);
 // Warnings and errors.
 constexpr ImVec4 RUST = FromRgb(0x9A4128);
 constexpr ImVec4 RUST_LIGHT = FromRgb(0xB8603F);
+// Triggers and the lines to what they name.
+constexpr ImVec4 TRIGGER = FromRgb(0xF24DD9);
 // Text.
 constexpr ImVec4 TEXT_BRIGHT = FromRgb(0xFFF3DC);
 constexpr ImVec4 TEXT = FromRgb(0xE6DCC6);

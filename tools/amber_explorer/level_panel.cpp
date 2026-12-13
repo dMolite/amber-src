@@ -21,6 +21,7 @@
 #include <format>
 #include <memory>
 #include <optional>
+#include <set>
 #include <utility>
 
 namespace amber::explorer
@@ -122,9 +123,10 @@ void CLevelPanel::FlyToSelection()
     LogDebug("Level view: flying to {}", NamePlacement(*m_upScene->GetSelected()));
 }
 
-void CLevelPanel::SetStructure(const toolkit::SLevelStructure* pStructure)
+void CLevelPanel::SetStructure(const toolkit::SLevelStructure* pStructure, const toolkit::SLevelTriggers* pTriggers)
 {
     m_pStructure = pStructure;
+    m_pTriggers = pTriggers;
 }
 
 void CLevelPanel::ApplySettings()
@@ -133,8 +135,8 @@ void CLevelPanel::ApplySettings()
     {
         // The first scene tells the defaults, but shows the terrain surface;
         // a scene without textures is flat, but the next one may have them.
-        m_settings = SSettings{ERenderStyle::TEXTURED, m_upScene->IsShowingHidden(), ETerrainView::SURFACE,
-                               m_upScene->HasAtmosphere(), m_upScene->HasRelief()};
+        m_settings = SSettings{ERenderStyle::TEXTURED, m_upScene->IsShowingHidden(), m_upScene->IsShowingTriggers(),
+                               ETerrainView::SURFACE,  m_upScene->HasAtmosphere(),   m_upScene->HasRelief()};
     }
     // Without textures the scene stays flat.
     if (m_upScene->GetStyle() != ERenderStyle::FLAT)
@@ -142,6 +144,7 @@ void CLevelPanel::ApplySettings()
         m_upScene->SetStyle(m_settings->eStyle);
     }
     m_upScene->SetShowHidden(m_settings->bShowHidden);
+    m_upScene->SetShowTriggers(m_settings->bShowTriggers);
     ETerrainView eView = m_settings->eTerrainView;
     if (eView == ETerrainView::SURFACE && !m_upScene->HasSurface())
     {
@@ -303,10 +306,12 @@ void CLevelPanel::DrawHeader() const
         ImGui::TextColored(ui::palette::TEXT_MUTED, "  Selected:");
         ImGui::SameLine();
         ImGui::TextColored(ui::palette::AMBER, "%s", NamePlacement(*selected).c_str());
-        if (level.vecPlacements[*selected].bHidden && !m_upScene->IsShowingHidden())
+        if (!m_upScene->IsShown(*selected))
         {
             ImGui::SameLine();
-            ImGui::TextColored(ui::palette::TEXT_DISABLED, "  hidden, H shows it");
+            ImGui::TextColored(ui::palette::TEXT_DISABLED, "%s",
+                               level.vecPlacements[*selected].bTrigger ? "  trigger, T shows it"
+                                                                       : "  hidden, H shows it");
         }
     }
     else if (m_bWantedNotDrawn && m_wanted)
@@ -345,7 +350,14 @@ void CLevelPanel::DrawToolbar()
     {
         ToggleHidden();
     }
-    ImGui::SetItemTooltip("Occluders, triggers and other objects the game does not draw, in a helper color (H)");
+    ImGui::SetItemTooltip("Occluders and other objects the game does not draw, in a helper color (H)");
+    ImGui::SameLine();
+    bool bShowTriggers = settings.bShowTriggers;
+    if (ToggleButton("Triggers", bShowTriggers, ui::palette::TEXT))
+    {
+        ToggleTriggers();
+    }
+    ImGui::SetItemTooltip("The volumes of the triggers in a color of their own (T)");
 
     ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
     ImGui::BeginDisabled(!m_upScene->HasTerrain());
@@ -392,6 +404,17 @@ void CLevelPanel::ToggleHidden()
     m_settings->bShowHidden = !m_settings->bShowHidden;
     m_upScene->SetShowHidden(m_settings->bShowHidden);
     LogDebug("Level view: hidden objects {}", m_settings->bShowHidden ? "shown" : "not shown");
+}
+
+void CLevelPanel::ToggleTriggers()
+{
+    if (!m_settings || !m_upScene)
+    {
+        return;
+    }
+    m_settings->bShowTriggers = !m_settings->bShowTriggers;
+    m_upScene->SetShowTriggers(m_settings->bShowTriggers);
+    LogDebug("Level view: triggers {}", m_settings->bShowTriggers ? "shown" : "not shown");
 }
 
 std::optional<std::size_t> CLevelPanel::Pick(const ImVec2& min, const ImVec2& size)
@@ -470,12 +493,64 @@ std::optional<std::size_t> CLevelPanel::DrawView()
         ImGui::GetWindowDrawList()->AddImage(TextureRef(m_framebuffer.GetColorTexture()), min,
                                              ImVec2(min.x + size.x, min.y + size.y), ImVec2(0.0F, 1.0F),
                                              ImVec2(1.0F, 0.0F));
+        DrawTriggerLinks(min, size);
         DrawSelectionMarker(min, size);
     }
     ImGui::TextColored(ui::palette::TEXT_DISABLED,
                        "Click to select, drag to turn, W A S D fly, Q E down and up, Shift "
                        "faster, mouse wheel forward, H hidden objects, F flies to the selection");
     return clicked;
+}
+
+void CLevelPanel::DrawTriggerLinks(const ImVec2& min, const ImVec2& size) const
+{
+    const std::optional<std::size_t> selected = m_upScene->GetSelected();
+    if (!selected || m_pTriggers == nullptr)
+    {
+        return;
+    }
+    // Pairs of placements of the level structure, from the trigger to what it
+    // names, each once.
+    const std::size_t uSelected = m_upScene->GetLevel().vecPlacements[*selected].uPlacement;
+    std::set<std::pair<std::size_t, std::size_t>> links;
+    if (const auto it = m_pTriggers->byPlacement.find(uSelected); it != m_pTriggers->byPlacement.end())
+    {
+        for (const toolkit::STriggerReference& reference : m_pTriggers->vecTriggers[it->second].vecReferences)
+        {
+            if (reference.placement && *reference.placement != uSelected)
+            {
+                links.emplace(uSelected, *reference.placement);
+            }
+        }
+    }
+    if (const auto it = m_pTriggers->referencedBy.find(uSelected); it != m_pTriggers->referencedBy.end())
+    {
+        for (const std::size_t uTrigger : it->second)
+        {
+            const std::size_t uFrom = m_pTriggers->vecTriggers[uTrigger].uPlacement;
+            if (uFrom != uSelected)
+            {
+                links.emplace(uFrom, uSelected);
+            }
+        }
+    }
+    const float flAspect = size.x / size.y;
+    for (const auto& [uFrom, uTo] : links)
+    {
+        const std::optional<std::size_t> from = m_upScene->FindPlacement(uFrom);
+        const std::optional<std::size_t> to = m_upScene->FindPlacement(uTo);
+        if (!from || !to)
+        {
+            continue;
+        }
+        const auto line = CLevelScene::ProjectLine(m_camera, m_upScene->GetPlacementSphere(*from).center,
+                                                   m_upScene->GetPlacementSphere(*to).center, flAspect);
+        if (line)
+        {
+            ui::DrawViewLink(*ImGui::GetWindowDrawList(), min, size, {line->flX0, line->flY0, line->flX1, line->flY1},
+                             ui::palette::TRIGGER);
+        }
+    }
 }
 
 void CLevelPanel::DrawSelectionMarker(const ImVec2& min, const ImVec2& size) const
@@ -512,6 +587,10 @@ void CLevelPanel::MoveCamera()
     if (ImGui::IsKeyPressed(ImGuiKey_H, false))
     {
         ToggleHidden();
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_T, false))
+    {
+        ToggleTriggers();
     }
     if (ImGui::IsKeyPressed(ImGuiKey_F, false))
     {

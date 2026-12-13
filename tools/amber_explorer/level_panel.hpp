@@ -14,6 +14,7 @@
 #include "loader.hpp"
 #include "render/framebuffer.hpp"
 #include "toolkit/level_structure.hpp"
+#include "toolkit/level_triggers.hpp"
 #include "toolkit/textures.hpp"
 #include "viewer/camera.hpp"
 #include "viewer/level_scene.hpp"
@@ -40,9 +41,10 @@ public:
     void SetLevel(const formats::CContainer* pContainer, const std::string& strPath,
                   const toolkit::SLevelTextures* pTextures, const std::string& strHint);
 
-    // The placements of the open level, for the names of the selection;
-    // nullptr if they cannot be read. Must stay valid until the next call.
-    void SetStructure(const toolkit::SLevelStructure* pStructure);
+    // The placements of the open level, for the names of the selection, and
+    // its triggers, for the lines from a trigger to what it names; nullptr if
+    // they cannot be read. Both must stay valid until the next call.
+    void SetStructure(const toolkit::SLevelStructure* pStructure, const toolkit::SLevelTriggers* pTriggers);
 
     // Highlights the placement at uPlacement of toolkit::SLevelStructure::
     // vecPlacements, chosen elsewhere; nothing clears the highlight. Only a
@@ -76,6 +78,7 @@ private:
     // a position in toolkit::SLevelStructure::vecPlacements.
     std::optional<std::size_t> Pick(const ImVec2& min, const ImVec2& size);
     void ToggleHidden();
+    void ToggleTriggers();
     // The name of the placement at uPlacement of the scene, with its class.
     std::string NamePlacement(std::size_t uPlacement) const;
     // The same for the placement at uPlacement of the level structure;
@@ -92,6 +95,9 @@ private:
     // A ring around the selection in the view at min of size, or an arrow to
     // it while it is out of view.
     void DrawSelectionMarker(const ImVec2& min, const ImVec2& size) const;
+    // Lines from the selected trigger to the placements it names, and from
+    // the triggers that name the selection to it.
+    void DrawTriggerLinks(const ImVec2& min, const ImVec2& size) const;
 
     const formats::CContainer* m_pContainer = nullptr;
     std::string m_strPath;
@@ -99,6 +105,7 @@ private:
     const toolkit::SLevelTextures* m_pTextures = nullptr;
     std::string m_strHint;
     const toolkit::SLevelStructure* m_pStructure = nullptr;
+    const toolkit::SLevelTriggers* m_pTriggers = nullptr;
 
     // Nothing until the level is loaded.
     std::unique_ptr<CLevelScene> m_upScene;
@@ -135,6 +142,7 @@ private:
     {
         ERenderStyle eStyle = ERenderStyle::TEXTURED;
         bool bShowHidden = false;
+        bool bShowTriggers = false;
         ETerrainView eTerrainView = ETerrainView::SURFACE;
         bool bAtmosphere = true;
         bool bRelief = true;

@@ -31,6 +31,15 @@ constexpr float PULSE_GROWTH = 0.8F;
 constexpr float RING_THICKNESS = 2.5F;
 constexpr float OUTLINE_THICKNESS = 5.0F;
 constexpr int RING_SEGMENTS = 48;
+constexpr float LINK_THICKNESS = 2.0F;
+constexpr float LINK_OUTLINE_THICKNESS = 4.0F;
+// Radius of the dot at the end of a link, in lines of text.
+constexpr float LINK_DOT_LINES = 0.25F;
+
+ImVec2 ToScreen(const ImVec2& min, const ImVec2& size, float flX, float flY)
+{
+    return {min.x + ((flX + 1.0F) * 0.5F * size.x), min.y + ((1.0F - flY) * 0.5F * size.y)};
+}
 
 ImU32 WithAlpha(const ImVec4& color, float flAlpha)
 {
@@ -104,7 +113,7 @@ void DrawViewMarker(ImDrawList& drawList, const ImVec2& min, const ImVec2& size,
 {
     const ImVec2 max(min.x + size.x, min.y + size.y);
     drawList.PushClipRect(min, max, true);
-    const ImVec2 center(min.x + ((mark.flX + 1.0F) * 0.5F * size.x), min.y + ((1.0F - mark.flY) * 0.5F * size.y));
+    const ImVec2 center = ToScreen(min, size, mark.flX, mark.flY);
     const bool bInView = mark.bInFront && std::abs(mark.flX) <= 1.0F && std::abs(mark.flY) <= 1.0F;
     if (bInView)
     {
@@ -121,6 +130,22 @@ void DrawViewMarker(ImDrawList& drawList, const ImVec2& min, const ImVec2& size,
         // camera the given one; both with y downwards.
         DrawArrow(drawList, min, size, mark.flX * size.x, -mark.flY * size.y, mark.szLabel);
     }
+    drawList.PopClipRect();
+}
+
+void DrawViewLink(ImDrawList& drawList, const ImVec2& min, const ImVec2& size, const SViewLink& link,
+                  const ImVec4& color)
+{
+    const ImVec2 max(min.x + size.x, min.y + size.y);
+    drawList.PushClipRect(min, max, true);
+    const ImVec2 start = ToScreen(min, size, link.flX0, link.flY0);
+    const ImVec2 end = ToScreen(min, size, link.flX1, link.flY1);
+    const ImU32 uOutline = WithAlpha(palette::WOOD_DEEP, 0.8F);
+    drawList.AddLine(start, end, uOutline, LINK_OUTLINE_THICKNESS);
+    drawList.AddLine(start, end, ImGui::GetColorU32(color), LINK_THICKNESS);
+    const float flDot = ImGui::GetFontSize() * LINK_DOT_LINES;
+    drawList.AddCircleFilled(end, flDot + 1.5F, uOutline);
+    drawList.AddCircleFilled(end, flDot, ImGui::GetColorU32(color));
     drawList.PopClipRect();
 }
 

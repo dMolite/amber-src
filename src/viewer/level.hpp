@@ -69,6 +69,8 @@ struct SLevelPlacement
     // Position in the region of the level, the same as in
     // toolkit::SLevelStructure::vecPlacements.
     std::size_t uPlacement;
+    // True for triggers, which are hidden too.
+    bool bTrigger = false;
 };
 
 // Fog as a start trigger of the level sets it.

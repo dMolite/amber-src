@@ -72,6 +72,16 @@ struct SViewCircle
     bool bInFront = false;
 };
 
+// A line of the level as it lies in a view, cut off where it passes behind the
+// camera. The points in the units of SViewCircle::flX and flY.
+struct SViewLine
+{
+    float flX0 = 0.0F;
+    float flY0 = 0.0F;
+    float flX1 = 0.0F;
+    float flY1 = 0.0F;
+};
+
 // What a scene needs of a level before it uses OpenGL, read and computed by
 // CLevelScene::Prepare on any thread.
 struct SLevelSceneData
@@ -173,9 +183,17 @@ public:
     // of camera with the aspect flAspect.
     static SViewCircle ProjectSphere(const SFlyCamera& camera, const SVector3& center, float flRadius, float flAspect);
 
+    // The line from from to to in the view of camera with the aspect flAspect;
+    // nothing if all of it lies behind the camera.
+    static std::optional<SViewLine> ProjectLine(const SFlyCamera& camera, const SVector3& from, const SVector3& to,
+                                                float flAspect);
+
     // The sphere around the selected placement, as it lies now; nothing
     // without a selection.
     std::optional<SBounds> GetSelectedSphere() const;
+
+    // The same for the placement at uPlacement of SLevel::vecPlacements.
+    SBounds GetPlacementSphere(std::size_t uPlacement) const;
 
     // camera, moved along its view so that sphere fills about half of the
     // height of the view.
@@ -255,7 +273,20 @@ public:
     }
 
     // Objects which are not drawn in the game are shown as helper objects.
+    // Triggers have a setting of their own.
     void SetShowHidden(bool bShow);
+
+    bool IsShowingTriggers() const
+    {
+        return m_bShowTriggers;
+    }
+
+    // Shows the volumes of the triggers in a color of their own.
+    void SetShowTriggers(bool bShow);
+
+    // True if the placement at uPlacement of SLevel::vecPlacements is drawn
+    // with the current settings.
+    bool IsShown(std::size_t uPlacement) const;
 
     bool HasAtmosphere() const
     {
@@ -319,9 +350,14 @@ private:
     void UpdateSelection();
     // The flat objects laid onto the surface at point, the one on top first.
     std::vector<std::size_t> FindLaid(const SVector3& point) const;
-    // Gives a model which has a placement that is not drawn a second copy in
-    // the color of helper objects.
-    void UploadHelperModel(std::size_t uModel);
+    // A model that gets a see-through copy for its placements that are not
+    // drawn, in the color of helper objects or of triggers.
+    struct SHelperCopy
+    {
+        std::size_t uModel = 0;
+        bool bTrigger = false;
+    };
+    void UploadHelperModel(const SHelperCopy& copy);
     // Hands the surface and what lies on it, or the flat grid, to the renderer.
     void UploadTerrain();
     // Hands what the current view of the terrain shows to the renderer.
@@ -343,7 +379,7 @@ private:
     // terrain objects, in the order of their first use, then the models, then
     // the models that get a helper copy.
     std::vector<std::uint32_t> m_vecTextureOrder;
-    std::vector<std::size_t> m_vecHelperQueue;
+    std::vector<SHelperCopy> m_vecHelperQueue;
     // A texture decoded on the decoding thread; without image strError says why.
     struct SDecodedTexture
     {
@@ -361,11 +397,13 @@ private:
     std::size_t m_uUploadCount = 0;
     // Number of every level model in the renderer.
     std::vector<std::size_t> m_vecRendererModels;
-    // Per level model: the copy for placements which are not drawn, or no model.
+    // Per level model: the copy for placements which are not drawn, or no model,
+    // and the copy for triggers.
     std::vector<std::size_t> m_vecHelperModels;
+    std::vector<std::size_t> m_vecTriggerModels;
+    // Per level model: the sphere around it before it is placed.
+    std::vector<SBounds> m_vecModelBounds;
     std::optional<std::size_t> m_selected;
-    // The sphere around the model of m_selected, before it is placed.
-    SBounds m_selectedBounds = {{0.0F, 0.0F, 0.0F}, 0.0F};
     // Renderer models of the selection copies: per model, and per flat object
     // laid onto the surface. Made the first time they are needed.
     std::unordered_map<std::size_t, std::size_t> m_selectionModels;
@@ -376,6 +414,7 @@ private:
     ERenderStyle m_eStyle = ERenderStyle::TEXTURED;
     std::size_t m_uConvention = 0;
     bool m_bShowHidden = false;
+    bool m_bShowTriggers = false;
     bool m_bAtmosphere = true;
     bool m_bRelief = true;
     ETerrainView m_eTerrainView = ETerrainView::OFF;

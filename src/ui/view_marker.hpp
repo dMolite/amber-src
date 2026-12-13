@@ -37,4 +37,18 @@ constexpr float RING_DISTANCE = 50.0F;
 
 void DrawViewMarker(ImDrawList& drawList, const ImVec2& min, const ImVec2& size, const SViewMark& mark);
 
+// A line in the view at min of size between two points in the units of
+// SViewMark, both in front of the camera, for example from a trigger to what
+// it names. The end gets a dot.
+struct SViewLink
+{
+    float flX0 = 0.0F;
+    float flY0 = 0.0F;
+    float flX1 = 0.0F;
+    float flY1 = 0.0F;
+};
+
+void DrawViewLink(ImDrawList& drawList, const ImVec2& min, const ImVec2& size, const SViewLink& link,
+                  const ImVec4& color);
+
 } // namespace amber::ui
