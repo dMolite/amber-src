@@ -112,12 +112,6 @@ std::optional<SRegionWithTable> ReadRegionWithTable(const formats::CContainer& l
     return result;
 }
 
-const std::string* FindText(const formats::SValueTable& table, std::uint32_t uGroup, std::string_view strName)
-{
-    const formats::SValue* pValue = formats::FindMember(table, uGroup, strName);
-    return pValue != nullptr ? std::get_if<std::string>(&pValue->content) : nullptr;
-}
-
 std::optional<SLevelStructure> ReadLevelStructure(const formats::CContainer& level, std::string& strError)
 {
     auto regionWithTable = ReadRegionWithTable(level, strError);
@@ -147,7 +141,8 @@ SLevelStructure BuildLevelStructure(const formats::CContainer& level, SRegionWit
         }
         if (placement.placement.uPropertySet != 0)
         {
-            if (const std::string* pClass = FindText(structure.table, placement.placement.uPropertySet, "Class"))
+            if (const std::string* pClass =
+                    formats::FindMemberAs<std::string>(structure.table, placement.placement.uPropertySet, "Class"))
             {
                 placement.strClass = *pClass;
             }

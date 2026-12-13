@@ -39,10 +39,6 @@ struct SRegionWithTable
 // or value table.
 std::optional<SRegionWithTable> ReadRegionWithTable(const formats::CContainer& level, std::string& strError);
 
-// The text of the member strName of a group, nullptr if it has none or it is
-// no text.
-const std::string* FindText(const formats::SValueTable& table, std::uint32_t uGroup, std::string_view strName);
-
 // What an object block refers to. An ID of 0 means none.
 struct SLevelObject
 {

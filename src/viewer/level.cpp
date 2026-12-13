@@ -116,11 +116,9 @@ void ReadPropertyValues(const formats::SValueTable& table, const std::vector<for
         {
             continue;
         }
-        const formats::SValue* pVisible = formats::FindMember(table, placement.uPropertySet, "Visible");
-        const bool* pValue = pVisible != nullptr ? std::get_if<bool>(&pVisible->content) : nullptr;
+        const bool* pValue = formats::FindMemberAs<bool>(table, placement.uPropertySet, "Visible");
         // Our interpretation: besides invisible placements, triggers are not drawn.
-        const formats::SValue* pClass = formats::FindMember(table, placement.uPropertySet, "Class");
-        const std::string* pClassName = pClass != nullptr ? std::get_if<std::string>(&pClass->content) : nullptr;
+        const std::string* pClassName = formats::FindMemberAs<std::string>(table, placement.uPropertySet, "Class");
         properties.vecNotDrawn[i] = (pValue != nullptr && !*pValue) ||
                                     (pClassName != nullptr && pClassName->find("Trigger") != std::string::npos);
         // The sky object only names the texture of the sky.
@@ -135,15 +133,13 @@ void ReadPropertyValues(const formats::SValueTable& table, const std::vector<for
         ReadAtmosphere(table, placement.uPropertySet, properties);
         if (pClassName != nullptr && *pClassName == "TerrainPlacement")
         {
-            const formats::SValue* pFile = formats::FindMember(table, placement.uPropertySet, "File");
-            if (const auto* pText = pFile != nullptr ? std::get_if<std::string>(&pFile->content) : nullptr)
+            if (const auto* pText = formats::FindMemberAs<std::string>(table, placement.uPropertySet, "File"))
             {
                 properties.strTerrainName = *pText;
             }
         }
 
-        const formats::SValue* pDiffuse = formats::FindMember(table, placement.uPropertySet, "Diffuse");
-        const float* pNumber = pDiffuse != nullptr ? std::get_if<float>(&pDiffuse->content) : nullptr;
+        const float* pNumber = formats::FindMemberAs<float>(table, placement.uPropertySet, "Diffuse");
         if (pNumber == nullptr)
         {
             continue;

@@ -129,7 +129,7 @@ SScenePlacements CollectScenePlacements(const formats::CContainer& level, const 
         info.strName = *pName;
         if (placement.uPropertySet != 0)
         {
-            if (const std::string* pClass = FindText(table, placement.uPropertySet, "Class"))
+            if (const std::string* pClass = formats::FindMemberAs<std::string>(table, placement.uPropertySet, "Class"))
             {
                 info.strClass = *pClass;
             }
@@ -137,7 +137,8 @@ SScenePlacements CollectScenePlacements(const formats::CContainer& level, const 
             info.bActionTail = HasActionTail(table, placement.uPropertySet);
             for (const std::string_view strProperty : PART_PROPERTIES)
             {
-                if (const std::string* pPart = FindText(table, placement.uPropertySet, strProperty))
+                if (const std::string* pPart =
+                        formats::FindMemberAs<std::string>(table, placement.uPropertySet, strProperty))
                 {
                     std::string strPart = *pPart + "+" + *pName;
                     result.parts.emplace(formats::Crc32OfText(strPart), std::move(strPart));
