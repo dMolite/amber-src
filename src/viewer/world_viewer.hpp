@@ -23,11 +23,22 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace amber
 {
 
 class CInput;
+
+// A placement of the level as the overlay lists it.
+struct SPlacementRow
+{
+    // The name of its key, else "(" model ")".
+    std::string strName;
+    std::string strClass;
+    // Name and class in lower case, for searching.
+    std::string strSearch;
+};
 
 // Needs the OpenGL context from Load until destruction.
 class CWorldViewer
@@ -52,10 +63,28 @@ public:
     // flAspect is the width of the view by its height.
     void SelectAt(float flX, float flY, float flAspect);
 
-    // Position of the selected placement in SLevel::vecPlacements.
-    std::optional<std::size_t> GetSelected() const
+    // Selects the placement at uPlacement of the level structure, also one
+    // without a model to draw.
+    void SelectPlacement(std::size_t uPlacement);
+
+    // Position of the selected placement in the level structure.
+    std::optional<std::size_t> GetSelectedPlacement() const
     {
-        return m_scene.GetSelected();
+        return m_selectedPlacement;
+    }
+
+    // Turns the camera towards the selection and flies it there; walking
+    // ends. Does nothing if the selection is not drawn.
+    void FlyToSelection();
+
+    // Where the selection lies in a view of the aspect flAspect; nothing
+    // without one that is drawn.
+    std::optional<SViewCircle> GetSelectionCircle(float flAspect) const;
+
+    // The placements in the order of the level structure; empty without it.
+    const std::vector<SPlacementRow>& GetPlacementRows() const
+    {
+        return m_vecPlacementRows;
     }
 
     // A line about the selected placement; empty without one.
@@ -77,6 +106,12 @@ private:
     // Highlights the object of hit in front of the surface, else the flat
     // object laid onto it, and reads its details.
     void Select(const SSceneHit& hit);
+    // Selects the placement at uScene of SLevel::vecPlacements, if any.
+    void SelectDrawn(std::optional<std::size_t> uScene);
+    // Reads name and details of m_selectedPlacement.
+    void DescribeSelection();
+    // The rows of the placement list, after loading.
+    void BuildPlacementRows();
     // Marks the middle of the view.
     static void DrawCrosshair(int iWidth, int iHeight);
     // Switches between flying and walking. Walking starts on the ground below
@@ -102,6 +137,11 @@ private:
     // For the title: the result of the last inspection.
     std::string m_strInspected;
     std::string m_strSelected;
+    // A position in the level structure, or for a level without it in
+    // SLevel::vecPlacements.
+    std::optional<std::size_t> m_selectedPlacement;
+    std::vector<SPlacementRow> m_vecPlacementRows;
+    CCameraFlight m_flight;
     std::optional<toolkit::SEntryDetails> m_selectedDetails;
     // Seconds since loading, moves the clouds.
     float m_flTime = 0.0F;

@@ -32,6 +32,14 @@ struct SDetailsLink
     std::optional<std::size_t> placement;
 };
 
+// Which links the viewer can follow; the others are plain text.
+enum class ELinks
+{
+    // Placements only, for a viewer of a level without its entries.
+    PLACEMENTS,
+    ALL,
+};
+
 // A cell of one of the lists of the details.
 struct SMarkedCell
 {
@@ -49,10 +57,10 @@ public:
     void Reset();
 
     // Draws details into the current window. activeLine is the subtitle line
-    // to mark while its sound plays. Without bLinks the links are plain text,
-    // for a viewer that cannot follow them. Returns the link clicked.
+    // to mark while its sound plays. eLinks tells which links can be
+    // clicked; the others are plain text. Returns the link clicked.
     SDetailsLink Draw(const toolkit::SEntryDetails& details, std::optional<std::size_t> activeLine = std::nullopt,
-                      bool bLinks = true);
+                      ELinks eLinks = ELinks::ALL);
 
 private:
     // Ctrl+C in the window copies the marked cell.

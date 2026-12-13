@@ -17,10 +17,12 @@
 #include "ui/details_view.hpp"
 #include "ui/imgui_layer.hpp"
 
+#include <array>
 #include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace amber
 {
@@ -53,6 +55,8 @@ public:
     int Run();
 
 private:
+    static constexpr std::size_t SEARCH_SIZE = 128;
+
     bool Initialize();
     void Shutdown();
     void ProcessEvents();
@@ -69,6 +73,11 @@ private:
     void DrawOverlay();
     // The window with the placement selected in the level.
     void DrawSelection();
+    // The window that searches the placements by name or class; choosing one
+    // selects it and flies there.
+    void DrawPlacements();
+    // A ring around the selection, or an arrow to it while it is out of view.
+    void DrawSelectionMarker() const;
     // Selects what lies under the mouse in the level.
     void SelectAtMouse() const;
 
@@ -92,6 +101,12 @@ private:
     float m_flDragDistance = 0.0F;
     ui::CDetailsView m_detailsView;
     std::optional<std::size_t> m_shownSelection;
+    // The search text of the Placements window and the rows it finds,
+    // positions in CWorldViewer::GetPlacementRows.
+    std::array<char, SEARCH_SIZE> m_szSearch{};
+    std::string m_strFoundFor;
+    std::vector<std::size_t> m_vecFound;
+    bool m_bFoundValid = false;
 
     double m_dStatisticsSeconds = 0.0;
     int m_iFrameCount = 0;

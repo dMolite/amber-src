@@ -12,6 +12,7 @@
 
 #include "core/frame_timer.hpp"
 #include "core/log.hpp"
+#include "formats/text.hpp"
 #include "input/input.hpp"
 #include "math/placement.hpp"
 #include "render/gl/gl_loader.hpp"
@@ -53,6 +54,7 @@ bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject
     {
         LogWarning("Cannot read the placements of the level: {}", strError);
     }
+    BuildPlacementRows();
     m_camera = m_scene.GetStartCamera(strObject);
     m_previousPosition = m_camera.position;
     m_bWalking = false;
@@ -74,26 +76,118 @@ void CWorldViewer::SelectAt(float flX, float flY, float flAspect)
 
 void CWorldViewer::Select(const SSceneHit& hit)
 {
-    const std::optional<std::size_t> selected = hit.seen ? hit.seen : hit.laid;
-    m_scene.SetSelected(selected);
-    m_strSelected.clear();
-    m_selectedDetails.reset();
-    if (!selected)
+    SelectDrawn(hit.seen ? hit.seen : hit.laid);
+}
+
+void CWorldViewer::SelectDrawn(std::optional<std::size_t> uScene)
+{
+    m_scene.SetSelected(uScene);
+    m_selectedPlacement.reset();
+    if (uScene)
+    {
+        const std::size_t uPlacement = m_scene.GetLevel().vecPlacements[*uScene].uPlacement;
+        m_selectedPlacement = m_structure ? uPlacement : *uScene;
+    }
+    DescribeSelection();
+}
+
+void CWorldViewer::SelectPlacement(std::size_t uPlacement)
+{
+    if (!m_structure || uPlacement >= m_structure->vecPlacements.size())
     {
         return;
     }
-    const std::size_t uPlacement = m_scene.GetLevel().vecPlacements[*selected].uPlacement;
-    std::string strName;
-    if (m_structure && uPlacement < m_structure->vecPlacements.size())
+    m_scene.SetSelected(m_scene.FindPlacement(uPlacement));
+    m_selectedPlacement = uPlacement;
+    DescribeSelection();
+    LogInfo("Selected {}", m_strSelected);
+}
+
+void CWorldViewer::DescribeSelection()
+{
+    m_strSelected.clear();
+    m_selectedDetails.reset();
+    if (!m_selectedPlacement)
     {
-        const toolkit::SLevelPlacement& named = m_structure->vecPlacements[uPlacement];
+        return;
+    }
+    const std::optional<std::size_t> drawn = m_scene.GetSelected();
+    if (!m_structure)
+    {
+        m_strSelected = m_scene.DescribePlacement(*drawn);
+        return;
+    }
+    const toolkit::SLevelPlacement& named = m_structure->vecPlacements[*m_selectedPlacement];
+    std::string strName;
+    if (named.bNamed)
+    {
+        strName = named.strClass.empty() ? named.strName : std::format("{}  [{}]", named.strName, named.strClass);
+    }
+    m_selectedDetails = toolkit::DescribePlacement(*m_container, *m_structure, *m_selectedPlacement);
+    m_strSelected = drawn ? m_scene.DescribePlacement(*drawn, strName)
+                          : std::format("{} (not drawn, it has no model)", strName.empty() ? "Unnamed" : strName);
+}
+
+void CWorldViewer::FlyToSelection()
+{
+    const std::optional<SBounds> sphere = m_scene.GetSelectedSphere();
+    if (!sphere)
+    {
+        LogInfo("Nothing drawn to fly to");
+        return;
+    }
+    if (m_bWalking)
+    {
+        m_bWalking = false;
+        LogInfo("Flying");
+    }
+    m_flight.Start(m_camera, CLevelScene::FaceSphere(m_camera, *sphere));
+}
+
+std::optional<SViewCircle> CWorldViewer::GetSelectionCircle(float flAspect) const
+{
+    const std::optional<SBounds> sphere = m_scene.GetSelectedSphere();
+    if (!sphere)
+    {
+        return std::nullopt;
+    }
+    return CLevelScene::ProjectSphere(m_camera, sphere->center, sphere->flRadius, flAspect);
+}
+
+void CWorldViewer::BuildPlacementRows()
+{
+    m_vecPlacementRows.clear();
+    if (!m_structure)
+    {
+        return;
+    }
+    // Unnamed placements are named by their model.
+    const SLevel& level = m_scene.GetLevel();
+    std::vector<const std::string*> vecModels(m_structure->vecPlacements.size(), nullptr);
+    for (const SLevelPlacement& placement : level.vecPlacements)
+    {
+        if (placement.uPlacement < vecModels.size())
+        {
+            vecModels[placement.uPlacement] = &level.vecModels[placement.uModel].strName;
+        }
+    }
+    m_vecPlacementRows.reserve(m_structure->vecPlacements.size());
+    for (std::size_t i = 0; i < m_structure->vecPlacements.size(); ++i)
+    {
+        const toolkit::SLevelPlacement& named = m_structure->vecPlacements[i];
+        SPlacementRow row;
         if (named.bNamed)
         {
-            strName = named.strClass.empty() ? named.strName : std::format("{}  [{}]", named.strName, named.strClass);
+            row.strName = named.strName;
         }
-        m_selectedDetails = toolkit::DescribePlacement(*m_container, *m_structure, uPlacement);
+        else
+        {
+            row.strName = vecModels[i] != nullptr ? std::format("({})", *vecModels[i]) : "(unnamed)";
+        }
+        row.strClass = named.strClass;
+        row.strSearch = formats::ToLower(row.strName + " " + row.strClass);
+        m_vecPlacementRows.push_back(std::move(row));
     }
-    m_strSelected = m_scene.DescribePlacement(*selected, strName);
 }
 
 bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMouseX, float flMouseY)
@@ -158,6 +252,15 @@ bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
         flYaw -= flMouseX * MOUSE_SENSITIVITY;
         flPitch -= flMouseY * MOUSE_SENSITIVITY;
     }
+    // Turning, moving or walking takes over from a flight.
+    float flMoveX = 0.0F;
+    float flMoveY = 0.0F;
+    input.GetMoveAxis(flMoveX, flMoveY);
+    if (flYaw != 0.0F || flPitch != 0.0F || flMoveX != 0.0F || flMoveY != 0.0F || input.IsDown(EAction::JUMP) ||
+        input.IsDown(EAction::MOVE_DOWN) || input.WasPressed(EAction::TOGGLE_WALK))
+    {
+        m_flight.Stop();
+    }
     m_camera.Turn(flYaw, flPitch);
 
     if (input.WasPressed(EAction::TOGGLE_WALK))
@@ -221,6 +324,11 @@ void CWorldViewer::MoveCamera(const CInput& input, float flSeconds)
     float flMoveY = 0.0F;
     input.GetMoveAxis(flMoveX, flMoveY);
     m_previousPosition = m_camera.position;
+    if (m_flight.IsFlying())
+    {
+        m_flight.Update(flSeconds, m_camera);
+        return;
+    }
 
     const CMeshHeights* pGround = m_scene.GetGround();
     if (m_bWalking && pGround != nullptr)

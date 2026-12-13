@@ -70,7 +70,7 @@ bool DrawLabel(const toolkit::SEntryField& field, bool bList)
 // The value as text, as a link to an entry or texture, or with a color swatch.
 // The subtitle line that is spoken right now stands out.
 void DrawValue(const toolkit::SEntryField& field, SDetailsLink& link, std::optional<std::size_t> activeLine,
-               bool bLinks)
+               ELinks eLinks)
 {
     if (field.subtitleLine && field.subtitleLine == activeLine)
     {
@@ -79,7 +79,8 @@ void DrawValue(const toolkit::SEntryField& field, SDetailsLink& link, std::optio
         ImGui::PopStyleColor();
         return;
     }
-    if (bLinks && (field.target || field.texture))
+    // Values link to entries and textures.
+    if (eLinks == ELinks::ALL && (field.target || field.texture))
     {
         ImGui::PushStyleColor(ImGuiCol_TextLink, ui::palette::AMBER);
         if (ImGui::TextLink(field.strValue.c_str()))
@@ -154,7 +155,7 @@ void DrawValueMenu(const toolkit::SEntryField& field)
 // model or region may have thousands. A click marks a cell, a link selects its
 // entry instead. Returns the block of the link the user clicked, if any.
 std::optional<std::uint32_t> DrawList(const toolkit::SEntryTable& table, std::size_t uTable,
-                                      std::optional<SMarkedCell>& marked, bool bLinks)
+                                      std::optional<SMarkedCell>& marked, ELinks eLinks)
 {
     const std::size_t uRows = table.GetRowCount();
     if (ImGui::SmallButton("Copy"))
@@ -201,7 +202,8 @@ std::optional<std::uint32_t> DrawList(const toolkit::SEntryTable& table, std::si
                 const std::string& strCell = table.GetCell(uRow, uColumn);
                 const SMarkedCell cell{uTable, uRow, uColumn};
                 const bool bMarked = marked == cell;
-                const bool bLink = bLinks && table.linkColumn == uColumn && uRow < table.vecTargets.size() &&
+                const bool bLink = (eLinks == ELinks::ALL || table.linkKind == toolkit::ETableLink::PLACEMENT) &&
+                                   table.linkColumn == uColumn && uRow < table.vecTargets.size() &&
                                    table.vecTargets[uRow].has_value();
                 ImGui::PushID(iRow);
                 ImGui::PushID(static_cast<int>(uColumn));
@@ -260,7 +262,7 @@ void CDetailsView::CopyMarkedCell(const toolkit::SEntryDetails& details) const
 }
 
 SDetailsLink CDetailsView::Draw(const toolkit::SEntryDetails& details, std::optional<std::size_t> activeLine,
-                                bool bLinks)
+                                ELinks eLinks)
 {
     SDetailsLink link;
     int iSection = 0;
@@ -282,7 +284,7 @@ SDetailsLink CDetailsView::Draw(const toolkit::SEntryDetails& details, std::opti
                 ImGui::TableNextColumn();
                 bListOpen = DrawLabel(field, pList != nullptr);
                 ImGui::TableNextColumn();
-                DrawValue(field, link, activeLine, bLinks);
+                DrawValue(field, link, activeLine, eLinks);
                 DrawValueMenu(field);
             }
             ImGui::PopID();
@@ -298,7 +300,7 @@ SDetailsLink CDetailsView::Draw(const toolkit::SEntryDetails& details, std::opti
             }
             ImGui::PushID(field.strLabel.c_str());
             ImGui::Indent();
-            if (const std::optional<std::uint32_t> target = DrawList(*pList, *field.table, m_marked, bLinks))
+            if (const std::optional<std::uint32_t> target = DrawList(*pList, *field.table, m_marked, eLinks))
             {
                 link = {};
                 if (pList->linkKind == toolkit::ETableLink::PLACEMENT)

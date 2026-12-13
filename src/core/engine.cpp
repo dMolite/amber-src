@@ -11,8 +11,10 @@
 #include "core/engine.hpp"
 
 #include "core/log.hpp"
+#include "formats/text.hpp"
 #include "render/gl/gl_loader.hpp"
 #include "ui/theme.hpp"
+#include "ui/view_marker.hpp"
 #include "viewer/model_viewer.hpp"
 #include "viewer/world_viewer.hpp"
 
@@ -21,7 +23,10 @@
 #include <SDL3/SDL.h>
 
 #include <cmath>
+#include <format>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace amber
 {
@@ -37,6 +42,11 @@ constexpr Uint32 MINIMIZED_DELAY_MS = 10;
 constexpr float CLICK_DISTANCE = 4.0F;
 // Width of the Selected window in lines of text.
 constexpr float SELECTION_WIDTH = 28.0F;
+// Where the Placements window starts, in parts of the height of the window,
+// and how wide it is in lines of text.
+constexpr float PLACEMENTS_TOP = 0.3F;
+constexpr float PLACEMENTS_HEIGHT = 0.6F;
+constexpr float PLACEMENTS_WIDTH = 24.0F;
 
 } // namespace
 
@@ -343,14 +353,14 @@ void CEngine::SelectAtMouse() const
 
 void CEngine::DrawSelection()
 {
-    if (!m_upWorld || !m_upWorld->GetSelected())
+    if (!m_upWorld || !m_upWorld->GetSelectedPlacement())
     {
         m_shownSelection.reset();
         return;
     }
-    if (m_shownSelection != m_upWorld->GetSelected())
+    if (m_shownSelection != m_upWorld->GetSelectedPlacement())
     {
-        m_shownSelection = m_upWorld->GetSelected();
+        m_shownSelection = m_upWorld->GetSelectedPlacement();
         m_detailsView.Reset();
     }
     const ImGuiIO& io = ImGui::GetIO();
@@ -362,13 +372,111 @@ void CEngine::DrawSelection()
         ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::AMBER);
         ImGui::TextWrapped("%s", m_upWorld->GetSelectedLine().c_str());
         ImGui::PopStyleColor();
+        if (ImGui::SmallButton("Fly There"))
+        {
+            m_upWorld->FlyToSelection();
+        }
         if (const toolkit::SEntryDetails* pDetails = m_upWorld->GetSelectedDetails(); pDetails != nullptr)
         {
-            // The engine cannot follow links, they stay text.
-            m_detailsView.Draw(*pDetails, std::nullopt, false);
+            // Of the links the engine follows only those to placements: it
+            // selects the placement and flies there.
+            const ui::SDetailsLink link = m_detailsView.Draw(*pDetails, std::nullopt, ui::ELinks::PLACEMENTS);
+            if (link.placement)
+            {
+                m_upWorld->SelectPlacement(*link.placement);
+                m_upWorld->FlyToSelection();
+            }
         }
     }
     ImGui::End();
+}
+
+void CEngine::DrawPlacements()
+{
+    const std::vector<SPlacementRow>& vecRows = m_upWorld->GetPlacementRows();
+    if (vecRows.empty())
+    {
+        return;
+    }
+    const ImGuiIO& io = ImGui::GetIO();
+    const float flMargin = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos(ImVec2(flMargin, io.DisplaySize.y * PLACEMENTS_TOP), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(flMargin * PLACEMENTS_WIDTH, io.DisplaySize.y * PLACEMENTS_HEIGHT),
+                             ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Placements"))
+    {
+        ImGui::End();
+        return;
+    }
+    ImGui::SetNextItemWidth(-1.0F);
+    ImGui::InputTextWithHint("##search", "Search name or class", m_szSearch.data(), m_szSearch.size());
+    // Searched again only when the text changes.
+    const std::string strSearch = formats::ToLower(m_szSearch.data());
+    if (!m_bFoundValid || strSearch != m_strFoundFor)
+    {
+        m_vecFound.clear();
+        for (std::size_t i = 0; i < vecRows.size(); ++i)
+        {
+            if (vecRows[i].strSearch.find(strSearch) != std::string::npos)
+            {
+                m_vecFound.push_back(i);
+            }
+        }
+        m_strFoundFor = strSearch;
+        m_bFoundValid = true;
+    }
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu of %zu placements", m_vecFound.size(), vecRows.size());
+    constexpr ImGuiTableFlags TABLE_FLAGS =
+        ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable | ImGuiTableFlags_NoSavedSettings;
+    if (ImGui::BeginTable("placements", 2, TABLE_FLAGS))
+    {
+        ImGui::TableSetupScrollFreeze(0, 1);
+        ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("Class", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableHeadersRow();
+        const std::optional<std::size_t> selected = m_upWorld->GetSelectedPlacement();
+        ImGuiListClipper clipper;
+        clipper.Begin(static_cast<int>(m_vecFound.size()));
+        while (clipper.Step())
+        {
+            for (int iRow = clipper.DisplayStart; iRow < clipper.DisplayEnd; ++iRow)
+            {
+                const std::size_t uPlacement = m_vecFound[static_cast<std::size_t>(iRow)];
+                const SPlacementRow& row = vecRows[uPlacement];
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::PushID(iRow);
+                if (ImGui::Selectable(row.strName.c_str(), selected == uPlacement, ImGuiSelectableFlags_SpanAllColumns))
+                {
+                    m_upWorld->SelectPlacement(uPlacement);
+                    m_upWorld->FlyToSelection();
+                }
+                ImGui::PopID();
+                ImGui::TableNextColumn();
+                ImGui::TextColored(ui::palette::TEXT_MUTED, "%s", row.strClass.c_str());
+            }
+        }
+        ImGui::EndTable();
+    }
+    ImGui::End();
+}
+
+void CEngine::DrawSelectionMarker() const
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    if (io.DisplaySize.x <= 0.0F || io.DisplaySize.y <= 0.0F)
+    {
+        return;
+    }
+    const std::optional<SViewCircle> circle = m_upWorld->GetSelectionCircle(io.DisplaySize.x / io.DisplaySize.y);
+    if (!circle)
+    {
+        return;
+    }
+    const std::string strDistance = std::format("{:.0f} m", circle->flDistance);
+    ui::DrawViewMarker(
+        *ImGui::GetBackgroundDrawList(), ImVec2(0.0F, 0.0F), io.DisplaySize,
+        {circle->flX, circle->flY, circle->flRadius, circle->flDistance, circle->bInFront, strDistance.c_str()});
 }
 
 void CEngine::DrawOverlay()
@@ -394,10 +502,15 @@ void CEngine::DrawOverlay()
         ImGui::TextColored(ui::palette::TEXT_DISABLED, "Drag in the scene to turn, W A S D to move");
         if (m_upWorld)
         {
-            ImGui::TextColored(ui::palette::TEXT_DISABLED, "Click or I selects");
+            ImGui::TextColored(ui::palette::TEXT_DISABLED, "Click or I selects, Placements searches");
         }
     }
     ImGui::End();
+    if (m_upWorld)
+    {
+        DrawSelectionMarker();
+        DrawPlacements();
+    }
     DrawSelection();
 }
 
