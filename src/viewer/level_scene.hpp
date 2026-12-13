@@ -29,6 +29,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace amber
@@ -194,6 +195,14 @@ public:
 
     // The same for the placement at uPlacement of SLevel::vecPlacements.
     SBounds GetPlacementSphere(std::size_t uPlacement) const;
+
+    // Lines between the middles of pairs of placements of the region
+    // (toolkit::SLevelStructure::vecPlacements) in the view of camera; pairs
+    // with a placement without a model or wholly behind the camera are left
+    // out.
+    std::vector<SViewLine> ProjectLinks(const SFlyCamera& camera,
+                                        const std::vector<std::pair<std::size_t, std::size_t>>& vecLinks,
+                                        float flAspect) const;
 
     // camera, moved along its view so that sphere fills about half of the
     // height of the view.

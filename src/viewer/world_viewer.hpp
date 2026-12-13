@@ -15,6 +15,7 @@
 #include "math/vector.hpp"
 #include "toolkit/entry_details.hpp"
 #include "toolkit/level_structure.hpp"
+#include "toolkit/level_triggers.hpp"
 #include "toolkit/textures.hpp"
 #include "viewer/camera.hpp"
 #include "viewer/level_scene.hpp"
@@ -81,6 +82,11 @@ public:
     // without one that is drawn.
     std::optional<SViewCircle> GetSelectionCircle(float flAspect) const;
 
+    // Lines from the selected trigger to the placements it names and from the
+    // triggers that name the selection to it, in a view of the aspect
+    // flAspect.
+    std::vector<SViewLine> GetTriggerLines(float flAspect) const;
+
     // The placements in the order of the level structure; empty without it.
     const std::vector<SPlacementRow>& GetPlacementRows() const
     {
@@ -129,6 +135,8 @@ private:
     std::unique_ptr<toolkit::SLevelTextures> m_upTextures;
     // How the placements belong together, for their names and property sets.
     std::optional<toolkit::SLevelStructure> m_structure;
+    // The triggers of m_structure; empty without it.
+    toolkit::SLevelTriggers m_triggers;
     CLevelScene m_scene;
     SFlyCamera m_camera;
     SVector3 m_previousPosition = {0.0F, 0.0F, 0.0F};

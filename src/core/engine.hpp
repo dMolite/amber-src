@@ -76,7 +76,8 @@ private:
     // The window that searches the placements by name or class; choosing one
     // selects it and flies there.
     void DrawPlacements();
-    // A ring around the selection, or an arrow to it while it is out of view.
+    // A ring around the selection, or an arrow to it while it is out of view,
+    // and the lines between triggers and what they name.
     void DrawSelectionMarker() const;
     // Selects what lies under the mouse in the level.
     void SelectAtMouse() const;
@@ -105,6 +106,10 @@ private:
     // positions in CWorldViewer::GetPlacementRows.
     std::array<char, SEARCH_SIZE> m_szSearch{};
     std::string m_strFoundFor;
+    // Only triggers are listed; m_bFoundTriggersOnly is the setting of the
+    // rows found.
+    bool m_bTriggersOnly = false;
+    bool m_bFoundTriggersOnly = false;
     std::vector<std::size_t> m_vecFound;
     bool m_bFoundValid = false;
 

@@ -13,6 +13,7 @@
 #include "core/log.hpp"
 #include "formats/text.hpp"
 #include "render/gl/gl_loader.hpp"
+#include "toolkit/level_triggers.hpp"
 #include "ui/theme.hpp"
 #include "ui/view_marker.hpp"
 #include "viewer/model_viewer.hpp"
@@ -408,21 +409,26 @@ void CEngine::DrawPlacements()
         ImGui::End();
         return;
     }
+    ImGui::Checkbox("Triggers", &m_bTriggersOnly);
+    ImGui::SetItemTooltip("Only triggers; K shows their volumes");
+    ImGui::SameLine();
     ImGui::SetNextItemWidth(-1.0F);
     ImGui::InputTextWithHint("##search", "Search name or class", m_szSearch.data(), m_szSearch.size());
-    // Searched again only when the text changes.
+    // Searched again only when the text or the setting changes.
     const std::string strSearch = formats::ToLower(m_szSearch.data());
-    if (!m_bFoundValid || strSearch != m_strFoundFor)
+    if (!m_bFoundValid || strSearch != m_strFoundFor || m_bTriggersOnly != m_bFoundTriggersOnly)
     {
         m_vecFound.clear();
         for (std::size_t i = 0; i < vecRows.size(); ++i)
         {
-            if (vecRows[i].strSearch.find(strSearch) != std::string::npos)
+            const bool bKind = !m_bTriggersOnly || toolkit::IsTriggerClass(vecRows[i].strClass);
+            if (bKind && vecRows[i].strSearch.find(strSearch) != std::string::npos)
             {
                 m_vecFound.push_back(i);
             }
         }
         m_strFoundFor = strSearch;
+        m_bFoundTriggersOnly = m_bTriggersOnly;
         m_bFoundValid = true;
     }
     ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu of %zu placements", m_vecFound.size(), vecRows.size());
@@ -468,7 +474,13 @@ void CEngine::DrawSelectionMarker() const
     {
         return;
     }
-    const std::optional<SViewCircle> circle = m_upWorld->GetSelectionCircle(io.DisplaySize.x / io.DisplaySize.y);
+    const float flAspect = io.DisplaySize.x / io.DisplaySize.y;
+    for (const SViewLine& line : m_upWorld->GetTriggerLines(flAspect))
+    {
+        ui::DrawViewLink(*ImGui::GetBackgroundDrawList(), ImVec2(0.0F, 0.0F), io.DisplaySize, {line.flX0, line.flY0},
+                         {line.flX1, line.flY1}, ui::palette::TRIGGER);
+    }
+    const std::optional<SViewCircle> circle = m_upWorld->GetSelectionCircle(flAspect);
     if (!circle)
     {
         return;
@@ -503,6 +515,7 @@ void CEngine::DrawOverlay()
         if (m_upWorld)
         {
             ImGui::TextColored(ui::palette::TEXT_DISABLED, "Click or I selects, Placements searches");
+            ImGui::TextColored(ui::palette::TEXT_DISABLED, "H shows hidden objects, K triggers");
         }
     }
     ImGui::End();

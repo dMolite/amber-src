@@ -204,3 +204,16 @@ TEST_CASE("the action search finds nothing outside the table")
     CHECK(toolkit::FindTriggerActions(structure.table, 99).empty());
     CHECK(toolkit::FindTriggerActions(structure.table, 0).empty());
 }
+
+TEST_CASE("the links of a placement lead from triggers to what they name")
+{
+    const toolkit::SLevelStructure structure = MakeTriggerLevel();
+    const toolkit::SLevelTriggers triggers = toolkit::ReadLevelTriggers(structure);
+    using Links = std::vector<std::pair<std::size_t, std::size_t>>;
+    // The rock is named by the first two triggers.
+    CHECK(toolkit::FindTriggerLinks(triggers, 0) == Links{{1, 0}, {2, 0}});
+    // The second trigger names itself, which gives no link, and is named by
+    // the sequence.
+    CHECK(toolkit::FindTriggerLinks(triggers, 2) == Links{{2, 1}, {2, 0}, {3, 2}});
+    CHECK(toolkit::FindTriggerLinks(triggers, 99).empty());
+}

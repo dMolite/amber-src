@@ -21,7 +21,6 @@
 #include <format>
 #include <memory>
 #include <optional>
-#include <set>
 #include <utility>
 
 namespace amber::explorer
@@ -509,47 +508,12 @@ void CLevelPanel::DrawTriggerLinks(const ImVec2& min, const ImVec2& size) const
     {
         return;
     }
-    // Pairs of placements of the level structure, from the trigger to what it
-    // names, each once.
     const std::size_t uSelected = m_upScene->GetLevel().vecPlacements[*selected].uPlacement;
-    std::set<std::pair<std::size_t, std::size_t>> links;
-    if (const auto it = m_pTriggers->byPlacement.find(uSelected); it != m_pTriggers->byPlacement.end())
+    for (const SViewLine& line :
+         m_upScene->ProjectLinks(m_camera, toolkit::FindTriggerLinks(*m_pTriggers, uSelected), size.x / size.y))
     {
-        for (const toolkit::STriggerReference& reference : m_pTriggers->vecTriggers[it->second].vecReferences)
-        {
-            if (reference.placement && *reference.placement != uSelected)
-            {
-                links.emplace(uSelected, *reference.placement);
-            }
-        }
-    }
-    if (const auto it = m_pTriggers->referencedBy.find(uSelected); it != m_pTriggers->referencedBy.end())
-    {
-        for (const std::size_t uTrigger : it->second)
-        {
-            const std::size_t uFrom = m_pTriggers->vecTriggers[uTrigger].uPlacement;
-            if (uFrom != uSelected)
-            {
-                links.emplace(uFrom, uSelected);
-            }
-        }
-    }
-    const float flAspect = size.x / size.y;
-    for (const auto& [uFrom, uTo] : links)
-    {
-        const std::optional<std::size_t> from = m_upScene->FindPlacement(uFrom);
-        const std::optional<std::size_t> to = m_upScene->FindPlacement(uTo);
-        if (!from || !to)
-        {
-            continue;
-        }
-        const auto line = CLevelScene::ProjectLine(m_camera, m_upScene->GetPlacementSphere(*from).center,
-                                                   m_upScene->GetPlacementSphere(*to).center, flAspect);
-        if (line)
-        {
-            ui::DrawViewLink(*ImGui::GetWindowDrawList(), min, size, {line->flX0, line->flY0, line->flX1, line->flY1},
-                             ui::palette::TRIGGER);
-        }
+        ui::DrawViewLink(*ImGui::GetWindowDrawList(), min, size, {line.flX0, line.flY0}, {line.flX1, line.flY1},
+                         ui::palette::TRIGGER);
     }
 }
 

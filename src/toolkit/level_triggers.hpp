@@ -20,6 +20,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace amber::toolkit
@@ -100,6 +101,13 @@ struct SLevelTriggers
     // the position of the placement, each trigger once.
     std::unordered_map<std::size_t, std::vector<std::size_t>> referencedBy;
 };
+
+// Pairs of positions in SLevelStructure::vecPlacements, from a trigger to a
+// placement it names: those of the trigger at uPlacement and those of the
+// triggers that name uPlacement. Each pair once, none from a placement to
+// itself.
+std::vector<std::pair<std::size_t, std::size_t>> FindTriggerLinks(const SLevelTriggers& triggers,
+                                                                  std::size_t uPlacement);
 
 // Collects the triggers of the level. Names are matched to placements without
 // regard to case; with more than one placement of a name the first one counts.

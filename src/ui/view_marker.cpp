@@ -133,13 +133,13 @@ void DrawViewMarker(ImDrawList& drawList, const ImVec2& min, const ImVec2& size,
     drawList.PopClipRect();
 }
 
-void DrawViewLink(ImDrawList& drawList, const ImVec2& min, const ImVec2& size, const SViewLink& link,
+void DrawViewLink(ImDrawList& drawList, const ImVec2& min, const ImVec2& size, const ImVec2& from, const ImVec2& to,
                   const ImVec4& color)
 {
     const ImVec2 max(min.x + size.x, min.y + size.y);
     drawList.PushClipRect(min, max, true);
-    const ImVec2 start = ToScreen(min, size, link.flX0, link.flY0);
-    const ImVec2 end = ToScreen(min, size, link.flX1, link.flY1);
+    const ImVec2 start = ToScreen(min, size, from.x, from.y);
+    const ImVec2 end = ToScreen(min, size, to.x, to.y);
     const ImU32 uOutline = WithAlpha(palette::WOOD_DEEP, 0.8F);
     drawList.AddLine(start, end, uOutline, LINK_OUTLINE_THICKNESS);
     drawList.AddLine(start, end, ImGui::GetColorU32(color), LINK_THICKNESS);

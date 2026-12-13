@@ -50,7 +50,11 @@ bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject
     }
     // Without it the overlay names the selection only by its model.
     m_structure = toolkit::ReadLevelStructure(*m_container, strError);
-    if (!m_structure)
+    if (m_structure)
+    {
+        m_triggers = toolkit::ReadLevelTriggers(*m_structure);
+    }
+    else
     {
         LogWarning("Cannot read the placements of the level: {}", strError);
     }
@@ -123,7 +127,7 @@ void CWorldViewer::DescribeSelection()
     {
         strName = named.strClass.empty() ? named.strName : std::format("{}  [{}]", named.strName, named.strClass);
     }
-    m_selectedDetails = toolkit::DescribePlacement(*m_container, *m_structure, *m_selectedPlacement);
+    m_selectedDetails = toolkit::DescribePlacement(*m_container, *m_structure, *m_selectedPlacement, &m_triggers);
     m_strSelected = drawn ? m_scene.DescribePlacement(*drawn, strName)
                           : std::format("{} (not drawn, it has no model)", strName.empty() ? "Unnamed" : strName);
 }
@@ -152,6 +156,15 @@ std::optional<SViewCircle> CWorldViewer::GetSelectionCircle(float flAspect) cons
         return std::nullopt;
     }
     return CLevelScene::ProjectSphere(m_camera, sphere->center, sphere->flRadius, flAspect);
+}
+
+std::vector<SViewLine> CWorldViewer::GetTriggerLines(float flAspect) const
+{
+    if (!m_structure || !m_selectedPlacement)
+    {
+        return {};
+    }
+    return m_scene.ProjectLinks(m_camera, toolkit::FindTriggerLinks(m_triggers, *m_selectedPlacement), flAspect);
 }
 
 void CWorldViewer::BuildPlacementRows()
@@ -193,8 +206,9 @@ void CWorldViewer::BuildPlacementRows()
 bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMouseX, float flMouseY)
 {
     bool bTitleChanged = false;
-    for (const EAction eAction : {EAction::TOGGLE_TERRAIN, EAction::TOGGLE_HIDDEN, EAction::TOGGLE_TEXTURES,
-                                  EAction::TOGGLE_FOG, EAction::TOGGLE_RELIEF, EAction::TOGGLE_WALK})
+    for (const EAction eAction :
+         {EAction::TOGGLE_TERRAIN, EAction::TOGGLE_HIDDEN, EAction::TOGGLE_TRIGGERS, EAction::TOGGLE_TEXTURES,
+          EAction::TOGGLE_FOG, EAction::TOGGLE_RELIEF, EAction::TOGGLE_WALK})
     {
         if (input.WasPressed(eAction))
         {
@@ -212,6 +226,11 @@ bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
     if (input.WasPressed(EAction::TOGGLE_HIDDEN))
     {
         m_scene.SetShowHidden(!m_scene.IsShowingHidden());
+        bTitleChanged = true;
+    }
+    if (input.WasPressed(EAction::TOGGLE_TRIGGERS))
+    {
+        m_scene.SetShowTriggers(!m_scene.IsShowingTriggers());
         bTitleChanged = true;
     }
     if (input.WasPressed(EAction::TOGGLE_TEXTURES))
@@ -415,11 +434,11 @@ std::string CWorldViewer::GetTitle() const
     }
     const std::size_t uConvention = m_scene.GetConvention();
     return std::format(
-        "Amber Render - {} - {} placements - rotation {} ({}/{}) - {}{}{}{}{}", m_bWalking ? "walking" : "flying",
+        "Amber Render - {} - {} placements - rotation {} ({}/{}) - {}{}{}{}{}{}", m_bWalking ? "walking" : "flying",
         m_scene.GetShownPlacements(), ROTATION_CONVENTIONS[uConvention].szName, uConvention + 1,
         ROTATION_CONVENTIONS.size(), m_scene.GetStyle() == ERenderStyle::FLAT ? "flat shaded" : "textured",
         m_scene.HasRelief() ? "" : " - relief off", m_scene.IsShowingHidden() ? " - with hidden objects" : "",
-        m_scene.HasAtmosphere() ? "" : " - fog off", strTerrain);
+        m_scene.IsShowingTriggers() ? " - with triggers" : "", m_scene.HasAtmosphere() ? "" : " - fog off", strTerrain);
 }
 
 } // namespace amber

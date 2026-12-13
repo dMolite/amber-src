@@ -860,6 +860,28 @@ std::optional<SBounds> CLevelScene::GetSelectedSphere() const
     return GetPlacementSphere(*m_selected);
 }
 
+std::vector<SViewLine> CLevelScene::ProjectLinks(const SFlyCamera& camera,
+                                                 const std::vector<std::pair<std::size_t, std::size_t>>& vecLinks,
+                                                 float flAspect) const
+{
+    std::vector<SViewLine> vecLines;
+    for (const auto& [uFrom, uTo] : vecLinks)
+    {
+        const std::optional<std::size_t> from = FindPlacement(uFrom);
+        const std::optional<std::size_t> to = FindPlacement(uTo);
+        if (!from || !to)
+        {
+            continue;
+        }
+        if (const auto line =
+                ProjectLine(camera, GetPlacementSphere(*from).center, GetPlacementSphere(*to).center, flAspect))
+        {
+            vecLines.push_back(*line);
+        }
+    }
+    return vecLines;
+}
+
 SBounds CLevelScene::GetPlacementSphere(std::size_t uPlacement) const
 {
     const SLevelPlacement& placement = m_level.vecPlacements[uPlacement];

@@ -254,6 +254,38 @@ std::string_view DescribeTriggerAction(std::int32_t iType)
     return it != ACTION_MEANINGS.end() ? it->strMeaning : std::string_view();
 }
 
+std::vector<std::pair<std::size_t, std::size_t>> FindTriggerLinks(const SLevelTriggers& triggers,
+                                                                  std::size_t uPlacement)
+{
+    std::vector<std::pair<std::size_t, std::size_t>> vecLinks;
+    const auto Add = [&vecLinks](std::size_t uFrom, std::size_t uTo)
+    {
+        const std::pair<std::size_t, std::size_t> link(uFrom, uTo);
+        if (uFrom != uTo && std::ranges::find(vecLinks, link) == vecLinks.end())
+        {
+            vecLinks.push_back(link);
+        }
+    };
+    if (const auto it = triggers.byPlacement.find(uPlacement); it != triggers.byPlacement.end())
+    {
+        for (const STriggerReference& reference : triggers.vecTriggers[it->second].vecReferences)
+        {
+            if (reference.placement)
+            {
+                Add(uPlacement, *reference.placement);
+            }
+        }
+    }
+    if (const auto it = triggers.referencedBy.find(uPlacement); it != triggers.referencedBy.end())
+    {
+        for (const std::size_t uTrigger : it->second)
+        {
+            Add(triggers.vecTriggers[uTrigger].uPlacement, uPlacement);
+        }
+    }
+    return vecLinks;
+}
+
 SLevelTriggers ReadLevelTriggers(const SLevelStructure& structure)
 {
     SLevelTriggers triggers;
