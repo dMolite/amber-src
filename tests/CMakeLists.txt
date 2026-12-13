@@ -42,6 +42,7 @@ add_executable(amber_tests
   toolkit/files_test.cpp
   toolkit/hex_dump_test.cpp
   toolkit/level_structure_test.cpp
+  toolkit/level_triggers_test.cpp
   toolkit/level_test.cpp
   toolkit/level_tree_test.cpp
   toolkit/placement_details_test.cpp

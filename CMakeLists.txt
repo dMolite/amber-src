@@ -134,6 +134,7 @@ add_library(amber_toolkit STATIC
   src/toolkit/hex_dump.cpp
   src/toolkit/level.cpp
   src/toolkit/level_structure.cpp
+  src/toolkit/level_triggers.cpp
   src/toolkit/level_tree.cpp
   src/toolkit/placement_details.cpp
   src/toolkit/png.cpp

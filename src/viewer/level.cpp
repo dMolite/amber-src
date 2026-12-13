@@ -19,6 +19,7 @@
 #include "toolkit/files.hpp"
 #include "toolkit/level.hpp"
 #include "toolkit/level_structure.hpp"
+#include "toolkit/level_triggers.hpp"
 #include "toolkit/textures.hpp"
 
 #include <algorithm>
@@ -119,8 +120,8 @@ void ReadPropertyValues(const formats::SValueTable& table, const std::vector<for
         const bool* pValue = formats::FindMemberAs<bool>(table, placement.uPropertySet, "Visible");
         // Our interpretation: besides invisible placements, triggers are not drawn.
         const std::string* pClassName = formats::FindMemberAs<std::string>(table, placement.uPropertySet, "Class");
-        properties.vecNotDrawn[i] = (pValue != nullptr && !*pValue) ||
-                                    (pClassName != nullptr && pClassName->find("Trigger") != std::string::npos);
+        properties.vecNotDrawn[i] =
+            (pValue != nullptr && !*pValue) || (pClassName != nullptr && toolkit::IsTriggerClass(*pClassName));
         // The sky object only names the texture of the sky.
         if (pClassName != nullptr && *pClassName == "CSky")
         {

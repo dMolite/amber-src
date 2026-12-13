@@ -13,7 +13,9 @@
 #include "toolkit/files.hpp"
 #include "toolkit/level.hpp"
 #include "toolkit/level_structure.hpp"
+#include "toolkit/level_triggers.hpp"
 
+#include <algorithm>
 #include <array>
 #include <utility>
 
@@ -33,34 +35,12 @@ constexpr std::array<std::string_view, 4> LEVEL_BLOCK_NAMES = {PLAYER_NAME, AI_S
 // Properties whose text, a "+" and the placement name name a part.
 constexpr std::array<std::string_view, 5> PART_PROPERTIES = {"Body", "Head", "Tail", "Hand", "Foot"};
 
-// True if this group or one of its Action groups has an ActionType of 22 or 28.
-bool HasActionTail(const formats::SValueTable& table, std::uint32_t uGroup)
+// True if the property set or one of its Action groups has an ActionType of 22
+// or 28.
+bool HasActionTail(const formats::SValueTable& table, std::uint32_t uSet)
 {
-    if (const formats::SValue* pType = formats::FindMember(table, uGroup, "ActionType"))
-    {
-        if (const auto* pInt = std::get_if<std::int32_t>(&pType->content);
-            pInt != nullptr && (*pInt == 22 || *pInt == 28))
-        {
-            return true;
-        }
-    }
-    const auto* pGroup = std::get_if<formats::ValueGroup>(&table.vecValues[uGroup].content);
-    if (pGroup == nullptr)
-    {
-        return false;
-    }
-    for (const std::uint32_t uMember : *pGroup)
-    {
-        const formats::SValue& value = table.vecValues[uMember];
-        const std::string& strName = table.vecStrings[value.uName].strText;
-        const bool bAction = strName.size() > 6 && strName.starts_with("Action") &&
-                             std::holds_alternative<formats::ValueGroup>(value.content);
-        if (bAction && HasActionTail(table, uMember))
-        {
-            return true;
-        }
-    }
-    return false;
+    return std::ranges::any_of(FindTriggerActions(table, uSet),
+                               [](const STriggerAction& action) { return action.iType == 22 || action.iType == 28; });
 }
 
 // The kind of a block of a placement of the class.

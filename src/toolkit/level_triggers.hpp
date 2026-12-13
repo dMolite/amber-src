@@ -1,0 +1,108 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    level_triggers.hpp
+ * Purpose: The triggers of a level: their actions, the placements they name
+ *          and which triggers name a placement.
+ * Source:  Our own analysis, see docs/formats/triggers.md
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#pragma once
+
+#include "formats/value_table.hpp"
+#include "toolkit/level_structure.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace amber::toolkit
+{
+
+// True for the classes of triggers, which all have "Trigger" in their name.
+bool IsTriggerClass(std::string_view strClass);
+
+// The name used for the player in the properties of triggers. No placement
+// has it.
+inline constexpr std::string_view PLAYER_REFERENCE = "Player";
+
+struct STriggerAction
+{
+    // The number ActionType.
+    std::int32_t iType = 0;
+    // The group that holds ActionType and the parameters: the property set
+    // itself or one of its groups Action00, Action01 and so on.
+    std::uint32_t uGroup = 0;
+    // The name of that group, empty for the property set itself.
+    std::string strGroup;
+};
+
+// The actions of the property set uSet in the order of the file: its own
+// ActionType first, then those of its Action groups.
+std::vector<STriggerAction> FindTriggerActions(const formats::SValueTable& table, std::uint32_t uSet);
+
+// What an action does, by our reading of the names of its parameters; empty
+// for an unknown number.
+std::string_view DescribeTriggerAction(std::int32_t iType);
+
+// A name of a placement in a property of a trigger.
+struct STriggerReference
+{
+    // The property that holds the name, for example Target or FireExpression.
+    std::string strProperty;
+    // The group of the action, empty if the property is not in an action.
+    std::string strAction;
+    std::string strName;
+    // Position in SLevelStructure::vecPlacements; nothing if no placement has
+    // the name.
+    std::optional<std::size_t> placement;
+    bool bPlayer = false;
+};
+
+// One name in a FireExpression. The terms are joined by & or |, without
+// brackets.
+struct SExpressionTerm
+{
+    // The operator before the term; 0 for the first term.
+    char cOperator = 0;
+    // "!": negated.
+    bool bNot = false;
+    // "@": the condition of the trigger holds now, without "@" the trigger
+    // has fired; our reading, see docs/formats/triggers.md.
+    bool bNow = false;
+    std::string strName;
+    std::optional<std::size_t> placement;
+};
+
+struct SLevelTrigger
+{
+    // Position in SLevelStructure::vecPlacements.
+    std::size_t uPlacement = 0;
+    std::vector<STriggerAction> vecActions;
+    // In the order of the properties, the terms of the FireExpression too.
+    std::vector<STriggerReference> vecReferences;
+    std::vector<SExpressionTerm> vecExpression;
+};
+
+struct SLevelTriggers
+{
+    // In the order of the region.
+    std::vector<SLevelTrigger> vecTriggers;
+    // Position in vecTriggers by the position of the placement.
+    std::unordered_map<std::size_t, std::size_t> byPlacement;
+    // The positions in vecTriggers of the triggers that name a placement, by
+    // the position of the placement, each trigger once.
+    std::unordered_map<std::size_t, std::vector<std::size_t>> referencedBy;
+};
+
+// Collects the triggers of the level. Names are matched to placements without
+// regard to case; with more than one placement of a name the first one counts.
+SLevelTriggers ReadLevelTriggers(const SLevelStructure& structure);
+
+} // namespace amber::toolkit
