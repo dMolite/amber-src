@@ -14,6 +14,7 @@
 #include "formats/container.hpp"
 #include "toolkit/entry_details.hpp"
 #include "toolkit/level_structure.hpp"
+#include "toolkit/level_triggers.hpp"
 
 #include <cstddef>
 
@@ -22,8 +23,10 @@ namespace amber::toolkit
 
 // "Placement" with name, class, object, position, rotation, scale and the
 // property set, whose values follow as a table in tree order. level gives the
-// names of the blocks.
+// names of the blocks. With pTriggers, a trigger gets the section "Trigger"
+// with what fires it, its actions and the placements it names, and a
+// placement that triggers name gets "Triggered by".
 SEntryDetails DescribePlacement(const formats::CContainer& level, const SLevelStructure& structure,
-                                std::size_t uPlacement);
+                                std::size_t uPlacement, const SLevelTriggers* pTriggers = nullptr);
 
 } // namespace amber::toolkit

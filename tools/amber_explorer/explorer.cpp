@@ -116,6 +116,7 @@ struct SLevelLoad
     double dSceneMilliseconds = 0.0;
     // Only for a level.
     std::optional<toolkit::SLevelStructure> structure;
+    toolkit::SLevelTriggers triggers;
     std::optional<toolkit::SLevelTree> tree;
     std::string strStructureError;
     double dStructureMilliseconds = 0.0;
@@ -182,6 +183,8 @@ void ReadLevelFiles(SLevelLoad& load, formats::CProgress& progress)
             const CStopwatch treeTime;
             load.tree = toolkit::BuildLevelTree(*load.level, *load.structure);
             load.dTreeMilliseconds = treeTime.GetMilliseconds();
+            progress.BeginPart("Reading the triggers", 0);
+            load.triggers = toolkit::ReadLevelTriggers(*load.structure);
         }
     }
     if (progress.IsCanceled())
@@ -854,9 +857,10 @@ void CExplorer::ApplyScene(SLevelLoad& load)
 
 void CExplorer::ApplyStructure(SLevelLoad& load)
 {
-    m_propertiesPanel.SetStructure(nullptr);
+    m_propertiesPanel.SetStructure(nullptr, nullptr);
     m_levelPanel.SetStructure(nullptr);
     m_structure.reset();
+    m_triggers = {};
     if (load.bScene)
     {
         return;
@@ -868,11 +872,13 @@ void CExplorer::ApplyStructure(SLevelLoad& load)
         return;
     }
     m_structure = std::move(load.structure);
+    m_triggers = std::move(load.triggers);
     LogDebug("Level structure read in {:.1f} ms, tree of {} rows built in {:.1f} ms", load.dStructureMilliseconds,
              load.tree->vecNodes.size(), load.dTreeMilliseconds);
-    LogInfo("Level has {} placements of {} objects", m_structure->vecPlacements.size(), m_structure->vecObjects.size());
+    LogInfo("Level has {} placements of {} objects and {} triggers", m_structure->vecPlacements.size(),
+            m_structure->vecObjects.size(), m_triggers.vecTriggers.size());
     m_entriesPanel.SetLevelTree(std::move(load.tree), "");
-    m_propertiesPanel.SetStructure(&*m_structure);
+    m_propertiesPanel.SetStructure(&*m_structure, &m_triggers);
     m_levelPanel.SetStructure(&*m_structure);
 }
 
@@ -1342,9 +1348,10 @@ void CExplorer::CloseLevel()
     m_propertiesPanel.SetContainer(nullptr);
     m_propertiesPanel.SetScene(nullptr);
     m_scene.reset();
-    m_propertiesPanel.SetStructure(nullptr);
+    m_propertiesPanel.SetStructure(nullptr, nullptr);
     m_levelPanel.SetStructure(nullptr);
     m_structure.reset();
+    m_triggers = {};
     m_texturesPanel.SetTextures(nullptr, {});
     m_texturePanel.SetTextures(nullptr);
     m_modelPanel.SetLevel(nullptr, nullptr);

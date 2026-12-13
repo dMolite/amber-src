@@ -122,3 +122,68 @@ TEST_CASE("the property set of a placement is a table in tree order with the cla
     };
     CHECK(table.vecCells == vecExpected);
 }
+
+TEST_CASE("a trigger shows what fires it, its actions and the placements it names")
+{
+    const formats::CContainer level = amber::tests::MakeObjectContainer();
+    toolkit::SLevelStructure structure = toolkit::BuildLevelStructure(level, amber::tests::MakeLevelRegion());
+    // Placement 1 becomes a trigger with set 1 that hides Rock01 when the
+    // player enters, and names the player.
+    structure.table.vecStrings = {{"Set", 1},        {"Class", 1},  {"PlayerEnterTrigger", 1}, {"FireCount", 1},
+                                  {"ActionType", 1}, {"Target", 1}, {"ObjectName", 1}};
+    structure.table.vecValues = {
+        {0, 0, std::string("unused")},
+        {0, 0, formats::ValueGroup{2, 3, 4, 5, 6, 7}},
+        {1, 0, std::string("CLocationTrigger")},
+        {2, 0, true},
+        {3, 0, std::int32_t{-1}},
+        {4, 0, std::int32_t{22}},
+        {5, 0, std::string("rock01")},
+        {6, 0, std::string("Player")},
+    };
+    structure.vecPlacements[0].placement.uPropertySet = 0;
+    structure.vecPlacements[1].strName = "Trig-00";
+    structure.vecPlacements[1].bNamed = true;
+    structure.vecPlacements[1].strClass = "CLocationTrigger";
+    structure.vecPlacements[1].placement.uPropertySet = 1;
+    structure.vecPlacements[2].placement.uPropertySet = 0;
+    const toolkit::SLevelTriggers triggers = toolkit::ReadLevelTriggers(structure);
+
+    // Without the triggers there is no trigger section.
+    CHECK(toolkit::DescribePlacement(level, structure, 1).vecSections.size() == 1);
+
+    const toolkit::SEntryDetails trigger = toolkit::DescribePlacement(level, structure, 1, &triggers);
+    REQUIRE(trigger.vecSections.size() == 2);
+    CHECK(trigger.vecSections[1].strTitle == "Trigger");
+    CHECK(FieldValue(trigger, "Fires when") == "the player enters");
+    CHECK(FieldValue(trigger, "Fire count") == "always");
+    CHECK(FindField(trigger, "Fire expression") == nullptr);
+
+    const toolkit::SEntryField* pActions = FindField(trigger, "Actions");
+    REQUIRE(pActions != nullptr);
+    REQUIRE(pActions->table.has_value());
+    CHECK(trigger.vecTables[*pActions->table].vecCells ==
+          std::vector<std::string>{"-", "22", "show or hide an object"});
+
+    const toolkit::SEntryField* pNames = FindField(trigger, "Names");
+    REQUIRE(pNames != nullptr);
+    REQUIRE(pNames->table.has_value());
+    const toolkit::SEntryTable& names = trigger.vecTables[*pNames->table];
+    CHECK(names.linkKind == toolkit::ETableLink::PLACEMENT);
+    CHECK(names.linkColumn == 2U);
+    CHECK(names.vecCells ==
+          std::vector<std::string>{"Target", "-", "rock01", "CInstance", "ObjectName", "-", "Player", "the player"});
+    CHECK(names.vecTargets == std::vector<std::optional<std::uint32_t>>{0U, std::nullopt});
+
+    // The rock links back to the trigger.
+    const toolkit::SEntryDetails rock = toolkit::DescribePlacement(level, structure, 0, &triggers);
+    REQUIRE(rock.vecSections.size() == 2);
+    CHECK(rock.vecSections[1].strTitle == "Triggered by");
+    CHECK(FieldValue(rock, "Triggers") == "1");
+    const toolkit::SEntryField* pTriggers = FindField(rock, "Triggers");
+    REQUIRE(pTriggers != nullptr);
+    REQUIRE(pTriggers->table.has_value());
+    const toolkit::SEntryTable& by = rock.vecTables[*pTriggers->table];
+    CHECK(by.vecCells == std::vector<std::string>{"1", "Trig-00", "CLocationTrigger"});
+    CHECK(by.vecTargets == std::vector<std::optional<std::uint32_t>>{1U});
+}

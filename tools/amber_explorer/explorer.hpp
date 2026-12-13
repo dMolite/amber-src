@@ -27,6 +27,7 @@
 #include "texture_panel.hpp"
 #include "textures_panel.hpp"
 #include "toolkit/level_structure.hpp"
+#include "toolkit/level_triggers.hpp"
 #include "toolkit/recent_files.hpp"
 #include "toolkit/scene_blocks.hpp"
 #include "toolkit/sound_cache.hpp"
@@ -199,6 +200,8 @@ private:
     // How the placements of the open level belong together; none for a scene
     // or a level that cannot be read.
     std::optional<toolkit::SLevelStructure> m_structure;
+    // The triggers of m_structure; empty without it.
+    toolkit::SLevelTriggers m_triggers;
 
     // The open audio archive, nullptr if none is open, and its UTF-8 path.
     std::unique_ptr<toolkit::SAudioFile> m_audio;

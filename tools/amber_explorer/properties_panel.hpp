@@ -15,6 +15,7 @@
 #include "formats/texture.hpp"
 #include "toolkit/entry_details.hpp"
 #include "toolkit/level_structure.hpp"
+#include "toolkit/level_triggers.hpp"
 #include "toolkit/scene_blocks.hpp"
 #include "toolkit/sound_list.hpp"
 #include "toolkit/sound_names.hpp"
@@ -66,9 +67,9 @@ public:
     // call; nullptr for other files.
     void SetScene(const toolkit::SSceneIndex* pScene);
 
-    // How the placements of the open level belong together, which must stay
-    // valid until the next call; nullptr for other files.
-    void SetStructure(const toolkit::SLevelStructure* pStructure);
+    // How the placements of the open level belong together and its triggers,
+    // which must stay valid until the next call; nullptr for other files.
+    void SetStructure(const toolkit::SLevelStructure* pStructure, const toolkit::SLevelTriggers* pTriggers);
 
     // The open audio archive and the names of its sounds, which must stay valid
     // until the next call; nullptr when no archive is open or no names are
@@ -91,6 +92,7 @@ private:
     const toolkit::SAudioFile* m_pAudio = nullptr;
     const toolkit::SSceneIndex* m_pScene = nullptr;
     const toolkit::SLevelStructure* m_pStructure = nullptr;
+    const toolkit::SLevelTriggers* m_pTriggers = nullptr;
     const toolkit::SSoundNames* m_pSoundNames = nullptr;
     std::optional<toolkit::CTextureUseIndex> m_textureUses;
     std::optional<toolkit::CReferenceIndex> m_references;

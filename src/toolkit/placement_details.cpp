@@ -13,9 +13,11 @@
 #include "toolkit/entry_fields.hpp"
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <numbers>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 
@@ -133,6 +135,12 @@ void AddPropertySet(const SLevelStructure& structure, std::uint32_t uSet, SEntry
     section.vecFields.push_back(std::move(field));
 }
 
+// The name of the placement, or its key if it has none.
+std::string PlacementName(const SLevelPlacement& placement)
+{
+    return placement.bNamed ? placement.strName : "key " + fields::Hex(placement.placement.uNameKey);
+}
+
 // The placements that show the same object, which link to each other.
 void AddSharingPlacements(const SLevelStructure& structure, const SLevelObject& object, SEntrySection& section,
                           std::vector<SEntryTable>& vecTables)
@@ -148,12 +156,150 @@ void AddSharingPlacements(const SLevelStructure& structure, const SLevelObject& 
         {
             const SLevelPlacement& placement = structure.vecPlacements[uPlacement];
             pRows->vecCells.push_back(std::to_string(uPlacement));
-            pRows->vecCells.push_back(placement.bNamed ? placement.strName
-                                                       : "key " + fields::Hex(placement.placement.uNameKey));
+            pRows->vecCells.push_back(PlacementName(placement));
             pRows->vecCells.push_back(placement.strClass.empty() ? "none" : placement.strClass);
             pRows->vecTargets.emplace_back(static_cast<std::uint32_t>(uPlacement));
         }
         field.table = vecTables.size() - 1;
+    }
+    section.vecFields.push_back(std::move(field));
+}
+
+// Properties that are true when the trigger fires for them, and their reading.
+constexpr std::array<std::pair<std::string_view, std::string_view>, 5> FIRE_FLAGS = {{
+    {"PlayerEnterTrigger", "the player enters"},
+    {"PlayerLeaveTrigger", "the player leaves"},
+    {"CreatureEnterTrigger", "a creature enters"},
+    {"ObjectEnterTrigger", "an object enters"},
+    {"ObjectLeaveTrigger", "an object leaves"},
+}};
+
+// Readings by class for triggers that no flag fires.
+constexpr std::array<std::pair<std::string_view, std::string_view>, 4> FIRE_CLASSES = {{
+    {"CStartTrigger", "the level starts"},
+    {"CCollisionTrigger", "Element1 and Element2 collide"},
+    {"CBooleanTrigger", "the fire expression holds"},
+    {"CSequenceTrigger", "the triggers fire in the order of SequenceOrderNames"},
+}};
+
+// What fires the trigger, by our reading of its properties.
+std::string FireText(const formats::SValueTable& table, const SLevelPlacement& placement)
+{
+    std::string strText;
+    for (const auto& [strProperty, strReading] : FIRE_FLAGS)
+    {
+        const bool* pFlag = formats::FindMemberAs<bool>(table, placement.placement.uPropertySet, strProperty);
+        if (pFlag != nullptr && *pFlag)
+        {
+            strText += strText.empty() ? "" : ", ";
+            strText += strReading;
+        }
+    }
+    if (!strText.empty())
+    {
+        return strText;
+    }
+    for (const auto& [strClass, strReading] : FIRE_CLASSES)
+    {
+        if (placement.strClass == strClass)
+        {
+            return std::string(strReading);
+        }
+    }
+    return "not known, see the property set";
+}
+
+void AddActions(const SLevelTrigger& trigger, SEntrySection& section, std::vector<SEntryTable>& vecTables)
+{
+    SEntryField field = Number("Actions", trigger.vecActions.size());
+    if (SEntryTable* pRows = AddTable(vecTables, "Actions", {"Group", "Type", "Meaning"}, trigger.vecActions.size()))
+    {
+        for (const STriggerAction& action : trigger.vecActions)
+        {
+            pRows->vecCells.push_back(action.strGroup.empty() ? "-" : action.strGroup);
+            pRows->vecCells.push_back(std::to_string(action.iType));
+            const std::string_view strMeaning = DescribeTriggerAction(action.iType);
+            pRows->vecCells.push_back(strMeaning.empty() ? "not known" : std::string(strMeaning));
+        }
+        field.table = vecTables.size() - 1;
+    }
+    section.vecFields.push_back(std::move(field));
+}
+
+// The placements the trigger names, linked.
+void AddReferences(const SLevelStructure& structure, const SLevelTrigger& trigger, SEntrySection& section,
+                   std::vector<SEntryTable>& vecTables)
+{
+    SEntryField field = Number("Names", trigger.vecReferences.size());
+    if (SEntryTable* pRows =
+            AddTable(vecTables, "Names", {"Property", "Group", "Name", "Class"}, trigger.vecReferences.size()))
+    {
+        pRows->linkColumn = 2;
+        pRows->linkKind = ETableLink::PLACEMENT;
+        pRows->vecTargets.reserve(trigger.vecReferences.size());
+        for (const STriggerReference& reference : trigger.vecReferences)
+        {
+            pRows->vecCells.push_back(reference.strProperty);
+            pRows->vecCells.push_back(reference.strAction.empty() ? "-" : reference.strAction);
+            pRows->vecCells.push_back(reference.strName);
+            if (reference.placement)
+            {
+                const std::string& strClass = structure.vecPlacements[*reference.placement].strClass;
+                pRows->vecCells.push_back(strClass.empty() ? "none" : strClass);
+                pRows->vecTargets.emplace_back(static_cast<std::uint32_t>(*reference.placement));
+            }
+            else
+            {
+                pRows->vecCells.push_back(reference.bPlayer ? "the player" : "no placement has the name");
+                pRows->vecTargets.emplace_back(std::nullopt);
+            }
+        }
+        field.table = vecTables.size() - 1;
+    }
+    section.vecFields.push_back(std::move(field));
+}
+
+void AddTrigger(const SLevelStructure& structure, const SLevelTrigger& trigger, SEntryDetails& details)
+{
+    const SLevelPlacement& placement = structure.vecPlacements[trigger.uPlacement];
+    const std::uint32_t uSet = placement.placement.uPropertySet;
+    SEntrySection& section = details.vecSections.emplace_back();
+    section.strTitle = "Trigger";
+    AddField(section, "Fires when", FireText(structure.table, placement));
+    if (const auto* pCount = formats::FindMemberAs<std::int32_t>(structure.table, uSet, "FireCount"))
+    {
+        AddField(section, "Fire count", *pCount < 0 ? "always" : std::to_string(*pCount));
+    }
+    if (const auto* pExpression = formats::FindMemberAs<std::string>(structure.table, uSet, "FireExpression"))
+    {
+        AddField(section, "Fire expression", *pExpression);
+    }
+    AddActions(trigger, section, details.vecTables);
+    AddReferences(structure, trigger, section, details.vecTables);
+}
+
+// The triggers that name the placement, linked.
+void AddTriggeredBy(const SLevelStructure& structure, const SLevelTriggers& triggers,
+                    const std::vector<std::size_t>& vecTriggers, SEntryDetails& details)
+{
+    SEntrySection& section = details.vecSections.emplace_back();
+    section.strTitle = "Triggered by";
+    SEntryField field = Number("Triggers", vecTriggers.size());
+    if (SEntryTable* pRows = AddTable(details.vecTables, "Triggers", {"#", "Name", "Class"}, vecTriggers.size()))
+    {
+        pRows->linkColumn = 1;
+        pRows->linkKind = ETableLink::PLACEMENT;
+        pRows->vecTargets.reserve(vecTriggers.size());
+        for (const std::size_t uTrigger : vecTriggers)
+        {
+            const std::size_t uPlacement = triggers.vecTriggers[uTrigger].uPlacement;
+            const SLevelPlacement& placement = structure.vecPlacements[uPlacement];
+            pRows->vecCells.push_back(std::to_string(uPlacement));
+            pRows->vecCells.push_back(PlacementName(placement));
+            pRows->vecCells.push_back(placement.strClass);
+            pRows->vecTargets.emplace_back(static_cast<std::uint32_t>(uPlacement));
+        }
+        field.table = details.vecTables.size() - 1;
     }
     section.vecFields.push_back(std::move(field));
 }
@@ -167,7 +313,7 @@ SVector3 InDegrees(const SVector3& radians)
 } // namespace
 
 SEntryDetails DescribePlacement(const formats::CContainer& level, const SLevelStructure& structure,
-                                std::size_t uPlacement)
+                                std::size_t uPlacement, const SLevelTriggers* pTriggers)
 {
     SEntryDetails details;
     const SLevelPlacement& placement = structure.vecPlacements[uPlacement];
@@ -192,6 +338,18 @@ SEntryDetails DescribePlacement(const formats::CContainer& level, const SLevelSt
     AddField(section, "Rotation (degrees)", VectorText(InDegrees(placement.placement.rotation)));
     AddField(section, "Scale", Float(placement.placement.flScale));
     AddPropertySet(structure, placement.placement.uPropertySet, section, details.vecTables);
+    if (pTriggers == nullptr)
+    {
+        return details;
+    }
+    if (const auto it = pTriggers->byPlacement.find(uPlacement); it != pTriggers->byPlacement.end())
+    {
+        AddTrigger(structure, pTriggers->vecTriggers[it->second], details);
+    }
+    if (const auto it = pTriggers->referencedBy.find(uPlacement); it != pTriggers->referencedBy.end())
+    {
+        AddTriggeredBy(structure, *pTriggers, it->second, details);
+    }
     return details;
 }
 

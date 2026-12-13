@@ -42,9 +42,11 @@ void CPropertiesPanel::SetScene(const toolkit::SSceneIndex* pScene)
     m_shown.reset();
 }
 
-void CPropertiesPanel::SetStructure(const toolkit::SLevelStructure* pStructure)
+void CPropertiesPanel::SetStructure(const toolkit::SLevelStructure* pStructure,
+                                    const toolkit::SLevelTriggers* pTriggers)
 {
     m_pStructure = pStructure;
+    m_pTriggers = pTriggers;
     m_shown.reset();
 }
 
@@ -129,7 +131,7 @@ void CPropertiesPanel::UpdateDetails(const SPropertiesSubject& subject, const fo
     }
     if (subject.eKind == SPropertiesSubject::EKind::PLACEMENT)
     {
-        m_details = toolkit::DescribePlacement(*m_pContainer, *m_pStructure, subject.uIndex);
+        m_details = toolkit::DescribePlacement(*m_pContainer, *m_pStructure, subject.uIndex, m_pTriggers);
         LogDebug("Properties of placement {} '{}'", subject.uIndex,
                  m_pStructure->vecPlacements[subject.uIndex].strName);
         return;
