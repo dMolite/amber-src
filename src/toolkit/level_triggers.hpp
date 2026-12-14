@@ -2,8 +2,8 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    level_triggers.hpp
- * Purpose: The triggers of a level: their actions, the placements they name
- *          and which triggers name a placement.
+ * Purpose: The triggers of a level: their actions, the placements and sounds
+ *          they name and which triggers name a placement or a sound.
  * Source:  Our own analysis, see docs/formats/triggers.md
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -66,6 +66,22 @@ struct STriggerReference
     bool bPlayer = false;
 };
 
+// A sound named by a property of a trigger.
+struct STriggerSound
+{
+    // Sample, or A00 to A15 for a sequence of ambient sounds.
+    std::string strProperty;
+    // The group of the action, empty if the property is not in an action.
+    std::string strAction;
+    // As written in the level.
+    std::string strName;
+    // formats::SoundNameId of the name, the ID in the sound archive.
+    std::uint32_t uSoundId = 0;
+};
+
+// True for the properties that name a sound: Sample and A00 to A15.
+bool IsSoundProperty(std::string_view strProperty);
+
 // One name in a FireExpression. The terms are joined by & or |, without
 // brackets.
 struct SExpressionTerm
@@ -89,6 +105,8 @@ struct SLevelTrigger
     // In the order of the properties, the terms of the FireExpression too.
     std::vector<STriggerReference> vecReferences;
     std::vector<SExpressionTerm> vecExpression;
+    // In the order of the properties.
+    std::vector<STriggerSound> vecSounds;
 };
 
 struct SLevelTriggers
@@ -100,6 +118,9 @@ struct SLevelTriggers
     // The positions in vecTriggers of the triggers that name a placement, by
     // the position of the placement, each trigger once.
     std::unordered_map<std::size_t, std::vector<std::size_t>> referencedBy;
+    // The positions in vecTriggers of the triggers that name a sound, by its
+    // ID, each trigger once.
+    std::unordered_map<std::uint32_t, std::vector<std::size_t>> playedBy;
 };
 
 // Pairs of positions in SLevelStructure::vecPlacements, from a trigger to a

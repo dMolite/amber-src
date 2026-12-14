@@ -9,6 +9,7 @@
 
 #include "toolkit/level_triggers.hpp"
 
+#include "formats/audio.hpp"
 #include "formats/text.hpp"
 
 #include <algorithm>
@@ -64,6 +65,11 @@ constexpr std::array<std::string_view, 8> NAME_PROPERTIES = {
 constexpr std::array<std::string_view, 2> NAME_LIST_PROPERTIES = {"SequenceListenNames", "SequenceOrderNames"};
 
 constexpr std::string_view FIRE_EXPRESSION = "FireExpression";
+
+constexpr std::string_view SAMPLE = "Sample";
+// A00 to A15: the sounds of a sequence of ambient sounds.
+constexpr int SEQUENCE_SOUNDS = 16;
+constexpr int DECIMAL = 10;
 
 bool IsActionGroup(const formats::SValueTable& table, const formats::SValue& value)
 {
@@ -142,6 +148,10 @@ private:
         else if (std::ranges::find(NAME_PROPERTIES, strProperty) != NAME_PROPERTIES.end())
         {
             Add(strProperty, strAction, strText);
+        }
+        else if (IsSoundProperty(strProperty) && !strText.empty())
+        {
+            m_trigger.vecSounds.push_back({strProperty, strAction, strText, formats::SoundNameId(strText)});
         }
     }
 
@@ -238,6 +248,20 @@ bool IsTriggerClass(std::string_view strClass)
     return strClass.find("Trigger") != std::string_view::npos;
 }
 
+bool IsSoundProperty(std::string_view strProperty)
+{
+    if (strProperty == SAMPLE)
+    {
+        return true;
+    }
+    if (strProperty.size() != 3 || strProperty[0] != 'A' || strProperty[1] < '0' || strProperty[1] > '9' ||
+        strProperty[2] < '0' || strProperty[2] > '9')
+    {
+        return false;
+    }
+    return (strProperty[1] - '0') * DECIMAL + (strProperty[2] - '0') < SEQUENCE_SOUNDS;
+}
+
 std::vector<STriggerAction> FindTriggerActions(const formats::SValueTable& table, std::uint32_t uSet)
 {
     std::vector<STriggerAction> vecActions;
@@ -319,6 +343,14 @@ SLevelTriggers ReadLevelTriggers(const SLevelStructure& structure)
                 continue;
             }
             std::vector<std::size_t>& vecBy = triggers.referencedBy[*reference.placement];
+            if (vecBy.empty() || vecBy.back() != uTrigger)
+            {
+                vecBy.push_back(uTrigger);
+            }
+        }
+        for (const STriggerSound& sound : trigger.vecSounds)
+        {
+            std::vector<std::size_t>& vecBy = triggers.playedBy[sound.uSoundId];
             if (vecBy.empty() || vecBy.back() != uTrigger)
             {
                 vecBy.push_back(uTrigger);
