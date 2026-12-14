@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <iterator>
 #include <numbers>
 #include <string>
 #include <string_view>
@@ -226,19 +227,71 @@ void AddActions(const SLevelTrigger& trigger, SEntrySection& section, std::vecto
     section.vecFields.push_back(std::move(field));
 }
 
-// The placements the trigger names, linked.
+// What a term of a fire expression asks, by our reading of "!" and "@".
+std::string TermQuestion(const SExpressionTerm& term)
+{
+    if (term.bNow)
+    {
+        return term.bNot ? "does not hold now" : "holds now";
+    }
+    return term.bNot ? "has not fired" : "has fired";
+}
+
+// The expression as text, its terms as a table that links to their triggers.
+void AddExpression(const SLevelStructure& structure, const SLevelTrigger& trigger, const std::string& strExpression,
+                   SEntrySection& section, std::vector<SEntryTable>& vecTables)
+{
+    SEntryField field{"Fire expression", strExpression, std::nullopt};
+    const std::size_t uRows = trigger.vecExpression.size();
+    if (SEntryTable* pRows =
+            AddTable(vecTables, "Fire expression", {"Join", "Trigger", "Asks whether it", "Class"}, uRows))
+    {
+        pRows->linkColumn = 1;
+        pRows->linkKind = ETableLink::PLACEMENT;
+        pRows->vecTargets.reserve(uRows);
+        for (const SExpressionTerm& term : trigger.vecExpression)
+        {
+            pRows->vecCells.emplace_back(term.cOperator == '&' ? "and" : term.cOperator == '|' ? "or" : "");
+            pRows->vecCells.push_back(term.strName);
+            pRows->vecCells.push_back(TermQuestion(term));
+            if (term.placement)
+            {
+                pRows->vecCells.push_back(structure.vecPlacements[*term.placement].strClass);
+                pRows->vecTargets.emplace_back(static_cast<std::uint32_t>(*term.placement));
+            }
+            else
+            {
+                pRows->vecCells.emplace_back("no placement has the name");
+                pRows->vecTargets.emplace_back(std::nullopt);
+            }
+        }
+        field.table = vecTables.size() - 1;
+    }
+    section.vecFields.push_back(std::move(field));
+}
+
+// The placements the trigger names, linked; the terms of the fire expression
+// have a table of their own.
 void AddReferences(const SLevelStructure& structure, const SLevelTrigger& trigger, SEntrySection& section,
                    std::vector<SEntryTable>& vecTables)
 {
-    SEntryField field = Number("Names", trigger.vecReferences.size());
-    if (SEntryTable* pRows =
-            AddTable(vecTables, "Names", {"Property", "Group", "Name", "Class"}, trigger.vecReferences.size()))
+    std::vector<const STriggerReference*> vecShown;
+    for (const STriggerReference& reference : trigger.vecReferences)
+    {
+        if (reference.strProperty != "FireExpression")
+        {
+            vecShown.push_back(&reference);
+        }
+    }
+    SEntryField field = Number("Names", vecShown.size());
+    if (SEntryTable* pRows = AddTable(vecTables, "Names", {"Property", "Group", "Name", "Class"}, vecShown.size()))
     {
         pRows->linkColumn = 2;
         pRows->linkKind = ETableLink::PLACEMENT;
-        pRows->vecTargets.reserve(trigger.vecReferences.size());
-        for (const STriggerReference& reference : trigger.vecReferences)
+        pRows->vecTargets.reserve(vecShown.size());
+        for (const STriggerReference* pReference : vecShown)
         {
+            const STriggerReference& reference = *pReference;
             pRows->vecCells.push_back(reference.strProperty);
             pRows->vecCells.push_back(reference.strAction.empty() ? "-" : reference.strAction);
             pRows->vecCells.push_back(reference.strName);
@@ -272,7 +325,7 @@ void AddTrigger(const SLevelStructure& structure, const SLevelTrigger& trigger, 
     }
     if (const auto* pExpression = formats::FindMemberAs<std::string>(structure.table, uSet, "FireExpression"))
     {
-        AddField(section, "Fire expression", *pExpression);
+        AddExpression(structure, trigger, *pExpression, section, details.vecTables);
     }
     AddActions(trigger, section, details.vecTables);
     AddReferences(structure, trigger, section, details.vecTables);
@@ -348,7 +401,14 @@ SEntryDetails DescribePlacement(const formats::CContainer& level, const SLevelSt
     }
     if (const auto it = pTriggers->referencedBy.find(uPlacement); it != pTriggers->referencedBy.end())
     {
-        AddTriggeredBy(structure, *pTriggers, it->second, details);
+        // A trigger that names itself is not listed.
+        std::vector<std::size_t> vecOthers;
+        std::ranges::copy_if(it->second, std::back_inserter(vecOthers), [&](std::size_t uTrigger)
+                             { return pTriggers->vecTriggers[uTrigger].uPlacement != uPlacement; });
+        if (!vecOthers.empty())
+        {
+            AddTriggeredBy(structure, *pTriggers, vecOthers, details);
+        }
     }
     return details;
 }

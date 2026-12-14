@@ -128,18 +128,19 @@ TEST_CASE("a trigger shows what fires it, its actions and the placements it name
     const formats::CContainer level = amber::tests::MakeObjectContainer();
     toolkit::SLevelStructure structure = toolkit::BuildLevelStructure(level, amber::tests::MakeLevelRegion());
     // Placement 1 becomes a trigger with set 1 that hides Rock01 when the
-    // player enters, and names the player.
+    // player enters, names the player and has an expression.
     structure.table.vecStrings = {{"Set", 1},        {"Class", 1},  {"PlayerEnterTrigger", 1}, {"FireCount", 1},
-                                  {"ActionType", 1}, {"Target", 1}, {"ObjectName", 1}};
+                                  {"ActionType", 1}, {"Target", 1}, {"ObjectName", 1},         {"FireExpression", 1}};
     structure.table.vecValues = {
         {0, 0, std::string("unused")},
-        {0, 0, formats::ValueGroup{2, 3, 4, 5, 6, 7}},
+        {0, 0, formats::ValueGroup{2, 3, 4, 5, 6, 7, 8}},
         {1, 0, std::string("CLocationTrigger")},
         {2, 0, true},
         {3, 0, std::int32_t{-1}},
         {4, 0, std::int32_t{22}},
         {5, 0, std::string("rock01")},
         {6, 0, std::string("Player")},
+        {7, 0, std::string("!@Trig-00 | Gone")},
     };
     structure.vecPlacements[0].placement.uPropertySet = 0;
     structure.vecPlacements[1].strName = "Trig-00";
@@ -157,7 +158,17 @@ TEST_CASE("a trigger shows what fires it, its actions and the placements it name
     CHECK(trigger.vecSections[1].strTitle == "Trigger");
     CHECK(FieldValue(trigger, "Fires when") == "the player enters");
     CHECK(FieldValue(trigger, "Fire count") == "always");
-    CHECK(FindField(trigger, "Fire expression") == nullptr);
+
+    // The terms of the expression are a table of their own, not in Names.
+    const toolkit::SEntryField* pExpression = FindField(trigger, "Fire expression");
+    REQUIRE(pExpression != nullptr);
+    CHECK(pExpression->strValue == "!@Trig-00 | Gone");
+    REQUIRE(pExpression->table.has_value());
+    const toolkit::SEntryTable& terms = trigger.vecTables[*pExpression->table];
+    CHECK(terms.linkColumn == 1U);
+    CHECK(terms.vecCells == std::vector<std::string>{"", "Trig-00", "does not hold now", "CLocationTrigger", "or",
+                                                     "Gone", "has fired", "no placement has the name"});
+    CHECK(terms.vecTargets == std::vector<std::optional<std::uint32_t>>{1U, std::nullopt});
 
     const toolkit::SEntryField* pActions = FindField(trigger, "Actions");
     REQUIRE(pActions != nullptr);
