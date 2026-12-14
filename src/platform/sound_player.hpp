@@ -13,12 +13,17 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <vector>
 
 struct SDL_AudioStream;
 
 namespace amber
 {
+
+// The names of the sound outputs of the system, as SetOutput takes them.
+// Empty if SDL audio is not initialized.
+std::vector<std::string> ListSoundOutputs();
 
 class CSoundPlayer
 {
@@ -43,6 +48,13 @@ public:
     // Safe to call when nothing plays. Must happen before SDL_Quit.
     void Stop();
 
+    // The output by its name; empty or a name that is not connected means
+    // the default output of the system. What plays goes on at the new output.
+    void SetOutput(const std::string& strName);
+
+    // From 0 to 1, also for what plays.
+    void SetVolume(float flVolume);
+
     // True until the device has taken all samples.
     bool IsPlaying() const;
 
@@ -55,8 +67,11 @@ public:
     }
 
 private:
+    // Opens the stream on the chosen output and starts it at uFirstFrame.
+    bool Start(std::size_t uFirstFrame);
     // Gives the samples from uFirstFrame on to the stream.
     bool QueueFrom(std::size_t uFirstFrame);
+    void CloseStream();
 
     SDL_AudioStream* m_pStream = nullptr;
     // A copy, so that seeking can give them again.
@@ -64,6 +79,8 @@ private:
     std::uint32_t m_uSampleRate = 0;
     std::uint32_t m_uChannels = 0;
     double m_dLength = 0.0;
+    std::string m_strOutput;
+    float m_flVolume = 1.0F;
 };
 
 } // namespace amber

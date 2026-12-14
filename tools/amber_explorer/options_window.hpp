@@ -18,6 +18,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace amber::explorer
 {
@@ -38,11 +39,13 @@ private:
     enum class ECategory
     {
         GENERAL,
+        AUDIO,
     };
 
     // Each returns true if a setting changed.
     bool DrawCategory(CConfig& config, SDL_Window* pWindow);
     bool DrawGeneral(CConfig& config, SDL_Window* pWindow);
+    bool DrawAudio(CConfig& config);
     bool ResetCategory(CConfig& config);
     bool TakeChosenFolder(CConfig& config);
     void Revert(CConfig& config) const;
@@ -58,6 +61,8 @@ private:
     std::string m_strOriginalDataPath;
     SExplorerSettings m_originalExplorer;
     std::array<char, 1024> m_szDataPath{};
+    // The sound outputs when the window opened.
+    std::vector<std::string> m_vecOutputs;
 
     // The folder dialog answers on another thread.
     std::mutex m_folderMutex;

@@ -17,9 +17,30 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <span>
 
 namespace amber
 {
+
+std::vector<std::string> ListSoundOutputs()
+{
+    std::vector<std::string> vecNames;
+    int iCount = 0;
+    SDL_AudioDeviceID* pDevices = SDL_GetAudioPlaybackDevices(&iCount);
+    if (pDevices == nullptr)
+    {
+        return vecNames;
+    }
+    for (const SDL_AudioDeviceID uId : std::span<const SDL_AudioDeviceID>(pDevices, static_cast<std::size_t>(iCount)))
+    {
+        if (const char* szName = SDL_GetAudioDeviceName(uId))
+        {
+            vecNames.emplace_back(szName);
+        }
+    }
+    SDL_free(pDevices);
+    return vecNames;
+}
 
 CSoundPlayer::~CSoundPlayer()
 {
@@ -35,26 +56,90 @@ bool CSoundPlayer::Play(std::span<const std::int16_t> samples, std::uint32_t uSa
         LogError("Cannot play a sound of {} bytes, {} Hz, {} channels", uBytes, uSampleRate, uChannels);
         return false;
     }
-    const SDL_AudioSpec spec{SDL_AUDIO_S16LE, static_cast<int>(uChannels), static_cast<int>(uSampleRate)};
-    // The stream comes with its own device, which starts paused.
-    m_pStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
-    if (m_pStream == nullptr)
-    {
-        LogError("Cannot open the audio device: {}", SDL_GetError());
-        return false;
-    }
     m_vecSamples.assign(samples.begin(), samples.end());
     m_uSampleRate = uSampleRate;
     m_uChannels = uChannels;
     const std::size_t uFrames = samples.size() / uChannels;
     m_dLength = static_cast<double>(uFrames) / static_cast<double>(uSampleRate);
-    if (!QueueFrom(0) || !SDL_ResumeAudioStreamDevice(m_pStream))
+    if (!Start(0))
     {
-        LogError("Cannot play the sound: {}", SDL_GetError());
         Stop();
         return false;
     }
     return true;
+}
+
+bool CSoundPlayer::Start(std::size_t uFirstFrame)
+{
+    SDL_AudioDeviceID uDevice = SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
+    if (!m_strOutput.empty())
+    {
+        int iCount = 0;
+        SDL_AudioDeviceID* pDevices = SDL_GetAudioPlaybackDevices(&iCount);
+        const std::span<const SDL_AudioDeviceID> devices(pDevices,
+                                                         pDevices == nullptr ? 0 : static_cast<std::size_t>(iCount));
+        const auto it = std::ranges::find_if(devices,
+                                             [this](SDL_AudioDeviceID uId)
+                                             {
+                                                 const char* szName = SDL_GetAudioDeviceName(uId);
+                                                 return szName != nullptr && m_strOutput == szName;
+                                             });
+        if (it != devices.end())
+        {
+            uDevice = *it;
+        }
+        else
+        {
+            LogWarning("Sound output '{}' is not connected, using the default output", m_strOutput);
+        }
+        SDL_free(pDevices);
+    }
+    const SDL_AudioSpec spec{SDL_AUDIO_S16LE, static_cast<int>(m_uChannels), static_cast<int>(m_uSampleRate)};
+    // The stream comes with its own device, which starts paused.
+    m_pStream = SDL_OpenAudioDeviceStream(uDevice, &spec, nullptr, nullptr);
+    if (m_pStream == nullptr)
+    {
+        LogError("Cannot open the audio device: {}", SDL_GetError());
+        return false;
+    }
+    if (!SDL_SetAudioStreamGain(m_pStream, m_flVolume) || !QueueFrom(uFirstFrame) ||
+        !SDL_ResumeAudioStreamDevice(m_pStream))
+    {
+        LogError("Cannot play the sound: {}", SDL_GetError());
+        CloseStream();
+        return false;
+    }
+    return true;
+}
+
+void CSoundPlayer::SetOutput(const std::string& strName)
+{
+    if (strName == m_strOutput)
+    {
+        return;
+    }
+    m_strOutput = strName;
+    LogInfo("Sound output: {}", strName.empty() ? "default of the system" : strName);
+    if (m_pStream == nullptr)
+    {
+        return;
+    }
+    // Goes on where it was, at the new output.
+    const auto uFrame = static_cast<std::size_t>(std::floor(GetPosition() * static_cast<double>(m_uSampleRate)));
+    CloseStream();
+    if (!Start(uFrame))
+    {
+        Stop();
+    }
+}
+
+void CSoundPlayer::SetVolume(float flVolume)
+{
+    m_flVolume = std::clamp(flVolume, 0.0F, 1.0F);
+    if (m_pStream != nullptr && !SDL_SetAudioStreamGain(m_pStream, m_flVolume))
+    {
+        LogWarning("Cannot set the volume: {}", SDL_GetError());
+    }
 }
 
 bool CSoundPlayer::QueueFrom(std::size_t uFirstFrame)
@@ -82,7 +167,7 @@ bool CSoundPlayer::Seek(double dSeconds)
     return true;
 }
 
-void CSoundPlayer::Stop()
+void CSoundPlayer::CloseStream()
 {
     if (m_pStream != nullptr)
     {
@@ -90,6 +175,11 @@ void CSoundPlayer::Stop()
         SDL_DestroyAudioStream(m_pStream);
         m_pStream = nullptr;
     }
+}
+
+void CSoundPlayer::Stop()
+{
+    CloseStream();
     m_vecSamples.clear();
     m_dLength = 0.0;
 }

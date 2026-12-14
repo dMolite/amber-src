@@ -650,7 +650,10 @@ void CExplorer::RegisterSettings()
 
 void CExplorer::ApplySettings()
 {
-    SetDebugLogging(m_config.GetExplorer().bDebugMessages);
+    const SExplorerSettings& settings = m_config.GetExplorer();
+    SetDebugLogging(settings.bDebugMessages);
+    m_soundPlayer.SetOutput(settings.strAudioDevice);
+    m_soundPlayer.SetVolume(settings.flVolume);
 }
 
 void CExplorer::HandleMenu(const SMenuRequest& request)

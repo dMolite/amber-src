@@ -10,6 +10,7 @@
 #include "options_window.hpp"
 
 #include "core/log.hpp"
+#include "platform/sound_player.hpp"
 #include "ui/theme.hpp"
 
 #include <SDL3/SDL_dialog.h>
@@ -40,9 +41,13 @@ struct SCategoryName
 };
 
 // In the order of the enumeration.
-constexpr std::array<SCategoryName, 1> CATEGORIES = {{
+constexpr std::array<SCategoryName, 2> CATEGORIES = {{
     {"General", "General"},
+    {"Audio", "Audio"},
 }};
+
+constexpr const char* DEFAULT_OUTPUT = "System default";
+constexpr float PERCENT = 100.0F;
 
 // A grey explanation under a setting.
 void Explanation(const char* szText)
@@ -60,6 +65,7 @@ void COptionsWindow::Open(const CConfig& config)
     m_strOriginalDataPath = config.GetGameDataPath();
     m_originalExplorer = config.GetExplorer();
     CopyDataPath(m_strOriginalDataPath);
+    m_vecOutputs = ListSoundOutputs();
     m_bOpenRequested = true;
     LogDebug("Options window opened");
 }
@@ -151,6 +157,8 @@ bool COptionsWindow::DrawCategory(CConfig& config, SDL_Window* pWindow)
     {
         case ECategory::GENERAL:
             return DrawGeneral(config, pWindow);
+        case ECategory::AUDIO:
+            return DrawAudio(config);
     }
     return false;
 }
@@ -197,6 +205,53 @@ bool COptionsWindow::DrawGeneral(CConfig& config, SDL_Window* pWindow)
     return bChanged;
 }
 
+bool COptionsWindow::DrawAudio(CConfig& config)
+{
+    SExplorerSettings settings = config.GetExplorer();
+    bool bChanged = false;
+    const std::string& strCurrent = settings.strAudioDevice;
+    const bool bConnected = strCurrent.empty() || std::ranges::find(m_vecOutputs, strCurrent) != m_vecOutputs.end();
+    const std::string strPreview =
+        strCurrent.empty() ? DEFAULT_OUTPUT : (bConnected ? strCurrent : strCurrent + " (not connected)");
+    ImGui::TextUnformatted("Output");
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::BeginCombo("##output", strPreview.c_str()))
+    {
+        if (ImGui::Selectable(DEFAULT_OUTPUT, strCurrent.empty()))
+        {
+            settings.strAudioDevice.clear();
+            bChanged = true;
+        }
+        for (const std::string& strName : m_vecOutputs)
+        {
+            if (ImGui::Selectable(strName.c_str(), strName == strCurrent))
+            {
+                settings.strAudioDevice = strName;
+                bChanged = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    Explanation(bConnected ? "Where the sounds play. System default follows the output the system chooses."
+                           : "This output is not connected; the sounds play at the default of the system.");
+
+    ImGui::TextUnformatted("Volume");
+    float flPercent = settings.flVolume * PERCENT;
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::SliderFloat("##volume", &flPercent, 0.0F, PERCENT, "%.0f %%", ImGuiSliderFlags_AlwaysClamp))
+    {
+        settings.flVolume = flPercent / PERCENT;
+        bChanged = true;
+    }
+    Explanation("The volume of the sounds in the Sounds panel.");
+
+    if (bChanged)
+    {
+        config.SetExplorer(settings);
+    }
+    return bChanged;
+}
+
 bool COptionsWindow::ResetCategory(CConfig& config)
 {
     const SExplorerSettings defaults;
@@ -207,6 +262,10 @@ bool COptionsWindow::ResetCategory(CConfig& config)
             config.SetGameDataPath({});
             CopyDataPath({});
             settings.bDebugMessages = defaults.bDebugMessages;
+            break;
+        case ECategory::AUDIO:
+            settings.strAudioDevice = defaults.strAudioDevice;
+            settings.flVolume = defaults.flVolume;
             break;
     }
     config.SetExplorer(settings);
