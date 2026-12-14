@@ -74,7 +74,7 @@ void SFlyCamera::Turn(float flYawStep, float flPitchStep)
 
 void SFlyCamera::Fly(float flForward, float flRight, float flUp, float flSeconds, bool bFast)
 {
-    const float flDistance = MOVE_SPEED * flSeconds * (bFast ? FAST_FACTOR : 1.0F);
+    const float flDistance = flMoveSpeed * flSeconds * (bFast ? FAST_FACTOR : 1.0F);
     position = position + GetForward() * (flForward * flDistance) + GetRight() * (flRight * flDistance) +
                SVector3{0.0F, 0.0F, flUp * flDistance};
 }

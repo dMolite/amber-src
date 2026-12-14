@@ -572,7 +572,7 @@ void CLevelScene::Render(const SFlyCamera& camera, int iWidth, int iHeight, floa
     const SVector3& eye = camera.position;
     const SMatrix4 view = LookAt(eye, eye + camera.GetForward(), {0.0F, 0.0F, 1.0F});
     const float flAspect = static_cast<float>(iWidth) / static_cast<float>(iHeight);
-    const SMatrix4 projection = Perspective(VERTICAL_FOV, flAspect, NEAR_PLANE, FAR_PLANE);
+    const SMatrix4 projection = Perspective(camera.flVerticalFov, flAspect, NEAR_PLANE, FAR_PLANE);
 
     const SFog fog = DrawBackground(camera, flAspect, flTime);
     // A fixed sun.
@@ -786,7 +786,7 @@ SFog CLevelScene::DrawBackground(const SFlyCamera& camera, float flAspect, float
 
     const SVector3 forward = camera.GetForward();
     const SVector3 right = Normalize(Cross(forward, {0.0F, 0.0F, 1.0F}));
-    const float flHalfHeight = std::tan(VERTICAL_FOV * 0.5F);
+    const float flHalfHeight = std::tan(camera.flVerticalFov * 0.5F);
 
     SSkyView sky{};
     sky.forward = forward;
@@ -814,7 +814,7 @@ SRay CLevelScene::GetViewRay(const SFlyCamera& camera, float flX, float flY, flo
     const SVector3 forward = camera.GetForward();
     const SVector3 right = Normalize(Cross(forward, {0.0F, 0.0F, 1.0F}));
     const SVector3 up = Cross(right, forward);
-    const float flHalfHeight = std::tan(VERTICAL_FOV * 0.5F);
+    const float flHalfHeight = std::tan(camera.flVerticalFov * 0.5F);
     const SVector3 direction = forward + right * (flX * flHalfHeight * flAspect) + up * (flY * flHalfHeight);
     return {camera.position, Normalize(direction)};
 }
@@ -826,7 +826,7 @@ SViewCircle CLevelScene::ProjectSphere(const SFlyCamera& camera, const SVector3&
     const SVector3 forward = camera.GetForward();
     const SVector3 right = Normalize(Cross(forward, {0.0F, 0.0F, 1.0F}));
     const SVector3 up = Cross(right, forward);
-    const float flHalfHeight = std::tan(VERTICAL_FOV * 0.5F);
+    const float flHalfHeight = std::tan(camera.flVerticalFov * 0.5F);
     const SVector3 offset = center - camera.position;
     const float flDepth = Dot(offset, forward);
     SViewCircle circle;
@@ -914,7 +914,7 @@ SBounds CLevelScene::GetPlacementSphere(std::size_t uPlacement) const
 
 SFlyCamera CLevelScene::FrameSphere(SFlyCamera camera, const SBounds& sphere)
 {
-    const float flHalfHeight = std::tan(VERTICAL_FOV * 0.5F);
+    const float flHalfHeight = std::tan(camera.flVerticalFov * 0.5F);
     const float flDistance = std::max(sphere.flRadius / (flHalfHeight * FRAME_PART), MIN_FRAME_DISTANCE);
     camera.position = sphere.center - camera.GetForward() * flDistance;
     return camera;

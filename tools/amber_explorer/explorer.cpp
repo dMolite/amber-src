@@ -31,6 +31,7 @@
 #include <cstring>
 #include <filesystem>
 #include <memory>
+#include <numbers>
 #include <utility>
 
 namespace amber::explorer
@@ -662,6 +663,10 @@ void CExplorer::ApplySettings()
     m_levelPanel.SetColors(
         {Color(settings.uHiddenColor), Color(settings.uTriggerColor), Color(settings.uSelectionColor)},
         ui::palette::FromRgb(settings.uTriggerLinkColor));
+    constexpr float RADIANS_PER_DEGREE = std::numbers::pi_v<float> / 180.0F;
+    m_levelPanel.SetCameraSettings(settings.flMouseFactor, settings.bInvertMouseY, settings.flFlySpeed,
+                                   settings.flFieldOfView * RADIANS_PER_DEGREE);
+    m_modelPanel.SetMouseSettings(settings.flMouseFactor, settings.bInvertMouseY);
 }
 
 void CExplorer::HandleMenu(const SMenuRequest& request)

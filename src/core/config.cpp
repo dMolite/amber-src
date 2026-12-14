@@ -30,12 +30,12 @@ constexpr int MIN_WINDOW_WIDTH = 640;
 constexpr int MIN_WINDOW_HEIGHT = 480;
 constexpr int MAX_WINDOW_SIZE = 16384;
 
-constexpr float MIN_FIELD_OF_VIEW = 20.0F;
-constexpr float MAX_FIELD_OF_VIEW = 120.0F;
-constexpr float MIN_MOUSE_FACTOR = 0.1F;
-constexpr float MAX_MOUSE_FACTOR = 10.0F;
-constexpr float MIN_FLY_SPEED = 1.0F;
-constexpr float MAX_FLY_SPEED = 500.0F;
+constexpr float MIN_FIELD_OF_VIEW = SExplorerSettings::MIN_FIELD_OF_VIEW;
+constexpr float MAX_FIELD_OF_VIEW = SExplorerSettings::MAX_FIELD_OF_VIEW;
+constexpr float MIN_MOUSE_FACTOR = SExplorerSettings::MIN_MOUSE_FACTOR;
+constexpr float MAX_MOUSE_FACTOR = SExplorerSettings::MAX_MOUSE_FACTOR;
+constexpr float MIN_FLY_SPEED = SExplorerSettings::MIN_FLY_SPEED;
+constexpr float MAX_FLY_SPEED = SExplorerSettings::MAX_FLY_SPEED;
 constexpr std::uint32_t MAX_COLOR = 0xFFFFFF;
 
 // A TOML string of the text. Literal strings ('...') keep Windows backslashes

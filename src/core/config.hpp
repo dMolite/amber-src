@@ -22,6 +22,13 @@ namespace amber
 // 0xRRGGBB and written as "#RRGGBB".
 struct SExplorerSettings
 {
+    static constexpr float MIN_MOUSE_FACTOR = 0.1F;
+    static constexpr float MAX_MOUSE_FACTOR = 10.0F;
+    static constexpr float MIN_FLY_SPEED = 1.0F;
+    static constexpr float MAX_FLY_SPEED = 500.0F;
+    static constexpr float MIN_FIELD_OF_VIEW = 20.0F;
+    static constexpr float MAX_FIELD_OF_VIEW = 120.0F;
+
     // Debug messages are logged in every build, not only in debug builds.
     bool bDebugMessages = false;
     // Only the level file is read with the loading dialog; the rest loads
@@ -41,7 +48,7 @@ struct SExplorerSettings
     bool bInvertMouseY = false;
     // Meters per second of the flying camera of the Level panel.
     float flFlySpeed = 15.0F;
-    // The vertical field of view of the Level and Model panels, in degrees.
+    // The vertical field of view of the Level panel, in degrees.
     float flFieldOfView = 57.3F;
 
     bool operator==(const SExplorerSettings&) const = default;

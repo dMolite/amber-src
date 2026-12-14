@@ -121,8 +121,6 @@ struct SLevelColors
 class CLevelScene
 {
 public:
-    static constexpr float VERTICAL_FOV = 1.0F;
-
     // Draws with upRenderer, if given, instead of a renderer of its own; its
     // meshes and textures are removed, its shaders are kept.
     explicit CLevelScene(std::unique_ptr<CSceneRenderer> upRenderer = nullptr);

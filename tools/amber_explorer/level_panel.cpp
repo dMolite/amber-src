@@ -542,16 +542,28 @@ void CLevelPanel::DrawSelectionMarker(const ImVec2& min, const ImVec2& size) con
         {circle.flX, circle.flY, circle.flRadius, circle.flDistance, circle.bInFront, strDistance.c_str()});
 }
 
+void CLevelPanel::SetCameraSettings(float flMouseFactor, bool bInvertY, float flFlySpeed, float flVerticalFov)
+{
+    m_flMouseFactor = flMouseFactor;
+    m_bInvertY = bInvertY;
+    m_flFlySpeed = flFlySpeed;
+    m_flVerticalFov = flVerticalFov;
+}
+
 void CLevelPanel::MoveCamera()
 {
     const ImGuiIO& io = ImGui::GetIO();
+    // Also for a camera put at the start or to a flight's target.
+    m_camera.flMoveSpeed = m_flFlySpeed;
+    m_camera.flVerticalFov = m_flVerticalFov;
     const bool bDragging = ImGui::IsItemActive() && (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0F) ||
                                                      ImGui::IsMouseDragging(ImGuiMouseButton_Right, 0.0F));
     if (bDragging)
     {
         // The user takes over from a flight.
         m_flight.Stop();
-        m_camera.Turn(-io.MouseDelta.x * MOUSE_SENSITIVITY, -io.MouseDelta.y * MOUSE_SENSITIVITY);
+        const float flStep = MOUSE_SENSITIVITY * m_flMouseFactor;
+        m_camera.Turn(-io.MouseDelta.x * flStep, (m_bInvertY ? io.MouseDelta.y : -io.MouseDelta.y) * flStep);
     }
     // The keys fly only while the mouse is over the view, so that they still
     // type into the other panels.

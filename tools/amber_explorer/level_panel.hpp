@@ -67,6 +67,11 @@ public:
     // lines between triggers and what they name; also for what is shown.
     void SetColors(const SLevelColors& colors, const ImVec4& linkColor);
 
+    // flMouseFactor times the usual turn per pixel, bInvertY turns the
+    // mouse up to look down; meters per second and the vertical field of
+    // view in radians of the camera.
+    void SetCameraSettings(float flMouseFactor, bool bInvertY, float flFlySpeed, float flVerticalFov);
+
     // Frees the OpenGL objects; call before the context goes away.
     void Reset();
 
@@ -135,6 +140,10 @@ private:
     bool m_bWantedNotDrawn = false;
 
     SFlyCamera m_camera;
+    float m_flMouseFactor = 1.0F;
+    bool m_bInvertY = false;
+    float m_flFlySpeed = SFlyCamera::MOVE_SPEED;
+    float m_flVerticalFov = SFlyCamera::VERTICAL_FOV;
     CCameraFlight m_flight;
     // FlyToSelection was called before the scene was loaded.
     bool m_bFlyPending = false;

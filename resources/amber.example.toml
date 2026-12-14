@@ -45,5 +45,5 @@ mouse_factor = 1
 invert_mouse_y = false
 # Meters per second of the flying camera, from 1 to 500.
 fly_speed = 15
-# Vertical field of view in degrees, from 20 to 120.
+# Vertical field of view of the Level panel in degrees, from 20 to 120.
 field_of_view = 57.3

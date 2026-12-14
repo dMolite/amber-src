@@ -43,10 +43,11 @@ struct SCategoryName
 };
 
 // In the order of the enumeration.
-constexpr std::array<SCategoryName, 3> CATEGORIES = {{
+constexpr std::array<SCategoryName, 4> CATEGORIES = {{
     {"General", "General"},
     {"Audio", "Audio"},
     {"Colors", "Colors"},
+    {"Camera", "Camera"},
 }};
 
 constexpr const char* DEFAULT_OUTPUT = "System default";
@@ -181,6 +182,8 @@ bool COptionsWindow::DrawCategory(CConfig& config, SDL_Window* pWindow)
             return DrawAudio(config);
         case ECategory::COLORS:
             return DrawColors(config);
+        case ECategory::CAMERA:
+            return DrawCamera(config);
     }
     return false;
 }
@@ -292,6 +295,39 @@ bool COptionsWindow::DrawColors(CConfig& config)
     return bChanged;
 }
 
+bool COptionsWindow::DrawCamera(CConfig& config)
+{
+    using Limits = SExplorerSettings;
+    SExplorerSettings settings = config.GetExplorer();
+    bool bChanged = false;
+    ImGui::TextUnformatted("Mouse speed");
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    bChanged |= ImGui::SliderFloat("##mouse_factor", &settings.flMouseFactor, Limits::MIN_MOUSE_FACTOR,
+                                   Limits::MAX_MOUSE_FACTOR, "%.2fx",
+                                   ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+    Explanation("How fast dragging turns the camera in the Level and Model panels; 1 is the usual speed.");
+    bChanged |= ImGui::Checkbox("Invert mouse Y", &settings.bInvertMouseY);
+    Explanation("Dragging up looks down, like in some flight games.");
+
+    ImGui::TextUnformatted("Fly speed");
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    bChanged |= ImGui::SliderFloat("##fly_speed", &settings.flFlySpeed, Limits::MIN_FLY_SPEED, Limits::MAX_FLY_SPEED,
+                                   "%.0f m/s", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+    Explanation("How fast W, A, S, D, Q and E fly through the Level panel. Shift flies eight times as fast.");
+
+    ImGui::TextUnformatted("Field of view");
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    bChanged |= ImGui::SliderFloat("##field_of_view", &settings.flFieldOfView, Limits::MIN_FIELD_OF_VIEW,
+                                   Limits::MAX_FIELD_OF_VIEW, "%.0f degrees", ImGuiSliderFlags_AlwaysClamp);
+    Explanation("How much of the level the Level panel shows from top to bottom. The Model panel fits the model "
+                "into the picture by itself.");
+    if (bChanged)
+    {
+        config.SetExplorer(settings);
+    }
+    return bChanged;
+}
+
 bool COptionsWindow::ResetCategory(CConfig& config)
 {
     const SExplorerSettings defaults;
@@ -312,6 +348,12 @@ bool COptionsWindow::ResetCategory(CConfig& config)
             settings.uTriggerColor = defaults.uTriggerColor;
             settings.uSelectionColor = defaults.uSelectionColor;
             settings.uTriggerLinkColor = defaults.uTriggerLinkColor;
+            break;
+        case ECategory::CAMERA:
+            settings.flMouseFactor = defaults.flMouseFactor;
+            settings.bInvertMouseY = defaults.bInvertMouseY;
+            settings.flFlySpeed = defaults.flFlySpeed;
+            settings.flFieldOfView = defaults.flFieldOfView;
             break;
     }
     config.SetExplorer(settings);
