@@ -7,6 +7,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
+#include "formats/progress.hpp"
 #include "formats/szdd.hpp"
 #include "support/byte_builder.hpp"
 
@@ -119,6 +120,30 @@ TEST_CASE("SZDD restores what it packed")
     REQUIRE(unpacked.has_value());
     CHECK(*unpacked == vecZeros);
     CHECK(PackedSzdd(vecZeros).size() < vecZeros.size() / 5);
+}
+
+TEST_CASE("SZDD tells its progress and stops when canceled")
+{
+    // Large enough for several reports of the progress.
+    const auto vecData = MakeSample(1000000);
+    const auto vecPacked = PackedSzdd(vecData);
+
+    amber::formats::CProgress progress;
+    progress.Start(1);
+    progress.BeginStep("Unpacking");
+    progress.BeginPart("Unpacking sample", 0, amber::formats::EProgressUnit::BYTES);
+    std::string strError;
+    const auto unpacked = amber::formats::UnpackSzdd(vecPacked, strError, &progress);
+    REQUIRE(unpacked.has_value());
+    CHECK(*unpacked == vecData);
+    const amber::formats::SProgressState state = progress.GetState();
+    CHECK(state.uTotal == vecData.size());
+    CHECK(state.uDone == vecData.size());
+    CHECK(state.flFraction == doctest::Approx(1.0F));
+
+    progress.Cancel();
+    CHECK_FALSE(amber::formats::UnpackSzdd(vecPacked, strError, &progress).has_value());
+    CHECK(strError == std::string(amber::formats::CANCELED));
 }
 
 TEST_CASE("LZSS packs for any usable window start")

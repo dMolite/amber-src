@@ -24,8 +24,11 @@ struct SPalette
 {
     std::uint32_t uId;
     // 0x00RRGGBB
-    std::vector<std::uint32_t> vecColours;
+    std::vector<std::uint32_t> vecColors;
 };
+
+// The palette number of a record without palette.
+constexpr std::uint32_t NO_PALETTE = 0xFFFFFFFF;
 
 struct STextureRecord
 {
@@ -37,9 +40,9 @@ struct STextureRecord
     std::uint32_t uRowPitch;
     // 8 or 16 in the original files.
     std::uint32_t uBitsPerTexel;
-    // For 8 bit textures close to the average colour.
-    std::uint32_t uColour;
-    // Number of the palette, 0xFFFFFFFF for none.
+    // For 8 bit textures close to the average color.
+    std::uint32_t uColor;
+    // Number of the palette, NO_PALETTE for none.
     std::uint32_t uPalette;
     // Shared by a base image and its mipmaps.
     std::uint32_t uTextureId;

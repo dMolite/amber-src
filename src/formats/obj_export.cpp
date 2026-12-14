@@ -122,7 +122,7 @@ std::string BuildMtl(std::span<const SObjSlot> slots)
         if (slot.strTexture.empty())
         {
             strOut += "Kd";
-            for (const float flChannel : slot.colour)
+            for (const float flChannel : slot.color)
             {
                 strOut += ' ';
                 AppendFloat(strOut, flChannel);

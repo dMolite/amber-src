@@ -4,22 +4,30 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    make_icons.py
- * Purpose: Builds the application icons of the game binary from images/logo.svg.
- *          Not used for developer or analysis tools.
+ * Purpose: Builds the application icons from the SVG files in
+ *          resources/icons/svg: amber-render (the game), amber-explorer and
+ *          amber-editor (the later level editor). With --png it writes one
+ *          picture of an SVG instead, such as the symbols of the explorer.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
-Output (default folder resources/icons, base name "amber"):
+Output per SVG, named after it (default folder resources/icons), for example
+for amber-explorer.svg:
 
-  amber.ico          Windows: 16, 24, 32, 48, 64 (BMP) + 256 (PNG) in one file
-  png/amber_<N>.png  Linux and window icon: 16, 24, 32, 48, 64, 128, 256, 512
-  amber_icon_256.h   optional (--header): the 256 image as raw RGBA for C/C++
+  amber-explorer.ico          Windows: 16, 24, 32, 48, 64 (BMP) + 256 (PNG)
+  png/amber-explorer_<N>.png  Linux and window icon: 16, 24, 32, 48, 64, 128,
+                              256, 512
+  amber-explorer_icon_256.h   optional (--header): the 256 image as raw RGBA
+                              for C/C++
 
 Usage (from the repository root):
   pip install skia-python pillow
-  python tools/make_icons.py
+  python tools/make_icons.py                       all SVGs in resources/icons/svg
+  python tools/make_icons.py --svg amber-explorer      one SVG, by name or path
   python tools/make_icons.py --svg other.svg --out build/icons --name test --header
+  python tools/make_icons.py --svg resources/explorer/svg/sound.svg --out resources/explorer --png 64
+                                                   only <out>/sound.png, 64 x 64
 
 The SVG is rendered once at high resolution and scaled down with Lanczos,
 which keeps the small sizes clean. Rasterizer: skia-python (wheels for
@@ -175,43 +183,88 @@ def write_c_header(path, img, name):
 
 # ---------------------------------------------------------------- main
 
-def main():
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    ap = argparse.ArgumentParser(description="Build Windows and PNG icons from an SVG.")
-    ap.add_argument("--svg", default=os.path.join(root, "images", "logo.svg"), help="source SVG")
-    ap.add_argument("--out", default=os.path.join(root, "resources", "icons"), help="output folder")
-    ap.add_argument("--name", default="amber", help="base file name of the icons")
-    ap.add_argument("--header", action="store_true", help="also write a C header with the 256 icon for SDL")
-    a = ap.parse_args()
-
-    if not os.path.isfile(a.svg):
-        sys.exit("SVG not found: " + a.svg)
-
-    print("Rendering %s at %dpx" % (a.svg, MASTER))
-    master = render_svg(a.svg, MASTER)
+def build_icons(svg, out, name, header):
+    """Writes the ICO, the PNG sizes and optionally the C header of one SVG."""
+    print("Rendering %s at %dpx" % (svg, MASTER))
+    master = render_svg(svg, MASTER)
     if master.getchannel("A").getbbox() is None:
-        sys.exit("The SVG rendered as fully transparent. Check the file.")
+        sys.exit("%s rendered as fully transparent. Check the file." % svg)
 
-    os.makedirs(a.out, exist_ok=True)
+    os.makedirs(out, exist_ok=True)
 
     # Windows
-    ico = os.path.join(a.out, a.name + ".ico")
+    ico = os.path.join(out, name + ".ico")
     write_ico(ico, [resized(master, s) for s in WINDOWS_SIZES])
     print("  " + ico)
 
     # PNG sizes (Linux icons, window icon at runtime)
-    png_dir = os.path.join(a.out, "png")
+    png_dir = os.path.join(out, "png")
     os.makedirs(png_dir, exist_ok=True)
     for s in LINUX_SIZES:
-        resized(master, s).save(os.path.join(png_dir, "%s_%d.png" % (a.name, s)), optimize=True)
-    print("  " + png_dir + os.sep + "  (%d PNG)" % len(LINUX_SIZES))
+        resized(master, s).save(os.path.join(png_dir, "%s_%d.png" % (name, s)), optimize=True)
+    print("  " + os.path.join(png_dir, "%s_<N>.png" % name) + "  (%d PNG)" % len(LINUX_SIZES))
 
     # Optional C header with the runtime window icon
-    if a.header:
-        header = os.path.join(a.out, "%s_icon_%d.h" % (a.name, RUNTIME_SIZE))
-        write_c_header(header, resized(master, RUNTIME_SIZE), a.name)
-        print("  " + header)
-    print("Done.")
+    if header:
+        header_path = os.path.join(out, "%s_icon_%d.h" % (name, RUNTIME_SIZE))
+        write_c_header(header_path, resized(master, RUNTIME_SIZE), name)
+        print("  " + header_path)
+
+
+def build_png(svg, out, name, size):
+    """Writes one PNG of the SVG at size x size."""
+    print("Rendering %s at %dpx" % (svg, MASTER))
+    master = render_svg(svg, MASTER)
+    if master.getchannel("A").getbbox() is None:
+        sys.exit("%s rendered as fully transparent. Check the file." % svg)
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, name + ".png")
+    resized(master, size).save(path, optimize=True)
+    print("  " + path)
+
+
+def find_svg(given, root, svg_dir):
+    """The SVG for --svg: a path from the working directory or from the
+    repository root, or just a name from resources/icons/svg; ".svg" may be
+    left out."""
+    for base in ("", root, svg_dir):
+        for candidate in (given, given + ".svg"):
+            path = os.path.join(base, candidate) if base else candidate
+            if os.path.isfile(path):
+                return path
+    names = sorted(os.path.splitext(f)[0] for f in os.listdir(svg_dir) if f.lower().endswith(".svg"))
+    sys.exit("SVG not found: %s\nAvailable in resources/icons/svg: %s" % (given, ", ".join(names)))
+
+
+def main():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    svg_dir = os.path.join(root, "resources", "icons", "svg")
+    ap = argparse.ArgumentParser(description="Build Windows and PNG icons from SVG files.")
+    ap.add_argument("--svg", help="one source SVG (default: every SVG in resources/icons/svg)")
+    ap.add_argument("--out", default=os.path.join(root, "resources", "icons"), help="output folder")
+    ap.add_argument("--name", help="base file name of the icons (default: the name of the SVG); only with --svg")
+    ap.add_argument("--header", action="store_true", help="also write a C header with the 256 icon for SDL")
+    ap.add_argument("--png", type=int, metavar="SIZE", help="only <out>/<name>.png at SIZE x SIZE; only with --svg")
+    a = ap.parse_args()
+    if a.png and not a.svg:
+        sys.exit("--png needs --svg")
+
+    if a.svg:
+        svgs = [find_svg(a.svg, root, svg_dir)]
+    else:
+        if a.name:
+            sys.exit("--name needs --svg: every SVG is named after its file")
+        svgs = sorted(os.path.join(svg_dir, f) for f in os.listdir(svg_dir) if f.lower().endswith(".svg"))
+        if not svgs:
+            sys.exit("No SVG found in " + svg_dir)
+
+    for svg in svgs:
+        name = a.name or os.path.splitext(os.path.basename(svg))[0]
+        if a.png:
+            build_png(svg, a.out, name, a.png)
+        else:
+            build_icons(svg, a.out, name, a.header)
+    print("Done: %d icon set(s)." % len(svgs))
 
 
 if __name__ == "__main__":

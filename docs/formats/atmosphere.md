@@ -19,7 +19,7 @@ of `sum`, with partly different values.
 | `..Start_Fog`    | `CStartTrigger` | 5            | 9      | fog            |
 | `..Start_Sky`    | `CStartTrigger` | 13           | 9      | sky layer      |
 | `..Start_Ambient`| `CStartTrigger` | 6            | 9      | ambient light  |
-| `..GlobalClut`   | none            | none         | 8      | two colours    |
+| `..GlobalClut`   | none            | none         | 8      | two colors    |
 
 `testscene` has none of them, `lab` has no `..GlobalClut`. The properties are
 direct members of the property set.
@@ -28,9 +28,9 @@ direct members of the property set.
 
 | Property   | Type    | Values                          |
 |------------|---------|---------------------------------|
-| `R`        | integer | colour, red, 0 to 255           |
-| `G`        | integer | colour, green                   |
-| `B`        | integer | colour, blue                    |
+| `R`        | integer | color, red, 0 to 255           |
+| `G`        | integer | color, green                   |
+| `B`        | integer | color, blue                    |
 | `FogHalf`  | float   | 0.22; 0.12 on `jr`, `testscnnght` |
 | `FogPower` | float   | always 0.8                      |
 
@@ -59,11 +59,11 @@ how it fades into the fog towards the horizon.
 |----------------|-------|-----------------------|
 | `AmbientLight` | float | 0.2; 0.17 on `be`     |
 
-## Colours (`..GlobalClut`)
+## Colors (`..GlobalClut`)
 
 Two groups, `DefaultClutStartColor` and `DefaultClutStopColor`, each with the
-integers `R`, `G` and `B`. The start colour is always darker than the stop
-colour. Their use is not known.
+integers `R`, `G` and `B`. The start color is always darker than the stop
+color. Their use is not known.
 
 ## Sky picture
 
@@ -89,7 +89,7 @@ Interpretation: the model only serves to name the texture of the sky.
 
 ## Verification
 
-On the 10 level files: 9 fog, sky and ambient sets and 8 colour sets have the
+On the 10 level files: 9 fog, sky and ambient sets and 8 color sets have the
 properties above. All 12 placements of the class `CSky` have a texture as
 described.
 
@@ -97,5 +97,5 @@ described.
 
 - Meaning of `FogPower` and `Subdivision`.
 - Units of `FogHalf`, `Height`, `Scale` and the wind speeds.
-- Use of the colours of `..GlobalClut`.
+- Use of the colors of `..GlobalClut`.
 - Purpose of the second `CSky` placement.

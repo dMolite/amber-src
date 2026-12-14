@@ -1,0 +1,52 @@
+# Amber Render settings, explained
+#
+# This file shows every setting of amber.toml with its default and what it
+# means. Amber Render and Amber Explorer do not read it; change amber.toml
+# itself. The Options window of the explorer (File > Options...) sets the
+# [explorer] settings and the game data folder.
+
+[game]
+# Folder of your original game installation. Use single quotes, so that
+# backslashes stay as they are, for example
+# data_path = 'C:\Games\Trespasser'
+# Amber Render reads the game from it, the explorer's Open starts there.
+data_path = ''
+
+[window]
+# Size of the window of Amber Render in pixels, at least 640 x 480.
+width = 1280
+height = 720
+fullscreen = false
+# Waits for the screen for each picture, against tearing.
+vsync = true
+
+# Settings of the Amber Explorer.
+[explorer]
+# Debug messages in the Log panel and the log file, also in release builds.
+# Debug builds always show them.
+debug_messages = false
+# Only the level file is read with the loading dialog; the placements,
+# textures and the level view follow in the background, shown in the status
+# bar.
+background_loading = false
+# Name of the sound output as the system calls it; empty for the default
+# output of the system. An output that is not connected plays at the default.
+audio_device = ''
+# Volume from 0 to 1.
+volume = 1
+# Colors as '#RRGGBB': objects the game does not draw, triggers, the
+# selection, the lines between triggers and what they name, and the symbols
+# of the triggers that play sounds.
+hidden_color = '#40D9FF'
+trigger_color = '#F24DD9'
+selection_color = '#FFA826'
+trigger_link_color = '#F24DD9'
+sound_color = '#B4E65A'
+# Turning with the mouse, times the usual speed, from 0.1 to 10.
+mouse_factor = 1
+# Moving the mouse up looks down.
+invert_mouse_y = false
+# Meters per second of the flying camera, from 1 to 500.
+fly_speed = 15
+# Vertical field of view of the Level panel in degrees, from 20 to 120.
+field_of_view = 57.3

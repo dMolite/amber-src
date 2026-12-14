@@ -34,6 +34,28 @@ static_assert(sizeof(HEADER_CONSTANTS) + 24 == HEADER_SIZE);
 
 } // namespace
 
+const char* BlockTypeName(std::uint32_t uType)
+{
+    switch (static_cast<EBlockType>(uType))
+    {
+        case EBlockType::HEADER:
+            return "header";
+        case EBlockType::REGION:
+            return "region";
+        case EBlockType::OBJECT:
+            return "object";
+        case EBlockType::GEOMETRY:
+            return "geometry";
+        case EBlockType::MAPPING:
+            return "mapping";
+        case EBlockType::MATERIAL:
+            return "material";
+        case EBlockType::VALUE_TABLE:
+            return "value table";
+    }
+    return nullptr;
+}
+
 std::optional<std::vector<std::uint8_t>> BuildContainer(std::span<const SContainerBlock> blocks,
                                                         std::span<const SContainerName> names, std::string& strError)
 {

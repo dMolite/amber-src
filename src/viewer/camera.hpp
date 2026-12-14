@@ -1,0 +1,146 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    camera.hpp
+ * Purpose: The cameras of the views: the orbit camera, which circles around
+ *          a model and looks at its middle, the fly camera of the levels and
+ *          the smooth flight of a fly camera to another place.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#pragma once
+
+#include "math/matrix.hpp"
+#include "math/vector.hpp"
+#include "render/mesh_data.hpp"
+
+namespace amber
+{
+
+// What the camera sees of a model.
+struct SOrbitView
+{
+    SMatrix4 viewProjection;
+    SVector3 eye;
+    // From the model towards the light, which shines from slightly above the
+    // camera.
+    SVector3 light;
+};
+
+// Z is taken as up, which makes the models stand upright. The distance is
+// counted in radii of the model, so that every model fills the picture alike.
+class COrbitCamera
+{
+public:
+    static constexpr float MAX_PITCH = 1.5F; // just short of straight up
+    static constexpr float MIN_DISTANCE = 1.2F;
+    static constexpr float MAX_DISTANCE = 20.0F;
+
+    // Radians; the pitch stops short of straight up and down.
+    void Turn(float flYaw, float flPitch);
+
+    // Multiplies the distance, within MIN_DISTANCE and MAX_DISTANCE.
+    void Zoom(float flFactor);
+
+    // Keeps the current yaw, so that GetView can blend from it to the next
+    // one. Call at the start of each step of a fixed rate.
+    void BeginStep()
+    {
+        m_flPreviousYaw = m_flYaw;
+    }
+
+    // flAlpha 0 shows the yaw of the last BeginStep, 1 the current one.
+    // flAspect is width by height of the picture.
+    SOrbitView GetView(const SBounds& bounds, float flAspect, float flAlpha = 1.0F) const;
+
+    float GetYaw() const
+    {
+        return m_flYaw;
+    }
+
+    float GetPitch() const
+    {
+        return m_flPitch;
+    }
+
+    float GetDistance() const
+    {
+        return m_flDistance;
+    }
+
+private:
+    // Starts at an angle, many models would otherwise be seen end-on.
+    float m_flYaw = 1.1F;
+    float m_flPreviousYaw = 1.1F;
+    float m_flPitch = 0.35F;
+    float m_flDistance = 3.0F;
+};
+
+// A camera that flies freely through a level, given by its position and two
+// angles. Z is up.
+struct SFlyCamera
+{
+    static constexpr float MAX_PITCH = 1.5F;   // just short of straight up
+    static constexpr float MOVE_SPEED = 15.0F; // units per second
+    // Speed while the fast key is held, as a multiple of flMoveSpeed.
+    static constexpr float FAST_FACTOR = 8.0F;
+    static constexpr float VERTICAL_FOV = 1.0F; // radians
+
+    SVector3 position = {0.0F, 0.0F, 0.0F};
+    // Around Z; 0 looks along Y.
+    float flYaw = 0.0F;
+    // Up from the horizontal, within MAX_PITCH.
+    float flPitch = -0.2F;
+    // Units per second.
+    float flMoveSpeed = MOVE_SPEED;
+    // The vertical field of view, in radians.
+    float flVerticalFov = VERTICAL_FOV;
+
+    // Radians; the pitch stops short of straight up and down.
+    void Turn(float flYawStep, float flPitchStep);
+
+    // Flies along the view, to the right and straight up, each from -1 to 1,
+    // for flSeconds at flMoveSpeed, or FAST_FACTOR times that if bFast.
+    void Fly(float flForward, float flRight, float flUp, float flSeconds, bool bFast);
+
+    // Of length 1.
+    SVector3 GetForward() const;
+
+    // Horizontal and of length 1, to the right of the view.
+    SVector3 GetRight() const;
+};
+
+// Moves a fly camera smoothly to another place and direction, so that the
+// user keeps the bearings when the view jumps to an object.
+class CCameraFlight
+{
+public:
+    static constexpr float FLIGHT_SECONDS = 0.5F;
+
+    // Starts a flight from from to to; a flight underway is replaced.
+    void Start(const SFlyCamera& from, const SFlyCamera& to);
+
+    // Ends the flight where it is, for example when the user moves.
+    void Stop()
+    {
+        m_bFlying = false;
+    }
+
+    bool IsFlying() const
+    {
+        return m_bFlying;
+    }
+
+    // Flies on by flSeconds and sets camera to where the flight is. Does
+    // nothing without a flight.
+    void Update(float flSeconds, SFlyCamera& camera);
+
+private:
+    SFlyCamera m_from;
+    SFlyCamera m_to;
+    float m_flElapsed = 0.0F;
+    bool m_bFlying = false;
+};
+
+} // namespace amber

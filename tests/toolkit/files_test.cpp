@@ -48,6 +48,34 @@ TEST_CASE("written files are read back unchanged")
     CHECK_FALSE(amber::toolkit::ReadWholeFile(temporary.Get() / "missing.bin").has_value());
 }
 
+TEST_CASE("a file is read in pieces with its progress and stops when canceled")
+{
+    const CTemporaryFolder temporary("files_progress");
+    std::string strError;
+    REQUIRE(amber::toolkit::CreateFolders(temporary.Get(), strError));
+    // More than one piece.
+    std::vector<std::uint8_t> vecData(3U * 1024U * 1024U + 7U);
+    for (std::size_t i = 0; i < vecData.size(); ++i)
+    {
+        vecData[i] = static_cast<std::uint8_t>(i * 7U);
+    }
+    REQUIRE(amber::toolkit::WriteWholeFile(temporary.Get() / "large.bin", vecData, strError));
+
+    amber::formats::CProgress progress;
+    progress.Start(1);
+    progress.BeginStep("Reading");
+    const auto read = amber::toolkit::ReadWholeFile(temporary.Get() / "large.bin", &progress);
+    REQUIRE(read.has_value());
+    CHECK(*read == vecData);
+    const amber::formats::SProgressState state = progress.GetState();
+    CHECK(state.strPart == "Reading large.bin");
+    CHECK(state.uTotal == vecData.size());
+    CHECK(state.uDone == vecData.size());
+
+    progress.Cancel();
+    CHECK_FALSE(amber::toolkit::ReadWholeFile(temporary.Get() / "large.bin", &progress).has_value());
+}
+
 TEST_CASE("files are found whatever the case of their names")
 {
     const CTemporaryFolder temporary("files_case");
@@ -58,6 +86,13 @@ TEST_CASE("files are found whatever the case of their names")
     REQUIRE(found.has_value());
     CHECK(found->filename() == "AS-130.PID");
     CHECK_FALSE(amber::toolkit::FindFileIgnoringCase(temporary.Get(), "as-130.spz").has_value());
+}
+
+TEST_CASE("UTF-8 paths keep their characters both ways")
+{
+    const std::string strPath = "Spielstände/Jurassic Park/Größe.grf";
+    CHECK(amber::toolkit::PathToUtf8(amber::toolkit::PathFromUtf8(strPath)) == strPath);
+    CHECK(amber::toolkit::PathToUtf8(amber::toolkit::PathFromUtf8(strPath).filename()) == "Größe.grf");
 }
 
 TEST_CASE("folder of a file without folder is the current one")

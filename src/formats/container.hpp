@@ -48,6 +48,11 @@ enum class EBlockType : std::uint32_t
     VALUE_TABLE = 0x2000,
 };
 
+// "header", "region", "object", "geometry", "mapping", "material" or
+// "value table"; nullptr for other values, such as the 0x80000000 of .scn
+// files.
+const char* BlockTypeName(std::uint32_t uType);
+
 // One record of the name table. A name does not need to have any entry.
 struct SContainerName
 {

@@ -27,7 +27,7 @@ constexpr std::size_t NO_TEXTURE = static_cast<std::size_t>(-1);
 struct SSurface
 {
     // Used if there is no texture, channels 0 to 1.
-    SVector3 colour;
+    SVector3 color;
     // Number returned by AddTexture, or NO_TEXTURE.
     std::size_t uTexture = NO_TEXTURE;
     // Below 1 the surface lets what lies behind it shine through. Only for
@@ -35,11 +35,11 @@ struct SSurface
     float flOpacity = 1.0F;
 };
 
-// Things fade into the fog colour with their distance from the eye.
+// Things fade into the fog color with their distance from the eye.
 struct SFog
 {
-    SVector3 colour = {0.0F, 0.0F, 0.0F};
-    // Distance at which half of the colour is fog. 0 turns the fog off.
+    SVector3 color = {0.0F, 0.0F, 0.0F};
+    // Distance at which half of the color is fog. 0 turns the fog off.
     float flHalfDistance = 0.0F;
     SVector3 eye = {0.0F, 0.0F, 0.0F};
 };
@@ -47,15 +47,15 @@ struct SFog
 // A flat layer of clouds high above the eye.
 struct SSkyView
 {
-    // Number returned by AddTexture, or NO_TEXTURE for a sky of one colour.
+    // Number returned by AddTexture, or NO_TEXTURE for a sky of one color.
     std::size_t uTexture = NO_TEXTURE;
     // Direction of the camera, and the directions to the right and upper edge of
     // the picture seen from there.
     SVector3 forward;
     SVector3 right;
     SVector3 up;
-    // Colour below the horizon and of the haze above it.
-    SVector3 horizonColour;
+    // Color below the horizon and of the haze above it.
+    SVector3 horizonColor;
     // Height of the layer above the eye.
     float flHeight;
     // Distance after which the texture repeats.
@@ -70,9 +70,9 @@ struct SSkyView
 
 enum class ERenderStyle
 {
-    // One colour, every triangle evenly lit.
+    // One color, every triangle evenly lit.
     FLAT,
-    // Textures and colours of the materials, smoothly lit.
+    // Textures and colors of the materials, smoothly lit.
     TEXTURED,
 };
 
@@ -89,8 +89,14 @@ public:
     // Compiles the shaders. Returns false and logs the reason.
     bool Create();
 
-    // Removes all meshes and textures.
+    // Removes all meshes and textures; the shaders stay.
     void Clear();
+
+    // True after Create succeeded.
+    bool IsCreated() const
+    {
+        return m_uProgram != 0;
+    }
 
     // An image with normals is lit with them, see Draw. A blended image lets what
     // lies behind shine through.
@@ -101,6 +107,10 @@ public:
     // meshes, like paint: it is drawn after them, its triangles cover each other
     // in the order of the mesh, and it hides nothing drawn later.
     std::size_t AddModel(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces, bool bOverlay = false);
+
+    // Gives every part of a model the color, for example after the user chose
+    // another one. Parts with a texture show it in the flat style only.
+    void SetColor(std::size_t uModel, const SVector3& color);
 
     // Replaces the copies of a mesh. Each matrix may rotate, move and scale
     // evenly.
@@ -118,8 +128,8 @@ public:
     // Replaces the lines, two points per line.
     void SetLines(const std::vector<SVector3>& vecPoints);
 
-    // Draws the lines in one colour, hidden by whatever lies in front of them.
-    void DrawLines(const SMatrix4& viewProjection, const SVector3& colour) const;
+    // Draws the lines in one color, hidden by whatever lies in front of them.
+    void DrawLines(const SMatrix4& viewProjection, const SVector3& color) const;
 
 private:
     struct SModel
@@ -154,7 +164,7 @@ private:
     GLint m_iColorLocation = -1;
     GLint m_iFlatLocation = -1;
     GLint m_iTexturedLocation = -1;
-    GLint m_iFogColourLocation = -1;
+    GLint m_iFogColorLocation = -1;
     GLint m_iFogHalfLocation = -1;
     GLint m_iEyeLocation = -1;
     GLint m_iReliefLocation = -1;

@@ -9,16 +9,19 @@
 
 #include "core/config.hpp"
 #include "support/temporary_folder.hpp"
+#include "toolkit/files.hpp"
 
 #include <doctest/doctest.h>
 
 #include <filesystem>
+#include <set>
+#include <sstream>
 #include <string>
 
 using amber::tests::CTemporaryFolder;
 using amber::tests::ReadText;
-using amber::tests::ToUtf8;
 using amber::tests::WriteText;
+using amber::toolkit::PathToUtf8;
 
 namespace
 {
@@ -28,7 +31,7 @@ bool LoadText(const CTemporaryFolder& folder, const std::string& strText, amber:
 {
     const std::filesystem::path path = folder.Get() / "amber.toml";
     WriteText(path, strText);
-    return config.Load(ToUtf8(path));
+    return config.Load(PathToUtf8(path));
 }
 
 void CheckDefaults(const amber::CConfig& config)
@@ -38,6 +41,31 @@ void CheckDefaults(const amber::CConfig& config)
     CHECK(config.GetWindowHeight() == 720);
     CHECK_FALSE(config.IsFullscreen());
     CHECK(config.IsVSyncEnabled());
+    CHECK(config.GetExplorer() == amber::SExplorerSettings{});
+}
+
+// The settings in the text as "section.key", without comments.
+std::set<std::string> SettingNames(const std::string& strText)
+{
+    std::set<std::string> setNames;
+    std::istringstream lines(strText);
+    std::string strSection;
+    for (std::string strLine; std::getline(lines, strLine);)
+    {
+        if (strLine.empty() || strLine[0] == '#')
+        {
+            continue;
+        }
+        if (strLine[0] == '[')
+        {
+            strSection = strLine.substr(1, strLine.find(']') - 1);
+        }
+        else if (const std::size_t uEqual = strLine.find(" = "); uEqual != std::string::npos)
+        {
+            setNames.insert(strSection + "." + strLine.substr(0, uEqual));
+        }
+    }
+    return setNames;
 }
 
 } // namespace
@@ -48,16 +76,20 @@ TEST_CASE("a missing file is created with the default settings")
     const std::filesystem::path path = folder.Get() / "amber.toml";
 
     amber::CConfig config;
-    CHECK(config.Load(ToUtf8(path)));
+    CHECK(config.Load(PathToUtf8(path)));
     CheckDefaults(config);
     REQUIRE(std::filesystem::exists(path));
     const std::string strText = ReadText(path);
     CHECK(strText.find("[game]") != std::string::npos);
     CHECK(strText.find("[window]") != std::string::npos);
+    CHECK(strText.find("[explorer]") != std::string::npos);
+    // The explanations are in the example file only.
+    CHECK(strText.find("data_path = ''") != std::string::npos);
+    CHECK(strText.find("# Folder") == std::string::npos);
 
     // The created file loads again without a change.
     amber::CConfig again;
-    CHECK(again.Load(ToUtf8(path)));
+    CHECK(again.Load(PathToUtf8(path)));
     CheckDefaults(again);
 }
 
@@ -125,12 +157,12 @@ TEST_CASE("a path with non-ASCII characters works")
     const std::filesystem::path path = subfolder / "amber.toml";
 
     amber::CConfig created;
-    CHECK(created.Load(ToUtf8(path)));
+    CHECK(created.Load(PathToUtf8(path)));
     CHECK(std::filesystem::exists(path));
 
     WriteText(path, "[window]\nwidth = 800\n");
     amber::CConfig config;
-    CHECK(config.Load(ToUtf8(path)));
+    CHECK(config.Load(PathToUtf8(path)));
     CHECK(config.GetWindowWidth() == 800);
 }
 
@@ -138,6 +170,86 @@ TEST_CASE("a file in a folder which does not exist cannot be created")
 {
     const CTemporaryFolder folder("config_nofolder");
     amber::CConfig config;
-    CHECK_FALSE(config.Load(ToUtf8(folder.Get() / "missing" / "amber.toml")));
+    CHECK_FALSE(config.Load(PathToUtf8(folder.Get() / "missing" / "amber.toml")));
     CheckDefaults(config);
+}
+
+TEST_CASE("the settings of the explorer are read")
+{
+    const CTemporaryFolder folder("config_explorer");
+    amber::CConfig config;
+    CHECK(LoadText(folder,
+                   "[explorer]\ndebug_messages = true\nbackground_loading = true\naudio_device = 'Speakers'\n"
+                   "volume = 0.5\nhidden_color = '#102030'\ntrigger_color = '#abcdef'\nmouse_factor = 2\n"
+                   "invert_mouse_y = true\nfly_speed = 40.5\nfield_of_view = 90\n",
+                   config));
+    const amber::SExplorerSettings& explorer = config.GetExplorer();
+    CHECK(explorer.bDebugMessages);
+    CHECK(explorer.bBackgroundLoading);
+    CHECK(explorer.strAudioDevice == "Speakers");
+    CHECK(explorer.flVolume == doctest::Approx(0.5F));
+    CHECK(explorer.uHiddenColor == 0x102030U);
+    CHECK(explorer.uTriggerColor == 0xABCDEFU);
+    // Not in the file: the default.
+    CHECK(explorer.uSelectionColor == amber::SExplorerSettings{}.uSelectionColor);
+    CHECK(explorer.flMouseFactor == doctest::Approx(2.0F));
+    CHECK(explorer.bInvertMouseY);
+    CHECK(explorer.flFlySpeed == doctest::Approx(40.5F));
+    CHECK(explorer.flFieldOfView == doctest::Approx(90.0F));
+}
+
+TEST_CASE("invalid settings of the explorer fall back to the default")
+{
+    const CTemporaryFolder folder("config_explorer_invalid");
+    amber::CConfig config;
+    CHECK(LoadText(folder,
+                   "[explorer]\nvolume = 1.5\nhidden_color = 'red'\ntrigger_color = '#12345G'\n"
+                   "selection_color = '#1234567'\nfield_of_view = 10\nfly_speed = 'fast'\n",
+                   config));
+    CHECK(config.GetExplorer() == amber::SExplorerSettings{});
+}
+
+TEST_CASE("saved settings load again unchanged")
+{
+    const CTemporaryFolder folder("config_save");
+    const std::filesystem::path path = folder.Get() / "amber.toml";
+    amber::CConfig config;
+    REQUIRE(config.Load(PathToUtf8(path)));
+    // A path with a quote needs the other kind of string.
+    config.SetGameDataPath("D:\\Tom's Games\\Trespasser");
+    amber::SExplorerSettings explorer;
+    explorer.bDebugMessages = true;
+    explorer.strAudioDevice = "Headset \"USB\"";
+    explorer.flVolume = 0.25F;
+    explorer.uTriggerLinkColor = 0x00FF7F;
+    explorer.uSoundColor = 0x123456;
+    explorer.flFieldOfView = 75.5F;
+    config.SetExplorer(explorer);
+    REQUIRE(config.Save());
+
+    amber::CConfig again;
+    REQUIRE(again.Load(PathToUtf8(path)));
+    CHECK(again.GetGameDataPath() == "D:\\Tom's Games\\Trespasser");
+    CHECK(again.GetExplorer() == explorer);
+    CHECK(again.GetWindowWidth() == 1280);
+    CHECK(ReadText(path).find("trigger_link_color = '#00FF7F'") != std::string::npos);
+    CHECK(ReadText(path).find("sound_color = '#123456'") != std::string::npos);
+}
+
+TEST_CASE("the example file explains every setting with its default")
+{
+    const std::filesystem::path example = amber::toolkit::PathFromUtf8(AMBER_EXAMPLE_CONFIG);
+    REQUIRE(std::filesystem::exists(example));
+    amber::CConfig config;
+    CHECK(config.Load(PathToUtf8(example)));
+    CheckDefaults(config);
+
+    // The same settings as a file the config writes itself.
+    const CTemporaryFolder folder("config_example");
+    const std::filesystem::path path = folder.Get() / "amber.toml";
+    amber::CConfig created;
+    REQUIRE(created.Load(PathToUtf8(path)));
+    const std::set<std::string> setWritten = SettingNames(ReadText(path));
+    CHECK(setWritten.size() == 18);
+    CHECK(SettingNames(ReadText(example)) == setWritten);
 }

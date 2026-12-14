@@ -29,7 +29,7 @@ public:
     CWindow& operator=(const CWindow&) = delete;
 
     // Opens the window, creates the OpenGL context and loads the GL functions.
-    // SDL video must be initialised. Returns false and logs the reason.
+    // SDL video must be initialized. Returns false and logs the reason.
     bool Create(const CConfig& config);
 
     // Safe to call repeatedly. Must happen before SDL_Quit.
@@ -45,6 +45,18 @@ public:
     void SetMouseCaptured(bool bCaptured);
     bool IsMouseCaptured() const;
     bool IsMinimized() const;
+
+    // For libraries that work on SDL and OpenGL directly, such as the backends
+    // of Dear ImGui. Null before Create.
+    SDL_Window* GetSdlWindow() const
+    {
+        return m_pWindow;
+    }
+
+    SDL_GLContext GetGlContext() const
+    {
+        return m_pGlContext;
+    }
 
 private:
     SDL_Window* m_pWindow = nullptr;

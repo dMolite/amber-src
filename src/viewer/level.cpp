@@ -18,6 +18,8 @@
 #include "formats/value_table.hpp"
 #include "toolkit/files.hpp"
 #include "toolkit/level.hpp"
+#include "toolkit/level_structure.hpp"
+#include "toolkit/level_triggers.hpp"
 #include "toolkit/textures.hpp"
 
 #include <algorithm>
@@ -42,12 +44,16 @@ constexpr SVector3 GREY = {128.0F / 255.0F, 128.0F / 255.0F, 128.0F / 255.0F};
 // what lies behind them and are not drawn themselves.
 constexpr std::string_view OCCLUDER_TEXTURE = "socclude";
 
-// The placements of a level and what their properties say about each object.
+// For objects whose placements have no value of "Diffuse".
+const std::vector<float> NO_DIFFUSE;
+
+// What the properties of the placements of a level say about each object.
 struct SProperties
 {
-    std::vector<formats::SPlacement> vecPlacements;
     // Per placement: the properties say that it is not drawn.
     std::vector<bool> vecNotDrawn;
+    // Per placement: its class is one of the triggers.
+    std::vector<bool> vecTrigger;
     // Values of the property "Diffuse" by the block ID of the object. They take
     // part in the names of the textures.
     std::unordered_map<std::uint32_t, std::vector<float>> diffuse;
@@ -103,22 +109,21 @@ void ReadAtmosphere(const formats::SValueTable& table, std::uint32_t uSet, SProp
     }
 }
 
-void ReadPropertyValues(const formats::SValueTable& table, SProperties& properties)
+void ReadPropertyValues(const formats::SValueTable& table, const std::vector<formats::SPlacement>& vecPlacements,
+                        SProperties& properties)
 {
-    for (std::size_t i = 0; i < properties.vecPlacements.size(); ++i)
+    for (std::size_t i = 0; i < vecPlacements.size(); ++i)
     {
-        const formats::SPlacement& placement = properties.vecPlacements[i];
+        const formats::SPlacement& placement = vecPlacements[i];
         if (placement.uPropertySet == 0)
         {
             continue;
         }
-        const formats::SValue* pVisible = formats::FindMember(table, placement.uPropertySet, "Visible");
-        const bool* pValue = pVisible != nullptr ? std::get_if<bool>(&pVisible->content) : nullptr;
+        const bool* pValue = formats::FindMemberAs<bool>(table, placement.uPropertySet, "Visible");
         // Our interpretation: besides invisible placements, triggers are not drawn.
-        const formats::SValue* pClass = formats::FindMember(table, placement.uPropertySet, "Class");
-        const std::string* pClassName = pClass != nullptr ? std::get_if<std::string>(&pClass->content) : nullptr;
-        properties.vecNotDrawn[i] = (pValue != nullptr && !*pValue) ||
-                                    (pClassName != nullptr && pClassName->find("Trigger") != std::string::npos);
+        const std::string* pClassName = formats::FindMemberAs<std::string>(table, placement.uPropertySet, "Class");
+        properties.vecTrigger[i] = pClassName != nullptr && toolkit::IsTriggerClass(*pClassName);
+        properties.vecNotDrawn[i] = (pValue != nullptr && !*pValue) || properties.vecTrigger[i];
         // The sky object only names the texture of the sky.
         if (pClassName != nullptr && *pClassName == "CSky")
         {
@@ -131,15 +136,13 @@ void ReadPropertyValues(const formats::SValueTable& table, SProperties& properti
         ReadAtmosphere(table, placement.uPropertySet, properties);
         if (pClassName != nullptr && *pClassName == "TerrainPlacement")
         {
-            const formats::SValue* pFile = formats::FindMember(table, placement.uPropertySet, "File");
-            if (const auto* pText = pFile != nullptr ? std::get_if<std::string>(&pFile->content) : nullptr)
+            if (const auto* pText = formats::FindMemberAs<std::string>(table, placement.uPropertySet, "File"))
             {
                 properties.strTerrainName = *pText;
             }
         }
 
-        const formats::SValue* pDiffuse = formats::FindMember(table, placement.uPropertySet, "Diffuse");
-        const float* pNumber = pDiffuse != nullptr ? std::get_if<float>(&pDiffuse->content) : nullptr;
+        const float* pNumber = formats::FindMemberAs<float>(table, placement.uPropertySet, "Diffuse");
         if (pNumber == nullptr)
         {
             continue;
@@ -152,78 +155,44 @@ void ReadPropertyValues(const formats::SValueTable& table, SProperties& properti
     }
 }
 
-// Fills properties as far as the blocks of the level can be read.
-void ReadProperties(const formats::CContainer& container, SProperties& properties)
+// The placements of a level and its value table.
+struct SLevelBlocks
 {
-    for (const formats::SContainerEntry& entry : container.GetEntries())
-    {
-        if (entry.uType != static_cast<std::uint32_t>(formats::EBlockType::REGION))
-        {
-            continue;
-        }
-        std::string strError;
-        auto region = formats::ParseRegion(container.GetData(entry), strError);
-        if (!region)
-        {
-            LogWarning("Cannot read the placements: {}", strError);
-            break;
-        }
-        properties.vecPlacements = std::move(region->vecPlacements);
-        properties.vecNotDrawn.assign(properties.vecPlacements.size(), false);
-
-        const formats::SContainerEntry* pTable =
-            FindBlock(container, region->uValueTableId, formats::EBlockType::VALUE_TABLE);
-        if (pTable != nullptr)
-        {
-            const auto table = formats::ParseValueTable(container.GetData(*pTable), strError);
-            if (table)
-            {
-                ReadPropertyValues(*table, properties);
-            }
-            else
-            {
-                LogWarning("Cannot read the value table: {}", strError);
-            }
-        }
-        // A level has one region.
-        break;
-    }
-}
-
-// What lets a texture be found in another way if the combination of the names
-// has none.
-struct SSubstitutes
-{
-    // The bump maps used with each first name, by the first name in lower case.
-    std::map<std::string, std::vector<std::string>> bumpMaps;
-    // All values of the property "Diffuse" in the level.
-    std::vector<float> vecDiffuse;
+    std::vector<formats::SPlacement> vecPlacements;
+    // Nothing if it cannot be read.
+    std::optional<formats::SValueTable> table;
 };
 
-// For some names the files have no texture without bump map, but one with a bump
-// map which the level uses on other objects. Our interpretation: that one is
-// meant, see docs/formats/texture.md.
-std::optional<std::uint32_t> FindWithBumpMap(const CLevelTextures& textures, const std::string& strFirst,
-                                             const SSubstitutes& substitutes)
+// Without a readable value table the placements of the region alone, if it
+// can be read. Logs what cannot be read.
+SLevelBlocks ReadLevelBlocks(const formats::CContainer& container)
 {
-    const auto it = substitutes.bumpMaps.find(ToLower(strFirst));
-    if (it == substitutes.bumpMaps.end())
+    SLevelBlocks blocks;
+    std::string strError;
+    if (auto regionWithTable = toolkit::ReadRegionWithTable(container, strError))
     {
-        return std::nullopt;
+        blocks.vecPlacements = std::move(regionWithTable->region.vecPlacements);
+        blocks.table = std::move(regionWithTable->table);
+        return blocks;
     }
-    for (const std::string& strBumpMap : it->second)
+    LogWarning("Cannot read the placements with their properties: {}", strError);
+    const formats::SContainerEntry* pRegion = toolkit::FindRegion(container);
+    if (pRegion == nullptr)
     {
-        if (const auto uId = textures.Find(strFirst, strBumpMap, substitutes.vecDiffuse))
-        {
-            return uId;
-        }
+        return blocks;
     }
-    return std::nullopt;
+    if (auto region = formats::ParseRegion(container.GetData(*pRegion), strError))
+    {
+        LogWarning("Showing the placements without their properties");
+        blocks.vecPlacements = std::move(region->vecPlacements);
+    }
+    return blocks;
 }
 
+// pDiffuse holds the values of "Diffuse" of the placements of the object; with
+// nullptr every value in the level is tried.
 std::vector<SLevelSlot> ReadSlots(const formats::CContainer& container, std::uint32_t uMaterialId,
-                                  const CLevelTextures& textures, const std::vector<float>& vecDiffuse,
-                                  const SSubstitutes& substitutes)
+                                  const toolkit::SLevelTextures* pTextures, const std::vector<float>* pDiffuse)
 {
     std::vector<SLevelSlot> vecSlots;
     const auto material = toolkit::ReadMaterial(container, uMaterialId);
@@ -235,30 +204,27 @@ std::vector<SLevelSlot> ReadSlots(const formats::CContainer& container, std::uin
     {
         const std::string* pFirst = container.FindName(slot.uTextureKeys[0]);
         const std::string* pThird = container.FindName(slot.uTextureKeys[2]);
-        const SVector3 colour = {static_cast<float>(slot.uColour[0]) / 255.0F,
-                                 static_cast<float>(slot.uColour[1]) / 255.0F,
-                                 static_cast<float>(slot.uColour[2]) / 255.0F};
+        const SVector3 color = {static_cast<float>(slot.uColor[0]) / 255.0F,
+                                static_cast<float>(slot.uColor[1]) / 255.0F,
+                                static_cast<float>(slot.uColor[2]) / 255.0F};
         const bool bNamesTexture = pFirst != nullptr && !pFirst->empty();
         std::optional<std::uint32_t> uTextureId;
-        if (bNamesTexture)
+        if (bNamesTexture && pTextures != nullptr && pTextures->finder)
         {
-            const bool bHasBumpMap = pThird != nullptr && !pThird->empty();
-            uTextureId = textures.Find(*pFirst, bHasBumpMap ? *pThird : std::string(), vecDiffuse);
-            if (!uTextureId && !bHasBumpMap)
-            {
-                uTextureId = FindWithBumpMap(textures, *pFirst, substitutes);
-            }
+            const std::string strThird = pThird != nullptr ? *pThird : std::string();
+            uTextureId = pDiffuse != nullptr ? pTextures->finder->Find(*pFirst, strThird, *pDiffuse)
+                                             : pTextures->finder->FindInLevel(*pFirst, strThird);
         }
         const bool bOccluder = bNamesTexture && ToLower(*pFirst).find(OCCLUDER_TEXTURE) != std::string::npos;
-        vecSlots.push_back({colour, uTextureId, bNamesTexture, bOccluder});
+        vecSlots.push_back({color, uTextureId, bNamesTexture, bOccluder});
     }
     return vecSlots;
 }
 
 // Returns nothing if the object has no geometry that can be shown.
+// For pDiffuse see ReadSlots.
 std::optional<SLevelModel> ReadModel(const formats::CContainer& container, const formats::SContainerEntry& object,
-                                     const CLevelTextures& textures, const SProperties& properties,
-                                     const SSubstitutes& substitutes)
+                                     const toolkit::SLevelTextures* pTextures, const std::vector<float>* pDiffuse)
 {
     const std::string* pName = container.FindName(object.uKey);
     const auto objectModel = pName != nullptr ? toolkit::ReadObjectModel(container, object) : std::nullopt;
@@ -283,9 +249,7 @@ std::optional<SLevelModel> ReadModel(const formats::CContainer& container, const
     }
     if (mapping)
     {
-        const auto it = properties.diffuse.find(object.uId);
-        model.vecSlots = ReadSlots(container, mapping->uMaterialId, textures,
-                                   it != properties.diffuse.end() ? it->second : std::vector<float>(), substitutes);
+        model.vecSlots = ReadSlots(container, mapping->uMaterialId, pTextures, pDiffuse);
         model.bOccluder = !model.vecSlots.empty() && std::all_of(model.vecSlots.begin(), model.vecSlots.end(),
                                                                  [](const SLevelSlot& slot) { return slot.bOccluder; });
     }
@@ -315,34 +279,68 @@ std::optional<formats::STerrain> LoadTerrain(const std::string& strLevelPath, co
     return terrain;
 }
 
+// Logs how far the textures could be loaded and matched.
+void ReportTextures(const toolkit::SLevelTextures* pTextures, const std::string& strError)
+{
+    if (pTextures == nullptr)
+    {
+        LogWarning("Cannot load the textures: {}", strError);
+    }
+    else if (!pTextures->list.startValue)
+    {
+        LogWarning("The textures of the level cannot be matched to its materials");
+    }
+    else
+    {
+        LogInfo("Textures: {} images, start value {:08x}", pTextures->list.vecTextures.size(),
+                *pTextures->list.startValue);
+    }
+}
+
 } // namespace
 
-std::optional<SLevel> LoadLevel(const std::string& strPath, CLevelTextures& textures)
+std::optional<SLevelModel> ReadLevelModel(const formats::CContainer& container, const formats::SContainerEntry& object,
+                                          const toolkit::SLevelTextures* pTextures)
 {
-    std::string strError;
-    const auto container = toolkit::OpenLevel(toolkit::PathFromUtf8(strPath), strError);
-    if (!container)
-    {
-        LogError("Cannot load '{}': {}", strPath, strError);
-        return std::nullopt;
-    }
-    const std::vector<toolkit::STextureSlot> vecTextureSlots = toolkit::CollectTextureSlots(*container);
-    textures.Identify(toolkit::PlainTextureNames(vecTextureSlots));
-    const SSubstitutes substitutes = {toolkit::BumpMapsByFirstName(vecTextureSlots),
-                                      toolkit::CollectDiffuseValues(*container)};
+    return ReadModel(container, object, pTextures, nullptr);
+}
+
+std::optional<SLevel> BuildLevel(const formats::CContainer& container,
+                                 const std::vector<formats::SPlacement>& vecPlacements,
+                                 const formats::SValueTable* pTable, const toolkit::SLevelTextures* pTextures,
+                                 formats::CProgress* pProgress)
+{
     SProperties properties;
-    ReadProperties(*container, properties);
+    properties.vecNotDrawn.assign(vecPlacements.size(), false);
+    properties.vecTrigger.assign(vecPlacements.size(), false);
+    if (pTable != nullptr)
+    {
+        ReadPropertyValues(*pTable, vecPlacements, properties);
+    }
 
     SLevel level;
     // Block ID of an object to its position in the models.
     std::unordered_map<std::uint32_t, std::size_t> modelNumbers;
-    for (const formats::SContainerEntry& entry : container->GetEntries())
+    const auto IsObject = [](const formats::SContainerEntry& entry)
+    { return entry.uType == static_cast<std::uint32_t>(formats::EBlockType::OBJECT); };
+    const auto uObjects =
+        static_cast<std::size_t>(std::count_if(container.GetEntries().begin(), container.GetEntries().end(), IsObject));
+    formats::BeginPart(pProgress, "Building the models", uObjects);
+    std::size_t uObject = 0;
+    for (const formats::SContainerEntry& entry : container.GetEntries())
     {
-        if (entry.uType != static_cast<std::uint32_t>(formats::EBlockType::OBJECT))
+        if (!IsObject(entry))
         {
             continue;
         }
-        if (auto model = ReadModel(*container, entry, textures, properties, substitutes))
+        formats::SetDone(pProgress, uObject++);
+        if (formats::IsCanceled(pProgress))
+        {
+            return std::nullopt;
+        }
+        const auto it = properties.diffuse.find(entry.uId);
+        const std::vector<float>& vecDiffuse = it != properties.diffuse.end() ? it->second : NO_DIFFUSE;
+        if (auto model = ReadModel(container, entry, pTextures, &vecDiffuse))
         {
             modelNumbers.emplace(entry.uId, level.vecModels.size());
             level.vecModels.push_back(std::move(*model));
@@ -350,13 +348,13 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, CLevelTextures& text
     }
     if (level.vecModels.empty())
     {
-        LogError("'{}' contains no models", strPath);
+        LogError("The level contains no models");
         return std::nullopt;
     }
 
-    for (std::size_t i = 0; i < properties.vecPlacements.size(); ++i)
+    for (std::size_t i = 0; i < vecPlacements.size(); ++i)
     {
-        const formats::SPlacement& placement = properties.vecPlacements[i];
+        const formats::SPlacement& placement = vecPlacements[i];
         const auto it = modelNumbers.find(placement.uObjectId);
         if (it == modelNumbers.end())
         {
@@ -364,7 +362,8 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, CLevelTextures& text
         }
         const SLevelModel& model = level.vecModels[it->second];
         const bool bHidden = !model.bHasMapping || model.bOccluder || properties.vecNotDrawn[i];
-        level.vecPlacements.push_back({it->second, placement.position, placement.rotation, placement.flScale, bHidden});
+        level.vecPlacements.push_back({it->second, placement.position, placement.rotation, placement.flScale, bHidden,
+                                       i, properties.vecTrigger[i]});
     }
     level.fog = properties.fog;
     level.sky = properties.sky;
@@ -376,16 +375,65 @@ std::optional<SLevel> LoadLevel(const std::string& strPath, CLevelTextures& text
             level.uSkyTextureId = level.vecModels[it->second].vecSlots.front().uTextureId;
         }
     }
-    if (!properties.strTerrainName.empty())
-    {
-        level.terrain = LoadTerrain(strPath, properties.strTerrainName);
-    }
-    LogInfo("Level '{}': {} models, {} placements", strPath, level.vecModels.size(), level.vecPlacements.size());
+    level.strTerrainName = std::move(properties.strTerrainName);
     return level;
 }
 
-CLevelUploader::CLevelUploader(CSceneRenderer& renderer, const CLevelTextures& textures)
-    : m_renderer(renderer), m_textures(textures)
+std::optional<SLevel> LoadLevel(const std::string& strPath, std::unique_ptr<toolkit::SLevelTextures>& upTextures)
+{
+    std::string strError;
+    const auto container = toolkit::OpenLevel(toolkit::PathFromUtf8(strPath), strError);
+    if (!container)
+    {
+        LogError("Cannot load '{}': {}", strPath, strError);
+        return std::nullopt;
+    }
+    return LoadLevel(*container, strPath, upTextures);
+}
+
+std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std::string& strPath,
+                                std::unique_ptr<toolkit::SLevelTextures>& upTextures)
+{
+    upTextures = LoadLevelTextures(container, strPath);
+    return LoadLevel(container, strPath, upTextures.get());
+}
+
+std::unique_ptr<toolkit::SLevelTextures> LoadLevelTextures(const formats::CContainer& container,
+                                                           const std::string& strPath)
+{
+    std::string strError;
+    auto upTextures = toolkit::LoadLevelTextures(toolkit::PathFromUtf8(strPath), container, strError);
+    ReportTextures(upTextures.get(), strError);
+    return upTextures;
+}
+
+std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std::string& strPath,
+                                const toolkit::SLevelTextures* pTextures, formats::CProgress* pProgress)
+{
+    formats::BeginPart(pProgress, "Reading the placements", 0);
+    const SLevelBlocks blocks = ReadLevelBlocks(container);
+    auto level =
+        BuildLevel(container, blocks.vecPlacements, blocks.table ? &*blocks.table : nullptr, pTextures, pProgress);
+    if (formats::IsCanceled(pProgress))
+    {
+        return std::nullopt;
+    }
+    if (!level)
+    {
+        LogError("Cannot show '{}'", strPath);
+        return std::nullopt;
+    }
+    if (!level->strTerrainName.empty())
+    {
+        formats::BeginPart(pProgress, "Reading the terrain " + level->strTerrainName, 0);
+        level->terrain = LoadTerrain(strPath, level->strTerrainName);
+    }
+    LogInfo("Level '{}': {} models, {} placements", strPath, level->vecModels.size(), level->vecPlacements.size());
+    return level;
+}
+
+CLevelUploader::CLevelUploader(CSceneRenderer& renderer, const toolkit::SLevelTextures* pTextures)
+    : m_renderer(renderer), m_pTextures(pTextures)
 {
 }
 
@@ -398,27 +446,58 @@ std::size_t CLevelUploader::Add(const SLevelModel& model, bool bOverlay)
         if (part.uMaterialSlot < model.vecSlots.size())
         {
             const SLevelSlot& slot = model.vecSlots[part.uMaterialSlot];
-            surface.colour = slot.colour;
+            surface.color = slot.color;
             if (slot.uTextureId)
             {
-                auto it = m_textureNumbers.find(*slot.uTextureId);
-                if (it == m_textureNumbers.end())
-                {
-                    if (const auto image = m_textures.Decode(*slot.uTextureId))
-                    {
-                        it = m_textureNumbers.emplace(*slot.uTextureId, m_renderer.AddTexture(*image)).first;
-                    }
-                }
-                if (it != m_textureNumbers.end())
-                {
-                    surface.uTexture = it->second;
-                }
+                surface.uTexture = FindTexture(*slot.uTextureId).value_or(NO_TEXTURE);
             }
             m_uMissing += slot.bNamesTexture && surface.uTexture == NO_TEXTURE ? 1 : 0;
         }
         vecSurfaces.push_back(surface);
     }
     return m_renderer.AddModel(model.mesh, vecSurfaces, bOverlay);
+}
+
+void CLevelUploader::AddDecoded(std::uint32_t uTextureId, const formats::SImage* pImage, const std::string& strError)
+{
+    if (m_textureNumbers.contains(uTextureId) || m_failed.contains(uTextureId))
+    {
+        return;
+    }
+    if (pImage == nullptr)
+    {
+        LogWarning("Cannot decode texture {:08x}: {}", uTextureId, strError);
+        m_failed.insert(uTextureId);
+        return;
+    }
+    m_textureNumbers.emplace(uTextureId, m_renderer.AddTexture(*pImage));
+}
+
+std::optional<std::size_t> CLevelUploader::FindTexture(std::uint32_t uTextureId)
+{
+    if (m_pTextures == nullptr)
+    {
+        return std::nullopt;
+    }
+    const auto it = m_textureNumbers.find(uTextureId);
+    if (it != m_textureNumbers.end())
+    {
+        return it->second;
+    }
+    if (m_failed.contains(uTextureId))
+    {
+        return std::nullopt;
+    }
+    std::string strError;
+    const auto image = toolkit::DecodeLevelTexture(*m_pTextures, uTextureId, strError);
+    if (!image)
+    {
+        LogWarning("Cannot decode texture {:08x}: {}", uTextureId, strError);
+        // Not tried again.
+        m_failed.insert(uTextureId);
+        return std::nullopt;
+    }
+    return m_textureNumbers.emplace(uTextureId, m_renderer.AddTexture(*image)).first->second;
 }
 
 } // namespace amber

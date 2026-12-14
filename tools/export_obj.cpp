@@ -71,9 +71,9 @@ static std::vector<formats::SObjSlot> ReadSlots(const formats::CContainer& conta
         {
             objSlot.strTexture = strTextureFolder + "/" + toolkit::TextureFileBase(*pName) + ".png";
         }
-        for (std::size_t i = 0; i < objSlot.colour.size(); ++i)
+        for (std::size_t i = 0; i < objSlot.color.size(); ++i)
         {
-            objSlot.colour[i] = static_cast<float>(slot.uColour[i]) / MAX_CHANNEL;
+            objSlot.color[i] = static_cast<float>(slot.uColor[i]) / MAX_CHANNEL;
         }
         vecSlots.push_back(std::move(objSlot));
     }

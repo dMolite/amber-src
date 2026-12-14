@@ -20,7 +20,7 @@ using amber::tests::SetU32;
 namespace
 {
 
-// Two slots with the keys 10..15 and the colour values 100..105, both stored
+// Two slots with the keys 10..15 and the color values 100..105, both stored
 // list by list, followed by five zeros.
 std::vector<std::uint8_t> MakeMaterial()
 {
@@ -41,7 +41,7 @@ std::string ErrorOf(const std::vector<std::uint8_t>& vecData)
 
 } // namespace
 
-TEST_CASE("material assigns the texture and colour lists to the slots")
+TEST_CASE("material assigns the texture and color lists to the slots")
 {
     std::string strError;
     const auto material = amber::formats::ParseMaterial(MakeMaterial(), strError);
@@ -52,10 +52,10 @@ TEST_CASE("material assigns the texture and colour lists to the slots")
     CHECK(material->vecSlots[1].uTextureKeys[0] == 11);
     CHECK(material->vecSlots[0].uTextureKeys[1] == 12);
     CHECK(material->vecSlots[1].uTextureKeys[2] == 15);
-    CHECK(material->vecSlots[0].uColour[0] == 100);
-    CHECK(material->vecSlots[1].uColour[0] == 101);
-    CHECK(material->vecSlots[0].uColour[1] == 102);
-    CHECK(material->vecSlots[1].uColour[2] == 105);
+    CHECK(material->vecSlots[0].uColor[0] == 100);
+    CHECK(material->vecSlots[1].uColor[0] == 101);
+    CHECK(material->vecSlots[0].uColor[1] == 102);
+    CHECK(material->vecSlots[1].uColor[2] == 105);
 }
 
 TEST_CASE("material may have no slots")

@@ -1,0 +1,106 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    sound_list.hpp
+ * Purpose: An audio archive read for the tools, and its sounds as rows of a
+ *          table that can be searched and sorted.
+ * Source:  Format derived from our own analysis, see docs/formats/audio.md
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#pragma once
+
+#include "formats/audio.hpp"
+#include "formats/progress.hpp"
+#include "toolkit/sound_names.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <unordered_set>
+#include <vector>
+
+namespace amber::toolkit
+{
+
+struct SAudioFile
+{
+    std::vector<std::uint8_t> vecData;
+    formats::SAudioArchive archive;
+    // One per entry of the directory; nothing for a block that cannot be read,
+    // with the reason at the same position in vecSoundErrors.
+    std::vector<std::optional<formats::SSoundBlock>> vecSounds;
+    std::vector<std::string> vecSoundErrors;
+    // Empty if the archive has no table or it cannot be read; then
+    // strMaterialError says why.
+    std::vector<formats::SSoundMaterialRecord> vecMaterials;
+    std::string strMaterialError;
+};
+
+// Reads the archive and every sound block of it. Damaged blocks and a damaged
+// material table are kept as errors; only a damaged directory fails. Returns
+// nothing and a reason in strError then. pProgress, if given, gets a part for
+// reading the file and one for its sound blocks, and the reason is
+// formats::CANCELED if it is canceled.
+std::optional<SAudioFile> ReadAudioFile(const std::filesystem::path& path, std::string& strError,
+                                        formats::CProgress* pProgress = nullptr);
+
+// The IDs of the sounds and of the sound materials of the table.
+std::unordered_set<std::uint32_t> CollectSoundIds(const SAudioFile& audio);
+std::unordered_set<std::uint32_t> CollectMaterialIds(const SAudioFile& audio);
+
+struct SSoundRow
+{
+    // Position in the directory.
+    std::size_t uIndex = 0;
+    std::uint32_t uId = 0;
+    // Empty if the levels name no such sound.
+    std::string strName;
+    // The rest is 0 if the block cannot be read.
+    bool bReadable = false;
+    double dSeconds = 0.0;
+    std::uint32_t uSampleRate = 0;
+    std::uint32_t uChannels = 0;
+    std::uint32_t uBitsPerSample = 0;
+    bool bCompressed = false;
+    std::size_t uLines = 0;
+    std::size_t uUses = 0;
+    // The subtitle lines in UTF-8, one after the other, for the search.
+    std::string strSubtitles;
+};
+
+enum class ESoundColumn
+{
+    INDEX,
+    ID,
+    NAME,
+    LENGTH,
+    FORMAT,
+    LINES,
+    USES,
+};
+
+// One row per entry, in the order of the directory. pNames, if given, gives
+// names and uses.
+std::vector<SSoundRow> BuildSoundRows(const SAudioFile& audio, const SSoundNames* pNames);
+
+// "22050 Hz mono 16 bit", with "ADPCM" for compressed sounds.
+std::string DescribeSoundFormat(const formats::SSoundBlock& sound);
+
+// True if strText is part of the name, the ID as eight hex digits or the
+// subtitles; case does not matter. An empty text matches every row.
+bool MatchesSoundFilter(const SSoundRow& row, std::string_view strText);
+
+// Positions in rows of the rows that match, in the order of rows.
+std::vector<std::size_t> FilterSoundRows(const std::vector<SSoundRow>& rows, std::string_view strText);
+
+// Sorts by the column; rows that are equal there keep the order of the
+// directory. Sounds without a name come after the named ones when ascending.
+// Formats are compared by sample rate, channels, bits and compression.
+void SortSoundRows(std::vector<SSoundRow>& rows, ESoundColumn eColumn, bool bAscending);
+
+} // namespace amber::toolkit

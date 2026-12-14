@@ -2,8 +2,8 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    engine.cpp
- * Purpose: Main loop. Update and Render are placeholders until there is a
- *          world to simulate and draw.
+ * Purpose: Main loop: events, fixed simulation steps, drawing the viewers
+ *          and the debug overlay.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -11,13 +11,23 @@
 #include "core/engine.hpp"
 
 #include "core/log.hpp"
+#include "formats/text.hpp"
 #include "render/gl/gl_loader.hpp"
+#include "toolkit/level_triggers.hpp"
+#include "ui/theme.hpp"
+#include "ui/view_marker.hpp"
 #include "viewer/model_viewer.hpp"
 #include "viewer/world_viewer.hpp"
 
+#include <imgui.h>
+
 #include <SDL3/SDL.h>
 
+#include <cmath>
+#include <format>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace amber
 {
@@ -26,8 +36,18 @@ namespace
 {
 
 constexpr double STATISTICS_INTERVAL_SECONDS = 1.0;
-// Pause per frame while minimised, because V-Sync may not block then.
+// Pause per frame while minimized, because V-Sync may not block then.
 constexpr Uint32 MINIMIZED_DELAY_MS = 10;
+// A press with the overlay open that moves the mouse less than this many
+// pixels is a click, which selects, not a drag.
+constexpr float CLICK_DISTANCE = 4.0F;
+// Width of the Selected window in lines of text.
+constexpr float SELECTION_WIDTH = 28.0F;
+// Where the Placements window starts, in parts of the height of the window,
+// and how wide it is in lines of text.
+constexpr float PLACEMENTS_TOP = 0.3F;
+constexpr float PLACEMENTS_HEIGHT = 0.6F;
+constexpr float PLACEMENTS_WIDTH = 24.0F;
 
 } // namespace
 
@@ -94,6 +114,12 @@ bool CEngine::Initialize()
     {
         return false;
     }
+    // Without Dear ImGui the engine runs on, only without the overlay.
+    if (!m_imgui.Start(m_window, nullptr, false))
+    {
+        m_imgui.Stop();
+        LogWarning("The debug overlay is not available");
+    }
 
     if (!m_viewOptions.strFile.empty() && m_viewOptions.bWorld)
     {
@@ -123,6 +149,8 @@ void CEngine::Shutdown()
     // The viewers release OpenGL objects, so they go before the window.
     m_upViewer.reset();
     m_upWorld.reset();
+    m_framebuffer.Reset();
+    m_imgui.Stop();
     m_window.Destroy();
     SDL_Quit();
 }
@@ -136,7 +164,16 @@ void CEngine::ProcessEvents()
         {
             m_bRunning = false;
         }
-        m_input.HandleEvent(event);
+        // Only while it is drawn: Dear ImGui keeps the events until its next
+        // frame.
+        if (m_bOverlay)
+        {
+            m_imgui.ProcessEvent(event);
+        }
+        if (IsForGame(event))
+        {
+            m_input.HandleEvent(event);
+        }
     }
 }
 
@@ -153,10 +190,19 @@ void CEngine::Update()
         }
     }
 
-    // The first press of Menu frees the mouse, the next one quits.
+    if (m_input.WasPressed(EAction::TOGGLE_OVERLAY) && m_imgui.IsStarted())
+    {
+        SetOverlay(!m_bOverlay);
+    }
+    // The first press of Menu closes the overlay or frees the mouse, the next
+    // one quits.
     if (m_input.WasPressed(EAction::MENU))
     {
-        if (m_window.IsMouseCaptured())
+        if (m_bOverlay)
+        {
+            SetOverlay(false);
+        }
+        else if (m_window.IsMouseCaptured())
         {
             m_window.SetMouseCaptured(false);
         }
@@ -165,7 +211,7 @@ void CEngine::Update()
             m_bRunning = false;
         }
     }
-    else if (m_input.WasPressed(EAction::PRIMARY) && !m_window.IsMouseCaptured())
+    else if (m_input.WasPressed(EAction::PRIMARY) && !m_window.IsMouseCaptured() && !m_bOverlay)
     {
         m_window.SetMouseCaptured(true);
     }
@@ -175,11 +221,36 @@ void CEngine::Update()
     float flMouseY = 0.0F;
     m_input.ConsumeMouseDelta(flMouseX, flMouseY);
 
-    if (m_upViewer && m_upViewer->Update(m_input, m_window.IsMouseCaptured(), flMouseX, flMouseY))
+    // With the overlay open the mouse stays free and turns the camera while a
+    // button is held that was pressed in the scene. A press that hardly moves
+    // selects what lies under the mouse when it is let go.
+    if (m_bOverlay)
+    {
+        if (m_input.WasPressed(EAction::PRIMARY))
+        {
+            m_bDragging = true;
+            m_flDragDistance = 0.0F;
+        }
+        if (m_bDragging)
+        {
+            m_flDragDistance += std::abs(flMouseX) + std::abs(flMouseY);
+            if (!m_input.IsDown(EAction::PRIMARY))
+            {
+                m_bDragging = false;
+                if (m_flDragDistance < CLICK_DISTANCE)
+                {
+                    SelectAtMouse();
+                }
+            }
+        }
+    }
+    const bool bLook = m_window.IsMouseCaptured() || (m_bDragging && m_flDragDistance >= CLICK_DISTANCE);
+
+    if (m_upViewer && m_upViewer->Update(m_input, bLook, flMouseX, flMouseY))
     {
         m_window.SetTitle(m_upViewer->GetTitle());
     }
-    if (m_upWorld && m_upWorld->Update(m_input, m_window.IsMouseCaptured(), flMouseX, flMouseY))
+    if (m_upWorld && m_upWorld->Update(m_input, bLook, flMouseX, flMouseY))
     {
         m_window.SetTitle(m_upWorld->GetTitle());
     }
@@ -190,19 +261,270 @@ void CEngine::Render(double dAlpha)
     int iWidth = 0;
     int iHeight = 0;
     m_window.GetPixelSize(iWidth, iHeight);
+    if (!m_upViewer && !m_upWorld)
+    {
+        gl::ClearColor(0.95F, 0.62F, 0.15F, 1.0F); // amber
+        gl::Clear(GL_COLOR_BUFFER_BIT);
+    }
+    else
+    {
+        RenderViewers(iWidth, iHeight, dAlpha);
+    }
+    if (m_bOverlay)
+    {
+        m_imgui.BeginFrame();
+        DrawOverlay();
+        m_imgui.EndFrame();
+    }
+}
+
+void CEngine::RenderViewers(int iWidth, int iHeight, double dAlpha)
+{
+    // Without a picture, for example at the size 0, the viewers draw straight
+    // into the window.
+    const bool bOffscreen = m_framebuffer.Resize(iWidth, iHeight);
+    if (bOffscreen)
+    {
+        m_framebuffer.Bind();
+    }
     if (m_upViewer)
     {
         m_upViewer->Render(iWidth, iHeight, dAlpha);
-        return;
     }
-    if (m_upWorld)
+    else
     {
         m_upWorld->Render(iWidth, iHeight, dAlpha);
+    }
+    if (bOffscreen)
+    {
+        m_framebuffer.CopyToWindow(iWidth, iHeight);
+    }
+}
+
+bool CEngine::IsForGame(const SDL_Event& event) const
+{
+    if (!m_bOverlay)
+    {
+        return true;
+    }
+    const ImGuiIO& io = ImGui::GetIO();
+    switch (event.type)
+    {
+        // Releases always pass, so that nothing stays held.
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            return !io.WantCaptureMouse;
+        case SDL_EVENT_KEY_DOWN:
+            return !io.WantCaptureKeyboard;
+        default:
+            return true;
+    }
+}
+
+void CEngine::SetOverlay(bool bOpen)
+{
+    m_bOverlay = bOpen;
+    m_bDragging = false;
+    if (bOpen)
+    {
+        m_window.SetMouseCaptured(false);
+    }
+    LogInfo("Debug overlay {}", bOpen ? "open" : "closed");
+}
+
+void CEngine::SelectAtMouse() const
+{
+    if (!m_upWorld)
+    {
         return;
     }
+    float flMouseX = 0.0F;
+    float flMouseY = 0.0F;
+    SDL_GetMouseState(&flMouseX, &flMouseY);
+    int iWidth = 0;
+    int iHeight = 0;
+    SDL_GetWindowSize(m_window.GetSdlWindow(), &iWidth, &iHeight);
+    if (iWidth <= 0 || iHeight <= 0)
+    {
+        return;
+    }
+    const auto flWidth = static_cast<float>(iWidth);
+    const auto flHeight = static_cast<float>(iHeight);
+    m_upWorld->SelectAt((flMouseX / flWidth * 2.0F) - 1.0F, 1.0F - (flMouseY / flHeight * 2.0F), flWidth / flHeight);
+}
 
-    gl::ClearColor(0.95F, 0.62F, 0.15F, 1.0F); // amber
-    gl::Clear(GL_COLOR_BUFFER_BIT);
+void CEngine::DrawSelection()
+{
+    if (!m_upWorld || !m_upWorld->GetSelectedPlacement())
+    {
+        m_shownSelection.reset();
+        return;
+    }
+    if (m_shownSelection != m_upWorld->GetSelectedPlacement())
+    {
+        m_shownSelection = m_upWorld->GetSelectedPlacement();
+        m_detailsView.Reset();
+    }
+    const ImGuiIO& io = ImGui::GetIO();
+    const float flMargin = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - flMargin, flMargin), ImGuiCond_FirstUseEver, ImVec2(1.0F, 0.0F));
+    ImGui::SetNextWindowSize(ImVec2(flMargin * SELECTION_WIDTH, io.DisplaySize.y * 0.6F), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Selected"))
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::AMBER);
+        ImGui::TextWrapped("%s", m_upWorld->GetSelectedLine().c_str());
+        ImGui::PopStyleColor();
+        if (ImGui::SmallButton("Fly There"))
+        {
+            m_upWorld->FlyToSelection();
+        }
+        if (const toolkit::SEntryDetails* pDetails = m_upWorld->GetSelectedDetails(); pDetails != nullptr)
+        {
+            // Of the links the engine follows only those to placements: it
+            // selects the placement and flies there.
+            const ui::SDetailsLink link = m_detailsView.Draw(*pDetails, std::nullopt, ui::ELinks::PLACEMENTS);
+            if (link.placement)
+            {
+                m_upWorld->SelectPlacement(*link.placement);
+                m_upWorld->FlyToSelection();
+            }
+        }
+    }
+    ImGui::End();
+}
+
+void CEngine::DrawPlacements()
+{
+    const std::vector<SPlacementRow>& vecRows = m_upWorld->GetPlacementRows();
+    if (vecRows.empty())
+    {
+        return;
+    }
+    const ImGuiIO& io = ImGui::GetIO();
+    const float flMargin = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos(ImVec2(flMargin, io.DisplaySize.y * PLACEMENTS_TOP), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(flMargin * PLACEMENTS_WIDTH, io.DisplaySize.y * PLACEMENTS_HEIGHT),
+                             ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Placements"))
+    {
+        ImGui::End();
+        return;
+    }
+    ImGui::Checkbox("Triggers", &m_bTriggersOnly);
+    ImGui::SetItemTooltip("Only triggers; K shows their volumes");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(-1.0F);
+    ImGui::InputTextWithHint("##search", "Search name or class", m_szSearch.data(), m_szSearch.size());
+    // Searched again only when the text or the setting changes.
+    const std::string strSearch = formats::ToLower(m_szSearch.data());
+    if (!m_bFoundValid || strSearch != m_strFoundFor || m_bTriggersOnly != m_bFoundTriggersOnly)
+    {
+        m_vecFound.clear();
+        for (std::size_t i = 0; i < vecRows.size(); ++i)
+        {
+            const bool bKind = !m_bTriggersOnly || toolkit::IsTriggerClass(vecRows[i].strClass);
+            if (bKind && vecRows[i].strSearch.find(strSearch) != std::string::npos)
+            {
+                m_vecFound.push_back(i);
+            }
+        }
+        m_strFoundFor = strSearch;
+        m_bFoundTriggersOnly = m_bTriggersOnly;
+        m_bFoundValid = true;
+    }
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu of %zu placements", m_vecFound.size(), vecRows.size());
+    constexpr ImGuiTableFlags TABLE_FLAGS =
+        ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable | ImGuiTableFlags_NoSavedSettings;
+    if (ImGui::BeginTable("placements", 2, TABLE_FLAGS))
+    {
+        ImGui::TableSetupScrollFreeze(0, 1);
+        ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("Class", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableHeadersRow();
+        const std::optional<std::size_t> selected = m_upWorld->GetSelectedPlacement();
+        ImGuiListClipper clipper;
+        clipper.Begin(static_cast<int>(m_vecFound.size()));
+        while (clipper.Step())
+        {
+            for (int iRow = clipper.DisplayStart; iRow < clipper.DisplayEnd; ++iRow)
+            {
+                const std::size_t uPlacement = m_vecFound[static_cast<std::size_t>(iRow)];
+                const SPlacementRow& row = vecRows[uPlacement];
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::PushID(iRow);
+                if (ImGui::Selectable(row.strName.c_str(), selected == uPlacement, ImGuiSelectableFlags_SpanAllColumns))
+                {
+                    m_upWorld->SelectPlacement(uPlacement);
+                    m_upWorld->FlyToSelection();
+                }
+                ImGui::PopID();
+                ImGui::TableNextColumn();
+                ImGui::TextColored(ui::palette::TEXT_MUTED, "%s", row.strClass.c_str());
+            }
+        }
+        ImGui::EndTable();
+    }
+    ImGui::End();
+}
+
+void CEngine::DrawSelectionMarker() const
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    if (io.DisplaySize.x <= 0.0F || io.DisplaySize.y <= 0.0F)
+    {
+        return;
+    }
+    const float flAspect = io.DisplaySize.x / io.DisplaySize.y;
+    for (const SViewLine& line : m_upWorld->GetTriggerLines(flAspect))
+    {
+        ui::DrawViewLink(*ImGui::GetBackgroundDrawList(), ImVec2(0.0F, 0.0F), io.DisplaySize, {line.flX0, line.flY0},
+                         {line.flX1, line.flY1}, ui::palette::TRIGGER);
+    }
+    const std::optional<SViewCircle> circle = m_upWorld->GetSelectionCircle(flAspect);
+    if (!circle)
+    {
+        return;
+    }
+    const std::string strDistance = std::format("{:.0f} m", circle->flDistance);
+    ui::DrawViewMarker(
+        *ImGui::GetBackgroundDrawList(), ImVec2(0.0F, 0.0F), io.DisplaySize,
+        {circle->flX, circle->flY, circle->flRadius, circle->flDistance, circle->bInFront, strDistance.c_str()});
+}
+
+void CEngine::DrawOverlay()
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    const float flMargin = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos(ImVec2(flMargin, flMargin), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Amber Render", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        ImGui::TextColored(ui::palette::AMBER, "%.0f frames/s", io.Framerate);
+        ImGui::SameLine();
+        ImGui::TextColored(ui::palette::TEXT_MUTED, "(%.1f ms)", io.Framerate > 0.0F ? 1000.0F / io.Framerate : 0.0F);
+        if (m_upWorld)
+        {
+            ImGui::TextUnformatted(m_upWorld->GetTitle().c_str());
+        }
+        else if (m_upViewer)
+        {
+            ImGui::TextUnformatted(m_upViewer->GetTitle().c_str());
+        }
+        ImGui::Separator();
+        ImGui::TextColored(ui::palette::TEXT_DISABLED, "F1 or Escape closes the overlay");
+        ImGui::TextColored(ui::palette::TEXT_DISABLED, "Drag in the scene to turn, W A S D to move");
+        if (m_upWorld)
+        {
+            ImGui::TextColored(ui::palette::TEXT_DISABLED, "Click or I selects, Placements searches");
+            ImGui::TextColored(ui::palette::TEXT_DISABLED, "H shows hidden objects, K triggers");
+        }
+    }
+    ImGui::End();
+    if (m_upWorld)
+    {
+        DrawSelectionMarker();
+        DrawPlacements();
+    }
+    DrawSelection();
 }
 
 void CEngine::LogStatistics(double dFrameSeconds)

@@ -26,15 +26,17 @@ Started with `--world`.
 | textures                          | `T`             | upper face button  |
 | relief                            | `B`             | D-pad up           |
 | objects the game does not draw    | `H`             | Back               |
+| volumes of the triggers           | `K`             | none               |
 | name the object in the middle     | `I`             | none               |
 | change the rotation order         | `←` `→`         | D-pad left, right  |
 | free the mouse, quit              | `Esc`           | Start              |
 
 The result of `I` is shown in the window title and written to the log.
 
-`H` shows the objects which the game does not draw: volumes such as triggers and
-water areas, invisible bodies for collisions and hidden surfaces. They appear as
-translucent blue shapes, whatever their material says. Grey surfaces are those
+`H` shows the objects which the game does not draw: volumes such as water areas,
+invisible bodies for collisions and hidden surfaces. They appear as translucent
+blue shapes, whatever their material says. `K` shows the volumes of the
+triggers in translucent magenta. Grey surfaces are those
 whose texture is missing in the files.
 
 Walking needs a level with terrain and starts on the ground below the camera. It

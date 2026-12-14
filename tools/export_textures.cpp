@@ -90,7 +90,7 @@ static int Run(const tools::SArguments& arguments)
 
     const toolkit::SLevelTextureList list =
         toolkit::ListLevelTextures(*files, vecSlots, toolkit::CollectDiffuseValues(*container));
-    if (!list.bMatched)
+    if (!list.startValue)
     {
         std::fprintf(stderr, "Warning: the textures cannot be matched to the materials, all are named by ID\n");
     }

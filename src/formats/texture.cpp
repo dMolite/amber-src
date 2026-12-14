@@ -36,9 +36,7 @@ constexpr SLzssWindow WINDOW = {4078, 0};
 // Far above the largest texture of the original files.
 constexpr std::uint32_t MAX_EDGE = 4096;
 constexpr std::size_t MAX_PALETTE_SIZE = 65536;
-constexpr std::uint32_t TRANSPARENT_COLOUR = 0x0000FF;
-// Palette number of a record without a palette.
-constexpr std::uint32_t NO_PALETTE = 0xFFFFFFFF;
+constexpr std::uint32_t TRANSPARENT_COLOR = 0x0000FF;
 
 // Enough names to make the start value of a level stand out clearly.
 constexpr std::size_t MAX_RECOVERY_NAMES = 64;
@@ -84,7 +82,7 @@ bool FitsPixelData(const STextureRecord& record, std::span<const std::uint8_t> p
 
 // A 16 bit record without palette that fits the pixel data. Each texel holds
 // opacity, red, green and blue with 4 bits each, from the highest bits down.
-SImage DecodeDirectColour(const STextureRecord& record, std::span<const std::uint8_t> pixels)
+SImage DecodeDirectColor(const STextureRecord& record, std::span<const std::uint8_t> pixels)
 {
     // Spreads 0 to 15 over 0 to 255.
     const auto Channel = [](unsigned uTexel, unsigned uShift)
@@ -126,7 +124,8 @@ std::array<std::uint8_t, 4> ToBytes(float flValue)
 
 } // namespace
 
-std::optional<std::vector<std::uint8_t>> UnpackTextureData(std::span<const std::uint8_t> data, std::string& strError)
+std::optional<std::vector<std::uint8_t>> UnpackTextureData(std::span<const std::uint8_t> data, std::string& strError,
+                                                           CProgress* pProgress)
 {
     if (data.size() < 4)
     {
@@ -139,10 +138,10 @@ std::optional<std::vector<std::uint8_t>> UnpackTextureData(std::span<const std::
         strError = "texture data announces an implausibly large size";
         return std::nullopt;
     }
-    auto output = UnpackLzss(data.subspan(4), uExpected, WINDOW);
+    auto output = UnpackLzss(data.subspan(4), uExpected, WINDOW, pProgress);
     if (!output)
     {
-        strError = "texture data ends too early";
+        strError = IsCanceled(pProgress) ? std::string(CANCELED) : "texture data ends too early";
     }
     return output;
 }
@@ -170,14 +169,14 @@ std::optional<SImage> DecodeTexture(const STextureDirectory& directory, const ST
         {
             return Fail("texture lies outside the pixel data");
         }
-        return DecodeDirectColour(record, pixels);
+        return DecodeDirectColor(record, pixels);
     }
     if (record.uPalette >= directory.vecPalettes.size())
     {
         return Fail("texture has no palette");
     }
-    const std::vector<std::uint32_t>& vecColours = directory.vecPalettes[record.uPalette].vecColours;
-    if (vecColours.empty() || vecColours.size() > MAX_PALETTE_SIZE)
+    const std::vector<std::uint32_t>& vecColors = directory.vecPalettes[record.uPalette].vecColors;
+    if (vecColors.empty() || vecColors.size() > MAX_PALETTE_SIZE)
     {
         return Fail("texture has an unusable palette");
     }
@@ -190,9 +189,9 @@ std::optional<SImage> DecodeTexture(const STextureDirectory& directory, const ST
 
     // In 16 bit textures the highest bits are the palette index, as many as the
     // palette size needs.
-    const auto uIndexBits = static_cast<unsigned>(std::max(1, std::bit_width(vecColours.size() - 1)));
+    const auto uIndexBits = static_cast<unsigned>(std::max(1, std::bit_width(vecColors.size() - 1)));
     const unsigned uShift = 16U - uIndexBits;
-    const bool bHasTransparentColour = vecColours[0] == TRANSPARENT_COLOUR;
+    const bool bHasTransparentColor = vecColors[0] == TRANSPARENT_COLOR;
 
     SImage image;
     image.uWidth = record.uWidth;
@@ -211,16 +210,16 @@ std::optional<SImage> DecodeTexture(const STextureDirectory& directory, const ST
             const unsigned uTexel =
                 uTexelSize == 1 ? pixels[uPos] : pixels[uPos] | static_cast<unsigned>(pixels[uPos + 1]) << 8U;
             const std::size_t uIndex = uTexelSize == 1 ? uTexel : uTexel >> uShift;
-            if (uIndex >= vecColours.size())
+            if (uIndex >= vecColors.size())
             {
-                return Fail("texture refers to a missing palette colour");
+                return Fail("texture refers to a missing palette color");
             }
-            const bool bTransparent = bHasTransparentColour && uIndex == 0;
+            const bool bTransparent = bHasTransparentColor && uIndex == 0;
             // Black below transparent texels, so that filtering adds no blue.
-            const std::uint32_t uColour = bTransparent ? 0 : vecColours[uIndex];
+            const std::uint32_t uColor = bTransparent ? 0 : vecColors[uIndex];
             image.vecRgba.insert(image.vecRgba.end(),
-                                 {static_cast<std::uint8_t>(uColour >> 16U), static_cast<std::uint8_t>(uColour >> 8U),
-                                  static_cast<std::uint8_t>(uColour),
+                                 {static_cast<std::uint8_t>(uColor >> 16U), static_cast<std::uint8_t>(uColor >> 8U),
+                                  static_cast<std::uint8_t>(uColor),
                                   static_cast<std::uint8_t>(bTransparent ? 0 : 255)});
             image.bTransparent = image.bTransparent || bTransparent;
             if (bHasRelief)
@@ -243,7 +242,7 @@ std::optional<std::uint32_t> RecoverTextureStartValue(const std::vector<std::str
     }
     const std::set<std::uint32_t> ids(vecTextureIds.begin(), vecTextureIds.end());
 
-    // The names are taken from all over the list, as neighbours often share the
+    // The names are taken from all over the list, as neighbors often share the
     // suffix. Most textures use the suffix 1.0.
     const std::size_t uStep = std::max<std::size_t>(1, names.size() / MAX_RECOVERY_NAMES);
     const std::array<std::uint8_t, 4> suffix = ToBytes(1.0F);

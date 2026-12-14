@@ -19,8 +19,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-option(AMBER_BUILD_TESTS "Build the test suite" ON)
-option(AMBER_BUILD_TOOLS "Build the developer tools" ON)
+# A normal build makes amber_render and amber_explorer only. The tests and the
+# command line tools are built on request:
+#   cmake --build build --target amber_tests
+#   cmake --build build --target amber_tools
+# The options leave them out of the project altogether.
+option(AMBER_BUILD_TESTS "Offer the test suite as the target amber_tests" ON)
+option(AMBER_BUILD_TOOLS "Offer the command line tools as the target amber_tools" ON)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(Dependencies)
@@ -34,10 +39,72 @@ function(amber_set_warnings target)
   endif()
 endfunction()
 
+# Programs with a window open no console window on Windows, except in Debug
+# builds, where the console shows the log as it is written. The log file is
+# written in every build. SDL_main.h provides the WinMain the linker then
+# looks for.
+function(amber_hide_console target)
+  if(MSVC)
+    target_link_options(${target} PRIVATE $<$<NOT:$<CONFIG:Debug>>:/SUBSYSTEM:WINDOWS>)
+  endif()
+endfunction()
+
+# Gives a Windows executable its icon (.ico from resources/icons, made by
+# tools/make_icons.py) and the version information that Explorer shows under
+# Properties > Details: product name, description of what the program does,
+# file and product version, copyright and language. SDL uses the first icon of
+# the executable for its windows. The resource script is written into the
+# build folder, so no .rc file lives in the repository.
+set(AMBER_COPYRIGHT "© 2026 Isla Sorna Preservation")
+
+function(amber_add_resources target product description icon_file)
+  if(WIN32)
+    set(version_numbers "${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0")
+    set(resource_file "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc")
+    # 0x0409 is English (United States), 1200 the Unicode code page; the
+    # strings are written as UTF-8, which the pragma tells the compiler.
+    file(WRITE "${resource_file}"
+"#pragma code_page(65001)
+#include <winver.h>
+
+1 ICON \"${icon_file}\"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION ${version_numbers}
+PRODUCTVERSION ${version_numbers}
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK \"StringFileInfo\"
+  BEGIN
+    BLOCK \"040904B0\"
+    BEGIN
+      VALUE \"CompanyName\", \"Isla Sorna Preservation\"
+      VALUE \"FileDescription\", \"${description}\"
+      VALUE \"FileVersion\", \"${PROJECT_VERSION}\"
+      VALUE \"InternalName\", \"${target}\"
+      VALUE \"LegalCopyright\", \"${AMBER_COPYRIGHT}\"
+      VALUE \"OriginalFilename\", \"${target}.exe\"
+      VALUE \"ProductName\", \"${product}\"
+      VALUE \"ProductVersion\", \"${PROJECT_VERSION}\"
+    END
+  END
+  BLOCK \"VarFileInfo\"
+  BEGIN
+    VALUE \"Translation\", 0x0409, 1200
+  END
+END
+")
+    target_sources(${target} PRIVATE "${resource_file}")
+  endif()
+endfunction()
+
 # The file formats of the original game. Plain C++ without SDL or OpenGL, so the
 # tools and the explorer can use it without the engine. It must not depend on
 # anything outside this library (only the header-only math/vector.hpp).
 add_library(amber_formats STATIC
+  src/formats/audio.cpp
   src/formats/container.cpp
   src/formats/crc32.cpp
   src/formats/lzss.cpp
@@ -45,6 +112,7 @@ add_library(amber_formats STATIC
   src/formats/mapping.cpp
   src/formats/material.cpp
   src/formats/obj_export.cpp
+  src/formats/progress.cpp
   src/formats/object.cpp
   src/formats/region.cpp
   src/formats/scene.cpp
@@ -63,10 +131,25 @@ amber_set_warnings(amber_formats)
 # Plain C++ like amber_formats, without SDL or OpenGL. PNG files are written
 # by stb_image_write.
 add_library(amber_toolkit STATIC
+  src/toolkit/entry_details.cpp
+  src/toolkit/entry_fields.cpp
+  src/toolkit/entry_list.cpp
   src/toolkit/file_names.cpp
   src/toolkit/files.cpp
+  src/toolkit/hex_dump.cpp
   src/toolkit/level.cpp
+  src/toolkit/level_structure.cpp
+  src/toolkit/level_triggers.cpp
+  src/toolkit/level_tree.cpp
+  src/toolkit/placement_details.cpp
   src/toolkit/png.cpp
+  src/toolkit/recent_files.cpp
+  src/toolkit/scene_blocks.cpp
+  src/toolkit/scene_details.cpp
+  src/toolkit/sound_cache.cpp
+  src/toolkit/sound_list.cpp
+  src/toolkit/sound_names.cpp
+  src/toolkit/texture_list.cpp
   src/toolkit/textures.cpp)
 
 target_link_libraries(amber_toolkit PUBLIC amber_formats PRIVATE stb)
@@ -78,17 +161,27 @@ add_library(amber_engine STATIC
   src/core/engine.cpp
   src/core/frame_timer.cpp
   src/core/log.cpp
+  src/core/log_history.cpp
   src/game/player_controller.cpp
   src/input/input.cpp
   src/math/matrix.cpp
   src/math/placement.cpp
+  src/platform/paths.cpp
+  src/platform/sound_player.cpp
   src/platform/window.cpp
+  src/render/framebuffer.cpp
   src/render/gl/gl_loader.cpp
   src/render/mesh_data.cpp
   src/render/scene_renderer.cpp
+  src/render/texture.cpp
+  src/ui/details_view.cpp
+  src/ui/imgui_layer.cpp
+  src/ui/theme.cpp
+  src/ui/view_marker.cpp
   src/viewer/level.cpp
-  src/viewer/level_textures.cpp
+  src/viewer/level_scene.cpp
   src/viewer/model_viewer.cpp
+  src/viewer/camera.cpp
   src/viewer/picking.cpp
   src/viewer/terrain_surface.cpp
   src/viewer/world_viewer.cpp)
@@ -98,6 +191,7 @@ target_link_libraries(amber_engine
   PUBLIC
     amber_toolkit
     SDL3::SDL3
+    imgui
   PRIVATE
     Jolt
     tomlplusplus::tomlplusplus
@@ -108,19 +202,64 @@ add_executable(amber_render
   src/main.cpp)
 target_link_libraries(amber_render PRIVATE amber_engine)
 amber_set_warnings(amber_render)
+amber_hide_console(amber_render)
 
-# Place SDL3 next to the executables so they start without PATH changes.
+# Place SDL3 next to the executables so they start without PATH changes,
+# and the example settings next to the amber.toml they explain.
 add_custom_command(TARGET amber_render POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
-          $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:amber_render>)
+          $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:amber_render>
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          "${CMAKE_CURRENT_SOURCE_DIR}/resources/amber.example.toml" $<TARGET_FILE_DIR:amber_render>)
+
+# amber_explorer [file.grf|file.scn]
+# The graphical tool to look into the files of the game, built with Dear
+# ImGui. It writes files only when the user asks for it.
+add_executable(amber_explorer
+  tools/amber_explorer/entries_panel.cpp
+  tools/amber_explorer/explorer.cpp
+  tools/amber_explorer/hex_panel.cpp
+  tools/amber_explorer/layout.cpp
+  tools/amber_explorer/log_panel.cpp
+  tools/amber_explorer/main.cpp
+  tools/amber_explorer/menu.cpp
+  tools/amber_explorer/level_panel.cpp
+  tools/amber_explorer/loader.cpp
+  tools/amber_explorer/model_panel.cpp
+  tools/amber_explorer/options_window.cpp
+  tools/amber_explorer/properties_panel.cpp
+  tools/amber_explorer/sounds_panel.cpp
+  tools/amber_explorer/status_bar.cpp
+  tools/amber_explorer/texture_panel.cpp
+  tools/amber_explorer/textures_panel.cpp
+  tools/amber_explorer/widgets.cpp)
+target_link_libraries(amber_explorer PRIVATE amber_engine imgui)
+target_compile_definitions(amber_explorer PRIVATE
+  AMBER_VERSION="${PROJECT_VERSION}"
+  AMBER_COPYRIGHT="${AMBER_COPYRIGHT}")
+amber_set_warnings(amber_explorer)
+amber_hide_console(amber_explorer)
+amber_add_resources(amber_explorer "Amber Explorer"
+  "Browse and inspect the game files of Trespasser"
+  "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/amber-explorer.ico")
+# The picture of the Start panel and the symbols of the Level panel, read at
+# run time from beside the program.
+add_custom_command(TARGET amber_explorer POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_explorer>/resources/explorer"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/png/amber-explorer_256.png"
+    "$<TARGET_FILE_DIR:amber_explorer>/resources/explorer/amber-explorer.png"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/explorer/sound.png"
+    "$<TARGET_FILE_DIR:amber_explorer>/resources/explorer/sound.png")
 
 if(AMBER_BUILD_TOOLS)
-  add_executable(amber_container_list
+  add_executable(amber_container_list EXCLUDE_FROM_ALL
     tools/container_list.cpp)
   target_link_libraries(amber_container_list PRIVATE amber_toolkit)
   amber_set_warnings(amber_container_list)
 
-  add_executable(amber_container_roundtrip
+  add_executable(amber_container_roundtrip EXCLUDE_FROM_ALL
     tools/container_roundtrip.cpp)
   target_link_libraries(amber_container_roundtrip PRIVATE amber_toolkit)
   amber_set_warnings(amber_container_roundtrip)
@@ -130,7 +269,7 @@ if(AMBER_BUILD_TOOLS)
   # container, names.txt, blocks.txt and one file per block (in blocks/, named
   # after its object) into the directory. A directory that is not empty is only
   # used with --force.
-  add_executable(amber_extract
+  add_executable(amber_extract EXCLUDE_FROM_ALL
     tools/extract.cpp)
   target_link_libraries(amber_extract PRIVATE amber_toolkit)
   amber_set_warnings(amber_extract)
@@ -138,7 +277,7 @@ if(AMBER_BUILD_TOOLS)
   # amber_export_textures <file.grf> [--write <directory> [--force]]
   # Writes the textures of a level as PNG files, from the .pid and .spz files
   # next to it. Textures that a material names get that name.
-  add_executable(amber_export_textures
+  add_executable(amber_export_textures EXCLUDE_FROM_ALL
     tools/export_textures.cpp)
   target_link_libraries(amber_export_textures PRIVATE amber_toolkit)
   amber_set_warnings(amber_export_textures)
@@ -148,15 +287,24 @@ if(AMBER_BUILD_TOOLS)
   # Writes the models of a level as OBJ and MTL files into <directory>/models.
   # The MTL files point to the pictures of amber_export_textures. Spaces in
   # object names become '_' in the file names.
-  add_executable(amber_export_obj
+  add_executable(amber_export_obj EXCLUDE_FROM_ALL
     tools/export_obj.cpp)
   target_link_libraries(amber_export_obj PRIVATE amber_toolkit)
   amber_set_warnings(amber_export_obj)
 
-  add_executable(amber_scene_check
+  add_executable(amber_scene_check EXCLUDE_FROM_ALL
     tools/scene_check.cpp)
   target_link_libraries(amber_scene_check PRIVATE amber_toolkit)
   amber_set_warnings(amber_scene_check)
+
+  add_custom_target(amber_tools)
+  add_dependencies(amber_tools
+    amber_container_list
+    amber_container_roundtrip
+    amber_extract
+    amber_export_textures
+    amber_export_obj
+    amber_scene_check)
 endif()
 
 if(AMBER_BUILD_TESTS)

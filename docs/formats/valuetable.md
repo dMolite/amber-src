@@ -204,7 +204,7 @@ Triggers and their actions (`ActionType`) are described in [triggers.md](trigger
 | `CAnimal`            | `HitPoints`, `Regeneration`, `CriticalHit`, `ReallyDie`, `Type`, and `Head`, `Body`, `Tail` as names of objects |
 | `CMagnet`            | joins two objects: `MasterObject`, `SlaveObject`, `HandPickup`, `ShoulderHold`, `Breakable` |
 | `AI Command`         | `Dinosaur`, `Vocal`                                      |
-| `CParticles`         | `Min`, `Max` groups, colour `R`, `G`, `B`, `Solid`       |
+| `CParticles`         | `Min`, `Max` groups, color `R`, `G`, `B`, `Solid`       |
 | `Player Settings`    | groups `Ammo`, `AmmoPickup`, `Fall`, `JumpUp`, `Ouch`    |
 | `TerrainPlacement`   | `File`, the name of the terrain                          |
 | `CSky`, `CEntityWater`, `CWaterDisturbance`, `CEntityAttached`, `CBackdrop`, `CLightDirectional`, `CMuzzleFlash`, `Teleport` | further kinds of placements |

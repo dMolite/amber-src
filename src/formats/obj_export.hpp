@@ -30,9 +30,9 @@ struct SObjSlot
     // Path of the picture as it is to be written in the file, empty if the slot
     // has no texture.
     std::string strTexture;
-    // Colour of the slot, 0 to 1 each. Not used for a slot with a texture, which
+    // Color of the slot, 0 to 1 each. Not used for a slot with a texture, which
     // is shown as it is.
-    std::array<float, 3> colour;
+    std::array<float, 3> color;
 };
 
 // The MTL file for the slots of a material.

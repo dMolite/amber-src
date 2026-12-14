@@ -229,14 +229,14 @@ grid:
 | Value | Point                    |
 |-------|--------------------------|
 | `v1`  | middle of the lower edge |
-| `v2`  | centre                   |
+| `v2`  | center                   |
 | `v3`  | middle of the left edge  |
 
-The upper and the right edge belong to the neighbouring squares. The assignment
+The upper and the right edge belong to the neighboring squares. The assignment
 also shows without any heights: the sign of `v2` agrees with that of `v3` of the
-right neighbour in 69 % of the cases and with that of `v1` of the upper
-neighbour in 66 %, and `v1` and `v3` more often have the highest bit set if the
-neighbour at the same edge is divided.
+right neighbor in 69 % of the cases and with that of `v1` of the upper
+neighbor in 66 %, and `v1` and `v3` more often have the highest bit set if the
+neighbor at the same edge is divided.
 
 A second check confirms the order of the children together with the edges. A
 point on an edge with only one divided side should hold nearly nothing (magnitude
@@ -256,7 +256,7 @@ header times `zs`.
 Then the sizes `S = N`, `N / 2`, down to 2 follow one after the other. For each
 size all squares of this size take part, also those without a node; their values
 are 0. The old points are the corners of these squares, the new points are the
-middles of their edges and their centres. Each size takes three steps.
+middles of their edges and their centers. Each size takes three steps.
 
 **1. Lower the old points.** All of this happens before any new point is
 computed.
@@ -275,12 +275,12 @@ is left out.
 The diagonal runs from `(i, j)` to `(i + S, j + S)` if `i / S + j / S` of the
 square is even, and from `(i, j + S)` to `(i + S, j)` if it is odd. So the
 children 0 and 2 of a node use the first one, the children 1 and 3 the second
-one: every diagonal runs through the centre of the parent. The root uses the
+one: every diagonal runs through the center of the parent. The root uses the
 first one.
 
-**2. Centres.**
+**2. Centers.**
 
-    centre = mean of the two ends of the diagonal + v2
+    center = mean of the two ends of the diagonal + v2
 
 **3. Middles of the edges.**
 
@@ -312,13 +312,13 @@ right if `i / S + j / S` is even, else the other one.
 
 On `testScene.wtd` a leaf of size 8, the largest there, fits only if it is
 divided into its four quarters first. Each quarter is cut in the same way, with
-the heights of the rule at its corners. All these leaves have neighbours which
+the heights of the rule at its corners. All these leaves have neighbors which
 are divided more finely.
 
 ### Verification
 
 **Positions.** The original game shows the position of the player. The height of
-the ground is taken as the shown height minus 1.445: a saved game puts the centre
+the ground is taken as the shown height minus 1.445: a saved game puts the center
 of a foot 1.195 below the shown point, and the number 0.25 stored with it is taken
 as its radius. The game shows one decimal place. All differences are between
 these heights and the surface, in world units.
@@ -438,7 +438,7 @@ large terrain, on `it` only narrowly. `testscene` gives no clear answer.
   sizes inwards. At the border of `testScene.wtd` all leaves have size 4, so a
   fixed distance of 8 fits as well.
 - Whether the game divides every leaf larger than 4, or those with finer
-  neighbours, and how leaves larger than 8 are cut. The positions on `be.wtd` lie
+  neighbors, and how leaves larger than 8 are cut. The positions on `be.wtd` lie
   on leaves of 8 to 32 grid steps and do not tell.
 - Positions in the game have been compared on `testScene.wtd` and `be.wtd` only.
 - Whether the game computes in whole multiples of `zs`. This changes the heights

@@ -62,4 +62,12 @@ std::optional<SValueTable> ParseValueTable(std::span<const std::uint8_t> data, s
 // Returns nullptr if there is no such member or uGroup is not a group.
 const SValue* FindMember(const SValueTable& table, std::uint32_t uGroup, std::string_view strName);
 
+// The content of the member strName of a group if it is of type T (bool,
+// std::int32_t, float or std::string), nullptr otherwise.
+template <typename T> const T* FindMemberAs(const SValueTable& table, std::uint32_t uGroup, std::string_view strName)
+{
+    const SValue* pValue = FindMember(table, uGroup, strName);
+    return pValue != nullptr ? std::get_if<T>(&pValue->content) : nullptr;
+}
+
 } // namespace amber::formats

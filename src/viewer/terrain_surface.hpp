@@ -11,6 +11,7 @@
 
 #pragma once
 
+#include "formats/progress.hpp"
 #include "formats/terrain.hpp"
 #include "game/ground.hpp"
 #include "math/matrix.hpp"
@@ -71,7 +72,9 @@ struct STerrainSurface
 // That description is checked against the original game for leaves up to 8 steps;
 // how the game draws larger ones is not known. Returns nothing and a reason in
 // strError for a terrain without a usable grid.
-std::optional<STerrainSurface> BuildTerrainSurface(const formats::STerrain& terrain, std::string& strError);
+// pProgress, if given, gets a part for each stage of the work.
+std::optional<STerrainSurface> BuildTerrainSurface(const formats::STerrain& terrain, std::string& strError,
+                                                   formats::CProgress* pProgress = nullptr);
 
 // Heights of a mesh of triangles seen from above. The mesh has to outlive it.
 class CMeshHeights : public IGround

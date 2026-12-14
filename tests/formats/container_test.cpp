@@ -201,3 +201,14 @@ TEST_CASE("container rejects a damaged name table")
     CHECK(ErrorWith(NAME_TABLE + 4, 4) == "damaged name record");
     CHECK(ErrorWith(NAME_TABLE + 4, 0xFFFFFFFF) == "damaged name record");
 }
+
+TEST_CASE("block types have names, other values none")
+{
+    using amber::formats::BlockTypeName;
+    using amber::formats::EBlockType;
+    CHECK(std::string(BlockTypeName(static_cast<std::uint32_t>(EBlockType::HEADER))) == "header");
+    CHECK(std::string(BlockTypeName(static_cast<std::uint32_t>(EBlockType::OBJECT))) == "object");
+    CHECK(std::string(BlockTypeName(static_cast<std::uint32_t>(EBlockType::VALUE_TABLE))) == "value table");
+    CHECK(BlockTypeName(0x80000000U) == nullptr);
+    CHECK(BlockTypeName(0) == nullptr);
+}

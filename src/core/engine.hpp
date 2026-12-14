@@ -13,9 +13,16 @@
 #include "core/frame_timer.hpp"
 #include "input/input.hpp"
 #include "platform/window.hpp"
+#include "render/framebuffer.hpp"
+#include "ui/details_view.hpp"
+#include "ui/imgui_layer.hpp"
 
+#include <array>
+#include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace amber
 {
@@ -43,17 +50,37 @@ public:
     CEngine(const CEngine&) = delete;
     CEngine& operator=(const CEngine&) = delete;
 
-    // Initialises everything and runs until the user quits. Returns the exit
+    // Initializes everything and runs until the user quits. Returns the exit
     // code of the program.
     int Run();
 
 private:
+    static constexpr std::size_t SEARCH_SIZE = 128;
+
     bool Initialize();
     void Shutdown();
     void ProcessEvents();
     void Update();
     void Render(double dAlpha);
+    // Draws the model or level viewer into the window.
+    void RenderViewers(int iWidth, int iHeight, double dAlpha);
     void LogStatistics(double dFrameSeconds);
+    // False for an event the open overlay takes for itself, so that typing or
+    // clicking in its windows does not move the camera.
+    bool IsForGame(const SDL_Event& event) const;
+    // Opens or closes the debug overlay; while it is open the mouse is free.
+    void SetOverlay(bool bOpen);
+    void DrawOverlay();
+    // The window with the placement selected in the level.
+    void DrawSelection();
+    // The window that searches the placements by name or class; choosing one
+    // selects it and flies there.
+    void DrawPlacements();
+    // A ring around the selection, or an arrow to it while it is out of view,
+    // and the lines between triggers and what they name.
+    void DrawSelectionMarker() const;
+    // Selects what lies under the mouse in the level.
+    void SelectAtMouse() const;
 
     const CConfig& m_config;
     CWindow m_window;
@@ -63,7 +90,28 @@ private:
     // At most one of the two exists.
     std::unique_ptr<CModelViewer> m_upViewer;
     std::unique_ptr<CWorldViewer> m_upWorld;
+    // The viewers draw into this picture, which is then copied into the window.
+    CFramebuffer m_framebuffer;
     bool m_bRunning = false;
+    // The debug overlay of Dear ImGui, switched with F1.
+    ui::CImGuiLayer m_imgui;
+    bool m_bOverlay = false;
+    // While the overlay is open, dragging in the scene turns the camera; a
+    // press that hardly moves selects instead.
+    bool m_bDragging = false;
+    float m_flDragDistance = 0.0F;
+    ui::CDetailsView m_detailsView;
+    std::optional<std::size_t> m_shownSelection;
+    // The search text of the Placements window and the rows it finds,
+    // positions in CWorldViewer::GetPlacementRows.
+    std::array<char, SEARCH_SIZE> m_szSearch{};
+    std::string m_strFoundFor;
+    // Only triggers are listed; m_bFoundTriggersOnly is the setting of the
+    // rows found.
+    bool m_bTriggersOnly = false;
+    bool m_bFoundTriggersOnly = false;
+    std::vector<std::size_t> m_vecFound;
+    bool m_bFoundValid = false;
 
     double m_dStatisticsSeconds = 0.0;
     int m_iFrameCount = 0;

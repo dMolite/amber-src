@@ -19,6 +19,7 @@
 #include "toolkit/png.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <utility>
@@ -33,12 +34,10 @@ namespace
 // The texture files are named after the level with this ending.
 constexpr std::string_view FILE_SUFFIX = "-130";
 
-} // namespace
-
-std::optional<STextureFiles> LoadTextureFiles(const std::filesystem::path& levelFile, std::string& strError)
+// Reads <strBase>.pid and <strBase>.spz from folder.
+std::optional<STextureFiles> ReadTextureFiles(const std::filesystem::path& folder, const std::string& strBase,
+                                              std::string& strError, formats::CProgress* pProgress)
 {
-    const std::filesystem::path folder = FolderOf(levelFile);
-    const std::string strBase = levelFile.stem().string() + std::string(FILE_SUFFIX);
     const auto directoryPath = FindFileIgnoringCase(folder, strBase + ".pid");
     const auto pixelPath = FindFileIgnoringCase(folder, strBase + ".spz");
     if (!directoryPath || !pixelPath)
@@ -46,8 +45,13 @@ std::optional<STextureFiles> LoadTextureFiles(const std::filesystem::path& level
         strError = "'" + strBase + ".pid' and '" + strBase + ".spz' are not in '" + folder.string() + "'";
         return std::nullopt;
     }
-    const auto directoryData = ReadWholeFile(*directoryPath);
-    const auto pixelData = ReadWholeFile(*pixelPath);
+    const auto directoryData = ReadWholeFile(*directoryPath, pProgress);
+    const auto pixelData = directoryData ? ReadWholeFile(*pixelPath, pProgress) : std::nullopt;
+    if (formats::IsCanceled(pProgress))
+    {
+        strError = formats::CANCELED;
+        return std::nullopt;
+    }
     if (!directoryData || !pixelData)
     {
         strError = "cannot read '" + strBase + ".pid' or '" + strBase + ".spz'";
@@ -60,13 +64,42 @@ std::optional<STextureFiles> LoadTextureFiles(const std::filesystem::path& level
         strError = strBase + ".pid: " + strError;
         return std::nullopt;
     }
-    auto pixels = formats::UnpackTextureData(*pixelData, strError);
+    formats::BeginPart(pProgress, "Unpacking " + PathToUtf8(pixelPath->filename()), 0, formats::EProgressUnit::BYTES);
+    auto pixels = formats::UnpackTextureData(*pixelData, strError, pProgress);
     if (!pixels)
     {
-        strError = strBase + ".spz: " + strError;
+        if (!formats::IsCanceled(pProgress))
+        {
+            strError = strBase + ".spz: " + strError;
+        }
         return std::nullopt;
     }
     return STextureFiles{std::move(*directory), std::move(*pixels)};
+}
+
+} // namespace
+
+std::optional<STextureFiles> LoadTextureFiles(const std::filesystem::path& levelFile, std::string& strError,
+                                              formats::CProgress* pProgress)
+{
+    return ReadTextureFiles(FolderOf(levelFile), levelFile.stem().string() + std::string(FILE_SUFFIX), strError,
+                            pProgress);
+}
+
+std::optional<STextureFiles> LoadTextureFilesFrom(const std::filesystem::path& directoryFile, std::string& strError,
+                                                  formats::CProgress* pProgress)
+{
+    return ReadTextureFiles(FolderOf(directoryFile), directoryFile.stem().string(), strError, pProgress);
+}
+
+std::optional<std::filesystem::path> FindLevelBeside(const std::filesystem::path& file)
+{
+    auto level = FindFileIgnoringCase(FolderOf(file), file.stem().string() + ".grf");
+    if (level && formats::EqualsIgnoringCase(level->filename().string(), file.filename().string()))
+    {
+        return std::nullopt;
+    }
+    return level;
 }
 
 std::vector<STextureSlot> CollectTextureSlots(const formats::CContainer& container)
@@ -156,13 +189,19 @@ std::vector<float> CollectDiffuseValues(const formats::CContainer& container)
     return vecValues;
 }
 
+std::vector<float> TextureSuffixes(std::span<const float> vecDiffuse)
+{
+    std::vector<float> vecSuffixes(vecDiffuse.begin(), vecDiffuse.end());
+    vecSuffixes.insert(vecSuffixes.end(), {1.0F, 0.0F});
+    return vecSuffixes;
+}
+
 std::map<std::uint32_t, std::string> NameTextures(std::span<const STextureSlot> slots,
                                                   std::span<const float> vecDiffuse,
                                                   const std::unordered_set<std::uint32_t>& ids,
                                                   std::uint32_t uStartValue)
 {
-    std::vector<float> vecSuffixes(vecDiffuse.begin(), vecDiffuse.end());
-    vecSuffixes.insert(vecSuffixes.end(), {1.0F, 0.0F});
+    const std::vector<float> vecSuffixes = TextureSuffixes(vecDiffuse);
     std::map<std::uint32_t, std::string> result;
     for (const STextureSlot& slot : slots)
     {
@@ -194,12 +233,16 @@ SLevelTextureList ListLevelTextures(const STextureFiles& files, std::span<const 
 
     SLevelTextureList list;
     std::map<std::uint32_t, std::string> names;
-    const auto uStartValue =
+    list.startValue =
         formats::RecoverTextureStartValue(PlainTextureNames(slots), std::vector<std::uint32_t>(ids.begin(), ids.end()));
-    if (uStartValue)
+    if (list.startValue)
     {
-        names = NameTextures(slots, vecDiffuse, ids, *uStartValue);
-        list.bMatched = true;
+        names = NameTextures(slots, vecDiffuse, ids, *list.startValue);
+        list.eMatch = ETextureMatch::MATCHED;
+    }
+    else
+    {
+        list.eMatch = slots.empty() ? ETextureMatch::NO_MATERIALS : ETextureMatch::NOT_MATCHED;
     }
 
     CUniqueNames fileNames;
@@ -223,6 +266,165 @@ SLevelTextureList ListLevelTextures(const STextureFiles& files, std::span<const 
         list.vecTextures.push_back({pRecord, std::move(strName), std::move(strFile)});
     }
     return list;
+}
+
+CTextureFinder::CTextureFinder(std::unordered_set<std::uint32_t> ids, std::uint32_t uStartValue,
+                               std::span<const STextureSlot> slots, std::vector<float> vecDiffuse)
+    : m_ids(std::move(ids)), m_uStartValue(uStartValue), m_bumpMaps(BumpMapsByFirstName(slots)),
+      m_vecDiffuse(std::move(vecDiffuse))
+{
+}
+
+std::optional<std::uint32_t> CTextureFinder::Find(std::string_view strFirstName, std::string_view strThirdName,
+                                                  std::span<const float> vecSuffixes) const
+{
+    if (strFirstName.empty())
+    {
+        return std::nullopt;
+    }
+    if (const auto uId = FindExactly(strFirstName, strThirdName, vecSuffixes))
+    {
+        return uId;
+    }
+    if (!strThirdName.empty())
+    {
+        return std::nullopt;
+    }
+    const auto it = m_bumpMaps.find(formats::ToLower(strFirstName));
+    if (it == m_bumpMaps.end())
+    {
+        return std::nullopt;
+    }
+    for (const std::string& strBumpMap : it->second)
+    {
+        if (const auto uId = FindExactly(strFirstName, strBumpMap, m_vecDiffuse))
+        {
+            return uId;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<std::uint32_t> CTextureFinder::FindInLevel(std::string_view strFirstName,
+                                                         std::string_view strThirdName) const
+{
+    return Find(strFirstName, strThirdName, m_vecDiffuse);
+}
+
+std::optional<std::uint32_t> CTextureFinder::FindExactly(std::string_view strFirstName, std::string_view strThirdName,
+                                                         std::span<const float> vecSuffixes) const
+{
+    for (const float flSuffix : TextureSuffixes(vecSuffixes))
+    {
+        const std::uint32_t uId = formats::ComputeTextureId(strFirstName, strThirdName, flSuffix, m_uStartValue);
+        if (m_ids.contains(uId))
+        {
+            return uId;
+        }
+    }
+    return std::nullopt;
+}
+
+std::unique_ptr<SLevelTextures> LoadLevelTextures(const std::filesystem::path& levelFile,
+                                                  const formats::CContainer& container, std::string& strError,
+                                                  formats::CProgress* pProgress)
+{
+    auto files = LoadTextureFiles(levelFile, strError, pProgress);
+    if (!files)
+    {
+        return nullptr;
+    }
+    return MatchLevelTextures(std::move(*files), container, pProgress);
+}
+
+std::unique_ptr<SLevelTextures> MatchLevelTextures(STextureFiles files, const formats::CContainer& names,
+                                                   formats::CProgress* pProgress)
+{
+    formats::BeginPart(pProgress, "Matching the textures to the materials", 0);
+    auto textures = std::make_unique<SLevelTextures>();
+    textures->files = std::move(files);
+    const std::vector<STextureSlot> vecSlots = CollectTextureSlots(names);
+    std::vector<float> vecDiffuse = CollectDiffuseValues(names);
+    textures->list = ListLevelTextures(textures->files, vecSlots, vecDiffuse);
+    if (textures->list.startValue)
+    {
+        std::unordered_set<std::uint32_t> ids;
+        for (const SLevelTexture& texture : textures->list.vecTextures)
+        {
+            ids.insert(texture.pRecord->uTextureId);
+        }
+        textures->finder.emplace(std::move(ids), *textures->list.startValue, vecSlots, std::move(vecDiffuse));
+    }
+    return textures;
+}
+
+const SLevelTexture* FindLevelTexture(const SLevelTextures& textures, std::uint32_t uTextureId)
+{
+    // A level has a few hundred textures, and callers keep what they decoded.
+    const auto it =
+        std::find_if(textures.list.vecTextures.begin(), textures.list.vecTextures.end(),
+                     [uTextureId](const SLevelTexture& texture) { return texture.pRecord->uTextureId == uTextureId; });
+    return it != textures.list.vecTextures.end() ? &*it : nullptr;
+}
+
+std::optional<formats::SImage> DecodeLevelTexture(const SLevelTextures& textures, std::uint32_t uTextureId,
+                                                  std::string& strError)
+{
+    const SLevelTexture* pTexture = FindLevelTexture(textures, uTextureId);
+    if (pTexture == nullptr)
+    {
+        strError = "the texture files have no texture with this ID";
+        return std::nullopt;
+    }
+    return formats::DecodeTexture(textures.files.directory, *pTexture->pRecord, textures.files.vecPixels, strError);
+}
+
+std::vector<std::uint8_t> LightTexture(const formats::SImage& image, const CLightDirection& light)
+{
+    constexpr float AMBIENT = 0.25F;
+    constexpr float NORMAL_ZERO = 128.0F;
+    constexpr float NORMAL_RANGE = 127.0F;
+
+    // Mirrored to the front, and straight from the front if it has no direction.
+    std::array<float, 3> direction = {light[0], light[1], std::abs(light[2])};
+    const float flLength = std::hypot(direction[0], direction[1], direction[2]);
+    if (flLength > 0.0F)
+    {
+        for (float& flPart : direction)
+        {
+            flPart /= flLength;
+        }
+    }
+    else
+    {
+        direction = {0.0F, 0.0F, 1.0F};
+    }
+
+    const bool bRelief = image.vecNormals.size() == image.vecRgba.size();
+    std::vector<std::uint8_t> vecLit(image.vecRgba.size());
+    for (std::size_t uTexel = 0; uTexel + 3 < image.vecRgba.size(); uTexel += 4)
+    {
+        float flDiffuse = direction[2];
+        if (bRelief)
+        {
+            const float flX = (static_cast<float>(image.vecNormals[uTexel]) - NORMAL_ZERO) / NORMAL_RANGE;
+            const float flY = (static_cast<float>(image.vecNormals[uTexel + 1]) - NORMAL_ZERO) / NORMAL_RANGE;
+            const float flZ = (static_cast<float>(image.vecNormals[uTexel + 2]) - NORMAL_ZERO) / NORMAL_RANGE;
+            const float flNormal = std::hypot(flX, flY, flZ);
+            if (flNormal > 0.0F)
+            {
+                flDiffuse = std::max((flX * direction[0] + flY * direction[1] + flZ * direction[2]) / flNormal, 0.0F);
+            }
+        }
+        const float flBrightness = AMBIENT + ((1.0F - AMBIENT) * flDiffuse);
+        for (std::size_t uChannel = 0; uChannel < 3; ++uChannel)
+        {
+            const float flValue = static_cast<float>(image.vecRgba[uTexel + uChannel]) * flBrightness;
+            vecLit[uTexel + uChannel] = static_cast<std::uint8_t>(std::clamp(std::lround(flValue), 0L, 255L));
+        }
+        vecLit[uTexel + 3] = image.vecRgba[uTexel + 3];
+    }
+    return vecLit;
 }
 
 std::optional<std::vector<std::uint8_t>> TextureToPng(const formats::SImage& image,

@@ -5,7 +5,7 @@ No third-party documentation of the game was used.
 
 The 18 `.ddf` files in the `menu` folder describe the dialogs of the menus: size, buttons, texts and lists. They are plain ASCII text with CRLF line ends. The images they name are `.tga` files in the same folder. `ngi.ddf` is not a dialog, see below.
 
-A `.ddf` file is a dialog template, comparable to a `DIALOG` resource of Windows. It does not style something, it lists the controls of a dialog with their type, id, position and images. The game reads it with its own code and builds the controls from it. The behaviour of a control is not in the file. It is in the game code, which finds the control by its id. Only the text drawing is known to use Windows GDI, see the text flags. How the images are drawn is not known.
+A `.ddf` file is a dialog template, comparable to a `DIALOG` resource of Windows. It does not style something, it lists the controls of a dialog with their type, id, position and images. The game reads it with its own code and builds the controls from it. The behavior of a control is not in the file. It is in the game code, which finds the control by its id. Only the text drawing is known to use Windows GDI, see the text flags. How the images are drawn is not known.
 
 The engine does not read these files. It builds its own menus, so this page only records what the files contain.
 
@@ -62,7 +62,7 @@ Pairs of ids: in `audio.ddf` the hotspot 1100 + n lies over the check box 1020 +
 | `checkbox` | 4 image names (off, on and two more states) |
 | `hotspot`  | `0`. An invisible area which reacts to the mouse. |
 | `slider`   | image name, number of units (5, 10 or 101), default unit, border or ticks |
-| `progress` | frame rect, minimum, maximum, current value, step, then the colour as 3 numbers |
+| `progress` | frame rect, minimum, maximum, current value, step, then the color as 3 numbers |
 | `textbox`  | see below |
 | `editbox`  | point size, weight, then the same as `textbox` from "transparent" on |
 | `listbox`  | see below |
@@ -74,16 +74,16 @@ Pairs of ids: in `audio.ddf` the hotspot 1100 + n lies over the check box 1020 +
 | transparent         | 1 = transparent background |
 | back lit            | 1 = text with a shadow |
 | back lit offset     | pixels |
-| back lit colour     | 3 numbers |
+| back lit color     | 3 numbers |
 | initial text        | string |
 | point size          | 10 to 20 |
 | weight              | 500 or 600 mostly, 800 in a comment |
-| background colour   | 3 numbers, 0 255 0 in all files (key colour) |
-| text colour         | 3 numbers, 255 255 255 in all files |
+| background color   | 3 numbers, 0 255 0 in all files (key color) |
+| text color         | 3 numbers, 255 255 255 in all files |
 | text flags          | hexadecimal, see below |
 | border              | 0 or 1 |
 
-`listbox`: point size, weight, allow selection, transparent, transparent colour (3 numbers), back lit text, back lit offset, back lit colour (3 numbers), background colour (3 numbers), text colour (3 numbers), vertical scroll bar always, border. The values are the same in all 5 list boxes.
+`listbox`: point size, weight, allow selection, transparent, transparent color (3 numbers), back lit text, back lit offset, back lit color (3 numbers), background color (3 numbers), text color (3 numbers), vertical scroll bar always, border. The values are the same in all 5 list boxes.
 
 The comments of the files carry the names of the fields, for example `; DT Flags`.
 

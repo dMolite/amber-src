@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Loudspeaker for the triggers that play sounds in the Level panel of the
+     explorer. White, so that the color of the options tints it; the black
+     outline stays dark on any ground. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <g transform="translate(3 0)" stroke-linejoin="round" stroke-linecap="round">
+    <g stroke="#000000" stroke-width="7" fill="#000000">
+      <path d="M6 24 H18 L32 11 V53 L18 40 H6 Z"/>
+      <path d="M39 25 A10 10 0 0 1 39 39" fill="none"/>
+      <path d="M44 18 A19 19 0 0 1 44 46" fill="none"/>
+    </g>
+    <g stroke="#FFFFFF" stroke-width="3" fill="#FFFFFF">
+      <path d="M6 24 H18 L32 11 V53 L18 40 H6 Z" stroke-width="1"/>
+      <path d="M39 25 A10 10 0 0 1 39 39" fill="none"/>
+      <path d="M44 18 A19 19 0 0 1 44 46" fill="none"/>
+    </g>
+  </g>
+</svg>

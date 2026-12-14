@@ -3,7 +3,9 @@
  *
  * File:    level_test.cpp
  * Purpose: Tests of reading objects, materials and texture names from a small
- *          synthetic container, and of the PNG files of textures.
+ *          synthetic container, of finding the object of a block and the
+ *          texture of a slot, of lighting a texture through its relief and
+ *          of the PNG files of textures.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -11,6 +13,8 @@
 #include "formats/container.hpp"
 #include "formats/texture.hpp"
 #include "support/byte_builder.hpp"
+#include "support/object_container.hpp"
+#include "support/temporary_folder.hpp"
 #include "support/triangle_block.hpp"
 #include "toolkit/level.hpp"
 #include "toolkit/png.hpp"
@@ -19,8 +23,10 @@
 #include <doctest/doctest.h>
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 using amber::tests::AppendU32;
@@ -89,13 +95,31 @@ TEST_CASE("object model is read through its geometry block")
     CHECK_FALSE(toolkit::ReadObjectModel(container, *pBroken).has_value());
 }
 
+TEST_CASE("the object of a geometry, mapping or material is found")
+{
+    using SIds = amber::tests::SObjectContainerIds;
+    const formats::CContainer container = amber::tests::MakeObjectContainer();
+    const auto ObjectOf = [&container](std::uint32_t uId)
+    {
+        const formats::SContainerEntry* pEntry = container.FindById(uId);
+        REQUIRE(pEntry != nullptr);
+        const formats::SContainerEntry* pObject = toolkit::FindModelObject(container, *pEntry);
+        return pObject != nullptr ? pObject->uId : 0U;
+    };
+    CHECK(ObjectOf(SIds::OBJECT) == SIds::OBJECT);
+    CHECK(ObjectOf(SIds::GEOMETRY) == SIds::OBJECT);
+    CHECK(ObjectOf(SIds::MAPPING) == SIds::OBJECT);
+    CHECK(ObjectOf(SIds::MATERIAL) == SIds::OBJECT);
+    CHECK(ObjectOf(SIds::LONE_MATERIAL) == 0U);
+}
+
 TEST_CASE("materials are only read from material blocks")
 {
     const formats::CContainer container = MakeLevel();
     const auto material = toolkit::ReadMaterial(container, MATERIAL_ID);
     REQUIRE(material.has_value());
     REQUIRE(material->vecSlots.size() == 1);
-    CHECK(material->vecSlots[0].uColour[2] == 30);
+    CHECK(material->vecSlots[0].uColor[2] == 30);
     CHECK_FALSE(toolkit::ReadMaterial(container, GEOMETRY_ID).has_value());
     CHECK(toolkit::FindBlock(container, GEOMETRY_ID, formats::EBlockType::MATERIAL) == nullptr);
 }
@@ -140,6 +164,107 @@ TEST_CASE("textures are named through every suffix")
     REQUIRE(names.size() == 2);
     CHECK(names.at(uIdA) == "A.bmp");
     CHECK(names.at(uIdB) == "B.bmp");
+}
+
+TEST_CASE("the texture of a slot is found through its suffixes and bump maps")
+{
+    constexpr std::uint32_t START = 0x1234;
+    // Leaf has a texture only with the bump map another slot combines it with.
+    const std::vector<toolkit::STextureSlot> vecSlots = {
+        {"Rock.bmp", ""}, {"Leaf.bmp", "Leaf_b.bmp"}, {"leaf.bmp", ""}, {"Bark.bmp", "Bark_b.bmp"}};
+    const std::uint32_t uRock = formats::ComputeTextureId("Rock.bmp", "", 0.5F, START);
+    const std::uint32_t uRockPlain = formats::ComputeTextureId("Rock.bmp", "", 1.0F, START);
+    const std::uint32_t uLeaf = formats::ComputeTextureId("Leaf.bmp", "Leaf_b.bmp", 0.0F, START);
+    const toolkit::CTextureFinder finder({uRock, uRockPlain, uLeaf}, START, vecSlots, {0.5F});
+
+    // The suffixes of the placement come first, then 1.0 and 0.0.
+    CHECK(finder.Find("Rock.bmp", "", std::vector<float>{0.5F}) == uRock);
+    CHECK(finder.Find("Rock.bmp", "", std::vector<float>{}) == uRockPlain);
+    CHECK(finder.FindInLevel("Rock.bmp", "") == uRock);
+    // Without a texture of its own the slot takes the one with the bump map.
+    CHECK(finder.Find("Leaf.bmp", "", std::vector<float>{}) == uLeaf);
+    // A slot with a bump map is not given another one.
+    CHECK_FALSE(finder.Find("Bark.bmp", "Bark_b.bmp", std::vector<float>{}).has_value());
+    CHECK_FALSE(finder.FindInLevel("", "").has_value());
+    CHECK_FALSE(finder.FindInLevel("Stone.bmp", "").has_value());
+}
+
+TEST_CASE("a texture is lit through its relief")
+{
+    formats::SImage image;
+    image.uWidth = 2;
+    image.uHeight = 1;
+    image.vecRgba = {200, 100, 40, 255, 200, 100, 40, 7};
+    // A flat texel and one turned fully towards x.
+    image.vecNormals = {128, 128, 255, 255, 255, 128, 128, 255};
+
+    // Light from the front: the flat texel keeps its color, the turned one gets
+    // the ambient part only.
+    CHECK(toolkit::LightTexture(image, {0.0F, 0.0F, 2.0F}) ==
+          std::vector<std::uint8_t>{200, 100, 40, 255, 50, 25, 10, 7});
+    // Light from x: the other way round. A light behind the surface counts
+    // like its mirror image.
+    CHECK(toolkit::LightTexture(image, {1.0F, 0.0F, 0.0F}) ==
+          std::vector<std::uint8_t>{50, 25, 10, 255, 200, 100, 40, 7});
+    CHECK(toolkit::LightTexture(image, {0.0F, 0.0F, -1.0F}) == toolkit::LightTexture(image, {0.0F, 0.0F, 1.0F}));
+
+    // Without relief the whole texture is lit like the surface.
+    image.vecNormals.clear();
+    CHECK(toolkit::LightTexture(image, {1.0F, 0.0F, 0.0F}) ==
+          std::vector<std::uint8_t>{50, 25, 10, 255, 50, 25, 10, 7});
+}
+
+TEST_CASE("the texture list tells why its textures have no names")
+{
+    toolkit::STextureFiles files;
+    files.directory.vecRecords = {{0, 8, 8, 8, 8, 0, 0, 0x1111, 0}, {0, 8, 8, 8, 8, 0, 0, 0x2222, 0}};
+
+    const auto none = toolkit::ListLevelTextures(files, {}, {});
+    CHECK(none.eMatch == toolkit::ETextureMatch::NO_MATERIALS);
+    CHECK(none.vecTextures.size() == 2);
+    CHECK(none.uNamed == 0);
+
+    const std::vector<toolkit::STextureSlot> vecSlots = {{"Rock.bmp", ""}};
+    const auto other = toolkit::ListLevelTextures(files, vecSlots, {});
+    CHECK(other.eMatch == toolkit::ETextureMatch::NOT_MATCHED);
+    CHECK_FALSE(other.startValue.has_value());
+}
+
+TEST_CASE("a texture of the level is found by its ID")
+{
+    toolkit::STextureFiles files;
+    files.directory.vecRecords = {{0, 8, 8, 8, 8, 0, 0, 0x1111, 0}, {0, 8, 8, 8, 8, 0, 0, 0x2222, 0}};
+    const auto upTextures = toolkit::MatchLevelTextures(std::move(files), MakeLevel());
+
+    const toolkit::SLevelTexture* pTexture = toolkit::FindLevelTexture(*upTextures, 0x2222);
+    REQUIRE(pTexture != nullptr);
+    CHECK(pTexture->pRecord->uTextureId == 0x2222);
+    CHECK(toolkit::FindLevelTexture(*upTextures, 0x3333) == nullptr);
+
+    std::string strError;
+    CHECK_FALSE(toolkit::DecodeLevelTexture(*upTextures, 0x3333, strError).has_value());
+    CHECK_FALSE(strError.empty());
+}
+
+TEST_CASE("the level beside a file and texture files chosen by their directory")
+{
+    const amber::tests::CTemporaryFolder temporary("level_beside");
+    const std::filesystem::path& folder = temporary.Get();
+    amber::tests::WriteText(folder / "AS.GRF", "");
+    amber::tests::WriteText(folder / "as.scn", "");
+    amber::tests::WriteText(folder / "other.scn", "");
+    amber::tests::WriteText(folder / "lonely.pid", "");
+
+    const auto level = toolkit::FindLevelBeside(folder / "as.scn");
+    REQUIRE(level.has_value());
+    CHECK(level->filename() == "AS.GRF");
+    // The level itself and a file without a level of its name have none.
+    CHECK_FALSE(toolkit::FindLevelBeside(folder / "AS.GRF").has_value());
+    CHECK_FALSE(toolkit::FindLevelBeside(folder / "other.scn").has_value());
+
+    std::string strError;
+    CHECK_FALSE(toolkit::LoadTextureFilesFrom(folder / "lonely.pid", strError).has_value());
+    CHECK(strError.find("lonely.spz") != std::string::npos);
 }
 
 TEST_CASE("texture PNG starts with the last row of the game")

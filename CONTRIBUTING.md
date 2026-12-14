@@ -37,18 +37,33 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ```
 
+This builds the two programs, `amber_render` and `amber_explorer`. The tests
+and the command line tools (`amber_extract`, `amber_export_textures`,
+`amber_export_obj`, `amber_container_list`, `amber_container_roundtrip`,
+`amber_scene_check`) are built only on request:
+
+```sh
+cmake --build build --config Release --target amber_tests
+cmake --build build --config Release --target amber_tools
+```
+
 Supported platforms are Windows and Linux. Windows with MSVC is tested; Linux is
 not tested yet. macOS is not supported, as it lacks OpenGL 4.6.
 
 ## Tests
 
-The tests use [doctest](https://github.com/doctest/doctest) and run with:
+The tests use [doctest](https://github.com/doctest/doctest). Build and run them
+with:
 
 ```sh
+cmake --build build --config Release --target amber_tests
 ctest --test-dir build --output-on-failure
 ```
 
-- New logic and fixed bugs come with a test.
+- New logic and bug fixes in testable code (parsers, math, toolkit, core) come
+  with a test. Trivial fixes don't need one. UI layout and visual output are
+  checked by hand.
+- If logic in a UI is worth testing, move it into a lower layer.
 - Tests create their own data. Never commit original game files or parts of them.
 - Format descriptions of the original files belong in `docs/formats/`.
 
@@ -104,7 +119,7 @@ variables. Only `constexpr` and global constants are UPPER_CASE; a local `const`
 variable is named like any other variable.
 
 Use `struct` for plain data with public fields (without `m_`), and `class` for
-data with behaviour and private members.
+data with behavior and private members.
 
 ## Commits
 

@@ -25,6 +25,8 @@ constexpr std::size_t WINDOW_MASK = WINDOW_SIZE - 1;
 constexpr std::size_t MIN_MATCH = 3;
 // The length is stored in 4 bits on top of the minimum.
 constexpr std::size_t MAX_MATCH = MIN_MATCH + 15;
+// Bytes unpacked between two reports of the progress.
+constexpr std::size_t PROGRESS_STEP = std::size_t{256} * 1024;
 
 // Finds the longest earlier occurrence of the string at a window position. The
 // strings of the window hang in one binary tree per first byte, ordered by
@@ -173,7 +175,7 @@ private:
 } // namespace
 
 std::optional<std::vector<std::uint8_t>> UnpackLzss(std::span<const std::uint8_t> stream, std::size_t uExpected,
-                                                    SLzssWindow windowSetup)
+                                                    SLzssWindow windowSetup, CProgress* pProgress)
 {
     std::array<std::uint8_t, WINDOW_SIZE> window{};
     window.fill(windowSetup.uFill);
@@ -188,9 +190,20 @@ std::optional<std::vector<std::uint8_t>> UnpackLzss(std::span<const std::uint8_t
         uWindowPos = (uWindowPos + 1) & WINDOW_MASK;
     };
 
+    SetTotal(pProgress, uExpected);
     std::size_t uPos = 0;
+    std::size_t uNextReport = PROGRESS_STEP;
     while (vecOutput.size() < uExpected && uPos < stream.size())
     {
+        if (pProgress != nullptr && vecOutput.size() >= uNextReport)
+        {
+            pProgress->SetDone(vecOutput.size());
+            if (pProgress->IsCanceled())
+            {
+                return std::nullopt;
+            }
+            uNextReport = vecOutput.size() + PROGRESS_STEP;
+        }
         // One flag byte describes the next 8 items, lowest bit first.
         const unsigned uFlags = stream[uPos++];
         for (unsigned uBit = 0; uBit < 8 && vecOutput.size() < uExpected && uPos < stream.size(); ++uBit)
@@ -223,6 +236,7 @@ std::optional<std::vector<std::uint8_t>> UnpackLzss(std::span<const std::uint8_t
     {
         return std::nullopt;
     }
+    SetDone(pProgress, vecOutput.size());
     return vecOutput;
 }
 

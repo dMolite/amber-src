@@ -14,18 +14,19 @@
 #include "formats/szdd.hpp"
 #include "toolkit/files.hpp"
 
+#include <unordered_set>
 #include <utility>
 
 namespace amber::toolkit
 {
 
 std::optional<std::vector<std::uint8_t>> ReadLevelData(const std::filesystem::path& path, std::string& strError,
-                                                       bool* pbPacked)
+                                                       bool* pbPacked, formats::CProgress* pProgress)
 {
-    auto data = ReadWholeFile(path);
+    auto data = ReadWholeFile(path, pProgress);
     if (!data)
     {
-        strError = "cannot be read";
+        strError = formats::IsCanceled(pProgress) ? std::string(formats::CANCELED) : "cannot be read";
         return std::nullopt;
     }
     const bool bPacked = formats::IsSzdd(*data);
@@ -35,18 +36,21 @@ std::optional<std::vector<std::uint8_t>> ReadLevelData(const std::filesystem::pa
     }
     if (bPacked)
     {
-        return formats::UnpackSzdd(*data, strError);
+        formats::BeginPart(pProgress, "Unpacking " + PathToUtf8(path.filename()), 0, formats::EProgressUnit::BYTES);
+        return formats::UnpackSzdd(*data, strError, pProgress);
     }
     return data;
 }
 
-std::optional<formats::CContainer> OpenLevel(const std::filesystem::path& path, std::string& strError)
+std::optional<formats::CContainer> OpenLevel(const std::filesystem::path& path, std::string& strError,
+                                             formats::CProgress* pProgress)
 {
-    auto data = ReadLevelData(path, strError);
+    auto data = ReadLevelData(path, strError, nullptr, pProgress);
     if (!data)
     {
         return std::nullopt;
     }
+    formats::BeginPart(pProgress, "Parsing the blocks of " + PathToUtf8(path.filename()), 0);
     return formats::CContainer::Parse(std::move(*data), strError);
 }
 
@@ -55,6 +59,18 @@ const formats::SContainerEntry* FindBlock(const formats::CContainer& container, 
 {
     const formats::SContainerEntry* pEntry = container.FindById(uId);
     return pEntry != nullptr && pEntry->uType == static_cast<std::uint32_t>(type) ? pEntry : nullptr;
+}
+
+const formats::SContainerEntry* FindRegion(const formats::CContainer& level)
+{
+    for (const formats::SContainerEntry& entry : level.GetEntries())
+    {
+        if (entry.uType == static_cast<std::uint32_t>(formats::EBlockType::REGION))
+        {
+            return &entry;
+        }
+    }
+    return nullptr;
 }
 
 std::optional<SObjectModel> ReadObjectModel(const formats::CContainer& container,
@@ -89,6 +105,58 @@ std::optional<SObjectModel> ReadObjectModel(const formats::CContainer& container
         }
     }
     return model;
+}
+
+const formats::SContainerEntry* FindModelObject(const formats::CContainer& container,
+                                                const formats::SContainerEntry& entry)
+{
+    const auto IsType = [](const formats::SContainerEntry& candidate, formats::EBlockType eType)
+    { return candidate.uType == static_cast<std::uint32_t>(eType); };
+    if (IsType(entry, formats::EBlockType::OBJECT))
+    {
+        return &entry;
+    }
+    // The blocks only refer downwards: object to geometry and mapping, mapping
+    // to material. So the way up is a search.
+    std::unordered_set<std::uint32_t> mappingIds;
+    std::string strError;
+    if (IsType(entry, formats::EBlockType::MAPPING))
+    {
+        mappingIds.insert(entry.uId);
+    }
+    else if (IsType(entry, formats::EBlockType::MATERIAL))
+    {
+        for (const formats::SContainerEntry& candidate : container.GetEntries())
+        {
+            if (!IsType(candidate, formats::EBlockType::MAPPING))
+            {
+                continue;
+            }
+            const auto mapping = formats::ParseMapping(container.GetData(candidate), strError);
+            if (mapping && mapping->uMaterialId == entry.uId)
+            {
+                mappingIds.insert(candidate.uId);
+            }
+        }
+    }
+    else if (!IsType(entry, formats::EBlockType::GEOMETRY))
+    {
+        return nullptr;
+    }
+
+    for (const formats::SContainerEntry& candidate : container.GetEntries())
+    {
+        if (!IsType(candidate, formats::EBlockType::OBJECT))
+        {
+            continue;
+        }
+        const auto block = formats::ParseObject(container.GetData(candidate), strError);
+        if (block && (block->uGeometryId == entry.uId || mappingIds.contains(block->uMappingId)))
+        {
+            return &candidate;
+        }
+    }
+    return nullptr;
 }
 
 std::optional<formats::SMaterial> ReadMaterial(const formats::CContainer& container, std::uint32_t uMaterialId)

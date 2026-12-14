@@ -27,3 +27,45 @@ TEST_CASE("EqualsIgnoringCase compares like ToLower")
     CHECK_FALSE(amber::formats::EqualsIgnoringCase("as.grf", "as2.grf"));
     CHECK_FALSE(amber::formats::EqualsIgnoringCase("Ä", "ä"));
 }
+
+TEST_CASE("LessIgnoringCase orders like ToLower")
+{
+    using amber::formats::LessIgnoringCase;
+    CHECK(LessIgnoringCase("apple", "Banana"));
+    CHECK_FALSE(LessIgnoringCase("Banana", "apple"));
+    // Equal apart from case: neither comes first.
+    CHECK_FALSE(LessIgnoringCase("Rock", "rock"));
+    CHECK_FALSE(LessIgnoringCase("rock", "Rock"));
+    // A shorter text comes before a longer one that starts with it.
+    CHECK(LessIgnoringCase("Rock", "rock01"));
+    CHECK(LessIgnoringCase("", "a"));
+}
+
+TEST_CASE("CompareIgnoringCase gives the order of LessIgnoringCase")
+{
+    using amber::formats::CompareIgnoringCase;
+    CHECK(CompareIgnoringCase("apple", "Banana") == -1);
+    CHECK(CompareIgnoringCase("Banana", "apple") == 1);
+    CHECK(CompareIgnoringCase("Rock", "rock") == 0);
+}
+
+TEST_CASE("ContainsIgnoringCase finds a part like ToLower")
+{
+    using amber::formats::ContainsIgnoringCase;
+    CHECK(ContainsIgnoringCase("SMayanHead-00", "mayan"));
+    CHECK(ContainsIgnoringCase("SMayanHead-00", "HEAD-00"));
+    CHECK(ContainsIgnoringCase("SMayanHead-00", ""));
+    CHECK(ContainsIgnoringCase("", ""));
+    CHECK_FALSE(ContainsIgnoringCase("SMayanHead-00", "tree"));
+    CHECK_FALSE(ContainsIgnoringCase("", "a"));
+}
+
+TEST_CASE("Windows1252ToUtf8 converts the code page of the game files")
+{
+    using amber::formats::Windows1252ToUtf8;
+    CHECK(Windows1252ToUtf8("Watch the corners") == "Watch the corners");
+    // An apostrophe and a dash of the code page, and a letter of Latin-1.
+    CHECK(Windows1252ToUtf8("It\x92s \x96 gr\xFCn") == "It\xE2\x80\x99s \xE2\x80\x93 gr\xC3\xBCn");
+    // Unused in the code page: the byte becomes the code point of the same value.
+    CHECK(Windows1252ToUtf8("\x81") == "\xC2\x81");
+}

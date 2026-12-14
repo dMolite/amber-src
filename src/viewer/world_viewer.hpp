@@ -10,14 +10,18 @@
 
 #pragma once
 
+#include "formats/container.hpp"
 #include "game/player_controller.hpp"
 #include "math/vector.hpp"
-#include "render/scene_renderer.hpp"
-#include "viewer/level.hpp"
-#include "viewer/level_textures.hpp"
-#include "viewer/terrain_surface.hpp"
+#include "toolkit/entry_details.hpp"
+#include "toolkit/level_structure.hpp"
+#include "toolkit/level_triggers.hpp"
+#include "toolkit/textures.hpp"
+#include "viewer/camera.hpp"
+#include "viewer/level_scene.hpp"
 
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -26,6 +30,16 @@ namespace amber
 {
 
 class CInput;
+
+// A placement of the level as the overlay lists it.
+struct SPlacementRow
+{
+    // The name of its key, else "(" model ")".
+    std::string strName;
+    std::string strClass;
+    // Name and class in lower case, for searching.
+    std::string strSearch;
+};
 
 // Needs the OpenGL context from Load until destruction.
 class CWorldViewer
@@ -45,92 +59,100 @@ public:
     // Settings of the view, for the window title.
     std::string GetTitle() const;
 
+    // Selects what lies at a point of the view, with flX from -1 at the left
+    // to 1 at the right and flY from -1 at the bottom to 1 at the top;
+    // flAspect is the width of the view by its height.
+    void SelectAt(float flX, float flY, float flAspect);
+
+    // Selects the placement at uPlacement of the level structure, also one
+    // without a model to draw.
+    void SelectPlacement(std::size_t uPlacement);
+
+    // Position of the selected placement in the level structure.
+    std::optional<std::size_t> GetSelectedPlacement() const
+    {
+        return m_selectedPlacement;
+    }
+
+    // Turns the camera towards the selection and flies it there; walking
+    // ends. Does nothing if the selection is not drawn.
+    void FlyToSelection();
+
+    // Where the selection lies in a view of the aspect flAspect; nothing
+    // without one that is drawn.
+    std::optional<SViewCircle> GetSelectionCircle(float flAspect) const;
+
+    // Lines from the selected trigger to the placements it names and from the
+    // triggers that name the selection to it, in a view of the aspect
+    // flAspect.
+    std::vector<SViewLine> GetTriggerLines(float flAspect) const;
+
+    // The placements in the order of the level structure; empty without it.
+    const std::vector<SPlacementRow>& GetPlacementRows() const
+    {
+        return m_vecPlacementRows;
+    }
+
+    // A line about the selected placement; empty without one.
+    const std::string& GetSelectedLine() const
+    {
+        return m_strSelected;
+    }
+
+    // Name, class, position and property set of the selected placement;
+    // nullptr without one or without the structure of the level.
+    const toolkit::SEntryDetails* GetSelectedDetails() const
+    {
+        return m_selectedDetails ? &*m_selectedDetails : nullptr;
+    }
+
 private:
-    // Hands the transformations of the shown placements to the renderer.
-    void UpdateInstances();
-    // Gives every model which has a placement that is not drawn a second copy in
-    // the colour of helper objects.
-    void UploadHelperModels();
-    // What of the terrain is drawn.
-    enum class ETerrainView
-    {
-        OFF,
-        // The surface, if one could be built.
-        SURFACE,
-        // The edges of the cells, on the surface or else flat.
-        GRID,
-    };
-
-    // The surface with what lies on it.
-    struct STerrainLook
-    {
-        // Numbers in the renderer: the surface and the objects laid onto it.
-        std::vector<std::size_t> vecModels;
-        std::vector<SVector3> vecLines;
-        // The surface itself, to find where the camera looks at it.
-        SMesh surface;
-    };
-
-    // Builds the surface and the grid of the terrain, if the level has one.
-    void UploadTerrain(CLevelUploader& uploader);
-    // Lays the flat terrain objects of the level onto the surface and adds them
-    // to look.
-    void UploadDrapedObjects(CLevelUploader& uploader, const SMesh& surface, STerrainLook& look);
-    // Hands what the current view of the terrain shows to the renderer.
-    void ApplyTerrainView();
     // Names what lies in the middle of the view, in the log and for the title.
     void Inspect();
-    // A line about one placement: name, position and how it lies on the surface.
-    std::string DescribePlacement(std::size_t uPlacement) const;
+    // Highlights the object of hit in front of the surface, else the flat
+    // object laid onto it, and reads its details.
+    void Select(const SSceneHit& hit);
+    // Selects the placement at uScene of SLevel::vecPlacements, if any.
+    void SelectDrawn(std::optional<std::size_t> uScene);
+    // Reads name and details of m_selectedPlacement.
+    void DescribeSelection();
+    // The rows of the placement list, after loading.
+    void BuildPlacementRows();
     // Marks the middle of the view.
-    void DrawCrosshair(int iWidth, int iHeight) const;
+    static void DrawCrosshair(int iWidth, int iHeight);
     // Switches between flying and walking. Walking starts on the ground below
     // the camera and needs the surface of the terrain.
     void ToggleWalking();
+    // Switches the terrain from off to the surface (or the grid without one),
+    // to the grid and off again.
+    void NextTerrainView();
     // Moves the camera for one step, flying or with the player.
     void MoveCamera(const CInput& input, float flSeconds);
-    void PlaceCamera(const std::string& strObject);
-    // Direction the camera looks in.
-    SVector3 GetForward() const;
-    // Draws the background for a camera at eye and returns the matching fog.
-    SFog DrawBackground(const SVector3& eye, float flAspect) const;
 
-    CSceneRenderer m_renderer;
-    CLevelTextures m_textures;
-    SLevel m_level;
-    // Number of every level model in the renderer.
-    std::vector<std::size_t> m_vecRendererModels;
-    // Per level model: the copy for placements which are not drawn, or no model.
-    std::vector<std::size_t> m_vecHelperModels;
-    std::size_t m_uShownPlacements = 0;
-    ERenderStyle m_eStyle = ERenderStyle::TEXTURED;
-    // Position in ROTATION_CONVENTIONS.
-    std::size_t m_uConvention = 0;
-    bool m_bShowHidden = false;
-    // Fog and sky, as far as the level has them.
-    bool m_bAtmosphere = true;
-    ETerrainView m_eTerrainView = ETerrainView::OFF;
-    // Nothing if there is no surface.
-    std::optional<STerrainLook> m_terrainLook;
-    // Per placement: it is a flat terrain object that the surface carries.
-    std::vector<bool> m_vecDraped;
-    // Heights of the surface in m_terrainLook.
-    std::optional<CMeshHeights> m_ground;
+    // The open level file and its textures, which the scene uses; declared
+    // first, so that they outlive it.
+    std::optional<formats::CContainer> m_container;
+    std::unique_ptr<toolkit::SLevelTextures> m_upTextures;
+    // How the placements belong together, for their names and property sets.
+    std::optional<toolkit::SLevelStructure> m_structure;
+    // The triggers of m_structure; empty without it.
+    toolkit::SLevelTriggers m_triggers;
+    CLevelScene m_scene;
+    SFlyCamera m_camera;
+    SVector3 m_previousPosition = {0.0F, 0.0F, 0.0F};
     CPlayerController m_player;
     bool m_bWalking = false;
-
     // For the title: the result of the last inspection.
     std::string m_strInspected;
-    bool m_bRelief = true;
-    std::size_t m_uSkyTexture = NO_TEXTURE;
+    std::string m_strSelected;
+    // A position in the level structure, or for a level without it in
+    // SLevel::vecPlacements.
+    std::optional<std::size_t> m_selectedPlacement;
+    std::vector<SPlacementRow> m_vecPlacementRows;
+    CCameraFlight m_flight;
+    std::optional<toolkit::SEntryDetails> m_selectedDetails;
     // Seconds since loading, moves the clouds.
     float m_flTime = 0.0F;
-
-    SVector3 m_position = {0.0F, 0.0F, 0.0F};
-    SVector3 m_previousPosition = {0.0F, 0.0F, 0.0F};
-    // Angle around Z, 0 looks along Y.
-    float m_flYaw = 0.0F;
-    float m_flPitch = -0.2F;
 };
 
 } // namespace amber

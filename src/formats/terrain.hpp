@@ -51,7 +51,7 @@ struct STerrainNode
     // leaves out its highest bit, bit uWidth - 1.
     std::uint32_t uMaximum;
     // Our interpretation: they belong to the middle of the lower edge, the
-    // centre and the middle of the left edge of the square, in this order.
+    // center and the middle of the left edge of the square, in this order.
     std::array<STerrainValue, 3> values;
 };
 

@@ -8,15 +8,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #*****************************************************************************
 
-add_executable(amber_tests
+add_executable(amber_tests EXCLUDE_FROM_ALL
   core/config_test.cpp
   core/frame_timer_test.cpp
+  core/log_history_test.cpp
   core/log_test.cpp
+  core/stopwatch_test.cpp
+  formats/audio_test.cpp
   formats/container_test.cpp
   formats/geometry_test.cpp
   formats/mapping_test.cpp
   formats/material_test.cpp
   formats/obj_export_test.cpp
+  formats/progress_test.cpp
   formats/object_test.cpp
   formats/region_test.cpp
   formats/scene_test.cpp
@@ -32,14 +36,33 @@ add_executable(amber_tests
   math/matrix_test.cpp
   math/placement_test.cpp
   render/mesh_data_test.cpp
+  toolkit/entry_details_test.cpp
+  toolkit/entry_list_test.cpp
   toolkit/file_names_test.cpp
   toolkit/files_test.cpp
+  toolkit/hex_dump_test.cpp
+  toolkit/level_structure_test.cpp
+  toolkit/level_triggers_test.cpp
   toolkit/level_test.cpp
+  toolkit/level_tree_test.cpp
+  toolkit/placement_details_test.cpp
   toolkit/png_test.cpp
+  toolkit/recent_files_test.cpp
+  toolkit/scene_blocks_test.cpp
+  toolkit/scene_details_test.cpp
+  toolkit/sound_cache_test.cpp
+  toolkit/sound_list_test.cpp
+  toolkit/sound_names_test.cpp
+  toolkit/texture_list_test.cpp
+  viewer/level_test.cpp
+  viewer/camera_test.cpp
   viewer/picking_test.cpp
   viewer/terrain_surface_test.cpp)
 
 target_include_directories(amber_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+# The example settings are checked against what the config writes.
+target_compile_definitions(amber_tests PRIVATE
+  AMBER_EXAMPLE_CONFIG="${PROJECT_SOURCE_DIR}/resources/amber.example.toml")
 # stb_image reads the written PNG files back.
 target_link_libraries(amber_tests PRIVATE amber_engine doctest::doctest stb)
 amber_set_warnings(amber_tests)

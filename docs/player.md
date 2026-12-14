@@ -58,7 +58,7 @@ movement, possibly through its physics, is not known.
 
 ## Camera
 
-The original game shows a position of the player. In a saved game the centre of
+The original game shows a position of the player. In a saved game the center of
 a foot lies 1.195 below that position, and the number 0.25 stored with the foot
 is taken as its radius. So the shown position is about 1.445 above the ground,
 see [terrain.md](formats/terrain.md).

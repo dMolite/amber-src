@@ -106,11 +106,6 @@ std::optional<std::uint32_t> ParseHexNumber(std::string_view strText)
     return uValue;
 }
 
-std::uint32_t Crc32OfText(std::string_view strText)
-{
-    return Crc32({reinterpret_cast<const std::uint8_t*>(strText.data()), strText.size()});
-}
-
 // The slots are those found in the tail of the animals, see scene.md.
 constexpr std::array<SAnimalActionSlot, 23> ANIMAL_ACTION_SLOTS = {{
     {128, "ActNothing ActEat"}, {144, "ActBite"},           {176, "ActRam"},
@@ -236,9 +231,9 @@ std::optional<std::vector<SPartition>> ParsePartitions(std::span<const std::uint
             partition.uFlags = ReadU32(data, uAt);
             uAt += 4;
         }
-        partition.centre = ReadVector(data, uAt);
+        partition.center = ReadVector(data, uAt);
         partition.halfSize = ReadVector(data, uAt + 12);
-        if (!IsFinite(partition.centre) || !IsFinite(partition.halfSize) || partition.halfSize.flX < 0.0F ||
+        if (!IsFinite(partition.center) || !IsFinite(partition.halfSize) || partition.halfSize.flX < 0.0F ||
             partition.halfSize.flY < 0.0F || partition.halfSize.flZ < 0.0F)
         {
             return Fail("partition has an invalid box");
