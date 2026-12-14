@@ -25,8 +25,9 @@ vsync = true
 # Debug messages in the Log panel and the log file, also in release builds.
 # Debug builds always show them.
 debug_messages = false
-# Only the level file is read with the loading dialog, the rest in the
-# background.
+# Only the level file is read with the loading dialog; the placements,
+# textures and the level view follow in the background, shown in the status
+# bar.
 background_loading = false
 # Name of the sound output as the system calls it; empty for the default
 # output of the system. An output that is not connected plays at the default.

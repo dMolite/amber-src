@@ -32,6 +32,10 @@ struct STexturesHint
         NO_MATERIALS,
         NO_FILES,
         NOT_MATCHED,
+        // The textures are still read in the background.
+        LOADING,
+        // Reading them in the background was canceled.
+        CANCELED,
     };
     EKind eKind = EKind::NONE;
     // File name of the level beside the open file that can give the names;

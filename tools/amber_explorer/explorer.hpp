@@ -103,8 +103,17 @@ private:
     // Opens a level, or an audio archive by its ending (.tpa).
     void OpenFile(const std::string& strPath);
     // Reads the level on the loading thread; FinishOpenLevel takes it over.
+    // With loading in the background only the file itself is read behind the
+    // dialog, its parts follow in the background.
     void OpenLevel(const std::string& strPath);
-    void FinishOpenLevel(SLevelLoad& load, bool bCanceled);
+    void FinishOpenLevel(const std::shared_ptr<SLevelLoad>& load, bool bCanceled);
+    // The parts of the open level: its placements or scene blocks and its
+    // textures, read in the background.
+    void StartLevelParts(const std::shared_ptr<SLevelLoad>& load);
+    void FinishLevelParts(SLevelLoad& load, bool bCanceled);
+    void ApplyLevelParts(SLevelLoad& load);
+    // Forgets the scene, the placements and the triggers of the open level.
+    void ClearLevelParts();
     // Opens the archive beside the level; the names of its sounds come from the
     // sound cache and the open level. Read on the loading thread like a level.
     void OpenAudio(const std::string& strPath);
@@ -227,8 +236,19 @@ private:
     // What the open dialog is for; set before it is shown.
     EFileChoice m_eDialogChoice = EFileChoice::OPEN;
 
-    // Last, so that it is destroyed first and waits for its thread before
-    // anything that thread reads goes away.
+    // Where the parts of the open level stand.
+    enum class EPartsState
+    {
+        READY,
+        LOADING,
+        CANCELED,
+    };
+    EPartsState m_eParts = EPartsState::READY;
+
+    // Last, so that they are destroyed first and wait for their threads
+    // before anything those threads read goes away.
+    // Without a dialog; the status bar shows its task.
+    CLoader m_background{false};
     CLoader m_loader;
 };
 

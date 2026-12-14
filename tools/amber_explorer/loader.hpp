@@ -3,7 +3,8 @@
  *
  * File:    loader.hpp
  * Purpose: Runs a loading task of the explorer on its own thread and shows its
- *          progress in a modal dialog, which also offers to cancel it.
+ *          progress in a modal dialog, which also offers to cancel it, or
+ *          in the background for the status bar.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -24,8 +25,9 @@ namespace amber::explorer
 
 // One task at a time. Its work runs on the thread and must only read what the
 // explorer does not change meanwhile; the dialog keeps the user from opening
-// or closing files until the task is finished. Its result is handed over on
-// the main thread.
+// or closing files until the task is finished. A loader in the background
+// shows no dialog, so the explorer stops it before it changes what the task
+// reads. The result is handed over on the main thread.
 class CLoader
 {
 public:
@@ -40,7 +42,11 @@ public:
     // done; it should take only a part of a frame each time.
     using MainStep = std::function<bool(formats::CProgress& progress)>;
 
-    CLoader() = default;
+    // bDialog chooses the modal dialog; without it the task runs in the
+    // background and the status bar shows it.
+    explicit CLoader(bool bDialog = true) : m_bDialog(bDialog)
+    {
+    }
     // Cancels a running task and waits for it.
     ~CLoader();
 
@@ -67,9 +73,32 @@ public:
     // Cancels a running task and waits for it without calling its Finish.
     void Stop();
 
+    // Asks the running task to stop; its Finish follows with bCanceled set.
+    void Cancel();
+
+    // Cancels a running task, waits for it and calls its Finish with
+    // bCanceled set, on the calling main thread.
+    void Abort();
+
+    const std::string& GetTitle() const
+    {
+        return m_strTitle;
+    }
+
+    formats::SProgressState GetState() const
+    {
+        return m_progress.GetState();
+    }
+
+    bool IsCanceled() const
+    {
+        return m_progress.IsCanceled();
+    }
+
 private:
     void DrawDialog();
 
+    bool m_bDialog = true;
     std::string m_strTitle;
     formats::CProgress m_progress;
     std::thread m_thread;

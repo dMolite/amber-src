@@ -227,6 +227,16 @@ bool COptionsWindow::DrawGeneral(CConfig& config, SDL_Window* pWindow)
         }
         Explanation("Details for finding faults in the Log panel and the log file.");
     }
+
+    ImGui::Spacing();
+    if (ImGui::Checkbox("Load in the background", &settings.bBackgroundLoading))
+    {
+        config.SetExplorer(settings);
+        bChanged = true;
+    }
+    Explanation("Only the level file is read behind the loading dialog. The placements, textures and the level view "
+                "follow in the background; the status bar shows how far they are and can cancel them. Applies to "
+                "the next file you open.");
     return bChanged;
 }
 
@@ -338,6 +348,7 @@ bool COptionsWindow::ResetCategory(CConfig& config)
             config.SetGameDataPath({});
             CopyDataPath({});
             settings.bDebugMessages = defaults.bDebugMessages;
+            settings.bBackgroundLoading = defaults.bBackgroundLoading;
             break;
         case ECategory::AUDIO:
             settings.strAudioDevice = defaults.strAudioDevice;

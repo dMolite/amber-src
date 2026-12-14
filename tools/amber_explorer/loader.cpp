@@ -91,6 +91,37 @@ void CLoader::Stop()
     m_bBusy = false;
 }
 
+void CLoader::Cancel()
+{
+    if (IsBusy() && !m_progress.IsCanceled())
+    {
+        m_progress.Cancel();
+        LogInfo("Canceling '{}'", m_strTitle);
+    }
+}
+
+void CLoader::Abort()
+{
+    if (!IsBusy())
+    {
+        return;
+    }
+    Cancel();
+    if (m_thread.joinable())
+    {
+        m_thread.join();
+    }
+    m_mainStep = nullptr;
+    m_bBusy = false;
+    LogDebug("Loading '{}' aborted after {:.1f} ms", m_strTitle, m_time.GetMilliseconds());
+    Finish finish = std::move(m_finish);
+    m_finish = nullptr;
+    if (finish)
+    {
+        finish(true);
+    }
+}
+
 void CLoader::Update()
 {
     if (!IsBusy())
@@ -115,7 +146,7 @@ void CLoader::Update()
         }
     }
     // The dialog closes in the frame the task ends.
-    if (ImGui::BeginPopupModal(DIALOG, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (m_bDialog && ImGui::BeginPopupModal(DIALOG, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
     {
         ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
@@ -134,6 +165,10 @@ void CLoader::Update()
 
 void CLoader::DrawDialog()
 {
+    if (!m_bDialog)
+    {
+        return;
+    }
     if (!ImGui::IsPopupOpen(DIALOG))
     {
         ImGui::OpenPopup(DIALOG);
@@ -172,8 +207,7 @@ void CLoader::DrawDialog()
     if (ImGui::Button(bCanceling ? "Canceling" : "Cancel", ImVec2(ImGui::GetFontSize() * 5.0F, 0.0F)) ||
         (!bCanceling && ImGui::IsKeyPressed(ImGuiKey_Escape)))
     {
-        m_progress.Cancel();
-        LogInfo("Canceling '{}'", m_strTitle);
+        Cancel();
     }
     ImGui::EndDisabled();
     ImGui::EndPopup();

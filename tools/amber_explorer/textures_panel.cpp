@@ -115,6 +115,10 @@ STexturesRequest CTexturesPanel::Draw(const char* szName, bool* pOpen)
         {
             ImGui::TextColored(ui::palette::TEXT_MUTED, "No file open");
         }
+        else if (m_hint.eKind == STexturesHint::EKind::LOADING)
+        {
+            ImGui::TextColored(ui::palette::TEXT_MUTED, "Loading the textures ...");
+        }
         else if (m_pTextures == nullptr)
         {
             DrawHint(request);
@@ -167,6 +171,7 @@ void CTexturesPanel::DrawHint(STexturesRequest& request) const
     switch (m_hint.eKind)
     {
         case STexturesHint::EKind::NONE:
+        case STexturesHint::EKind::LOADING:
             return;
         case STexturesHint::EKind::NO_MATERIALS:
             szText = "This file has no materials, so the textures have no names.";
@@ -182,6 +187,11 @@ void CTexturesPanel::DrawHint(STexturesRequest& request) const
             szText = "The texture files do not match the materials of this file.";
             szDetail = "The textures are shown without names.";
             bOfferLevel = true;
+            bOfferTextures = true;
+            break;
+        case STexturesHint::EKind::CANCELED:
+            szText = "Loading the textures was canceled.";
+            szDetail = "Open the file again to load them, or choose the texture files.";
             bOfferTextures = true;
             break;
     }

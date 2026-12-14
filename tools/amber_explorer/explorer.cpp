@@ -108,6 +108,8 @@ struct SLevelLoad
 {
     std::string strPath;
     bool bScene = false;
+    // The parts are read in the background after the file.
+    bool bPartsInBackground = false;
     std::optional<formats::CContainer> level;
     std::string strError;
     double dReadMilliseconds = 0.0;
@@ -151,38 +153,38 @@ struct STextureLoad
 namespace
 {
 
-// Runs on the loading thread: the level or scene, the blocks it names or the
-// tree of its placements, and its textures.
-void ReadLevelFiles(SLevelLoad& load, formats::CProgress& progress)
+// Runs on the loading thread: the level or scene file. One step.
+void ReadLevelFile(SLevelLoad& load, formats::CProgress& progress)
 {
-    const std::filesystem::path path = toolkit::PathFromUtf8(load.strPath);
     progress.BeginStep("Reading the level");
     const CStopwatch readTime;
-    load.level = toolkit::OpenLevel(path, load.strError, &progress);
+    load.level = toolkit::OpenLevel(toolkit::PathFromUtf8(load.strPath), load.strError, &progress);
     load.dReadMilliseconds = readTime.GetMilliseconds();
-    if (!load.level || progress.IsCanceled())
-    {
-        return;
-    }
+}
 
+// Runs on a loading thread: the blocks the scene names or the tree of the
+// placements of the level, and its textures. Two steps.
+void ReadLevelParts(SLevelLoad& load, const formats::CContainer& level, formats::CProgress& progress)
+{
+    const std::filesystem::path path = toolkit::PathFromUtf8(load.strPath);
     const CStopwatch structureTime;
     if (load.bScene)
     {
         progress.BeginStep("Naming the scene blocks");
-        load.scene = toolkit::ReadSceneIndex(*load.level, path, load.strSceneError, &progress);
+        load.scene = toolkit::ReadSceneIndex(level, path, load.strSceneError, &progress);
         load.dSceneMilliseconds = structureTime.GetMilliseconds();
     }
     else
     {
         progress.BeginStep("Reading the placements");
         progress.BeginPart("Joining the placements with their objects", 0);
-        load.structure = toolkit::ReadLevelStructure(*load.level, load.strStructureError);
+        load.structure = toolkit::ReadLevelStructure(level, load.strStructureError);
         load.dStructureMilliseconds = structureTime.GetMilliseconds();
         if (load.structure)
         {
             progress.BeginPart("Building the tree of the placements", 0);
             const CStopwatch treeTime;
-            load.tree = toolkit::BuildLevelTree(*load.level, *load.structure);
+            load.tree = toolkit::BuildLevelTree(level, *load.structure);
             load.dTreeMilliseconds = treeTime.GetMilliseconds();
             progress.BeginPart("Reading the triggers", 0);
             load.triggers = toolkit::ReadLevelTriggers(*load.structure);
@@ -195,7 +197,7 @@ void ReadLevelFiles(SLevelLoad& load, formats::CProgress& progress)
 
     progress.BeginStep("Reading the textures");
     const CStopwatch textureTime;
-    load.textures = toolkit::LoadLevelTextures(path, *load.level, load.strTextureError, &progress);
+    load.textures = toolkit::LoadLevelTextures(path, level, load.strTextureError, &progress);
     load.dTextureMilliseconds = textureTime.GetMilliseconds();
 }
 
@@ -292,7 +294,8 @@ bool CExplorer::Initialize()
 
 void CExplorer::Shutdown()
 {
-    // Before anything the loading thread may read goes away.
+    // Before anything the loading threads may read goes away.
+    m_background.Stop();
     m_loader.Stop();
     // Before the window takes the OpenGL context with it.
     m_startPicture.Reset();
@@ -331,6 +334,7 @@ void CExplorer::DrawFrame()
     // Before the panels: a task that ends replaces what they show and frees
     // its textures, which must not be in this frame's drawing.
     m_loader.Update();
+    m_background.Update();
     OpenChosenFile();
 
     SMenuState menu;
@@ -349,7 +353,11 @@ void CExplorer::DrawFrame()
         status.strAudioPath = m_strAudioPath;
         status.uSounds = m_audio->archive.vecEntries.size();
     }
-    DrawStatusBar(status);
+    status.pBackground = &m_background;
+    if (DrawStatusBar(status))
+    {
+        m_background.Cancel();
+    }
     // After the menu and status bars, so that the dock space lies between them.
     DrawDockSpace(m_bResetLayout);
     m_bResetLayout = false;
@@ -495,7 +503,8 @@ void CExplorer::DrawPanels()
         {
             m_levelPanel.FlyToSelection();
         }
-        const auto clicked = m_levelPanel.Draw(panel::LEVEL, &m_panels.bLevel, m_loader);
+        const auto clicked = m_levelPanel.Draw(panel::LEVEL, &m_panels.bLevel,
+                                               m_config.GetExplorer().bBackgroundLoading ? m_background : m_loader);
         if (clicked && m_entriesPanel.SelectPlacement(*clicked))
         {
             SelectEntryForProperties();
@@ -861,10 +870,18 @@ void CExplorer::FinishOpenAudio(SAudioLoad& load, bool bCanceled)
     UpdateSoundNames();
 }
 
-void CExplorer::ApplyScene(SLevelLoad& load)
+void CExplorer::ClearLevelParts()
 {
     m_propertiesPanel.SetScene(nullptr);
     m_scene.reset();
+    m_propertiesPanel.SetStructure(nullptr, nullptr);
+    m_levelPanel.SetStructure(nullptr, nullptr);
+    m_structure.reset();
+    m_triggers = {};
+}
+
+void CExplorer::ApplyScene(SLevelLoad& load)
+{
     if (!load.bScene)
     {
         return;
@@ -893,10 +910,6 @@ void CExplorer::ApplyScene(SLevelLoad& load)
 
 void CExplorer::ApplyStructure(SLevelLoad& load)
 {
-    m_propertiesPanel.SetStructure(nullptr, nullptr);
-    m_levelPanel.SetStructure(nullptr, nullptr);
-    m_structure.reset();
-    m_triggers = {};
     if (load.bScene)
     {
         return;
@@ -940,7 +953,7 @@ void CExplorer::LoadSoundCache()
 void CExplorer::CacheLevelSounds()
 {
     // A scene holds no value tables.
-    if (!m_level || !m_audio || !m_soundCache || m_scene)
+    if (!m_level || !m_audio || !m_soundCache || IsSceneFile(toolkit::PathFromUtf8(m_strLevelPath)))
     {
         return;
     }
@@ -1056,13 +1069,25 @@ void CExplorer::OpenLevel(const std::string& strPath)
     auto load = std::make_shared<SLevelLoad>();
     load->strPath = strPath;
     load->bScene = IsSceneFile(toolkit::PathFromUtf8(strPath));
+    load->bPartsInBackground = m_config.GetExplorer().bBackgroundLoading;
+    // The parts of the open level are not needed any more.
+    m_background.Abort();
     m_loader.Start(
-        FileNameOf(strPath), 3, [load](formats::CProgress& progress) { ReadLevelFiles(*load, progress); },
-        [this, load](bool bCanceled) { FinishOpenLevel(*load, bCanceled); });
+        FileNameOf(strPath), load->bPartsInBackground ? 1 : 3,
+        [load](formats::CProgress& progress)
+        {
+            ReadLevelFile(*load, progress);
+            if (!load->bPartsInBackground && load->level && !progress.IsCanceled())
+            {
+                ReadLevelParts(*load, *load->level, progress);
+            }
+        },
+        [this, load](bool bCanceled) { FinishOpenLevel(load, bCanceled); });
 }
 
-void CExplorer::FinishOpenLevel(SLevelLoad& load, bool bCanceled)
+void CExplorer::FinishOpenLevel(const std::shared_ptr<SLevelLoad>& pLoad, bool bCanceled)
 {
+    SLevelLoad& load = *pLoad;
     const std::string& strPath = load.strPath;
     if (bCanceled)
     {
@@ -1078,6 +1103,8 @@ void CExplorer::FinishOpenLevel(SLevelLoad& load, bool bCanceled)
         ImGui::MarkIniSettingsDirty();
         return;
     }
+    // The Level panel may have begun its view in the background meanwhile.
+    m_background.Abort();
     m_level = std::move(load.level);
     m_strLevelPath = strPath;
     m_recentFiles.Add(strPath);
@@ -1095,11 +1122,67 @@ void CExplorer::FinishOpenLevel(SLevelLoad& load, bool bCanceled)
     LogDebug("Read, unpacked and parsed in {:.1f} ms, entry list built in {:.1f} ms", load.dReadMilliseconds,
              listTime.GetMilliseconds());
     LogInfo("Opened '{}': {} entries, {} names", strPath, m_level->GetEntries().size(), m_level->GetNames().size());
-    ApplyScene(load);
-    ApplyStructure(load);
+    ClearLevelParts();
+    m_eParts = load.bPartsInBackground ? EPartsState::LOADING : EPartsState::READY;
     DetachTextures();
     m_nameSource.reset();
     m_strNameSourcePath.clear();
+    m_textures.reset();
+    m_bFirstViewShown = false;
+    // With an archive open, the level names its sounds right away.
+    if (m_audio)
+    {
+        CacheLevelSounds();
+        UpdateSoundNames();
+    }
+    if (load.bPartsInBackground)
+    {
+        StartLevelParts(pLoad);
+    }
+    else
+    {
+        ApplyLevelParts(load);
+    }
+}
+
+void CExplorer::StartLevelParts(const std::shared_ptr<SLevelLoad>& load)
+{
+    if (!load->bScene)
+    {
+        m_entriesPanel.SetLevelTree(std::nullopt, "Loading the placements ...");
+    }
+    // The panels say that the textures are on their way.
+    AttachTextures();
+    // Stays as it is while the task runs: the explorer aborts it before it
+    // opens or closes a file.
+    const formats::CContainer* pLevel = &*m_level;
+    m_background.Start(
+        FileNameOf(load->strPath), 2,
+        [load, pLevel](formats::CProgress& progress) { ReadLevelParts(*load, *pLevel, progress); },
+        [this, load](bool bCanceled) { FinishLevelParts(*load, bCanceled); });
+}
+
+void CExplorer::FinishLevelParts(SLevelLoad& load, bool bCanceled)
+{
+    if (bCanceled)
+    {
+        LogInfo("Loading the placements and textures of '{}' canceled", load.strPath);
+        m_eParts = EPartsState::CANCELED;
+        if (!load.bScene)
+        {
+            m_entriesPanel.SetLevelTree(std::nullopt, "Loading the placements was canceled");
+        }
+        AttachTextures();
+        return;
+    }
+    m_eParts = EPartsState::READY;
+    ApplyLevelParts(load);
+}
+
+void CExplorer::ApplyLevelParts(SLevelLoad& load)
+{
+    ApplyScene(load);
+    ApplyStructure(load);
     m_textures = std::move(load.textures);
     if (!m_textures)
     {
@@ -1110,13 +1193,6 @@ void CExplorer::FinishOpenLevel(SLevelLoad& load, bool bCanceled)
         LogDebug("Texture files read, unpacked and matched in {:.1f} ms", load.dTextureMilliseconds);
     }
     AttachTextures();
-    m_bFirstViewShown = false;
-    // With an archive open, the level names its sounds right away.
-    if (m_audio)
-    {
-        CacheLevelSounds();
-        UpdateSoundNames();
-    }
 }
 
 void CExplorer::UseNamesFrom(const std::string& strPath)
@@ -1125,6 +1201,8 @@ void CExplorer::UseNamesFrom(const std::string& strPath)
     {
         return;
     }
+    // The level view in the background reads the textures.
+    m_background.Abort();
     auto load = std::make_shared<STextureLoad>();
     load->strPath = strPath;
     // Stays as it is while the task runs: the dialog keeps the user from
@@ -1173,6 +1251,10 @@ void CExplorer::UseTextureFilesFrom(const std::string& strPath)
     {
         return;
     }
+    // The parts of the level in the background read the textures and their
+    // names; they end here.
+    m_background.Abort();
+    m_eParts = EPartsState::READY;
     auto load = std::make_shared<STextureLoad>();
     load->strPath = strPath;
     // Both stay as they are while the task runs.
@@ -1218,6 +1300,14 @@ void CExplorer::UpdateLevelPanel(const toolkit::SLevelTextures* pTextures)
     {
         m_levelPanel.SetLevel(nullptr, "", nullptr, "");
     }
+    else if (m_eParts == EPartsState::LOADING)
+    {
+        m_levelPanel.SetLevel(nullptr, "", nullptr, "Loading the textures ...");
+    }
+    else if (m_eParts == EPartsState::CANCELED)
+    {
+        m_levelPanel.SetLevel(nullptr, "", nullptr, "Loading the textures was canceled; open the file again");
+    }
     else if (IsSceneFile(toolkit::PathFromUtf8(m_strLevelPath)))
     {
         m_levelPanel.SetLevel(nullptr, "", nullptr, "A scene file has no placements; open the .grf level beside it");
@@ -1230,6 +1320,8 @@ void CExplorer::UpdateLevelPanel(const toolkit::SLevelTextures* pTextures)
 
 void CExplorer::DetachTextures()
 {
+    // A level view in the background reads the textures.
+    m_background.Abort();
     m_modelPanel.SetLevel(m_level ? &*m_level : nullptr, nullptr);
     UpdateLevelPanel(nullptr);
     m_texturePanel.SetTextures(nullptr);
@@ -1250,7 +1342,18 @@ void CExplorer::AttachTextures()
     STexturesHint hint;
     if (!m_textures)
     {
-        hint.eKind = STexturesHint::EKind::NO_FILES;
+        switch (m_eParts)
+        {
+            case EPartsState::READY:
+                hint.eKind = STexturesHint::EKind::NO_FILES;
+                break;
+            case EPartsState::LOADING:
+                hint.eKind = STexturesHint::EKind::LOADING;
+                break;
+            case EPartsState::CANCELED:
+                hint.eKind = STexturesHint::EKind::CANCELED;
+                break;
+        }
         m_texturesPanel.SetTextures(nullptr, hint);
         return;
     }
@@ -1378,16 +1481,13 @@ void CExplorer::CloseLevel()
     {
         return;
     }
+    m_background.Abort();
+    m_eParts = EPartsState::READY;
     LogInfo("Closed '{}'", m_strLevelPath);
     m_entriesPanel.SetContainer(nullptr, "");
     m_propertiesPanel.SetTextures(nullptr);
     m_propertiesPanel.SetContainer(nullptr);
-    m_propertiesPanel.SetScene(nullptr);
-    m_scene.reset();
-    m_propertiesPanel.SetStructure(nullptr, nullptr);
-    m_levelPanel.SetStructure(nullptr, nullptr);
-    m_structure.reset();
-    m_triggers = {};
+    ClearLevelParts();
     m_texturesPanel.SetTextures(nullptr, {});
     m_texturePanel.SetTextures(nullptr);
     m_modelPanel.SetLevel(nullptr, nullptr);
