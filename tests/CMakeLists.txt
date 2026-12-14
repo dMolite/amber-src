@@ -8,7 +8,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #*****************************************************************************
 
-add_executable(amber_tests
+add_executable(amber_tests EXCLUDE_FROM_ALL
   core/config_test.cpp
   core/frame_timer_test.cpp
   core/log_history_test.cpp

@@ -29,6 +29,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD_DIR = "build-debug"
+# The programs of a normal build and the targets built only on request.
+BUILD_TARGETS = ["amber_render", "amber_explorer", "amber_tools", "amber_tests"]
 # Folders with our own sources.
 SOURCE_FOLDERS = ("src", "tests", "tools")
 
@@ -201,7 +203,7 @@ def check_build():
     code, output = run([cmake, "-S", ".", "-B", BUILD_DIR], env)
     if code != 0:
         return FAILED, output.strip().splitlines()[-20:]
-    code, output = run([cmake, "--build", BUILD_DIR, "--config", "Debug"], env)
+    code, output = run([cmake, "--build", BUILD_DIR, "--config", "Debug", "--target"] + BUILD_TARGETS, env)
 
     own = [os.path.join(ROOT, folder, "").replace("\\", "/").lower() for folder in SOURCE_FOLDERS]
     findings = []

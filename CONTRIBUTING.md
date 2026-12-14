@@ -37,14 +37,26 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ```
 
+This builds the two programs, `amber_render` and `amber_explorer`. The tests
+and the command line tools (`amber_extract`, `amber_export_textures`,
+`amber_export_obj`, `amber_container_list`, `amber_container_roundtrip`,
+`amber_scene_check`) are built only on request:
+
+```sh
+cmake --build build --config Release --target amber_tests
+cmake --build build --config Release --target amber_tools
+```
+
 Supported platforms are Windows and Linux. Windows with MSVC is tested; Linux is
 not tested yet. macOS is not supported, as it lacks OpenGL 4.6.
 
 ## Tests
 
-The tests use [doctest](https://github.com/doctest/doctest) and run with:
+The tests use [doctest](https://github.com/doctest/doctest). Build and run them
+with:
 
 ```sh
+cmake --build build --config Release --target amber_tests
 ctest --test-dir build --output-on-failure
 ```
 

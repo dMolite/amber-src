@@ -19,8 +19,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-option(AMBER_BUILD_TESTS "Build the test suite" ON)
-option(AMBER_BUILD_TOOLS "Build the developer tools" ON)
+# A normal build makes amber_render and amber_explorer only. The tests and the
+# command line tools are built on request:
+#   cmake --build build --target amber_tests
+#   cmake --build build --target amber_tools
+# The options leave them out of the project altogether.
+option(AMBER_BUILD_TESTS "Offer the test suite as the target amber_tests" ON)
+option(AMBER_BUILD_TOOLS "Offer the command line tools as the target amber_tools" ON)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(Dependencies)
@@ -207,13 +212,50 @@ add_custom_command(TARGET amber_render POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           "${CMAKE_CURRENT_SOURCE_DIR}/resources/amber.example.toml" $<TARGET_FILE_DIR:amber_render>)
 
+# amber_explorer [file.grf|file.scn]
+# The graphical tool to look into the files of the game, built with Dear
+# ImGui. It writes files only when the user asks for it.
+add_executable(amber_explorer
+  tools/amber_explorer/entries_panel.cpp
+  tools/amber_explorer/explorer.cpp
+  tools/amber_explorer/hex_panel.cpp
+  tools/amber_explorer/layout.cpp
+  tools/amber_explorer/log_panel.cpp
+  tools/amber_explorer/main.cpp
+  tools/amber_explorer/menu.cpp
+  tools/amber_explorer/level_panel.cpp
+  tools/amber_explorer/loader.cpp
+  tools/amber_explorer/model_panel.cpp
+  tools/amber_explorer/options_window.cpp
+  tools/amber_explorer/properties_panel.cpp
+  tools/amber_explorer/sounds_panel.cpp
+  tools/amber_explorer/status_bar.cpp
+  tools/amber_explorer/texture_panel.cpp
+  tools/amber_explorer/textures_panel.cpp
+  tools/amber_explorer/widgets.cpp)
+target_link_libraries(amber_explorer PRIVATE amber_engine imgui)
+target_compile_definitions(amber_explorer PRIVATE
+  AMBER_VERSION="${PROJECT_VERSION}"
+  AMBER_COPYRIGHT="${AMBER_COPYRIGHT}")
+amber_set_warnings(amber_explorer)
+amber_hide_console(amber_explorer)
+amber_add_resources(amber_explorer "Amber Explorer"
+  "Browse and inspect the game files of Trespasser"
+  "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/amber-explorer.ico")
+# The picture of the Start panel, read at run time from beside the program.
+add_custom_command(TARGET amber_explorer POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_explorer>/resources"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/png/amber-explorer_256.png"
+    "$<TARGET_FILE_DIR:amber_explorer>/resources/amber-explorer.png")
+
 if(AMBER_BUILD_TOOLS)
-  add_executable(amber_container_list
+  add_executable(amber_container_list EXCLUDE_FROM_ALL
     tools/container_list.cpp)
   target_link_libraries(amber_container_list PRIVATE amber_toolkit)
   amber_set_warnings(amber_container_list)
 
-  add_executable(amber_container_roundtrip
+  add_executable(amber_container_roundtrip EXCLUDE_FROM_ALL
     tools/container_roundtrip.cpp)
   target_link_libraries(amber_container_roundtrip PRIVATE amber_toolkit)
   amber_set_warnings(amber_container_roundtrip)
@@ -223,7 +265,7 @@ if(AMBER_BUILD_TOOLS)
   # container, names.txt, blocks.txt and one file per block (in blocks/, named
   # after its object) into the directory. A directory that is not empty is only
   # used with --force.
-  add_executable(amber_extract
+  add_executable(amber_extract EXCLUDE_FROM_ALL
     tools/extract.cpp)
   target_link_libraries(amber_extract PRIVATE amber_toolkit)
   amber_set_warnings(amber_extract)
@@ -231,7 +273,7 @@ if(AMBER_BUILD_TOOLS)
   # amber_export_textures <file.grf> [--write <directory> [--force]]
   # Writes the textures of a level as PNG files, from the .pid and .spz files
   # next to it. Textures that a material names get that name.
-  add_executable(amber_export_textures
+  add_executable(amber_export_textures EXCLUDE_FROM_ALL
     tools/export_textures.cpp)
   target_link_libraries(amber_export_textures PRIVATE amber_toolkit)
   amber_set_warnings(amber_export_textures)
@@ -241,52 +283,24 @@ if(AMBER_BUILD_TOOLS)
   # Writes the models of a level as OBJ and MTL files into <directory>/models.
   # The MTL files point to the pictures of amber_export_textures. Spaces in
   # object names become '_' in the file names.
-  add_executable(amber_export_obj
+  add_executable(amber_export_obj EXCLUDE_FROM_ALL
     tools/export_obj.cpp)
   target_link_libraries(amber_export_obj PRIVATE amber_toolkit)
   amber_set_warnings(amber_export_obj)
 
-  # amber_explorer [file.grf|file.scn]
-  # The graphical tool to look into the files of the game, built with Dear
-  # ImGui. It writes files only when the user asks for it.
-  add_executable(amber_explorer
-    tools/amber_explorer/entries_panel.cpp
-    tools/amber_explorer/explorer.cpp
-    tools/amber_explorer/hex_panel.cpp
-    tools/amber_explorer/layout.cpp
-    tools/amber_explorer/log_panel.cpp
-    tools/amber_explorer/main.cpp
-    tools/amber_explorer/menu.cpp
-    tools/amber_explorer/level_panel.cpp
-    tools/amber_explorer/loader.cpp
-    tools/amber_explorer/model_panel.cpp
-    tools/amber_explorer/options_window.cpp
-    tools/amber_explorer/properties_panel.cpp
-    tools/amber_explorer/sounds_panel.cpp
-    tools/amber_explorer/status_bar.cpp
-    tools/amber_explorer/texture_panel.cpp
-    tools/amber_explorer/textures_panel.cpp
-    tools/amber_explorer/widgets.cpp)
-  target_link_libraries(amber_explorer PRIVATE amber_engine imgui)
-  target_compile_definitions(amber_explorer PRIVATE
-    AMBER_VERSION="${PROJECT_VERSION}"
-    AMBER_COPYRIGHT="${AMBER_COPYRIGHT}")
-  amber_set_warnings(amber_explorer)
-  amber_hide_console(amber_explorer)
-  amber_add_resources(amber_explorer "Amber Explorer"
-    "Browse and inspect the game files of Trespasser"
-    "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/amber-explorer.ico")
-  # The picture of the Start panel, read at run time from beside the program.
-  add_custom_command(TARGET amber_explorer POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_explorer>/resources"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-      "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/png/amber-explorer_256.png"
-      "$<TARGET_FILE_DIR:amber_explorer>/resources/amber-explorer.png")
-
-  add_executable(amber_scene_check
+  add_executable(amber_scene_check EXCLUDE_FROM_ALL
     tools/scene_check.cpp)
   target_link_libraries(amber_scene_check PRIVATE amber_toolkit)
   amber_set_warnings(amber_scene_check)
+
+  add_custom_target(amber_tools)
+  add_dependencies(amber_tools
+    amber_container_list
+    amber_container_roundtrip
+    amber_extract
+    amber_export_textures
+    amber_export_obj
+    amber_scene_check)
 endif()
 
 if(AMBER_BUILD_TESTS)
