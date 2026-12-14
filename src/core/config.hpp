@@ -2,18 +2,50 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    config.hpp
- * Purpose: User settings stored as TOML. Hides the TOML library from the rest
- *          of the engine. New settings are added when a feature needs them.
+ * Purpose: User settings stored as TOML, those of the engine and of the
+ *          explorer. Hides the TOML library from the rest of the engine. New
+ *          settings are added when a feature needs them.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
 #pragma once
 
+#include <cstdint>
 #include <string>
+#include <utility>
 
 namespace amber
 {
+
+// The settings of the explorer, in the section [explorer]. Colors are
+// 0xRRGGBB and written as "#RRGGBB".
+struct SExplorerSettings
+{
+    // Debug messages are logged in every build, not only in debug builds.
+    bool bDebugMessages = false;
+    // Only the level file is read with the loading dialog; the rest loads
+    // while the explorer can be used.
+    bool bBackgroundLoading = false;
+    // The name of the sound output as the system gives it; empty for the
+    // default output of the system.
+    std::string strAudioDevice;
+    // From 0 to 1.
+    float flVolume = 1.0F;
+    std::uint32_t uHiddenColor = 0x40D9FF;
+    std::uint32_t uTriggerColor = 0xF24DD9;
+    std::uint32_t uSelectionColor = 0xFFA826;
+    std::uint32_t uTriggerLinkColor = 0xF24DD9;
+    // Times the usual turn of the camera per pixel the mouse moves.
+    float flMouseFactor = 1.0F;
+    bool bInvertMouseY = false;
+    // Meters per second of the flying camera of the Level panel.
+    float flFlySpeed = 15.0F;
+    // The vertical field of view of the Level and Model panels, in degrees.
+    float flFieldOfView = 57.3F;
+
+    bool operator==(const SExplorerSettings&) const = default;
+};
 
 class CConfig
 {
@@ -22,12 +54,33 @@ public:
     // default settings. Returns false if the file could not be read, parsed or
     // created; the object then keeps the defaults. Single invalid values are
     // reported and replaced by their default without failing the load.
+    // Remembers strPath for Save either way.
     bool Load(const std::string& strPath);
+
+    // Writes all settings to the file of Load, with the comments of a new
+    // file; comments of one's own in the file are lost. Returns false and logs
+    // the reason if it cannot be written.
+    bool Save() const;
 
     // Folder of the player's original game installation, empty if not set.
     const std::string& GetGameDataPath() const
     {
         return m_strGameDataPath;
+    }
+
+    void SetGameDataPath(std::string strPath)
+    {
+        m_strGameDataPath = std::move(strPath);
+    }
+
+    const SExplorerSettings& GetExplorer() const
+    {
+        return m_explorer;
+    }
+
+    void SetExplorer(const SExplorerSettings& settings)
+    {
+        m_explorer = settings;
     }
 
     int GetWindowWidth() const
@@ -51,11 +104,17 @@ public:
     }
 
 private:
+    // The whole file with comments and the current values.
+    std::string ToText() const;
+    bool Write(const std::string& strText) const;
+
+    std::string m_strPath;
     std::string m_strGameDataPath;
     int m_iWindowWidth = 1280;
     int m_iWindowHeight = 720;
     bool m_bFullscreen = false;
     bool m_bVSync = true;
+    SExplorerSettings m_explorer;
 };
 
 } // namespace amber

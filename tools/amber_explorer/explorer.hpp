@@ -56,8 +56,9 @@ class CExplorer
 public:
     // strBaseDirectory is the folder for the layout file, with trailing
     // separator or empty for the working directory. logHistory receives the
-    // log messages and is shown in the Log panel.
-    CExplorer(const CConfig& config, std::string strBaseDirectory, CLogHistory& logHistory);
+    // log messages and is shown in the Log panel. config must outlive the
+    // explorer, which changes and saves it.
+    CExplorer(CConfig& config, std::string strBaseDirectory, CLogHistory& logHistory);
     ~CExplorer();
 
     CExplorer(const CExplorer&) = delete;
@@ -144,7 +145,7 @@ private:
     void SelectTextureForProperties();
     void SelectSoundForProperties();
 
-    const CConfig& m_config;
+    CConfig& m_config;
     CWindow m_window;
     // Folder of the program, with trailing separator or empty.
     std::string m_strBaseDirectory;

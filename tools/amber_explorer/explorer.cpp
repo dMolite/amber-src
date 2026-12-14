@@ -200,7 +200,7 @@ void ReadLevelFiles(SLevelLoad& load, formats::CProgress& progress)
 
 } // namespace
 
-CExplorer::CExplorer(const CConfig& config, std::string strBaseDirectory, CLogHistory& logHistory)
+CExplorer::CExplorer(CConfig& config, std::string strBaseDirectory, CLogHistory& logHistory)
     : m_config(config), m_strBaseDirectory(std::move(strBaseDirectory)),
       m_strLayoutFile(m_strBaseDirectory + "amber_explorer.ini"),
       m_strSoundCacheFile(m_strBaseDirectory + "soundcache.ae"), m_logPanel(logHistory)
