@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    dist.py
+ * Purpose: Builds a program in its own release folder and packs it with its
+ *          files, the license and the licenses of the libraries it contains
+ *          into a ZIP file for a release, with its SHA-256 checksum.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+Usage (from the repository root):
+  python tools/dist.py explorer            build and pack the Amber Explorer
+  python tools/dist.py explorer --clean    first empty the release build folder
+  python tools/dist.py --list              show the packages that can be made
+
+The ZIP file and its checksum are written to build-release/dist. A package is
+made only from a working tree without uncommitted changes, so that every
+release matches a commit; --allow-dirty makes a test package anyway.
+
+A new package is one more entry in PACKAGES. A library it contains needs an
+entry in LIBRARIES; its version and address are read from
+cmake/Dependencies.cmake, its license texts from the downloaded sources.
+
+Needs Python 3.8 or newer, Git and the build tools of check.py. Only Windows
+is packaged for now.
+"""
+import argparse
+import hashlib
+import os
+import re
+import shutil
+import sys
+import textwrap
+import zipfile
+
+from toolchain import ROOT, build_environment, run
+
+BUILD_DIR = "build-release"
+DIST_DIR = os.path.join(BUILD_DIR, "dist")
+PLATFORM = "windows-x64"
+
+CONFIGURE_OPTIONS = [
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DAMBER_BUILD_TESTS=OFF",
+    "-DAMBER_BUILD_TOOLS=OFF",
+    # Always the pinned versions of cmake/Dependencies.cmake, never a library
+    # of the system, so the license texts in the package belong to what was
+    # built into it.
+    "-DFETCHCONTENT_TRY_FIND_PACKAGE_MODE=NEVER",
+]
+
+# The libraries that can end up in a program, by their name in
+# cmake/Dependencies.cmake. "licenses" are files in the downloaded sources,
+# each with a heading for the notices file.
+LIBRARIES = {
+    "SDL3": {
+        "title": "SDL",
+        "license": "zlib License",
+        "licenses": [
+            ("LICENSE.txt", None),
+            # SDL3.dll contains HIDAPI for game controllers, which offers a
+            # choice of licenses; the package uses its BSD license.
+            ("src/hidapi/LICENSE-bsd.txt", "HIDAPI (part of SDL3.dll), used under its BSD-style license"),
+        ],
+    },
+    "imgui": {
+        "title": "Dear ImGui",
+        "license": "MIT License",
+        "licenses": [("LICENSE.txt", None)],
+    },
+    "JoltPhysics": {
+        "title": "Jolt Physics",
+        "license": "MIT License",
+        "licenses": [("LICENSE", None)],
+    },
+    "tomlplusplus": {
+        "title": "toml++",
+        "license": "MIT License",
+        "licenses": [("LICENSE", None)],
+    },
+    "stb": {
+        "title": "stb",
+        "license": "MIT License or public domain",
+        "licenses": [("LICENSE", None)],
+    },
+}
+
+# What a package holds. "files" are (from, path there, path in the package):
+# "build" is the folder of the built programs, "source" the repository.
+PACKAGES = {
+    "explorer": {
+        "title": "Amber Explorer",
+        "archive": "AmberExplorer",
+        "targets": ["amber_explorer"],
+        "files": [
+            ("build", "amber_explorer.exe", "amber_explorer.exe"),
+            ("build", "SDL3.dll", "SDL3.dll"),
+            ("build", "resources/explorer/amber-explorer.png", "resources/explorer/amber-explorer.png"),
+            ("build", "resources/explorer/sound.png", "resources/explorer/sound.png"),
+            ("source", "resources/amber.example.toml", "amber.example.toml"),
+            ("source", "packaging/explorer/README.md", "README.md"),
+            ("source", "LICENSE", "LICENSE.txt"),
+        ],
+        "libraries": ["SDL3", "imgui", "JoltPhysics", "tomlplusplus", "stb"],
+    },
+}
+
+NOTICES_FILE = "THIRD_PARTY_LICENSES.txt"
+# Anything else in a package could be original game data that slipped in.
+PACKAGE_EXTENSIONS = {".exe", ".dll", ".png", ".md", ".txt", ".toml"}
+
+RULE = "-" * 78
+
+
+class DistError(Exception):
+    pass
+
+
+def step(title):
+    print("== %s" % title, flush=True)
+
+
+# ---------------------------------------------------------------- steps
+
+def check_working_tree(allow_dirty):
+    """The commit the package is made from. Refuses uncommitted changes."""
+    git = shutil.which("git")
+    if not git:
+        print("  Git was not found on PATH; the working tree is not checked.")
+        return "unknown"
+    code, output = run([git, "status", "--porcelain"])
+    if code != 0:
+        raise DistError("git status failed:\n" + output)
+    changes = output.splitlines()
+    if changes and not allow_dirty:
+        raise DistError("The working tree has %d uncommitted changes. Commit them first, or make a test "
+                        "package with --allow-dirty." % len(changes))
+    code, output = run([git, "rev-parse", "--short", "HEAD"])
+    commit = output.strip() if code == 0 else "unknown"
+    if changes:
+        commit += " with uncommitted changes"
+    print("  Commit %s" % commit)
+    return commit
+
+
+def configure(env, clean):
+    folder = os.path.join(ROOT, BUILD_DIR)
+    if clean and os.path.isdir(folder):
+        print("  Emptying %s" % BUILD_DIR)
+        shutil.rmtree(folder)
+    cmake = shutil.which("cmake", path=env.get("PATH"))
+    if not cmake:
+        raise DistError("CMake was not found.")
+    command = [cmake, "-S", ".", "-B", BUILD_DIR] + CONFIGURE_OPTIONS
+    first = not os.path.isfile(os.path.join(folder, "CMakeCache.txt"))
+    if first:
+        print("  First configure: the libraries are downloaded, this takes a while.", flush=True)
+        if shutil.which("ninja", path=env.get("PATH")):
+            command += ["-G", "Ninja"]
+    code, output = run(command, env)
+    if code != 0:
+        raise DistError("Configuring failed:\n" + "\n".join(output.strip().splitlines()[-20:]))
+    return cmake
+
+
+def project_version():
+    """The version of the project, as CMake read it from CMakeLists.txt."""
+    with open(os.path.join(ROOT, BUILD_DIR, "CMakeCache.txt"), encoding="utf-8", errors="replace") as f:
+        match = re.search(r"^CMAKE_PROJECT_VERSION:STATIC=(\S+)$", f.read(), re.M)
+    if not match:
+        raise DistError("The project version is missing in %s/CMakeCache.txt." % BUILD_DIR)
+    return match.group(1)
+
+
+def build(env, cmake, package):
+    print("  Building %s" % ", ".join(package["targets"]), flush=True)
+    code, output = run([cmake, "--build", BUILD_DIR, "--config", "Release", "--target"] + package["targets"], env)
+    if code != 0:
+        raise DistError("Building failed:\n" + "\n".join(output.strip().splitlines()[-30:]))
+
+
+def program_folder(package):
+    """Where the programs are: the build folder, or its Release folder for the
+    generators of Visual Studio."""
+    first = package["targets"][0] + ".exe"
+    for folder in (BUILD_DIR, os.path.join(BUILD_DIR, "Release")):
+        if os.path.isfile(os.path.join(ROOT, folder, first)):
+            return os.path.join(ROOT, folder)
+    raise DistError("%s was not found in %s." % (first, BUILD_DIR))
+
+
+def collect(package, stage):
+    roots = {"build": program_folder(package), "source": ROOT}
+    for origin, path, target in package["files"]:
+        source = os.path.join(roots[origin], path)
+        if not os.path.isfile(source):
+            raise DistError("Missing %s file %s" % (origin, path))
+        destination = os.path.join(stage, target)
+        os.makedirs(os.path.dirname(destination), exist_ok=True)
+        shutil.copyfile(source, destination)
+        print("  %s" % target)
+
+
+def declared_libraries():
+    """Address and pinned version of every library in cmake/Dependencies.cmake."""
+    with open(os.path.join(ROOT, "cmake", "Dependencies.cmake"), encoding="utf-8") as f:
+        text = f.read()
+    found = {}
+    for match in re.finditer(r"FetchContent_Declare\(\s*(\w+)(.*?)\)", text, re.S):
+        name, body = match.groups()
+        address = re.search(r"GIT_REPOSITORY\s+(\S+)", body)
+        tag = re.search(r"GIT_TAG\s+(\S+)", body)
+        if address and tag:
+            version = tag.group(1)
+            if re.fullmatch(r"[0-9a-f]{40}", version):
+                version = "commit " + version[:12]
+            found[name] = (re.sub(r"\.git$", "", address.group(1)), version)
+    return found
+
+
+def write_notices(package, version, stage):
+    declared = declared_libraries()
+    rows = []
+    texts = []
+    for name in package["libraries"]:
+        library = LIBRARIES[name]
+        if name not in declared:
+            raise DistError("%s is not declared in cmake/Dependencies.cmake." % name)
+        address, library_version = declared[name]
+        rows.append("  %-14s %-24s %-30s %s" % (library["title"], library_version, library["license"], address))
+        source_folder = os.path.join(ROOT, BUILD_DIR, "_deps", name.lower() + "-src")
+        for path, heading in library["licenses"]:
+            license_file = os.path.join(source_folder, path)
+            if not os.path.isfile(license_file):
+                raise DistError("The license of %s is missing: %s" % (library["title"], license_file))
+            with open(license_file, encoding="utf-8", errors="replace") as f:
+                text = f.read().strip()
+            title = heading or "%s %s, %s" % (library["title"], library_version, library["license"])
+            texts.append("%s\n%s\n%s\n\n%s\n" % (RULE, title, address, text))
+        print("  %s %s" % (library["title"], library_version))
+
+    heading = "Third-party software in %s %s" % (package["title"], version)
+    introduction = textwrap.fill("%s is licensed under the GNU General Public License, version 3 or later "
+                                 "(LICENSE.txt). It contains the following libraries, which keep their own "
+                                 "licenses. Their license texts follow below." % package["title"], len(RULE))
+    content = "%s\n%s\n\n%s\n\n%s\n\n%s" % (heading, "=" * len(heading), introduction, "\n".join(rows),
+                                            "\n".join(texts))
+    with open(os.path.join(stage, NOTICES_FILE), "w", encoding="utf-8", newline="\n") as f:
+        f.write(content)
+
+
+def check_package(package, stage):
+    expected = {target.replace("/", os.sep) for _, _, target in package["files"]} | {NOTICES_FILE}
+    problems = []
+    for folder, _, files in os.walk(stage):
+        for name in files:
+            relative = os.path.relpath(os.path.join(folder, name), stage)
+            if relative not in expected:
+                problems.append("%s: not part of the package description" % relative)
+            if os.path.splitext(name)[1].lower() not in PACKAGE_EXTENSIONS:
+                problems.append("%s: unexpected file type" % relative)
+    if problems:
+        raise DistError("The package holds unexpected files:\n  " + "\n  ".join(problems))
+    print("  %d files as described" % len(expected))
+
+
+def archive(stage, zip_path):
+    top = os.path.basename(stage)
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as bundle:
+        for folder, folders, files in os.walk(stage):
+            folders.sort()
+            for name in sorted(files):
+                path = os.path.join(folder, name)
+                bundle.write(path, os.path.join(top, os.path.relpath(path, stage)).replace(os.sep, "/"))
+    print("  %s, %.1f MiB" % (os.path.relpath(zip_path, ROOT), os.path.getsize(zip_path) / (1024 * 1024)))
+
+
+def write_checksum(zip_path):
+    digest = hashlib.sha256()
+    with open(zip_path, "rb") as f:
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(block)
+    line = "%s *%s\n" % (digest.hexdigest(), os.path.basename(zip_path))
+    with open(zip_path + ".sha256", "w", encoding="ascii", newline="\n") as f:
+        f.write(line)
+    print("  SHA-256 %s" % digest.hexdigest())
+
+
+# ---------------------------------------------------------------- main
+
+def make_package(name, clean, allow_dirty):
+    if os.name != "nt":
+        raise DistError("Only Windows is packaged for now.")
+    package = PACKAGES[name]
+
+    step("Working tree")
+    commit = check_working_tree(allow_dirty)
+
+    step("Configure")
+    env = build_environment()
+    cmake = configure(env, clean)
+    version = project_version()
+    print("  %s %s" % (package["title"], version))
+
+    step("Build")
+    build(env, cmake, package)
+
+    step("Files")
+    base = "%s-%s" % (package["archive"], version)
+    stage = os.path.join(ROOT, DIST_DIR, base)
+    if os.path.isdir(stage):
+        shutil.rmtree(stage)
+    os.makedirs(stage)
+    collect(package, stage)
+
+    step("Third-party licenses")
+    write_notices(package, version, stage)
+
+    step("Package content")
+    check_package(package, stage)
+
+    step("Archive")
+    zip_path = os.path.join(ROOT, DIST_DIR, "%s-%s.zip" % (base, PLATFORM))
+    archive(stage, zip_path)
+    write_checksum(zip_path)
+
+    print("\n%s %s from commit %s is ready in %s" % (package["title"], version, commit, DIST_DIR))
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Builds and packs a program of Amber Render for a release.")
+    parser.add_argument("package", nargs="?", choices=sorted(PACKAGES), help="the package to make")
+    parser.add_argument("--list", action="store_true", help="show the packages")
+    parser.add_argument("--clean", action="store_true", help="empty the release build folder first")
+    parser.add_argument("--allow-dirty", action="store_true", help="also pack uncommitted changes, for tests")
+    arguments = parser.parse_args()
+
+    if arguments.list or not arguments.package:
+        for name in sorted(PACKAGES):
+            print("  %-12s %s" % (name, PACKAGES[name]["title"]))
+        return 0
+    try:
+        make_package(arguments.package, arguments.clean, arguments.allow_dirty)
+    except DistError as error:
+        print("\nFAILED: %s" % error)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

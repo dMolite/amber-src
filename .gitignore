@@ -4,6 +4,7 @@ local/
 # Build output
 build/
 build-debug/
+build-release/
 out/
 cmake-build-*/
 CMakeUserPresets.json
