@@ -46,6 +46,8 @@ constexpr ImVec4 RUST = FromRgb(0x9A4128);
 constexpr ImVec4 RUST_LIGHT = FromRgb(0xB8603F);
 // Triggers and the lines to what they name.
 constexpr ImVec4 TRIGGER = FromRgb(0xF24DD9);
+// The symbols of the triggers that play sounds.
+constexpr ImVec4 SOUND = FromRgb(0xB4E65A);
 // Text.
 constexpr ImVec4 TEXT_BRIGHT = FromRgb(0xFFF3DC);
 constexpr ImVec4 TEXT = FromRgb(0xE6DCC6);

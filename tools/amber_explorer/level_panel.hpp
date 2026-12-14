@@ -63,9 +63,17 @@ public:
     // toolkit::SLevelStructure::vecPlacements.
     std::optional<std::size_t> Draw(const char* szName, bool* pOpen, CLoader& loader);
 
-    // The colors of hidden objects, triggers and the selection, and of the
-    // lines between triggers and what they name; also for what is shown.
-    void SetColors(const SLevelColors& colors, const ImVec4& linkColor);
+    // The colors of hidden objects, triggers and the selection, of the lines
+    // between triggers and what they name and of the sound symbols; also for
+    // what is shown.
+    void SetColors(const SLevelColors& colors, const ImVec4& linkColor, const ImVec4& soundColor);
+
+    // The picture of the sound symbols, 0 to draw a simple one; it must stay
+    // valid while it is set.
+    void SetSoundPicture(ImTextureID picture)
+    {
+        m_soundPicture = picture;
+    }
 
     // flMouseFactor times the usual turn per pixel, bInvertY turns the
     // mouse up to look down; meters per second and the vertical field of
@@ -108,6 +116,9 @@ private:
     // Lines from the selected trigger to the placements it names, and from
     // the triggers that name the selection to it.
     void DrawTriggerLinks(const ImVec2& min, const ImVec2& size) const;
+    // A loudspeaker at each trigger that plays a sound; the names of its
+    // sounds under the mouse.
+    void DrawSoundSymbols(const ImVec2& min, const ImVec2& size) const;
 
     const formats::CContainer* m_pContainer = nullptr;
     std::string m_strPath;
@@ -118,6 +129,8 @@ private:
     const toolkit::SLevelTriggers* m_pTriggers = nullptr;
     SLevelColors m_colors;
     ImVec4 m_linkColor = ui::palette::TRIGGER;
+    ImVec4 m_soundColor = ui::palette::SOUND;
+    ImTextureID m_soundPicture = 0;
 
     // Nothing until the level is loaded.
     std::unique_ptr<CLevelScene> m_upScene;
@@ -162,6 +175,7 @@ private:
         ETerrainView eTerrainView = ETerrainView::SURFACE;
         bool bAtmosphere = true;
         bool bRelief = true;
+        bool bShowSounds = true;
     };
     std::optional<SSettings> m_settings;
 };

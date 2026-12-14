@@ -155,10 +155,11 @@ void CLevelPanel::ApplySettings()
     m_upScene->SetColors(m_colors);
 }
 
-void CLevelPanel::SetColors(const SLevelColors& colors, const ImVec4& linkColor)
+void CLevelPanel::SetColors(const SLevelColors& colors, const ImVec4& linkColor, const ImVec4& soundColor)
 {
     m_colors = colors;
     m_linkColor = linkColor;
+    m_soundColor = soundColor;
     if (m_upScene)
     {
         m_upScene->SetColors(colors);
@@ -368,6 +369,12 @@ void CLevelPanel::DrawToolbar()
         ToggleTriggers();
     }
     ImGui::SetItemTooltip("The volumes of the triggers in a color of their own (T)");
+    ImGui::SameLine();
+    if (ToggleButton("Sounds", settings.bShowSounds, ui::palette::TEXT))
+    {
+        LogDebug("Level view: sound symbols {}", settings.bShowSounds ? "shown" : "not shown");
+    }
+    ImGui::SetItemTooltip("A loudspeaker at each trigger that plays a sound; point at it for the names");
 
     ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
     ImGui::BeginDisabled(!m_upScene->HasTerrain());
@@ -503,6 +510,7 @@ std::optional<std::size_t> CLevelPanel::DrawView()
         ImGui::GetWindowDrawList()->AddImage(TextureRef(m_framebuffer.GetColorTexture()), min,
                                              ImVec2(min.x + size.x, min.y + size.y), ImVec2(0.0F, 1.0F),
                                              ImVec2(1.0F, 0.0F));
+        DrawSoundSymbols(min, size);
         DrawTriggerLinks(min, size);
         DrawSelectionMarker(min, size);
     }
@@ -525,6 +533,55 @@ void CLevelPanel::DrawTriggerLinks(const ImVec2& min, const ImVec2& size) const
     {
         ui::DrawViewLink(*ImGui::GetWindowDrawList(), min, size, {line.flX0, line.flY0}, {line.flX1, line.flY1},
                          m_linkColor);
+    }
+}
+
+void CLevelPanel::DrawSoundSymbols(const ImVec2& min, const ImVec2& size) const
+{
+    if (m_pTriggers == nullptr || !m_settings || !m_settings->bShowSounds)
+    {
+        return;
+    }
+    ImDrawList& drawList = *ImGui::GetWindowDrawList();
+    const ImVec2 mouse = ImGui::GetMousePos();
+    const bool bHovered = ImGui::IsWindowHovered();
+    const toolkit::SLevelTrigger* pPointed = nullptr;
+    float flPointedDistance = 0.0F;
+    for (const toolkit::SLevelTrigger& trigger : m_pTriggers->vecTriggers)
+    {
+        if (trigger.vecSounds.empty())
+        {
+            continue;
+        }
+        const std::optional<SViewCircle> circle =
+            m_upScene->ProjectPlacement(m_camera, trigger.uPlacement, size.x / size.y);
+        if (!circle)
+        {
+            continue;
+        }
+        const ImVec2 at(circle->flX, circle->flY);
+        const float flHalf = ui::DrawSoundSymbol(drawList, min, size, at, m_soundColor, m_soundPicture);
+        const ImVec2 screen = ui::ViewToScreen(min, size, at);
+        // The nearest of the symbols under the mouse.
+        if (bHovered && std::abs(mouse.x - screen.x) <= flHalf && std::abs(mouse.y - screen.y) <= flHalf &&
+            (pPointed == nullptr || circle->flDistance < flPointedDistance))
+        {
+            pPointed = &trigger;
+            flPointedDistance = circle->flDistance;
+        }
+    }
+    if (pPointed != nullptr && ImGui::BeginTooltip())
+    {
+        if (m_pStructure != nullptr)
+        {
+            ImGui::TextColored(ui::palette::AMBER, "%s",
+                               m_pStructure->vecPlacements[pPointed->uPlacement].strName.c_str());
+        }
+        for (const toolkit::STriggerSound& sound : pPointed->vecSounds)
+        {
+            ImGui::Text("%s  %08X", sound.strName.c_str(), sound.uSoundId);
+        }
+        ImGui::EndTooltip();
     }
 }
 

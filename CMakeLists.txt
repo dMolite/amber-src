@@ -242,12 +242,16 @@ amber_hide_console(amber_explorer)
 amber_add_resources(amber_explorer "Amber Explorer"
   "Browse and inspect the game files of Trespasser"
   "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/amber-explorer.ico")
-# The picture of the Start panel, read at run time from beside the program.
+# The picture of the Start panel and the symbols of the Level panel, read at
+# run time from beside the program.
 add_custom_command(TARGET amber_explorer POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_explorer>/resources/explorer"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/png/amber-explorer_256.png"
-    "$<TARGET_FILE_DIR:amber_explorer>/resources/explorer/amber-explorer.png")
+    "$<TARGET_FILE_DIR:amber_explorer>/resources/explorer/amber-explorer.png"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/explorer/sound.png"
+    "$<TARGET_FILE_DIR:amber_explorer>/resources/explorer/sound.png")
 
 if(AMBER_BUILD_TOOLS)
   add_executable(amber_container_list EXCLUDE_FROM_ALL

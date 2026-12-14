@@ -222,6 +222,7 @@ TEST_CASE("saved settings load again unchanged")
     explorer.strAudioDevice = "Headset \"USB\"";
     explorer.flVolume = 0.25F;
     explorer.uTriggerLinkColor = 0x00FF7F;
+    explorer.uSoundColor = 0x123456;
     explorer.flFieldOfView = 75.5F;
     config.SetExplorer(explorer);
     REQUIRE(config.Save());
@@ -232,6 +233,7 @@ TEST_CASE("saved settings load again unchanged")
     CHECK(again.GetExplorer() == explorer);
     CHECK(again.GetWindowWidth() == 1280);
     CHECK(ReadText(path).find("trigger_link_color = '#00FF7F'") != std::string::npos);
+    CHECK(ReadText(path).find("sound_color = '#123456'") != std::string::npos);
 }
 
 TEST_CASE("the example file explains every setting with its default")
@@ -248,6 +250,6 @@ TEST_CASE("the example file explains every setting with its default")
     amber::CConfig created;
     REQUIRE(created.Load(PathToUtf8(path)));
     const std::set<std::string> setWritten = SettingNames(ReadText(path));
-    CHECK(setWritten.size() == 17);
+    CHECK(setWritten.size() == 18);
     CHECK(SettingNames(ReadText(example)) == setWritten);
 }

@@ -205,6 +205,11 @@ public:
     // The same for the placement at uPlacement of SLevel::vecPlacements.
     SBounds GetPlacementSphere(std::size_t uPlacement) const;
 
+    // The middle of the placement at uPlacement of the region
+    // (toolkit::SLevelStructure::vecPlacements) in the view of camera;
+    // nothing if it has no model or lies behind the camera.
+    std::optional<SViewCircle> ProjectPlacement(const SFlyCamera& camera, std::size_t uPlacement, float flAspect) const;
+
     // Lines between the middles of pairs of placements of the region
     // (toolkit::SLevelStructure::vecPlacements) in the view of camera; pairs
     // with a placement without a model or wholly behind the camera are left

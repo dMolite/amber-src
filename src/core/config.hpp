@@ -43,6 +43,8 @@ struct SExplorerSettings
     std::uint32_t uTriggerColor = 0xF24DD9;
     std::uint32_t uSelectionColor = 0xFFA826;
     std::uint32_t uTriggerLinkColor = 0xF24DD9;
+    // The symbols of the triggers that play sounds.
+    std::uint32_t uSoundColor = 0xB4E65A;
     // Times the usual turn of the camera per pixel the mouse moves.
     float flMouseFactor = 1.0F;
     bool bInvertMouseY = false;

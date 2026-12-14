@@ -43,4 +43,16 @@ void DrawViewMarker(ImDrawList& drawList, const ImVec2& min, const ImVec2& size,
 void DrawViewLink(ImDrawList& drawList, const ImVec2& min, const ImVec2& size, const ImVec2& from, const ImVec2& to,
                   const ImVec4& color);
 
+// A loudspeaker in the view at min of size at a point in the units of
+// SViewMark, in front of the camera, for a trigger that plays a sound. The
+// picture texture, white with a dark outline, is tinted with color; without
+// it (0) a simple one is drawn. Returns the half of its width on the screen,
+// for finding it under the mouse.
+float DrawSoundSymbol(ImDrawList& drawList, const ImVec2& min, const ImVec2& size, const ImVec2& at,
+                      const ImVec4& color, ImTextureID texture = 0);
+
+// Where a point in the units of SViewMark lies on the screen in the view at
+// min of size.
+ImVec2 ViewToScreen(const ImVec2& min, const ImVec2& size, const ImVec2& at);
+
 } // namespace amber::ui

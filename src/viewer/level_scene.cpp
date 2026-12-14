@@ -903,6 +903,23 @@ std::vector<SViewLine> CLevelScene::ProjectLinks(const SFlyCamera& camera,
     return vecLines;
 }
 
+std::optional<SViewCircle> CLevelScene::ProjectPlacement(const SFlyCamera& camera, std::size_t uPlacement,
+                                                         float flAspect) const
+{
+    const std::optional<std::size_t> found = FindPlacement(uPlacement);
+    if (!found)
+    {
+        return std::nullopt;
+    }
+    const SBounds sphere = GetPlacementSphere(*found);
+    const SViewCircle circle = ProjectSphere(camera, sphere.center, sphere.flRadius, flAspect);
+    if (!circle.bInFront)
+    {
+        return std::nullopt;
+    }
+    return circle;
+}
+
 SBounds CLevelScene::GetPlacementSphere(std::size_t uPlacement) const
 {
     const SLevelPlacement& placement = m_level.vecPlacements[uPlacement];

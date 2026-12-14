@@ -35,6 +35,11 @@ constexpr float LINK_THICKNESS = 2.0F;
 constexpr float LINK_OUTLINE_THICKNESS = 4.0F;
 // Radius of the dot at the end of a link, in lines of text.
 constexpr float LINK_DOT_LINES = 0.25F;
+// Half of the width of the loudspeaker, in lines of text.
+constexpr float SPEAKER_LINES = 0.55F;
+constexpr int SPEAKER_SEGMENTS = 12;
+// The picture fills its square to the edges, so it is drawn a bit larger.
+constexpr float PICTURE_SCALE = 1.3F;
 
 ImVec2 ToScreen(const ImVec2& min, const ImVec2& size, float flX, float flY)
 {
@@ -108,6 +113,50 @@ void DrawArrow(ImDrawList& drawList, const ImVec2& min, const ImVec2& size, floa
 }
 
 } // namespace
+
+ImVec2 ViewToScreen(const ImVec2& min, const ImVec2& size, const ImVec2& at)
+{
+    return ToScreen(min, size, at.x, at.y);
+}
+
+float DrawSoundSymbol(ImDrawList& drawList, const ImVec2& min, const ImVec2& size, const ImVec2& at,
+                      const ImVec4& color, ImTextureID texture)
+{
+    const ImVec2 max(min.x + size.x, min.y + size.y);
+    const ImVec2 center = ToScreen(min, size, at.x, at.y);
+    const float flHalf = ImGui::GetFontSize() * SPEAKER_LINES;
+    drawList.PushClipRect(min, max, true);
+    if (texture != 0)
+    {
+        const float flPicture = flHalf * PICTURE_SCALE;
+        drawList.AddImage(ImTextureRef(texture), ImVec2(center.x - flPicture, center.y - flPicture),
+                          ImVec2(center.x + flPicture, center.y + flPicture), ImVec2(0.0F, 0.0F), ImVec2(1.0F, 1.0F),
+                          ImGui::GetColorU32(color));
+        drawList.PopClipRect();
+        return flPicture;
+    }
+    // A dark disc behind it keeps it readable on any ground.
+    drawList.AddCircleFilled(center, flHalf * 1.25F, WithAlpha(palette::WOOD_DEEP, 0.75F));
+    const ImU32 uColor = ImGui::GetColorU32(color);
+    // The box of the speaker and its cone, then two waves.
+    const float flLeft = center.x - (flHalf * 0.8F);
+    const float flBox = flHalf * 0.3F;
+    drawList.AddRectFilled(ImVec2(flLeft, center.y - flBox), ImVec2(flLeft + (flHalf * 0.4F), center.y + flBox),
+                           uColor);
+    const float flCone = flLeft + (flHalf * 0.4F);
+    drawList.AddQuadFilled(
+        ImVec2(flCone, center.y - flBox), ImVec2(flCone + (flHalf * 0.5F), center.y - (flHalf * 0.75F)),
+        ImVec2(flCone + (flHalf * 0.5F), center.y + (flHalf * 0.75F)), ImVec2(flCone, center.y + flBox), uColor);
+    const ImVec2 waves(flCone + (flHalf * 0.5F), center.y);
+    constexpr float WAVE_ANGLE = 0.8F;
+    for (const float flRadius : {flHalf * 0.45F, flHalf * 0.85F})
+    {
+        drawList.PathArcTo(waves, flRadius, -WAVE_ANGLE, WAVE_ANGLE, SPEAKER_SEGMENTS);
+        drawList.PathStroke(uColor, ImDrawFlags_None, LINK_THICKNESS);
+    }
+    drawList.PopClipRect();
+    return flHalf * 1.25F;
+}
 
 void DrawViewMarker(ImDrawList& drawList, const ImVec2& min, const ImVec2& size, const SViewMark& mark)
 {

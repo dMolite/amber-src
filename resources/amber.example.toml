@@ -35,11 +35,13 @@ audio_device = ''
 # Volume from 0 to 1.
 volume = 1
 # Colors as '#RRGGBB': objects the game does not draw, triggers, the
-# selection and the lines between triggers and what they name.
+# selection, the lines between triggers and what they name, and the symbols
+# of the triggers that play sounds.
 hidden_color = '#40D9FF'
 trigger_color = '#F24DD9'
 selection_color = '#FFA826'
 trigger_link_color = '#F24DD9'
+sound_color = '#B4E65A'
 # Turning with the mouse, times the usual speed, from 0.1 to 10.
 mouse_factor = 1
 # Moving the mouse up looks down.

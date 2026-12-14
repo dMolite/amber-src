@@ -61,6 +61,8 @@ constexpr std::array<SDL_DialogFileFilter, 2> TEXTURE_FILTERS = {{
 // and its size on the screen at 100 %.
 constexpr const char* START_PICTURE = "resources/explorer/amber-explorer.png";
 constexpr float START_PICTURE_SIZE = 160.0F;
+// The loudspeaker at the triggers that play sounds, beside the program too.
+constexpr const char* SOUND_PICTURE = "resources/explorer/sound.png";
 
 // The steps on the Start panel: a word and what it means.
 constexpr std::array<std::array<const char*, 2>, 3> START_STEPS = {{
@@ -289,6 +291,17 @@ bool CExplorer::Initialize()
     {
         LogWarning("No picture for the Start panel: {} ({})", toolkit::PathToUtf8(picturePath), strError);
     }
+    std::filesystem::path soundPath = toolkit::PathFromUtf8(m_strBaseDirectory + SOUND_PICTURE);
+    soundPath.make_preferred();
+    if (std::string strError; m_soundPicture.LoadPng(soundPath, strError))
+    {
+        m_levelPanel.SetSoundPicture(static_cast<ImTextureID>(m_soundPicture.GetId()));
+    }
+    else
+    {
+        LogWarning("No picture for the sound symbols, the Level panel draws its own: {} ({})",
+                   toolkit::PathToUtf8(soundPath), strError);
+    }
     return true;
 }
 
@@ -299,6 +312,8 @@ void CExplorer::Shutdown()
     m_loader.Stop();
     // Before the window takes the OpenGL context with it.
     m_startPicture.Reset();
+    m_levelPanel.SetSoundPicture(0);
+    m_soundPicture.Reset();
     m_texturePanel.Reset();
     m_modelPanel.Reset();
     m_levelPanel.Reset();
@@ -675,7 +690,7 @@ void CExplorer::ApplySettings()
     };
     m_levelPanel.SetColors(
         {Color(settings.uHiddenColor), Color(settings.uTriggerColor), Color(settings.uSelectionColor)},
-        ui::palette::FromRgb(settings.uTriggerLinkColor));
+        ui::palette::FromRgb(settings.uTriggerLinkColor), ui::palette::FromRgb(settings.uSoundColor));
     constexpr float RADIANS_PER_DEGREE = std::numbers::pi_v<float> / 180.0F;
     m_levelPanel.SetCameraSettings(settings.flMouseFactor, settings.bInvertMouseY, settings.flFlySpeed,
                                    settings.flFieldOfView * RADIANS_PER_DEGREE);

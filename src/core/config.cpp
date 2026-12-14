@@ -202,6 +202,7 @@ hidden_color = {}
 trigger_color = {}
 selection_color = {}
 trigger_link_color = {}
+sound_color = {}
 mouse_factor = {}
 invert_mouse_y = {}
 fly_speed = {}
@@ -211,8 +212,8 @@ field_of_view = {}
                        BoolText(m_bVSync), BoolText(explorer.bDebugMessages), BoolText(explorer.bBackgroundLoading),
                        TomlString(explorer.strAudioDevice), explorer.flVolume, ColorText(explorer.uHiddenColor),
                        ColorText(explorer.uTriggerColor), ColorText(explorer.uSelectionColor),
-                       ColorText(explorer.uTriggerLinkColor), explorer.flMouseFactor, BoolText(explorer.bInvertMouseY),
-                       explorer.flFlySpeed, explorer.flFieldOfView);
+                       ColorText(explorer.uTriggerLinkColor), ColorText(explorer.uSoundColor), explorer.flMouseFactor,
+                       BoolText(explorer.bInvertMouseY), explorer.flFlySpeed, explorer.flFieldOfView);
 }
 
 bool CConfig::Write(const std::string& strText) const
@@ -280,6 +281,7 @@ bool CConfig::Load(const std::string& strPath)
         ReadColor(table, "explorer.trigger_color", explorer.uTriggerColor);
         ReadColor(table, "explorer.selection_color", explorer.uSelectionColor);
         ReadColor(table, "explorer.trigger_link_color", explorer.uTriggerLinkColor);
+        ReadColor(table, "explorer.sound_color", explorer.uSoundColor);
         ReadFloat(table, "explorer.mouse_factor", MIN_MOUSE_FACTOR, MAX_MOUSE_FACTOR, explorer.flMouseFactor);
         ReadBool(table, "explorer.invert_mouse_y", explorer.bInvertMouseY);
         ReadFloat(table, "explorer.fly_speed", MIN_FLY_SPEED, MAX_FLY_SPEED, explorer.flFlySpeed);

@@ -6,7 +6,8 @@
  * File:    make_icons.py
  * Purpose: Builds the application icons from the SVG files in
  *          resources/icons/svg: amber-render (the game), amber-explorer and
- *          amber-editor (the later level editor).
+ *          amber-editor (the later level editor). With --png it writes one
+ *          picture of an SVG instead, such as the symbols of the explorer.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -25,6 +26,8 @@ Usage (from the repository root):
   python tools/make_icons.py                       all SVGs in resources/icons/svg
   python tools/make_icons.py --svg amber-explorer      one SVG, by name or path
   python tools/make_icons.py --svg other.svg --out build/icons --name test --header
+  python tools/make_icons.py --svg resources/explorer/svg/sound.svg --out resources/explorer --png 64
+                                                   only <out>/sound.png, 64 x 64
 
 The SVG is rendered once at high resolution and scaled down with Lanczos,
 which keeps the small sizes clean. Rasterizer: skia-python (wheels for
@@ -208,6 +211,18 @@ def build_icons(svg, out, name, header):
         print("  " + header_path)
 
 
+def build_png(svg, out, name, size):
+    """Writes one PNG of the SVG at size x size."""
+    print("Rendering %s at %dpx" % (svg, MASTER))
+    master = render_svg(svg, MASTER)
+    if master.getchannel("A").getbbox() is None:
+        sys.exit("%s rendered as fully transparent. Check the file." % svg)
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, name + ".png")
+    resized(master, size).save(path, optimize=True)
+    print("  " + path)
+
+
 def find_svg(given, root, svg_dir):
     """The SVG for --svg: a path from the working directory or from the
     repository root, or just a name from resources/icons/svg; ".svg" may be
@@ -229,7 +244,10 @@ def main():
     ap.add_argument("--out", default=os.path.join(root, "resources", "icons"), help="output folder")
     ap.add_argument("--name", help="base file name of the icons (default: the name of the SVG); only with --svg")
     ap.add_argument("--header", action="store_true", help="also write a C header with the 256 icon for SDL")
+    ap.add_argument("--png", type=int, metavar="SIZE", help="only <out>/<name>.png at SIZE x SIZE; only with --svg")
     a = ap.parse_args()
+    if a.png and not a.svg:
+        sys.exit("--png needs --svg")
 
     if a.svg:
         svgs = [find_svg(a.svg, root, svg_dir)]
@@ -241,8 +259,11 @@ def main():
             sys.exit("No SVG found in " + svg_dir)
 
     for svg in svgs:
-        name =a.name or os.path.splitext(os.path.basename(svg))[0]
-        build_icons(svg, a.out, name, a.header)
+        name = a.name or os.path.splitext(os.path.basename(svg))[0]
+        if a.png:
+            build_png(svg, a.out, name, a.png)
+        else:
+            build_icons(svg, a.out, name, a.header)
     print("Done: %d icon set(s)." % len(svgs))
 
 

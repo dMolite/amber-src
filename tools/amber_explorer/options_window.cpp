@@ -298,6 +298,8 @@ bool COptionsWindow::DrawColors(CConfig& config)
     Explanation("The see-through copy over the selected object in the Level panel.");
     bChanged |= ColorSetting("Trigger links", settings.uTriggerLinkColor);
     Explanation("The lines from a selected trigger to the objects it names, and to it from the triggers naming it.");
+    bChanged |= ColorSetting("Sound symbols", settings.uSoundColor);
+    Explanation("The loudspeakers at the triggers that play sounds in the Level panel.");
     if (bChanged)
     {
         config.SetExplorer(settings);
@@ -359,6 +361,7 @@ bool COptionsWindow::ResetCategory(CConfig& config)
             settings.uTriggerColor = defaults.uTriggerColor;
             settings.uSelectionColor = defaults.uSelectionColor;
             settings.uTriggerLinkColor = defaults.uTriggerLinkColor;
+            settings.uSoundColor = defaults.uSoundColor;
             break;
         case ECategory::CAMERA:
             settings.flMouseFactor = defaults.flMouseFactor;
