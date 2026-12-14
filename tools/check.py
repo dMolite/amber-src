@@ -40,8 +40,9 @@ HEADER_LINES = 20
 ALLOWED_NAMES = {"CMakeLists.txt", "LICENSE", ".clang-format", ".clang-tidy", ".editorconfig",
                  ".gitattributes", ".gitignore"}
 ALLOWED_EXTENSIONS = HEADER_EXTENSIONS | {".md"}
-# Binary and image files are only expected in these folders.
-ASSET_EXTENSIONS = {".svg", ".png", ".ico"}
+# Binary and image files and example settings are only expected in these
+# folders.
+ASSET_EXTENSIONS = {".svg", ".png", ".ico", ".toml"}
 ASSET_FOLDERS = ("images/", "resources/")
 MAX_FILE_BYTES = 1024 * 1024
 

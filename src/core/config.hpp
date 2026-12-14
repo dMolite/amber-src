@@ -57,8 +57,8 @@ public:
     // Remembers strPath for Save either way.
     bool Load(const std::string& strPath);
 
-    // Writes all settings to the file of Load, with the comments of a new
-    // file; comments of one's own in the file are lost. Returns false and logs
+    // Writes all settings to the file of Load, without comments;
+    // amber.example.toml explains them. Comments of one's own are lost. Returns false and logs
     // the reason if it cannot be written.
     bool Save() const;
 

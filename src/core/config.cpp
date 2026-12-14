@@ -182,11 +182,9 @@ void ReadColor(const toml::table& table, std::string_view strKey, std::uint32_t&
 std::string CConfig::ToText() const
 {
     const SExplorerSettings& explorer = m_explorer;
-    return std::format(R"(# Amber Render configuration
+    return std::format(R"(# Amber Render settings, see amber.example.toml for what they mean.
 
 [game]
-# Folder of your original game installation. Use single quotes, for example
-# data_path = 'C:\Games\Trespasser'
 data_path = {}
 
 [window]
@@ -195,37 +193,26 @@ height = {}
 fullscreen = {}
 vsync = {}
 
-# Settings of the Amber Explorer, also set in its Options dialog.
 [explorer]
-# Debug messages in the log, also in release builds.
 debug_messages = {}
-# Only the level file is read with the loading dialog, the rest in the background.
 background_loading = {}
-# Name of the sound output; empty for the default of the system.
 audio_device = {}
-# Volume from 0 to 1.
 volume = {}
-# Colors as '#RRGGBB': objects the game does not draw, triggers, the selection
-# and the lines between triggers and what they name.
 hidden_color = {}
 trigger_color = {}
 selection_color = {}
 trigger_link_color = {}
-# Turning with the mouse, times the usual speed ({} to {}).
 mouse_factor = {}
 invert_mouse_y = {}
-# Meters per second of the flying camera ({} to {}).
 fly_speed = {}
-# Vertical field of view in degrees ({} to {}).
 field_of_view = {}
 )",
                        TomlString(m_strGameDataPath), m_iWindowWidth, m_iWindowHeight, BoolText(m_bFullscreen),
                        BoolText(m_bVSync), BoolText(explorer.bDebugMessages), BoolText(explorer.bBackgroundLoading),
                        TomlString(explorer.strAudioDevice), explorer.flVolume, ColorText(explorer.uHiddenColor),
                        ColorText(explorer.uTriggerColor), ColorText(explorer.uSelectionColor),
-                       ColorText(explorer.uTriggerLinkColor), MIN_MOUSE_FACTOR, MAX_MOUSE_FACTOR,
-                       explorer.flMouseFactor, BoolText(explorer.bInvertMouseY), MIN_FLY_SPEED, MAX_FLY_SPEED,
-                       explorer.flFlySpeed, MIN_FIELD_OF_VIEW, MAX_FIELD_OF_VIEW, explorer.flFieldOfView);
+                       ColorText(explorer.uTriggerLinkColor), explorer.flMouseFactor, BoolText(explorer.bInvertMouseY),
+                       explorer.flFlySpeed, explorer.flFieldOfView);
 }
 
 bool CConfig::Write(const std::string& strText) const

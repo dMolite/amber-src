@@ -199,10 +199,13 @@ target_link_libraries(amber_render PRIVATE amber_engine)
 amber_set_warnings(amber_render)
 amber_hide_console(amber_render)
 
-# Place SDL3 next to the executables so they start without PATH changes.
+# Place SDL3 next to the executables so they start without PATH changes,
+# and the example settings next to the amber.toml they explain.
 add_custom_command(TARGET amber_render POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
-          $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:amber_render>)
+          $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:amber_render>
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          "${CMAKE_CURRENT_SOURCE_DIR}/resources/amber.example.toml" $<TARGET_FILE_DIR:amber_render>)
 
 if(AMBER_BUILD_TOOLS)
   add_executable(amber_container_list

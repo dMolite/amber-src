@@ -75,8 +75,9 @@ Examples in PowerShell, with the game files in `C:\Games\Trespasser`:
 .\build\amber_render.exe --world C:\Games\Trespasser\be.grf chair
 ```
 
-The first start creates `amber.toml` next to the program. With the game folder
-set there, the file name is enough:
+The first start creates `amber.toml` next to the program; `amber.example.toml`
+beside it explains every setting. With the game folder set there, the file name
+is enough:
 
 ```toml
 [game]

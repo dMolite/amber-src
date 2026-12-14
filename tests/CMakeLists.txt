@@ -60,6 +60,9 @@ add_executable(amber_tests
   viewer/terrain_surface_test.cpp)
 
 target_include_directories(amber_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+# The example settings are checked against what the config writes.
+target_compile_definitions(amber_tests PRIVATE
+  AMBER_EXAMPLE_CONFIG="${PROJECT_SOURCE_DIR}/resources/amber.example.toml")
 # stb_image reads the written PNG files back.
 target_link_libraries(amber_tests PRIVATE amber_engine doctest::doctest stb)
 amber_set_warnings(amber_tests)

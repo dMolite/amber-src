@@ -14,6 +14,8 @@
 #include <doctest/doctest.h>
 
 #include <filesystem>
+#include <set>
+#include <sstream>
 #include <string>
 
 using amber::tests::CTemporaryFolder;
@@ -42,6 +44,30 @@ void CheckDefaults(const amber::CConfig& config)
     CHECK(config.GetExplorer() == amber::SExplorerSettings{});
 }
 
+// The settings in the text as "section.key", without comments.
+std::set<std::string> SettingNames(const std::string& strText)
+{
+    std::set<std::string> setNames;
+    std::istringstream lines(strText);
+    std::string strSection;
+    for (std::string strLine; std::getline(lines, strLine);)
+    {
+        if (strLine.empty() || strLine[0] == '#')
+        {
+            continue;
+        }
+        if (strLine[0] == '[')
+        {
+            strSection = strLine.substr(1, strLine.find(']') - 1);
+        }
+        else if (const std::size_t uEqual = strLine.find(" = "); uEqual != std::string::npos)
+        {
+            setNames.insert(strSection + "." + strLine.substr(0, uEqual));
+        }
+    }
+    return setNames;
+}
+
 } // namespace
 
 TEST_CASE("a missing file is created with the default settings")
@@ -57,6 +83,9 @@ TEST_CASE("a missing file is created with the default settings")
     CHECK(strText.find("[game]") != std::string::npos);
     CHECK(strText.find("[window]") != std::string::npos);
     CHECK(strText.find("[explorer]") != std::string::npos);
+    // The explanations are in the example file only.
+    CHECK(strText.find("data_path = ''") != std::string::npos);
+    CHECK(strText.find("# Folder") == std::string::npos);
 
     // The created file loads again without a change.
     amber::CConfig again;
@@ -203,4 +232,22 @@ TEST_CASE("saved settings load again unchanged")
     CHECK(again.GetExplorer() == explorer);
     CHECK(again.GetWindowWidth() == 1280);
     CHECK(ReadText(path).find("trigger_link_color = '#00FF7F'") != std::string::npos);
+}
+
+TEST_CASE("the example file explains every setting with its default")
+{
+    const std::filesystem::path example = amber::toolkit::PathFromUtf8(AMBER_EXAMPLE_CONFIG);
+    REQUIRE(std::filesystem::exists(example));
+    amber::CConfig config;
+    CHECK(config.Load(PathToUtf8(example)));
+    CheckDefaults(config);
+
+    // The same settings as a file the config writes itself.
+    const CTemporaryFolder folder("config_example");
+    const std::filesystem::path path = folder.Get() / "amber.toml";
+    amber::CConfig created;
+    REQUIRE(created.Load(PathToUtf8(path)));
+    const std::set<std::string> setWritten = SettingNames(ReadText(path));
+    CHECK(setWritten.size() == 17);
+    CHECK(SettingNames(ReadText(example)) == setWritten);
 }
