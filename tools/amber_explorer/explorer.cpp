@@ -59,7 +59,7 @@ constexpr std::array<SDL_DialogFileFilter, 2> TEXTURE_FILTERS = {{
 
 // The picture of the Start panel, beside the program (copied there by CMake),
 // and its size on the screen at 100 %.
-constexpr const char* START_PICTURE = "resources/amber-explorer.png";
+constexpr const char* START_PICTURE = "resources/explorer/amber-explorer.png";
 constexpr float START_PICTURE_SIZE = 160.0F;
 
 // The steps on the Start panel: a word and what it means.

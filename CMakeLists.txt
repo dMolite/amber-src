@@ -244,10 +244,10 @@ amber_add_resources(amber_explorer "Amber Explorer"
   "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/amber-explorer.ico")
 # The picture of the Start panel, read at run time from beside the program.
 add_custom_command(TARGET amber_explorer POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_explorer>/resources"
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_explorer>/resources/explorer"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/png/amber-explorer_256.png"
-    "$<TARGET_FILE_DIR:amber_explorer>/resources/amber-explorer.png")
+    "$<TARGET_FILE_DIR:amber_explorer>/resources/explorer/amber-explorer.png")
 
 if(AMBER_BUILD_TOOLS)
   add_executable(amber_container_list EXCLUDE_FROM_ALL
