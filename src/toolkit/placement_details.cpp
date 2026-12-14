@@ -312,6 +312,34 @@ void AddReferences(const SLevelStructure& structure, const SLevelTrigger& trigge
     section.vecFields.push_back(std::move(field));
 }
 
+// The sounds the trigger names, linked to the sound archive; nothing for a
+// trigger without sounds.
+void AddSounds(const SLevelTrigger& trigger, SEntrySection& section, std::vector<SEntryTable>& vecTables)
+{
+    if (trigger.vecSounds.empty())
+    {
+        return;
+    }
+    SEntryField field = Number("Sounds", trigger.vecSounds.size());
+    if (SEntryTable* pRows =
+            AddTable(vecTables, "Sounds", {"Property", "Group", "Name", "ID"}, trigger.vecSounds.size()))
+    {
+        pRows->linkColumn = 2;
+        pRows->linkKind = ETableLink::SOUND;
+        pRows->vecTargets.reserve(trigger.vecSounds.size());
+        for (const STriggerSound& sound : trigger.vecSounds)
+        {
+            pRows->vecCells.push_back(sound.strProperty);
+            pRows->vecCells.push_back(sound.strAction.empty() ? "-" : sound.strAction);
+            pRows->vecCells.push_back(sound.strName);
+            pRows->vecCells.push_back(fields::Hex(sound.uSoundId));
+            pRows->vecTargets.emplace_back(sound.uSoundId);
+        }
+        field.table = vecTables.size() - 1;
+    }
+    section.vecFields.push_back(std::move(field));
+}
+
 void AddTrigger(const SLevelStructure& structure, const SLevelTrigger& trigger, SEntryDetails& details)
 {
     const SLevelPlacement& placement = structure.vecPlacements[trigger.uPlacement];
@@ -329,14 +357,15 @@ void AddTrigger(const SLevelStructure& structure, const SLevelTrigger& trigger, 
     }
     AddActions(trigger, section, details.vecTables);
     AddReferences(structure, trigger, section, details.vecTables);
+    AddSounds(trigger, section, details.vecTables);
 }
 
-// The triggers that name the placement, linked.
-void AddTriggeredBy(const SLevelStructure& structure, const SLevelTriggers& triggers,
-                    const std::vector<std::size_t>& vecTriggers, SEntryDetails& details)
+// The section strTitle with the triggers, linked.
+void AddTriggerList(const SLevelStructure& structure, const SLevelTriggers& triggers,
+                    const std::vector<std::size_t>& vecTriggers, std::string strTitle, SEntryDetails& details)
 {
     SEntrySection& section = details.vecSections.emplace_back();
-    section.strTitle = "Triggered by";
+    section.strTitle = std::move(strTitle);
     SEntryField field = Number("Triggers", vecTriggers.size());
     if (SEntryTable* pRows = AddTable(details.vecTables, "Triggers", {"#", "Name", "Class"}, vecTriggers.size()))
     {
@@ -407,10 +436,19 @@ SEntryDetails DescribePlacement(const formats::CContainer& level, const SLevelSt
                              { return pTriggers->vecTriggers[uTrigger].uPlacement != uPlacement; });
         if (!vecOthers.empty())
         {
-            AddTriggeredBy(structure, *pTriggers, vecOthers, details);
+            AddTriggerList(structure, *pTriggers, vecOthers, "Triggered by", details);
         }
     }
     return details;
+}
+
+void AddSoundTriggers(const SLevelStructure& structure, const SLevelTriggers& triggers, std::uint32_t uSoundId,
+                      SEntryDetails& details)
+{
+    if (const auto it = triggers.playedBy.find(uSoundId); it != triggers.playedBy.end())
+    {
+        AddTriggerList(structure, triggers, it->second, "Played by", details);
+    }
 }
 
 } // namespace amber::toolkit

@@ -148,6 +148,8 @@ private:
     // Brings the Texture panel to the front, opening it if needed.
     void ShowTexturePanel();
     void ShowTexture(std::uint32_t uTextureId);
+    // Selects the sound in the Sounds panel and shows its properties.
+    void ShowSound(std::uint32_t uSoundId);
     // Shows the model of the object the selected entry belongs to, if there is
     // one. bFront brings the Model panel to the front, opening it if needed.
     void ShowModelOfSelectedEntry(bool bFront);

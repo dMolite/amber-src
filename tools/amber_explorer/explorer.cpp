@@ -547,6 +547,10 @@ void CExplorer::DrawPanels()
         {
             SelectEntryForProperties();
         }
+        if (link.sound)
+        {
+            ShowSound(*link.sound);
+        }
     }
     m_logPanel.Update();
     if (m_panels.bLog)
@@ -1465,6 +1469,28 @@ void CExplorer::SelectSoundForProperties()
     {
         m_subject = {SPropertiesSubject::EKind::SOUND, *selected};
     }
+}
+
+void CExplorer::ShowSound(std::uint32_t uSoundId)
+{
+    if (!m_audio)
+    {
+        LogInfo("Open the sound archive (.tpa) to find sound {:08X}", uSoundId);
+        return;
+    }
+    if (!m_soundsPanel.SelectById(uSoundId))
+    {
+        LogWarning("Sound {:08X} is not in '{}'", uSoundId, m_strAudioPath);
+        return;
+    }
+    // Another sound ends the one that plays.
+    if (m_playingSound && m_playingSound != m_soundsPanel.GetSelected())
+    {
+        StopSound();
+    }
+    m_panels.bSounds = true;
+    m_bFocusSounds = true;
+    SelectSoundForProperties();
 }
 
 void CExplorer::SelectTextureForProperties()

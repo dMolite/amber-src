@@ -65,6 +65,8 @@ enum class ETableLink
     ENTRY,
     // Positions of placements in SLevelStructure::vecPlacements.
     PLACEMENT,
+    // IDs of sounds in the sound archive.
+    SOUND,
 };
 
 // A list in the content of a block, such as the points of a model: one row per

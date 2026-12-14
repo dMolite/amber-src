@@ -117,6 +117,11 @@ void CPropertiesPanel::UpdateDetails(const SPropertiesSubject& subject, const fo
     if (subject.eKind == SPropertiesSubject::EKind::SOUND)
     {
         m_details = toolkit::DescribeSound(*m_pAudio, subject.uIndex, m_pSoundNames);
+        if (m_pStructure != nullptr && m_pTriggers != nullptr)
+        {
+            toolkit::AddSoundTriggers(*m_pStructure, *m_pTriggers,
+                                      m_pAudio->archive.vecEntries[subject.uIndex].uSoundId, m_details);
+        }
         LogDebug("Properties of sound {:08X}: {} sections", m_pAudio->archive.vecEntries[subject.uIndex].uSoundId,
                  m_details.vecSections.size());
         return;

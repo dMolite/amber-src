@@ -2,12 +2,14 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    placement_details_test.cpp
- * Purpose: Tests of the details of one placement of a level: its fields and
- *          its property set as an indented tree of values.
+ * Purpose: Tests of the details of one placement of a level: its fields, its
+ *          property set as an indented tree of values and its trigger, and of
+ *          the triggers that play a sound.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
+#include "formats/audio.hpp"
 #include "support/level_region.hpp"
 #include "support/object_container.hpp"
 #include "toolkit/placement_details.hpp"
@@ -185,6 +187,8 @@ TEST_CASE("a trigger shows what fires it, its actions and the placements it name
     CHECK(names.vecCells ==
           std::vector<std::string>{"Target", "-", "rock01", "CInstance", "ObjectName", "-", "Player", "the player"});
     CHECK(names.vecTargets == std::vector<std::optional<std::uint32_t>>{0U, std::nullopt});
+    // A trigger without sounds has no Sounds field.
+    CHECK(FindField(trigger, "Sounds") == nullptr);
 
     // The rock links back to the trigger.
     const toolkit::SEntryDetails rock = toolkit::DescribePlacement(level, structure, 0, &triggers);
@@ -197,4 +201,53 @@ TEST_CASE("a trigger shows what fires it, its actions and the placements it name
     const toolkit::SEntryTable& by = rock.vecTables[*pTriggers->table];
     CHECK(by.vecCells == std::vector<std::string>{"1", "Trig-00", "CLocationTrigger"});
     CHECK(by.vecTargets == std::vector<std::optional<std::uint32_t>>{1U});
+}
+
+TEST_CASE("a trigger links to its sounds, and a sound to the triggers that play it")
+{
+    const formats::CContainer level = amber::tests::MakeObjectContainer();
+    toolkit::SLevelStructure structure = toolkit::BuildLevelStructure(level, amber::tests::MakeLevelRegion());
+    // Placement 1 becomes a trigger that plays a sound.
+    structure.table.vecStrings = {{"Set", 1}, {"Class", 1}, {"ActionType", 1}, {"Sample", 1}};
+    structure.table.vecValues = {
+        {0, 0, std::string("unused")}, {0, 0, formats::ValueGroup{2, 3, 4}}, {1, 0, std::string("CLocationTrigger")},
+        {2, 0, std::int32_t{0}},       {3, 0, std::string("Rex Roar")},
+    };
+    structure.vecPlacements[0].placement.uPropertySet = 0;
+    structure.vecPlacements[1].strName = "Trig-Roar";
+    structure.vecPlacements[1].bNamed = true;
+    structure.vecPlacements[1].strClass = "CLocationTrigger";
+    structure.vecPlacements[1].placement.uPropertySet = 1;
+    structure.vecPlacements[2].placement.uPropertySet = 0;
+    const toolkit::SLevelTriggers triggers = toolkit::ReadLevelTriggers(structure);
+    const std::uint32_t uRoar = formats::SoundNameId("Rex Roar");
+
+    const toolkit::SEntryDetails trigger = toolkit::DescribePlacement(level, structure, 1, &triggers);
+    const toolkit::SEntryField* pSounds = FindField(trigger, "Sounds");
+    REQUIRE(pSounds != nullptr);
+    CHECK(pSounds->strValue == "1");
+    REQUIRE(pSounds->table.has_value());
+    const toolkit::SEntryTable& sounds = trigger.vecTables[*pSounds->table];
+    CHECK(sounds.linkKind == toolkit::ETableLink::SOUND);
+    CHECK(sounds.linkColumn == 2U);
+    CHECK(sounds.vecCells.size() == 4);
+    CHECK(sounds.vecCells[0] == "Sample");
+    CHECK(sounds.vecCells[1] == "-");
+    CHECK(sounds.vecCells[2] == "Rex Roar");
+    CHECK(sounds.vecTargets == std::vector<std::optional<std::uint32_t>>{uRoar});
+
+    toolkit::SEntryDetails sound;
+    toolkit::AddSoundTriggers(structure, triggers, uRoar, sound);
+    REQUIRE(sound.vecSections.size() == 1);
+    CHECK(sound.vecSections[0].strTitle == "Played by");
+    const toolkit::SEntryField* pBy = FindField(sound, "Triggers");
+    REQUIRE(pBy != nullptr);
+    REQUIRE(pBy->table.has_value());
+    CHECK(sound.vecTables[*pBy->table].vecCells == std::vector<std::string>{"1", "Trig-Roar", "CLocationTrigger"});
+    CHECK(sound.vecTables[*pBy->table].vecTargets == std::vector<std::optional<std::uint32_t>>{1U});
+
+    // A sound no trigger plays gets no section.
+    toolkit::SEntryDetails silent;
+    toolkit::AddSoundTriggers(structure, triggers, formats::SoundNameId("Wind"), silent);
+    CHECK(silent.vecSections.empty());
 }

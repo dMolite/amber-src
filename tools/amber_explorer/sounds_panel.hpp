@@ -63,6 +63,10 @@ public:
         return m_selected;
     }
 
+    // Selects the first sound with the ID and scrolls to it, clearing the
+    // search if it hides it. Returns false if the archive has no such sound.
+    bool SelectById(std::uint32_t uSoundId);
+
 private:
     void DrawPlayer(const SSoundPlayback& playback, SSoundsRequest& request);
     void DrawTable(SSoundsRequest& request);
@@ -77,6 +81,7 @@ private:
     // Positions in m_rows of the rows that pass the search.
     std::vector<std::size_t> m_visible;
     std::optional<std::size_t> m_selected;
+    bool m_bScrollToSelected = false;
     toolkit::ESoundColumn m_eSortColumn = toolkit::ESoundColumn::NAME;
     bool m_bSortAscending = true;
     char m_szSearch[128] = {};

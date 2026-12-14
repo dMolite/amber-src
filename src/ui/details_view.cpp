@@ -151,6 +151,20 @@ void DrawValueMenu(const toolkit::SEntryField& field)
     ImGui::EndPopup();
 }
 
+const char* LinkTooltip(toolkit::ETableLink eLink)
+{
+    switch (eLink)
+    {
+        case toolkit::ETableLink::PLACEMENT:
+            return "Select this placement; right click to copy";
+        case toolkit::ETableLink::SOUND:
+            return "Select this sound in the Sounds panel; right click to copy";
+        case toolkit::ETableLink::ENTRY:
+            break;
+    }
+    return "Select this entry; right click to copy";
+}
+
 // The rows of a list with a Copy button. Only the visible rows are drawn, as a
 // model or region may have thousands. A click marks a cell, a link selects its
 // entry instead. Returns the block of the link the user clicked, if any.
@@ -219,9 +233,7 @@ std::optional<std::uint32_t> DrawList(const toolkit::SEntryTable& table, std::si
                         clicked = table.vecTargets[uRow];
                     }
                     ImGui::PopStyleColor();
-                    ImGui::SetItemTooltip(table.linkKind == toolkit::ETableLink::PLACEMENT
-                                              ? "Select this placement; right click to copy"
-                                              : "Select this entry; right click to copy");
+                    ImGui::SetItemTooltip("%s", LinkTooltip(table.linkKind));
                 }
                 else if (ImGui::Selectable(strCell.empty() ? " " : strCell.c_str(), bMarked))
                 {
@@ -303,13 +315,17 @@ SDetailsLink CDetailsView::Draw(const toolkit::SEntryDetails& details, std::opti
             if (const std::optional<std::uint32_t> target = DrawList(*pList, *field.table, m_marked, eLinks))
             {
                 link = {};
-                if (pList->linkKind == toolkit::ETableLink::PLACEMENT)
+                switch (pList->linkKind)
                 {
-                    link.placement = *target;
-                }
-                else
-                {
-                    link.entry = target;
+                    case toolkit::ETableLink::ENTRY:
+                        link.entry = target;
+                        break;
+                    case toolkit::ETableLink::PLACEMENT:
+                        link.placement = *target;
+                        break;
+                    case toolkit::ETableLink::SOUND:
+                        link.sound = target;
+                        break;
                 }
             }
             ImGui::Unindent();
@@ -341,6 +357,10 @@ SDetailsLink CDetailsView::Draw(const toolkit::SEntryDetails& details, std::opti
     if (link.placement)
     {
         LogDebug("Following the link to placement {}", *link.placement);
+    }
+    if (link.sound)
+    {
+        LogDebug("Following the link to sound {:08X}", *link.sound);
     }
     return link;
 }

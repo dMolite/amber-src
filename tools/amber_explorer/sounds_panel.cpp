@@ -263,6 +263,38 @@ void CSoundsPanel::DrawPlayer(const SSoundPlayback& playback, SSoundsRequest& re
     }
 }
 
+bool CSoundsPanel::SelectById(std::uint32_t uSoundId)
+{
+    // The rows are sorted; the first in the directory counts.
+    const toolkit::SSoundRow* pFound = nullptr;
+    for (const toolkit::SSoundRow& row : m_rows)
+    {
+        if (row.uId == uSoundId && (pFound == nullptr || row.uIndex < pFound->uIndex))
+        {
+            pFound = &row;
+        }
+    }
+    if (pFound == nullptr)
+    {
+        return false;
+    }
+    if (m_bFilterDirty)
+    {
+        UpdateVisible();
+    }
+    const auto uPosition = static_cast<std::size_t>(pFound - m_rows.data());
+    if (std::find(m_visible.begin(), m_visible.end(), uPosition) == m_visible.end())
+    {
+        m_szSearch[0] = '\0';
+        m_bFilterDirty = true;
+        LogDebug("Cleared the search to show sound {:08X}", uSoundId);
+    }
+    m_selected = pFound->uIndex;
+    m_bScrollToSelected = true;
+    LogSelection(*pFound);
+    return true;
+}
+
 void CSoundsPanel::UpdateVisible()
 {
     const CStopwatch filterTime;
@@ -341,6 +373,20 @@ void CSoundsPanel::DrawTable(SSoundsRequest& request)
 
     ImGuiListClipper clipper;
     clipper.Begin(static_cast<int>(m_visible.size()));
+    std::optional<int> scrollRow;
+    if (m_bScrollToSelected)
+    {
+        for (std::size_t uRow = 0; uRow < m_visible.size(); ++uRow)
+        {
+            if (m_rows[m_visible[uRow]].uIndex == m_selected)
+            {
+                scrollRow = static_cast<int>(uRow);
+                clipper.IncludeItemByIndex(*scrollRow);
+                break;
+            }
+        }
+        m_bScrollToSelected = false;
+    }
     while (clipper.Step())
     {
         for (int iRow = clipper.DisplayStart; iRow < clipper.DisplayEnd; ++iRow)
@@ -381,6 +427,10 @@ void CSoundsPanel::DrawTable(SSoundsRequest& request)
                     (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)))
                 {
                     request.bPlay = true;
+                }
+                if (scrollRow == iRow)
+                {
+                    ImGui::SetScrollHereY(0.5F);
                 }
             }
             ImGui::PopID();

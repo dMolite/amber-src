@@ -17,6 +17,7 @@
 #include "toolkit/level_triggers.hpp"
 
 #include <cstddef>
+#include <cstdint>
 
 namespace amber::toolkit
 {
@@ -24,9 +25,14 @@ namespace amber::toolkit
 // "Placement" with name, class, object, position, rotation, scale and the
 // property set, whose values follow as a table in tree order. level gives the
 // names of the blocks. With pTriggers, a trigger gets the section "Trigger"
-// with what fires it, its actions and the placements it names, and a
-// placement that triggers name gets "Triggered by".
+// with what fires it, its actions, the placements and the sounds it names,
+// and a placement that triggers name gets "Triggered by".
 SEntryDetails DescribePlacement(const formats::CContainer& level, const SLevelStructure& structure,
                                 std::size_t uPlacement, const SLevelTriggers* pTriggers = nullptr);
+
+// Adds the section "Played by" with the triggers of the level that name the
+// sound uSoundId, linked; nothing if none does.
+void AddSoundTriggers(const SLevelStructure& structure, const SLevelTriggers& triggers, std::uint32_t uSoundId,
+                      SEntryDetails& details);
 
 } // namespace amber::toolkit

@@ -30,6 +30,8 @@ struct SDetailsLink
     std::optional<std::uint32_t> texture;
     // Position of a placement in the level structure.
     std::optional<std::size_t> placement;
+    // ID of a sound in the sound archive.
+    std::optional<std::uint32_t> sound;
 };
 
 // Which links the viewer can follow; the others are plain text.
