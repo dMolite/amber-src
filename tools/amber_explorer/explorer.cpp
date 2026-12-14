@@ -240,6 +240,7 @@ int CExplorer::Run(const std::string& strStartFile)
 
 bool CExplorer::Initialize()
 {
+    ApplySettings();
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
         LogError("SDL_Init failed: {}", SDL_GetError());
@@ -353,6 +354,10 @@ void CExplorer::DrawFrame()
     m_bResetLayout = false;
     DrawPanels();
     DrawAboutWindow();
+    if (m_options.Draw(m_config, m_window.GetSdlWindow()))
+    {
+        ApplySettings();
+    }
 
     int iWidth = 0;
     int iHeight = 0;
@@ -643,12 +648,21 @@ void CExplorer::RegisterSettings()
     ImGui::AddSettingsHandler(&handler);
 }
 
+void CExplorer::ApplySettings()
+{
+    SetDebugLogging(m_config.GetExplorer().bDebugMessages);
+}
+
 void CExplorer::HandleMenu(const SMenuRequest& request)
 {
     if (request.bQuit)
     {
         m_bRunning = false;
         return;
+    }
+    if (request.bOptions)
+    {
+        m_options.Open(m_config);
     }
     // Files are neither opened nor closed while one is loading.
     if (m_loader.IsBusy())
@@ -697,6 +711,12 @@ void CExplorer::ShowOpenDialog(EFileChoice eChoice)
     if (const std::string& strOpen = m_strLevelPath.empty() ? m_strAudioPath : m_strLevelPath; !strOpen.empty())
     {
         strStart = toolkit::PathToUtf8(toolkit::FolderOf(toolkit::PathFromUtf8(strOpen)));
+    }
+    // SDL takes what follows the last separator as the file name, so a
+    // folder needs one at its end.
+    if (!strStart.empty() && strStart.back() != '/' && strStart.back() != '\\')
+    {
+        strStart += static_cast<char>(std::filesystem::path::preferred_separator);
     }
     const std::array<SDL_DialogFileFilter, 2>& filters =
         eChoice == EFileChoice::NAMES ? LEVEL_FILTERS

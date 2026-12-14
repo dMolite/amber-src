@@ -19,6 +19,7 @@
 #include "loader.hpp"
 #include "log_panel.hpp"
 #include "model_panel.hpp"
+#include "options_window.hpp"
 #include "platform/sound_player.hpp"
 #include "platform/window.hpp"
 #include "properties_panel.hpp"
@@ -79,6 +80,9 @@ private:
     void DrawPanels();
     void DrawStartPanel();
     void HandleMenu(const SMenuRequest& request);
+    // Puts the settings of m_config into effect, at the start and after each
+    // change in the Options window.
+    void ApplySettings();
 
     // What a file chosen in the dialog is for.
     enum class EFileChoice
@@ -213,6 +217,7 @@ private:
     // The names of the sounds of m_audio, from the sound cache.
     std::optional<toolkit::SSoundNames> m_soundNames;
     CSoundPlayer m_soundPlayer;
+    COptionsWindow m_options;
     // Position in the directory of the sound that plays.
     std::optional<std::size_t> m_playingSound;
 

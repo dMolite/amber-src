@@ -147,3 +147,22 @@ TEST_CASE("a path with non-ASCII characters works")
     amber::ShutdownLogging();
     CHECK(ReadText(path).find("[INFO]") != std::string::npos);
 }
+
+TEST_CASE("debug messages are logged while switched on, in debug builds always")
+{
+    const CTemporaryFolder folder("log_debug");
+    const std::filesystem::path path = folder.Get() / "amber.log";
+
+    REQUIRE(amber::InitLogging(PathToUtf8(path)));
+    amber::LogDebug("hidden at the start");
+    amber::SetDebugLogging(true);
+    amber::LogDebug("switched on");
+    amber::SetDebugLogging(false);
+    amber::LogDebug("switched off");
+    amber::ShutdownLogging();
+
+    const std::string strText = ReadText(path);
+    CHECK(strText.find("[DEBUG] switched on\n") != std::string::npos);
+    CHECK((strText.find("hidden at the start") != std::string::npos) == amber::DEBUG_BUILD);
+    CHECK((strText.find("switched off") != std::string::npos) == amber::DEBUG_BUILD);
+}

@@ -1,0 +1,269 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    options_window.cpp
+ * Purpose: The Options window of the explorer, see options_window.hpp.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#include "options_window.hpp"
+
+#include "core/log.hpp"
+#include "ui/theme.hpp"
+
+#include <SDL3/SDL_dialog.h>
+#include <SDL3/SDL_error.h>
+#include <imgui.h>
+
+#include <algorithm>
+#include <cfloat>
+#include <cstring>
+#include <utility>
+
+namespace amber::explorer
+{
+
+namespace
+{
+
+constexpr const char* OPTIONS_POPUP = "Options";
+constexpr ImVec2 START_SIZE(640.0F, 420.0F);
+constexpr ImVec2 MIN_SIZE(480.0F, 300.0F);
+constexpr float CATEGORY_WIDTH = 140.0F;
+constexpr float BUTTON_WIDTH = 90.0F;
+
+struct SCategoryName
+{
+    const char* szName;
+    const char* szTitle;
+};
+
+// In the order of the enumeration.
+constexpr std::array<SCategoryName, 1> CATEGORIES = {{
+    {"General", "General"},
+}};
+
+// A grey explanation under a setting.
+void Explanation(const char* szText)
+{
+    ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::TEXT_MUTED);
+    ImGui::TextWrapped("%s", szText);
+    ImGui::PopStyleColor();
+    ImGui::Spacing();
+}
+
+} // namespace
+
+void COptionsWindow::Open(const CConfig& config)
+{
+    m_strOriginalDataPath = config.GetGameDataPath();
+    m_originalExplorer = config.GetExplorer();
+    CopyDataPath(m_strOriginalDataPath);
+    m_bOpenRequested = true;
+    LogDebug("Options window opened");
+}
+
+bool COptionsWindow::Draw(CConfig& config, SDL_Window* pWindow)
+{
+    if (m_bOpenRequested)
+    {
+        ImGui::OpenPopup(OPTIONS_POPUP);
+        m_bOpenRequested = false;
+        m_bShown = true;
+    }
+
+    ImGui::SetNextWindowSize(START_SIZE, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSizeConstraints(MIN_SIZE, ImVec2(FLT_MAX, FLT_MAX));
+    bool bOpen = true;
+    if (!ImGui::BeginPopupModal(OPTIONS_POPUP, &bOpen))
+    {
+        // Closed by its close button: like Cancel.
+        if (m_bShown)
+        {
+            m_bShown = false;
+            Revert(config);
+            LogDebug("Options closed, changes reverted");
+            return true;
+        }
+        return false;
+    }
+
+    bool bChanged = TakeChosenFolder(config);
+    const float flButtonsHeight = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
+    if (ImGui::BeginChild("categories", ImVec2(CATEGORY_WIDTH, -flButtonsHeight), ImGuiChildFlags_Borders))
+    {
+        for (std::size_t i = 0; i < CATEGORIES.size(); ++i)
+        {
+            const auto eCategory = static_cast<ECategory>(i);
+            if (ImGui::Selectable(CATEGORIES[i].szName, m_eCategory == eCategory))
+            {
+                m_eCategory = eCategory;
+            }
+        }
+    }
+    ImGui::EndChild();
+    ImGui::SameLine();
+    if (ImGui::BeginChild("category", ImVec2(0.0F, -flButtonsHeight), ImGuiChildFlags_Borders))
+    {
+        ImGui::TextColored(ui::palette::AMBER, "%s", CATEGORIES[static_cast<std::size_t>(m_eCategory)].szTitle);
+        ImGui::Separator();
+        // Only the settings scroll, the title stays.
+        if (ImGui::BeginChild("settings"))
+        {
+            bChanged |= DrawCategory(config, pWindow);
+        }
+        ImGui::EndChild();
+    }
+    ImGui::EndChild();
+
+    ImGui::Spacing();
+    if (ImGui::Button("Defaults", ImVec2(BUTTON_WIDTH, 0.0F)))
+    {
+        bChanged |= ResetCategory(config);
+    }
+    ImGui::SetItemTooltip("Sets the settings of this category to their defaults.");
+    const ImGuiStyle& style = ImGui::GetStyle();
+    ImGui::SameLine(std::max(0.0F, ImGui::GetContentRegionMax().x - (2.0F * BUTTON_WIDTH) - style.ItemSpacing.x));
+    if (ImGui::Button("OK", ImVec2(BUTTON_WIDTH, 0.0F)))
+    {
+        config.Save();
+        m_bShown = false;
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel", ImVec2(BUTTON_WIDTH, 0.0F)) ||
+        (ImGui::IsKeyPressed(ImGuiKey_Escape) && !ImGui::IsAnyItemActive()))
+    {
+        Revert(config);
+        bChanged = true;
+        m_bShown = false;
+        LogDebug("Options cancelled, changes reverted");
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+    return bChanged;
+}
+
+bool COptionsWindow::DrawCategory(CConfig& config, SDL_Window* pWindow)
+{
+    switch (m_eCategory)
+    {
+        case ECategory::GENERAL:
+            return DrawGeneral(config, pWindow);
+    }
+    return false;
+}
+
+bool COptionsWindow::DrawGeneral(CConfig& config, SDL_Window* pWindow)
+{
+    bool bChanged = false;
+    ImGui::TextUnformatted("Game data folder");
+    const float flBrowseWidth = ImGui::CalcTextSize("Browse...").x + (2.0F * ImGui::GetStyle().FramePadding.x);
+    ImGui::SetNextItemWidth(-(flBrowseWidth + ImGui::GetStyle().ItemSpacing.x));
+    if (ImGui::InputTextWithHint("##data_path", "Not set", m_szDataPath.data(), m_szDataPath.size()))
+    {
+        config.SetGameDataPath(m_szDataPath.data());
+        bChanged = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Browse..."))
+    {
+        const std::string& strStart = config.GetGameDataPath();
+        SDL_ShowOpenFolderDialog(&COptionsWindow::OnFolderChosen, this, pWindow,
+                                 strStart.empty() ? nullptr : strStart.c_str(), false);
+    }
+    Explanation("The folder of the original game. Open starts there, and Amber Render reads the game from it.");
+
+    SExplorerSettings settings = config.GetExplorer();
+    if constexpr (DEBUG_BUILD)
+    {
+        // Always on, shown as such.
+        bool bAlways = true;
+        ImGui::BeginDisabled();
+        ImGui::Checkbox("Debug messages", &bAlways);
+        ImGui::EndDisabled();
+        Explanation("Details for finding faults in the Log panel and the log file. Always on in debug builds.");
+    }
+    else
+    {
+        if (ImGui::Checkbox("Debug messages", &settings.bDebugMessages))
+        {
+            config.SetExplorer(settings);
+            bChanged = true;
+        }
+        Explanation("Details for finding faults in the Log panel and the log file.");
+    }
+    return bChanged;
+}
+
+bool COptionsWindow::ResetCategory(CConfig& config)
+{
+    const SExplorerSettings defaults;
+    SExplorerSettings settings = config.GetExplorer();
+    switch (m_eCategory)
+    {
+        case ECategory::GENERAL:
+            config.SetGameDataPath({});
+            CopyDataPath({});
+            settings.bDebugMessages = defaults.bDebugMessages;
+            break;
+    }
+    config.SetExplorer(settings);
+    LogDebug("Options: defaults of {}", CATEGORIES[static_cast<std::size_t>(m_eCategory)].szName);
+    return true;
+}
+
+bool COptionsWindow::TakeChosenFolder(CConfig& config)
+{
+    std::optional<std::string> folder;
+    {
+        const std::lock_guard<std::mutex> lock(m_folderMutex);
+        folder = std::exchange(m_chosenFolder, std::nullopt);
+    }
+    if (!folder)
+    {
+        return false;
+    }
+    config.SetGameDataPath(*folder);
+    CopyDataPath(*folder);
+    return true;
+}
+
+void COptionsWindow::Revert(CConfig& config) const
+{
+    config.SetGameDataPath(m_strOriginalDataPath);
+    config.SetExplorer(m_originalExplorer);
+}
+
+void COptionsWindow::CopyDataPath(const std::string& strPath)
+{
+    m_szDataPath.fill('\0');
+    if (strPath.size() >= m_szDataPath.size())
+    {
+        LogWarning("Game data folder '{}' is too long for the Options window", strPath);
+        return;
+    }
+    std::memcpy(m_szDataPath.data(), strPath.data(), strPath.size());
+}
+
+void SDLCALL COptionsWindow::OnFolderChosen(void* pUserData, const char* const* pFiles, int /*iFilter*/)
+{
+    auto* pWindow = static_cast<COptionsWindow*>(pUserData);
+    if (pFiles == nullptr)
+    {
+        LogError("Folder dialog failed: {}", SDL_GetError());
+        return;
+    }
+    // An empty list means the dialog was cancelled.
+    if (pFiles[0] == nullptr)
+    {
+        LogDebug("Folder dialog cancelled");
+        return;
+    }
+    LogDebug("Folder dialog chose '{}'", pFiles[0]);
+    const std::lock_guard<std::mutex> lock(pWindow->m_folderMutex);
+    pWindow->m_chosenFolder = pFiles[0];
+}
+
+} // namespace amber::explorer

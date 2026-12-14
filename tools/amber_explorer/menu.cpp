@@ -60,6 +60,8 @@ void DrawFileMenu(const SMenuState& state, SMenuRequest& request)
     DrawRecentFiles(state, request);
     request.bClose |= ImGui::MenuItem("Close", "Ctrl+W", false, state.bFileOpen);
     ImGui::Separator();
+    request.bOptions |= ImGui::MenuItem("Options...");
+    ImGui::Separator();
     request.bQuit |= ImGui::MenuItem("Quit", "Ctrl+Q");
     ImGui::EndMenu();
 }

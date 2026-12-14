@@ -34,6 +34,7 @@ struct SMenuRequest
     bool bOpen = false;
     bool bClose = false;
     bool bQuit = false;
+    bool bOptions = false;
     bool bClearRecent = false;
     bool bResetLayout = false;
     // A file of the recent list, empty if none was chosen.

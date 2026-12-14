@@ -106,11 +106,15 @@ std::string FormatLogLine(std::int64_t iMilliseconds, ELogLevel eLevel, std::str
     return std::format("{:>8} ms [{}] {}\n", iMilliseconds, LogLevelName(eLevel), strText);
 }
 
+void SetDebugLogging(bool bEnabled)
+{
+    SDL_SetLogPriority(SDL_LOG_CATEGORY_APPLICATION,
+                       bEnabled || DEBUG_BUILD ? SDL_LOG_PRIORITY_DEBUG : SDL_LOG_PRIORITY_INFO);
+}
+
 bool InitLogging(const std::string& strPath)
 {
-#ifndef NDEBUG
-    SDL_SetLogPriority(SDL_LOG_CATEGORY_APPLICATION, SDL_LOG_PRIORITY_DEBUG);
-#endif
+    SetDebugLogging(false);
 
     g_startTime = std::chrono::steady_clock::now();
     // Also without a file, so that the history receives the messages.

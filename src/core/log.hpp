@@ -39,6 +39,16 @@ std::string FormatLogLine(std::int64_t iMilliseconds, ELogLevel eLevel, std::str
 // file cannot be opened; logging to the console keeps working in that case.
 bool InitLogging(const std::string& strPath);
 
+#ifdef NDEBUG
+inline constexpr bool DEBUG_BUILD = false;
+#else
+inline constexpr bool DEBUG_BUILD = true;
+#endif
+
+// Debug messages are always logged in debug builds; in other builds only
+// while switched on here. Can be called at any time.
+void SetDebugLogging(bool bEnabled);
+
 // Closes the log file, stops passing messages to the history and restores the
 // default log output.
 void ShutdownLogging();
@@ -53,7 +63,7 @@ void SetLogHistory(CLogHistory* pHistory);
 // Writes an already formatted message. Prefer the helpers below.
 void LogWrite(ELogLevel eLevel, std::string_view strMessage);
 
-// Debug messages are only shown in debug builds.
+// Debug messages are only logged as SetDebugLogging says.
 template <typename... TArgs> void LogDebug(std::format_string<TArgs...> strFormat, TArgs&&... args)
 {
     LogWrite(ELogLevel::LEVEL_DEBUG, std::format(strFormat, std::forward<TArgs>(args)...));
