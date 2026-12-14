@@ -58,16 +58,11 @@ constexpr float SKY_DRIFT_PER_WIND = 5.0F;
 // Narrows the haze above the horizon.
 constexpr float SKY_HAZE_PER_FOG = 0.45F;
 constexpr SVector3 TERRAIN_GRID_COLOR = {0.2F, 1.0F, 0.35F};
-// Objects which are not drawn in the game (volumes, bodies for collisions, hidden
-// surfaces) are shown in this color and opacity when asked for, whatever their
-// material says. Grey stays for surfaces whose texture is missing.
-constexpr SVector3 HELPER_COLOR = {0.25F, 0.85F, 1.0F};
+// Opacity of objects which are not drawn in the game, of trigger volumes and of
+// the selection, see SLevelColors. Grey stays for surfaces whose texture is
+// missing.
 constexpr float HELPER_OPACITY = 0.35F;
-// The volumes of triggers, when they are shown.
-constexpr SVector3 TRIGGER_COLOR = {0.95F, 0.3F, 0.85F};
 constexpr float TRIGGER_OPACITY = 0.3F;
-// The see-through copy over the selected placement.
-constexpr SVector3 SELECTION_COLOR = {1.0F, 0.66F, 0.15F};
 constexpr float SELECTION_OPACITY = 0.5F;
 constexpr std::size_t NO_MODEL = static_cast<std::size_t>(-1);
 constexpr SVector3 TERRAIN_COLOR = {0.42F, 0.40F, 0.28F};
@@ -517,6 +512,31 @@ void CLevelScene::SetShowTriggers(bool bShow)
     UpdateInstances();
 }
 
+void CLevelScene::SetColors(const SLevelColors& colors)
+{
+    m_colors = colors;
+    if (!m_upRenderer)
+    {
+        return;
+    }
+    // Copies not uploaded yet are no model, which the renderer skips.
+    for (const std::size_t uModel : m_vecHelperModels)
+    {
+        m_upRenderer->SetColor(uModel, colors.hidden);
+    }
+    for (const std::size_t uModel : m_vecTriggerModels)
+    {
+        m_upRenderer->SetColor(uModel, colors.trigger);
+    }
+    for (const auto* pModels : {&m_selectionModels, &m_laidSelectionModels})
+    {
+        for (const auto& [uKey, uModel] : *pModels)
+        {
+            m_upRenderer->SetColor(uModel, colors.selection);
+        }
+    }
+}
+
 bool CLevelScene::IsShown(std::size_t uPlacement) const
 {
     const SLevelPlacement& placement = m_level.vecPlacements[uPlacement];
@@ -703,7 +723,8 @@ void CLevelScene::UpdateSelection()
     const SMesh& mesh = m_level.vecModels[placement.uModel].mesh;
     const auto Add = [this](const SMesh& copy)
     {
-        const std::vector<SSurface> vecSurfaces(copy.vecParts.size(), {SELECTION_COLOR, NO_TEXTURE, SELECTION_OPACITY});
+        const std::vector<SSurface> vecSurfaces(copy.vecParts.size(),
+                                                {m_colors.selection, NO_TEXTURE, SELECTION_OPACITY});
         return m_upRenderer->AddModel(copy, vecSurfaces, true);
     };
     const bool bLaid =
@@ -1039,8 +1060,8 @@ void CLevelScene::UploadTerrain()
 void CLevelScene::UploadHelperModel(const SHelperCopy& copy)
 {
     const SMesh& mesh = m_level.vecModels[copy.uModel].mesh;
-    const SSurface surface = copy.bTrigger ? SSurface{TRIGGER_COLOR, NO_TEXTURE, TRIGGER_OPACITY}
-                                           : SSurface{HELPER_COLOR, NO_TEXTURE, HELPER_OPACITY};
+    const SSurface surface = copy.bTrigger ? SSurface{m_colors.trigger, NO_TEXTURE, TRIGGER_OPACITY}
+                                           : SSurface{m_colors.hidden, NO_TEXTURE, HELPER_OPACITY};
     const std::vector<SSurface> vecSurfaces(mesh.vecParts.size(), surface);
     (copy.bTrigger ? m_vecTriggerModels : m_vecHelperModels)[copy.uModel] = m_upRenderer->AddModel(mesh, vecSurfaces);
 }

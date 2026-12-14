@@ -654,6 +654,14 @@ void CExplorer::ApplySettings()
     SetDebugLogging(settings.bDebugMessages);
     m_soundPlayer.SetOutput(settings.strAudioDevice);
     m_soundPlayer.SetVolume(settings.flVolume);
+    const auto Color = [](std::uint32_t uRgb)
+    {
+        const ImVec4 color = ui::palette::FromRgb(uRgb);
+        return SVector3{color.x, color.y, color.z};
+    };
+    m_levelPanel.SetColors(
+        {Color(settings.uHiddenColor), Color(settings.uTriggerColor), Color(settings.uSelectionColor)},
+        ui::palette::FromRgb(settings.uTriggerLinkColor));
 }
 
 void CExplorer::HandleMenu(const SMenuRequest& request)

@@ -365,6 +365,18 @@ std::size_t CSceneRenderer::AddTexture(const formats::SImage& image)
     return m_vecTextures.size() - 1;
 }
 
+void CSceneRenderer::SetColor(std::size_t uModel, const SVector3& color)
+{
+    if (uModel >= m_vecModels.size())
+    {
+        return;
+    }
+    for (SSurface& surface : m_vecModels[uModel].vecSurfaces)
+    {
+        surface.color = color;
+    }
+}
+
 std::size_t CSceneRenderer::AddModel(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces, bool bOverlay)
 {
     SModel model;

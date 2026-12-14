@@ -152,6 +152,17 @@ void CLevelPanel::ApplySettings()
     m_upScene->SetTerrainView(eView);
     m_upScene->SetAtmosphere(m_settings->bAtmosphere);
     m_upScene->SetRelief(m_settings->bRelief);
+    m_upScene->SetColors(m_colors);
+}
+
+void CLevelPanel::SetColors(const SLevelColors& colors, const ImVec4& linkColor)
+{
+    m_colors = colors;
+    m_linkColor = linkColor;
+    if (m_upScene)
+    {
+        m_upScene->SetColors(colors);
+    }
 }
 
 void CLevelPanel::Reset()
@@ -513,7 +524,7 @@ void CLevelPanel::DrawTriggerLinks(const ImVec2& min, const ImVec2& size) const
          m_upScene->ProjectLinks(m_camera, toolkit::FindTriggerLinks(*m_pTriggers, uSelected), size.x / size.y))
     {
         ui::DrawViewLink(*ImGui::GetWindowDrawList(), min, size, {line.flX0, line.flY0}, {line.flX1, line.flY1},
-                         ui::palette::TRIGGER);
+                         m_linkColor);
     }
 }
 

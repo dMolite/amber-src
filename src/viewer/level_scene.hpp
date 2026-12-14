@@ -106,6 +106,17 @@ struct SLevelSceneData
     std::vector<SVector3> vecFlatGrid;
 };
 
+// Objects which are not drawn in the game (volumes, bodies for collisions,
+// hidden surfaces) are shown in the hidden color when asked for, whatever their
+// material says; trigger volumes in their own. Channels from 0 to 1.
+struct SLevelColors
+{
+    SVector3 hidden = {0.25F, 0.85F, 1.0F};
+    SVector3 trigger = {0.95F, 0.3F, 0.85F};
+    // The see-through copy over the selected placement.
+    SVector3 selection = {1.0F, 0.66F, 0.15F};
+};
+
 // Needs the OpenGL context from BeginUpload or Load until destruction.
 class CLevelScene
 {
@@ -215,6 +226,10 @@ public:
     // position and how it lies on the surface. strName, if given, names it
     // instead of its model.
     std::string DescribePlacement(std::size_t uPlacement, const std::string& strName = {}) const;
+
+    // The colors of objects the game does not draw, of trigger volumes and of
+    // the selection; also for what is shown already.
+    void SetColors(const SLevelColors& colors);
 
     // Lays a see-through copy in the selection color over the placement at
     // uPlacement of SLevel::vecPlacements while it is shown; nothing for none.
@@ -420,6 +435,7 @@ private:
     // The renderer model of the copy shown now.
     std::optional<std::size_t> m_shownSelection;
     std::size_t m_uShownPlacements = 0;
+    SLevelColors m_colors;
     ERenderStyle m_eStyle = ERenderStyle::TEXTURED;
     std::size_t m_uConvention = 0;
     bool m_bShowHidden = false;

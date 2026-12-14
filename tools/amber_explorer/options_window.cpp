@@ -19,6 +19,8 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <utility>
 
@@ -41,13 +43,31 @@ struct SCategoryName
 };
 
 // In the order of the enumeration.
-constexpr std::array<SCategoryName, 2> CATEGORIES = {{
+constexpr std::array<SCategoryName, 3> CATEGORIES = {{
     {"General", "General"},
     {"Audio", "Audio"},
+    {"Colors", "Colors"},
 }};
 
 constexpr const char* DEFAULT_OUTPUT = "System default";
 constexpr float PERCENT = 100.0F;
+
+// A color 0xRRGGBB with a color picker; returns true if it changed.
+bool ColorSetting(const char* szLabel, std::uint32_t& uColor)
+{
+    constexpr float MAX_CHANNEL = 255.0F;
+    std::array<float, 3> channels = {static_cast<float>((uColor >> 16U) & 0xFFU) / MAX_CHANNEL,
+                                     static_cast<float>((uColor >> 8U) & 0xFFU) / MAX_CHANNEL,
+                                     static_cast<float>(uColor & 0xFFU) / MAX_CHANNEL};
+    if (!ImGui::ColorEdit3(szLabel, channels.data(), ImGuiColorEditFlags_DisplayHex))
+    {
+        return false;
+    }
+    const auto Channel = [](float flValue)
+    { return static_cast<std::uint32_t>(std::lround(std::clamp(flValue, 0.0F, 1.0F) * MAX_CHANNEL)); };
+    uColor = (Channel(channels[0]) << 16U) | (Channel(channels[1]) << 8U) | Channel(channels[2]);
+    return true;
+}
 
 // A grey explanation under a setting.
 void Explanation(const char* szText)
@@ -159,6 +179,8 @@ bool COptionsWindow::DrawCategory(CConfig& config, SDL_Window* pWindow)
             return DrawGeneral(config, pWindow);
         case ECategory::AUDIO:
             return DrawAudio(config);
+        case ECategory::COLORS:
+            return DrawColors(config);
     }
     return false;
 }
@@ -252,6 +274,24 @@ bool COptionsWindow::DrawAudio(CConfig& config)
     return bChanged;
 }
 
+bool COptionsWindow::DrawColors(CConfig& config)
+{
+    SExplorerSettings settings = config.GetExplorer();
+    bool bChanged = ColorSetting("Hidden objects", settings.uHiddenColor);
+    Explanation("Objects the game does not draw, like volumes and bodies for collisions, when H shows them.");
+    bChanged |= ColorSetting("Triggers", settings.uTriggerColor);
+    Explanation("The volumes of triggers, when T shows them.");
+    bChanged |= ColorSetting("Selection", settings.uSelectionColor);
+    Explanation("The see-through copy over the selected object in the Level panel.");
+    bChanged |= ColorSetting("Trigger links", settings.uTriggerLinkColor);
+    Explanation("The lines from a selected trigger to the objects it names, and to it from the triggers naming it.");
+    if (bChanged)
+    {
+        config.SetExplorer(settings);
+    }
+    return bChanged;
+}
+
 bool COptionsWindow::ResetCategory(CConfig& config)
 {
     const SExplorerSettings defaults;
@@ -266,6 +306,12 @@ bool COptionsWindow::ResetCategory(CConfig& config)
         case ECategory::AUDIO:
             settings.strAudioDevice = defaults.strAudioDevice;
             settings.flVolume = defaults.flVolume;
+            break;
+        case ECategory::COLORS:
+            settings.uHiddenColor = defaults.uHiddenColor;
+            settings.uTriggerColor = defaults.uTriggerColor;
+            settings.uSelectionColor = defaults.uSelectionColor;
+            settings.uTriggerLinkColor = defaults.uTriggerLinkColor;
             break;
     }
     config.SetExplorer(settings);

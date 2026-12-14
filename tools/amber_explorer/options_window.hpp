@@ -40,12 +40,14 @@ private:
     {
         GENERAL,
         AUDIO,
+        COLORS,
     };
 
     // Each returns true if a setting changed.
     bool DrawCategory(CConfig& config, SDL_Window* pWindow);
     bool DrawGeneral(CConfig& config, SDL_Window* pWindow);
     bool DrawAudio(CConfig& config);
+    bool DrawColors(CConfig& config);
     bool ResetCategory(CConfig& config);
     bool TakeChosenFolder(CConfig& config);
     void Revert(CConfig& config) const;

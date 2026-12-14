@@ -16,6 +16,7 @@
 #include "toolkit/level_structure.hpp"
 #include "toolkit/level_triggers.hpp"
 #include "toolkit/textures.hpp"
+#include "ui/theme.hpp"
 #include "viewer/camera.hpp"
 #include "viewer/level_scene.hpp"
 
@@ -62,6 +63,10 @@ public:
     // toolkit::SLevelStructure::vecPlacements.
     std::optional<std::size_t> Draw(const char* szName, bool* pOpen, CLoader& loader);
 
+    // The colors of hidden objects, triggers and the selection, and of the
+    // lines between triggers and what they name; also for what is shown.
+    void SetColors(const SLevelColors& colors, const ImVec4& linkColor);
+
     // Frees the OpenGL objects; call before the context goes away.
     void Reset();
 
@@ -106,6 +111,8 @@ private:
     std::string m_strHint;
     const toolkit::SLevelStructure* m_pStructure = nullptr;
     const toolkit::SLevelTriggers* m_pTriggers = nullptr;
+    SLevelColors m_colors;
+    ImVec4 m_linkColor = ui::palette::TRIGGER;
 
     // Nothing until the level is loaded.
     std::unique_ptr<CLevelScene> m_upScene;

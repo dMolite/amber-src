@@ -108,6 +108,10 @@ public:
     // in the order of the mesh, and it hides nothing drawn later.
     std::size_t AddModel(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces, bool bOverlay = false);
 
+    // Gives every part of a model the color, for example after the user chose
+    // another one. Parts with a texture show it in the flat style only.
+    void SetColor(std::size_t uModel, const SVector3& color);
+
     // Replaces the copies of a mesh. Each matrix may rotate, move and scale
     // evenly.
     void SetInstances(std::size_t uModel, const std::vector<SMatrix4>& vecTransforms);
