@@ -11,6 +11,7 @@
 
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
+#include "render/imgui_renderer.hpp"
 #include "toolkit/level.hpp"
 #include "ui/theme.hpp"
 #include "viewer/level.hpp"
@@ -30,11 +31,6 @@ namespace
 constexpr float MOUSE_SENSITIVITY = 0.01F; // radians per pixel
 // One step of the mouse wheel.
 constexpr float ZOOM_STEP = 1.15F;
-
-ImTextureRef TextureRef(GLuint uTexture)
-{
-    return ImTextureRef(static_cast<ImTextureID>(uTexture));
-}
 
 } // namespace
 
@@ -222,7 +218,7 @@ void CModelPanel::DrawView()
         RenderModel();
         CFramebuffer::BindWindow();
         // The rows of OpenGL run upwards.
-        ImGui::GetWindowDrawList()->AddImage(TextureRef(m_framebuffer.GetColorTexture()), min,
+        ImGui::GetWindowDrawList()->AddImage(ImTextureRef(ToImGuiTexture(m_framebuffer)), min,
                                              ImVec2(min.x + size.x, min.y + size.y), ImVec2(0.0F, 1.0F),
                                              ImVec2(1.0F, 0.0F));
     }

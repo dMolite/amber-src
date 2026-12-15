@@ -64,6 +64,11 @@ public:
         return m_uId;
     }
 
+    bool IsEmpty() const
+    {
+        return m_uId == 0;
+    }
+
     std::uint32_t GetWidth() const
     {
         return m_uWidth;

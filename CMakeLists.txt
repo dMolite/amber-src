@@ -206,6 +206,7 @@ add_library(amber_engine STATIC
   src/platform/window.cpp
   src/render/framebuffer.cpp
   src/render/gl/gl_loader.cpp
+  src/render/imgui_renderer.cpp
   src/render/mesh_data.cpp
   src/render/render_context.cpp
   src/render/scene_renderer.cpp

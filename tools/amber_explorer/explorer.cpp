@@ -15,6 +15,7 @@
 #include "formats/text.hpp"
 #include "menu.hpp"
 #include "render/gl/gl_loader.hpp"
+#include "render/imgui_renderer.hpp"
 #include "status_bar.hpp"
 #include "toolkit/files.hpp"
 #include "toolkit/level.hpp"
@@ -296,7 +297,7 @@ bool CExplorer::Initialize()
     soundPath.make_preferred();
     if (std::string strError; m_soundPicture.LoadPng(soundPath, strError))
     {
-        m_levelPanel.SetSoundPicture(static_cast<ImTextureID>(m_soundPicture.GetId()));
+        m_levelPanel.SetSoundPicture(ToImGuiTexture(m_soundPicture));
     }
     else
     {
@@ -583,12 +584,12 @@ void CExplorer::DrawStartPanel()
     if (ImGui::Begin(panel::START, &m_panels.bStart))
     {
         ImGui::Spacing();
-        if (m_startPicture.GetId() != 0)
+        if (!m_startPicture.IsEmpty())
         {
             // The style holds the display scale since ApplyTheme.
             const float flSize = START_PICTURE_SIZE * ImGui::GetStyle().FontScaleDpi;
             CenterNext(flSize);
-            ImGui::Image(ImTextureRef(static_cast<ImTextureID>(m_startPicture.GetId())), ImVec2(flSize, flSize));
+            ImGui::Image(ImTextureRef(ToImGuiTexture(m_startPicture)), ImVec2(flSize, flSize));
         }
         ImGui::Spacing();
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.4F);

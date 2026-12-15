@@ -11,6 +11,7 @@
 
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
+#include "render/imgui_renderer.hpp"
 #include "toolkit/files.hpp"
 #include "ui/theme.hpp"
 #include "ui/view_marker.hpp"
@@ -34,11 +35,6 @@ constexpr float MOUSE_SENSITIVITY = 0.005F; // radians per pixel
 constexpr float WHEEL_SECONDS = 0.4F;
 // Time of a frame spent uploading the level, so that the dialog keeps moving.
 constexpr double UPLOAD_MILLISECONDS = 30.0;
-
-ImTextureRef TextureRef(GLuint uTexture)
-{
-    return ImTextureRef(static_cast<ImTextureID>(uTexture));
-}
 
 // How far the mouse may move between press and release of a click, in units
 // of Dear ImGui; more turns the camera instead.
@@ -507,7 +503,7 @@ std::optional<std::size_t> CLevelPanel::DrawView()
         RenderScene();
         CFramebuffer::BindWindow();
         // The rows of OpenGL run upwards.
-        ImGui::GetWindowDrawList()->AddImage(TextureRef(m_framebuffer.GetColorTexture()), min,
+        ImGui::GetWindowDrawList()->AddImage(ImTextureRef(ToImGuiTexture(m_framebuffer)), min,
                                              ImVec2(min.x + size.x, min.y + size.y), ImVec2(0.0F, 1.0F),
                                              ImVec2(1.0F, 0.0F));
         DrawSoundSymbols(min, size);

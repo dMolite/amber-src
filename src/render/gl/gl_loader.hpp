@@ -25,6 +25,8 @@ namespace amber::gl
 
 constexpr int REQUIRED_MAJOR_VERSION = 4;
 constexpr int REQUIRED_MINOR_VERSION = 6;
+// First line of every shader, for the version above.
+constexpr const char* SHADER_VERSION = "#version 460 core";
 
 // Loads all functions for the current OpenGL context and checks its version.
 // Returns false and logs every missing function if something is unavailable.

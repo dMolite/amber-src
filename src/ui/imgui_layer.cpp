@@ -11,22 +11,14 @@
 
 #include "core/log.hpp"
 #include "platform/window.hpp"
+#include "render/imgui_renderer.hpp"
 #include "ui/theme.hpp"
 
 #include <imgui.h>
-#include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl3.h>
 
 namespace amber::ui
 {
-
-namespace
-{
-
-// The shader version of the OpenGL context the window creates.
-constexpr const char* GLSL_VERSION = "#version 460 core";
-
-} // namespace
 
 CImGuiLayer::~CImGuiLayer()
 {
@@ -44,9 +36,13 @@ bool CImGuiLayer::Start(const CWindow& window, const char* szIniFile, bool bDock
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
     }
     io.IniFilename = szIniFile;
-    if (!ImGui_ImplSDL3_InitForOther(window.GetSdlWindow()) || !ImGui_ImplOpenGL3_Init(GLSL_VERSION))
+    if (!ImGui_ImplSDL3_InitForOther(window.GetSdlWindow()))
     {
         LogError("Dear ImGui cannot use the window");
+        return false;
+    }
+    if (!StartImGuiRenderer())
+    {
         return false;
     }
     LogInfo("Dear ImGui {}", ImGui::GetVersion());
@@ -75,10 +71,7 @@ void CImGuiLayer::Stop()
     }
     // The backends report whether they were started, so this is safe after a
     // failed Start as well.
-    if (ImGui::GetIO().BackendRendererUserData != nullptr)
-    {
-        ImGui_ImplOpenGL3_Shutdown();
-    }
+    StopImGuiRenderer();
     if (ImGui::GetIO().BackendPlatformUserData != nullptr)
     {
         ImGui_ImplSDL3_Shutdown();
@@ -97,7 +90,7 @@ void CImGuiLayer::ProcessEvent(const SDL_Event& event) const
 
 void CImGuiLayer::BeginFrame() const
 {
-    ImGui_ImplOpenGL3_NewFrame();
+    BeginImGuiRendererFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
 }
@@ -105,7 +98,7 @@ void CImGuiLayer::BeginFrame() const
 void CImGuiLayer::EndFrame() const
 {
     ImGui::Render();
-    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    DrawImGuiFrame();
 }
 
 } // namespace amber::ui

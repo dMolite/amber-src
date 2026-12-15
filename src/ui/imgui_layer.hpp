@@ -3,7 +3,8 @@
  *
  * File:    imgui_layer.hpp
  * Purpose: Dear ImGui on the window of the explorer or the engine: context,
- *          SDL3 and OpenGL backends, theme and interface font.
+ *          SDL3 backend, theme and interface font. The drawing side is in
+ *          render/imgui_renderer.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/

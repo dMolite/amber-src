@@ -11,6 +11,7 @@
 
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
+#include "render/imgui_renderer.hpp"
 #include "ui/theme.hpp"
 #include "widgets.hpp"
 
@@ -37,11 +38,6 @@ constexpr float CHECKER_SIZE = 8.0F;
 // Height of the light above the texture while it follows the mouse.
 constexpr float LIGHT_HEIGHT = 0.6F;
 constexpr std::size_t BYTES_PER_TEXEL = 4;
-
-ImTextureRef TextureRef(const CTexture& texture)
-{
-    return ImTextureRef(static_cast<ImTextureID>(texture.GetId()));
-}
 
 // Two shades of wood behind the picture, so that transparency shows.
 void DrawChecker(ImDrawList& drawList, const ImVec2& min, const ImVec2& max)
@@ -265,7 +261,7 @@ void CTexturePanel::DrawCanvas(const formats::SImage& image)
     }
     const CTexture& shown = m_eView == EView::RELIEF ? m_relief : (m_eView == EView::LIT ? m_lit : m_color);
     // The game stores the rows from the bottom up.
-    ImGui::Image(TextureRef(shown), size, ImVec2(0.0F, 1.0F), ImVec2(1.0F, 0.0F));
+    ImGui::Image(ImTextureRef(ToImGuiTexture(shown)), size, ImVec2(0.0F, 1.0F), ImVec2(1.0F, 0.0F));
 
     m_hoveredTexel.reset();
     if (ImGui::IsItemHovered())
@@ -350,7 +346,7 @@ void CTexturePanel::FollowLight(const formats::SImage& image, const ImVec2& imag
 
 void CTexturePanel::Relight(const formats::SImage& image)
 {
-    if (m_light == m_litLight && m_lit.GetId() != 0)
+    if (m_light == m_litLight && !m_lit.IsEmpty())
     {
         return;
     }
