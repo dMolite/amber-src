@@ -239,6 +239,23 @@ target_link_libraries(amber_engine
     stb)
 amber_set_warnings(amber_engine)
 
+# The shaders of src/render/shaders, written into shader_sources.hpp whenever
+# one of them changes; a new shader file makes CMake look again.
+file(GLOB AMBER_SHADERS CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/*.vert"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/*.frag")
+add_custom_command(
+  OUTPUT "${AMBER_GENERATED_DIR}/shader_sources.hpp"
+  COMMAND "${CMAKE_COMMAND}"
+    "-DSHADER_DIR=${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders"
+    "-DOUTPUT=${AMBER_GENERATED_DIR}/shader_sources.hpp"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedShaders.cmake"
+  DEPENDS ${AMBER_SHADERS} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedShaders.cmake"
+  COMMENT "Embedding the shaders"
+  VERBATIM)
+target_sources(amber_engine PRIVATE "${AMBER_GENERATED_DIR}/shader_sources.hpp")
+target_include_directories(amber_engine PRIVATE "${AMBER_GENERATED_DIR}")
+
 add_executable(amber_render
   src/main.cpp)
 target_link_libraries(amber_render PRIVATE amber_engine)

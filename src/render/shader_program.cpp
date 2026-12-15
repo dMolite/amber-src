@@ -22,11 +22,13 @@ namespace
 
 constexpr GLsizei LOG_SIZE = 1024;
 
-// Returns 0 on failure.
-GLuint CompileShader(GLenum eType, const char* szSource)
+// Returns 0 on failure. szProgram names the program in the log.
+GLuint CompileShader(GLenum eType, const char* szProgram, const char* szSource)
 {
-    // The version line comes first; the sources start below it.
-    const std::array<const GLchar*, 3> parts = {gl::SHADER_VERSION, "\n", szSource};
+    // The version line comes first; the sources start below it. Line 1 is
+    // then the first line of the source again, as in the messages of the
+    // compiler.
+    const std::array<const GLchar*, 3> parts = {gl::SHADER_VERSION, "\n#line 1\n", szSource};
     const GLuint uShader = gl::CreateShader(eType);
     gl::ShaderSource(uShader, static_cast<GLsizei>(parts.size()), parts.data(), nullptr);
     gl::CompileShader(uShader);
@@ -37,7 +39,8 @@ GLuint CompileShader(GLenum eType, const char* szSource)
     {
         std::array<char, LOG_SIZE> szLog{};
         gl::GetShaderInfoLog(uShader, LOG_SIZE, nullptr, szLog.data());
-        LogError("Shader compilation failed: {}", szLog.data());
+        LogError("The {} shader of '{}' does not compile: {}", eType == GL_VERTEX_SHADER ? "vertex" : "fragment",
+                 szProgram, szLog.data());
         gl::DeleteShader(uShader);
         return 0;
     }
@@ -49,8 +52,8 @@ GLuint CompileShader(GLenum eType, const char* szSource)
 bool CShaderProgram::Create(const char* szName, const char* szVertexShader, const char* szFragmentShader)
 {
     Reset();
-    const GLuint uVertexShader = CompileShader(GL_VERTEX_SHADER, szVertexShader);
-    const GLuint uFragmentShader = CompileShader(GL_FRAGMENT_SHADER, szFragmentShader);
+    const GLuint uVertexShader = CompileShader(GL_VERTEX_SHADER, szName, szVertexShader);
+    const GLuint uFragmentShader = CompileShader(GL_FRAGMENT_SHADER, szName, szFragmentShader);
     if (uVertexShader == 0 || uFragmentShader == 0)
     {
         // Deleting 0 is allowed and does nothing.

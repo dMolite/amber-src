@@ -34,7 +34,9 @@ BUILD_TARGETS = ["amber_render", "amber_explorer", "amber_tools", "amber_tests"]
 SOURCE_FOLDERS = ("src", "tests", "tools")
 
 CPP_EXTENSIONS = {".cpp", ".hpp", ".h", ".inl"}
-HEADER_EXTENSIONS = CPP_EXTENSIONS | {".py", ".cmake"}
+# Shaders, embedded into the programs by cmake/EmbedShaders.cmake.
+SHADER_EXTENSIONS = {".vert", ".frag"}
+HEADER_EXTENSIONS = CPP_EXTENSIONS | SHADER_EXTENSIONS | {".py", ".cmake"}
 HEADER_LINES = 20
 
 # Everything that may be committed. Anything else could be original game data.
