@@ -32,20 +32,14 @@ bool CFramebuffer::Resize(int iWidth, int iHeight)
         return false;
     }
 
-    // One level only: the picture is shown at its own size.
-    gl::CreateTextures(GL_TEXTURE_2D, 1, &m_uColor);
-    gl::TextureStorage2D(m_uColor, 1, GL_RGBA8, iWidth, iHeight);
-    gl::TextureParameteri(m_uColor, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    gl::TextureParameteri(m_uColor, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    gl::TextureParameteri(m_uColor, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    gl::TextureParameteri(m_uColor, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    m_color.CreateTarget(iWidth, iHeight, "framebuffer color");
 
     // The depth is never read, so a renderbuffer is enough.
     gl::CreateRenderbuffers(1, &m_uDepth);
     gl::NamedRenderbufferStorage(m_uDepth, GL_DEPTH_COMPONENT24, iWidth, iHeight);
 
     gl::CreateFramebuffers(1, &m_uFramebuffer);
-    gl::NamedFramebufferTexture(m_uFramebuffer, GL_COLOR_ATTACHMENT0, m_uColor, 0);
+    gl::NamedFramebufferTexture(m_uFramebuffer, GL_COLOR_ATTACHMENT0, m_color.GetId(), 0);
     gl::NamedFramebufferRenderbuffer(m_uFramebuffer, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_uDepth);
 
     const GLenum eStatus = gl::CheckNamedFramebufferStatus(m_uFramebuffer, GL_FRAMEBUFFER);
@@ -88,13 +82,9 @@ void CFramebuffer::Reset()
     {
         gl::DeleteRenderbuffers(1, &m_uDepth);
     }
-    if (m_uColor != 0)
-    {
-        gl::DeleteTextures(1, &m_uColor);
-    }
+    m_color.Reset();
     m_uFramebuffer = 0;
     m_uDepth = 0;
-    m_uColor = 0;
     m_iWidth = 0;
     m_iHeight = 0;
 }

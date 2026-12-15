@@ -11,6 +11,7 @@
 #pragma once
 
 #include "render/gl/gl_loader.hpp"
+#include "render/texture.hpp"
 
 namespace amber
 {
@@ -47,9 +48,9 @@ public:
 
     // The color texture, rows from bottom to top like every OpenGL picture.
     // 0 while empty.
-    GLuint GetColorTexture() const
+    const CTexture& GetColorTexture() const
     {
-        return m_uColor;
+        return m_color;
     }
 
     int GetWidth() const
@@ -64,7 +65,7 @@ public:
 
 private:
     GLuint m_uFramebuffer = 0;
-    GLuint m_uColor = 0;
+    CTexture m_color;
     GLuint m_uDepth = 0;
     int m_iWidth = 0;
     int m_iHeight = 0;

@@ -204,13 +204,17 @@ add_library(amber_engine STATIC
   src/platform/paths.cpp
   src/platform/sound_player.cpp
   src/platform/window.cpp
+  src/render/buffer.cpp
   src/render/framebuffer.cpp
   src/render/gl/gl_loader.cpp
+  src/render/gl_name.cpp
   src/render/imgui_renderer.cpp
   src/render/mesh_data.cpp
   src/render/render_context.cpp
   src/render/scene_renderer.cpp
+  src/render/shader_program.cpp
   src/render/texture.cpp
+  src/render/vertex_array.cpp
   src/ui/details_view.cpp
   src/ui/imgui_layer.cpp
   src/ui/theme.cpp

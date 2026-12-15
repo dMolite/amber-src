@@ -12,8 +12,12 @@
 
 #include "formats/texture.hpp"
 #include "math/matrix.hpp"
+#include "render/buffer.hpp"
 #include "render/gl/gl_loader.hpp"
 #include "render/mesh_data.hpp"
+#include "render/shader_program.hpp"
+#include "render/texture.hpp"
+#include "render/vertex_array.hpp"
 
 #include <cstddef>
 #include <vector>
@@ -95,7 +99,7 @@ public:
     // True after Create succeeded.
     bool IsCreated() const
     {
-        return m_uProgram != 0;
+        return !m_program.IsEmpty();
     }
 
     // An image with normals is lit with them, see Draw. A blended image lets what
@@ -134,10 +138,10 @@ public:
 private:
     struct SModel
     {
-        GLuint uVertexArray = 0;
-        GLuint uBuffer = 0;
-        GLuint uInstanceBuffer = 0;
-        GLsizei iInstanceCount = 0;
+        CVertexArray vertexArray;
+        CBuffer vertices;
+        CBuffer instances;
+        int iInstanceCount = 0;
         std::vector<SMeshPart> vecParts;
         std::vector<SSurface> vecSurfaces;
         // Per part: its texture stops at the edges instead of repeating.
@@ -149,36 +153,36 @@ private:
     // blended parts or all others.
     void DrawModel(const SModel& model, bool bFlat, bool bRelief, bool bBlended) const;
 
-    GLuint m_uProgram = 0;
+    CShaderProgram m_program;
     // Reads a texture without mixing in the opposite edge. Without it textures
     // repeat.
-    GLuint m_uClampSampler = 0;
-    std::vector<GLuint> m_vecTextures;
-    // One per texture, 0 for those without relief.
-    std::vector<GLuint> m_vecNormalTextures;
+    CSampler m_clampSampler;
+    std::vector<CTexture> m_vecTextures;
+    // One per texture, empty for those without relief.
+    std::vector<CTexture> m_vecNormalTextures;
     // One per texture: it is mixed with what lies behind.
     std::vector<bool> m_vecBlendedTextures;
     std::vector<SModel> m_vecModels;
-    GLint m_iViewProjectionLocation = -1;
-    GLint m_iLightLocation = -1;
-    GLint m_iColorLocation = -1;
-    GLint m_iFlatLocation = -1;
-    GLint m_iTexturedLocation = -1;
-    GLint m_iFogColorLocation = -1;
-    GLint m_iFogHalfLocation = -1;
-    GLint m_iEyeLocation = -1;
-    GLint m_iReliefLocation = -1;
-    GLint m_iBlendedLocation = -1;
-    GLint m_iOpacityLocation = -1;
+    int m_iViewProjectionLocation = -1;
+    int m_iLightLocation = -1;
+    int m_iColorLocation = -1;
+    int m_iFlatLocation = -1;
+    int m_iTexturedLocation = -1;
+    int m_iFogColorLocation = -1;
+    int m_iFogHalfLocation = -1;
+    int m_iEyeLocation = -1;
+    int m_iReliefLocation = -1;
+    int m_iBlendedLocation = -1;
+    int m_iOpacityLocation = -1;
 
-    GLuint m_uSkyProgram = 0;
+    CShaderProgram m_skyProgram;
     // The sky needs no vertex data, but OpenGL wants a vertex array.
-    GLuint m_uSkyVertexArray = 0;
+    CVertexArray m_skyVertexArray;
 
-    GLuint m_uLineProgram = 0;
-    GLuint m_uLineVertexArray = 0;
-    GLuint m_uLineBuffer = 0;
-    GLsizei m_iLinePointCount = 0;
+    CShaderProgram m_lineProgram;
+    CVertexArray m_lineVertexArray;
+    CBuffer m_lineBuffer;
+    int m_iLinePointCount = 0;
 };
 
 } // namespace amber

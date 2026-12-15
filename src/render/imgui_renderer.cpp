@@ -55,7 +55,7 @@ ImTextureID ToImGuiTexture(const CTexture& texture)
 
 ImTextureID ToImGuiTexture(const CFramebuffer& framebuffer)
 {
-    return static_cast<ImTextureID>(framebuffer.GetColorTexture());
+    return ToImGuiTexture(framebuffer.GetColorTexture());
 }
 
 } // namespace amber

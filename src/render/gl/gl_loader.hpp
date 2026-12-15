@@ -32,6 +32,10 @@ constexpr const char* SHADER_VERSION = "#version 460 core";
 // Returns false and logs every missing function if something is unavailable.
 bool Load();
 
+// Names an object for debuggers and the debug output; nullptr leaves it
+// unnamed.
+void Label(GLenum eKind, GLuint uName, const char* szName);
+
 // Routes driver messages into the log. Call after Load. The driver reports the
 // most when the context was created with the debug flag.
 void EnableDebugOutput();

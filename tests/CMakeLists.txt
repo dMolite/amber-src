@@ -35,6 +35,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   main.cpp
   math/matrix_test.cpp
   math/placement_test.cpp
+  render/gl_name_test.cpp
   render/mesh_data_test.cpp
   toolkit/entry_details_test.cpp
   toolkit/entry_list_test.cpp

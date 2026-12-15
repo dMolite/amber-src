@@ -2,16 +2,16 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    texture.hpp
- * Purpose: OpenGL textures from RGBA texels, and a texture that loads itself
- *          from a PNG file with the loader of SDL, for pictures of the
- *          interface. Needs the current OpenGL context.
+ * Purpose: OpenGL textures from RGBA texels, from a PNG file with the loader
+ *          of SDL, or empty to draw into; and samplers, which read a texture
+ *          in another way than its own. Need the current OpenGL context.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
 #pragma once
 
-#include "render/gl/gl_loader.hpp"
+#include "render/gl_name.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -29,10 +29,12 @@ enum class ETextureFilter
     SHARP,
 };
 
-// Creates a texture with all mipmap levels from four bytes per texel (red,
-// green, blue, alpha), rows from top to bottom. The caller deletes it.
-GLuint CreateTexture(std::uint32_t uWidth, std::uint32_t uHeight, std::span<const std::uint8_t> texels,
-                     ETextureFilter eFilter = ETextureFilter::SMOOTH);
+// What lies beyond the edge of a texture: the texture again, or its edge.
+enum class ETextureWrap
+{
+    REPEAT,
+    CLAMP,
+};
 
 // Owns one texture; deletes it with Reset or when destroyed, so it must not
 // outlive the OpenGL context.
@@ -40,7 +42,7 @@ class CTexture
 {
 public:
     CTexture() = default;
-    ~CTexture();
+    ~CTexture() = default;
 
     CTexture(const CTexture&) = delete;
     CTexture& operator=(const CTexture&) = delete;
@@ -51,22 +53,27 @@ public:
     // reason in strError; the texture is then empty.
     bool LoadPng(const std::filesystem::path& path, std::string& strError);
 
-    // Replaces the texture by texels as for CreateTexture; texels must hold
-    // four bytes for each of them.
+    // Replaces the texture by one with all mipmap levels from four bytes per
+    // texel (red, green, blue, alpha), rows from top to bottom. It repeats
+    // beyond its edges. szName labels it for debuggers.
     void Create(std::uint32_t uWidth, std::uint32_t uHeight, std::span<const std::uint8_t> texels,
-                ETextureFilter eFilter = ETextureFilter::SMOOTH);
+                ETextureFilter eFilter = ETextureFilter::SMOOTH, const char* szName = nullptr);
+
+    // Replaces the texture by an empty one of one level to draw into, smooth
+    // and clamped at its edges, as the picture of a framebuffer.
+    void CreateTarget(int iWidth, int iHeight, const char* szName);
 
     void Reset();
 
     // 0 while empty.
-    GLuint GetId() const
+    std::uint32_t GetId() const
     {
-        return m_uId;
+        return m_name.Get();
     }
 
     bool IsEmpty() const
     {
-        return m_uId == 0;
+        return m_name.Get() == 0;
     }
 
     std::uint32_t GetWidth() const
@@ -79,10 +86,41 @@ public:
         return m_uHeight;
     }
 
+    // Makes the texture the one the shaders read at uUnit.
+    void Bind(std::uint32_t uUnit) const;
+
 private:
-    GLuint m_uId = 0;
+    CGlName<&DeleteGlTexture> m_name;
     std::uint32_t m_uWidth = 0;
     std::uint32_t m_uHeight = 0;
+};
+
+// Reads textures bound to a unit with its own filter and edges instead of
+// theirs. Can be moved, not copied.
+class CSampler
+{
+public:
+    // Replaces the sampler. Smaller than the texture, it always blends the
+    // mipmap levels. szName labels it for debuggers.
+    void Create(ETextureFilter eFilter, ETextureWrap eWrap, const char* szName);
+
+    void Reset()
+    {
+        m_name.Reset();
+    }
+
+    bool IsEmpty() const
+    {
+        return m_name.Get() == 0;
+    }
+
+    // Reads the texture at uUnit through this sampler.
+    void Bind(std::uint32_t uUnit) const;
+    // Reads the texture at uUnit in its own way again.
+    static void Release(std::uint32_t uUnit);
+
+private:
+    CGlName<&DeleteGlSampler> m_name;
 };
 
 } // namespace amber

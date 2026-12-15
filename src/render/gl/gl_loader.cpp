@@ -89,6 +89,14 @@ bool Load()
     return true;
 }
 
+void Label(GLenum eKind, GLuint uName, const char* szName)
+{
+    if (szName != nullptr && uName != 0)
+    {
+        ObjectLabel(eKind, uName, -1, szName);
+    }
+}
+
 void EnableDebugOutput()
 {
     Enable(GL_DEBUG_OUTPUT);
