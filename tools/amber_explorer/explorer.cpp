@@ -258,7 +258,8 @@ bool CExplorer::Initialize()
     {
         LogWarning("No sound: {}", SDL_GetError());
     }
-    if (!m_window.Create(m_config))
+    if (!m_window.Create(m_config, CRenderContext::PrepareWindow()) ||
+        !m_renderContext.Create(m_window.GetSdlWindow(), m_config.IsVSyncEnabled()))
     {
         return false;
     }
@@ -310,7 +311,7 @@ void CExplorer::Shutdown()
     // Before anything the loading threads may read goes away.
     m_background.Stop();
     m_loader.Stop();
-    // Before the window takes the OpenGL context with it.
+    // Before the OpenGL context goes away.
     m_startPicture.Reset();
     m_levelPanel.SetSoundPicture(0);
     m_soundPicture.Reset();
@@ -321,6 +322,7 @@ void CExplorer::Shutdown()
     m_soundPlayer.Stop();
     m_playingSound.reset();
     m_imgui.Stop();
+    m_renderContext.Destroy();
     m_window.Destroy();
     if (m_bSdlStarted)
     {
@@ -391,7 +393,7 @@ void CExplorer::DrawFrame()
     gl::ClearColor(background.x, background.y, background.z, 1.0F);
     gl::Clear(GL_COLOR_BUFFER_BIT);
     m_imgui.EndFrame();
-    m_window.SwapBuffers();
+    m_renderContext.Present();
 }
 
 void CExplorer::DrawPanels()

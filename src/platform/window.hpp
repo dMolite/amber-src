@@ -2,8 +2,8 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    window.hpp
- * Purpose: The application window together with its OpenGL context. Releases
- *          both automatically.
+ * Purpose: The application window. The renderer adds its context to it
+ *          (render_context.hpp). Releases the window automatically.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -28,14 +28,14 @@ public:
     CWindow(const CWindow&) = delete;
     CWindow& operator=(const CWindow&) = delete;
 
-    // Opens the window, creates the OpenGL context and loads the GL functions.
-    // SDL video must be initialized. Returns false and logs the reason.
-    bool Create(const CConfig& config);
+    // Opens the window with the flags the renderer asks for
+    // (CRenderContext::PrepareWindow). SDL video must be initialized. Returns
+    // false and logs the reason.
+    bool Create(const CConfig& config, SDL_WindowFlags uRendererFlags);
 
-    // Safe to call repeatedly. Must happen before SDL_Quit.
+    // Safe to call repeatedly. Must happen after the render context is
+    // destroyed and before SDL_Quit.
     void Destroy();
-
-    void SwapBuffers();
 
     // Size of the drawable area in pixels.
     void GetPixelSize(int& iWidth, int& iHeight) const;
@@ -46,21 +46,15 @@ public:
     bool IsMouseCaptured() const;
     bool IsMinimized() const;
 
-    // For libraries that work on SDL and OpenGL directly, such as the backends
-    // of Dear ImGui. Null before Create.
+    // For code that works on SDL directly, such as the render context and the
+    // backend of Dear ImGui. Null before Create.
     SDL_Window* GetSdlWindow() const
     {
         return m_pWindow;
     }
 
-    SDL_GLContext GetGlContext() const
-    {
-        return m_pGlContext;
-    }
-
 private:
     SDL_Window* m_pWindow = nullptr;
-    SDL_GLContext m_pGlContext = nullptr;
 };
 
 } // namespace amber

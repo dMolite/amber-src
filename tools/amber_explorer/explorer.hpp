@@ -23,6 +23,7 @@
 #include "platform/sound_player.hpp"
 #include "platform/window.hpp"
 #include "properties_panel.hpp"
+#include "render/render_context.hpp"
 #include "render/texture.hpp"
 #include "sounds_panel.hpp"
 #include "texture_panel.hpp"
@@ -162,6 +163,8 @@ private:
 
     CConfig& m_config;
     CWindow m_window;
+    // After the window, so that it goes first.
+    CRenderContext m_renderContext;
     // Folder of the program, with trailing separator or empty.
     std::string m_strBaseDirectory;
     // Dear ImGui keeps the panel layout in this file; it must outlive the context.

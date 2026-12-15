@@ -44,8 +44,7 @@ bool CImGuiLayer::Start(const CWindow& window, const char* szIniFile, bool bDock
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
     }
     io.IniFilename = szIniFile;
-    if (!ImGui_ImplSDL3_InitForOpenGL(window.GetSdlWindow(), window.GetGlContext()) ||
-        !ImGui_ImplOpenGL3_Init(GLSL_VERSION))
+    if (!ImGui_ImplSDL3_InitForOther(window.GetSdlWindow()) || !ImGui_ImplOpenGL3_Init(GLSL_VERSION))
     {
         LogError("Dear ImGui cannot use the window");
         return false;

@@ -10,6 +10,7 @@
 
 #include "core/engine.hpp"
 
+#include "core/config.hpp"
 #include "core/log.hpp"
 #include "formats/text.hpp"
 #include "render/gl/gl_loader.hpp"
@@ -92,7 +93,7 @@ int CEngine::Run()
         else
         {
             Render(m_frameTimer.GetAlpha());
-            m_window.SwapBuffers();
+            m_renderContext.Present();
             ++m_iFrameCount;
         }
 
@@ -110,7 +111,8 @@ bool CEngine::Initialize()
         return false;
     }
 
-    if (!m_window.Create(m_config))
+    if (!m_window.Create(m_config, CRenderContext::PrepareWindow()) ||
+        !m_renderContext.Create(m_window.GetSdlWindow(), m_config.IsVSyncEnabled()))
     {
         return false;
     }
@@ -146,11 +148,12 @@ void CEngine::Shutdown()
 {
     // SDL objects have to go before SDL itself.
     m_input.Shutdown();
-    // The viewers release OpenGL objects, so they go before the window.
+    // The viewers release OpenGL objects, so they go before the context.
     m_upViewer.reset();
     m_upWorld.reset();
     m_framebuffer.Reset();
     m_imgui.Stop();
+    m_renderContext.Destroy();
     m_window.Destroy();
     SDL_Quit();
 }

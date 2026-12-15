@@ -14,6 +14,7 @@
 #include "input/input.hpp"
 #include "platform/window.hpp"
 #include "render/framebuffer.hpp"
+#include "render/render_context.hpp"
 #include "ui/details_view.hpp"
 #include "ui/imgui_layer.hpp"
 
@@ -84,6 +85,8 @@ private:
 
     const CConfig& m_config;
     CWindow m_window;
+    // After the window, so that it goes first.
+    CRenderContext m_renderContext;
     CInput m_input;
     CFrameTimer m_frameTimer;
     SViewOptions m_viewOptions;
