@@ -49,6 +49,13 @@ ASSET_EXTENSIONS = {".svg", ".png", ".ico", ".toml"}
 ASSET_FOLDERS = ("images/", "resources/")
 MAX_FILE_BYTES = 1024 * 1024
 
+# OpenGL is used only inside src/render; everything else goes through its
+# classes, so that the renderer stays the one place that knows the graphics
+# interface.
+OPENGL_FOLDER = "src/render/"
+OPENGL_PATTERN = re.compile(r"\bgl::|\bGL_[A-Z0-9_]+|\bGL(?:u?int|enum|sizei|float|boolean|bitfield|char)\b"
+                            r"|\bSDL_GL_|SDL_opengl|ImGui_ImplOpenGL3|imgui_impl_opengl3|render/gl/")
+
 PASSED = "passed"
 FAILED = "FAILED"
 SKIPPED = "skipped"
@@ -109,6 +116,20 @@ def check_content(files):
         size = os.path.getsize(os.path.join(ROOT, name))
         if size > MAX_FILE_BYTES:
             problems.append("%s: %d KiB is larger than expected" % (name, size // 1024))
+    return (FAILED if problems else PASSED), problems
+
+
+def check_opengl(files):
+    problems = []
+    for name in files:
+        if (os.path.splitext(name)[1] not in CPP_EXTENSIONS or name.startswith(OPENGL_FOLDER)
+                or not name.startswith(tuple(folder + "/" for folder in SOURCE_FOLDERS))):
+            continue
+        with open(os.path.join(ROOT, name), encoding="utf-8", errors="replace") as f:
+            for number, line in enumerate(f, 1):
+                found = OPENGL_PATTERN.search(line)
+                if found:
+                    problems.append("%s:%d: '%s' outside %s" % (name, number, found.group(0), OPENGL_FOLDER))
     return (FAILED if problems else PASSED), problems
 
 
@@ -220,6 +241,7 @@ def main():
     files = repository_files()
     checks = [("File headers", lambda: check_headers(files)),
               ("Repository content", lambda: check_content(files)),
+              ("OpenGL in src/render", lambda: check_opengl(files)),
               ("Formatting", lambda: check_format(files, arguments.fix))]
     if arguments.build or arguments.tidy:
         checks.append(("Build", check_build))

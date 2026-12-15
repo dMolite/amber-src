@@ -10,7 +10,7 @@
 
 #pragma once
 
-#include "render/gl/gl_loader.hpp"
+#include "render/gl_name.hpp"
 #include "render/texture.hpp"
 
 namespace amber
@@ -47,7 +47,7 @@ public:
     void Reset();
 
     // The color texture, rows from bottom to top like every OpenGL picture.
-    // 0 while empty.
+    // Empty while the framebuffer is.
     const CTexture& GetColorTexture() const
     {
         return m_color;
@@ -64,9 +64,10 @@ public:
     }
 
 private:
-    GLuint m_uFramebuffer = 0;
+    CGlName<&DeleteGlFramebuffer> m_framebuffer;
     CTexture m_color;
-    GLuint m_uDepth = 0;
+    // The depth is never read, so a renderbuffer is enough.
+    CGlName<&DeleteGlRenderbuffer> m_depth;
     int m_iWidth = 0;
     int m_iHeight = 0;
 };

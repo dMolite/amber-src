@@ -4,7 +4,7 @@
  * File:    gl_name.hpp
  * Purpose: Ownership of the name of one OpenGL object, shared by the building
  *          blocks of the renderer (buffer, vertex array, shader program,
- *          sampler, texture). Free of OpenGL types.
+ *          sampler, texture, framebuffer). Free of OpenGL types.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -23,6 +23,8 @@ void DeleteGlVertexArray(std::uint32_t uName);
 void DeleteGlProgram(std::uint32_t uName);
 void DeleteGlSampler(std::uint32_t uName);
 void DeleteGlTexture(std::uint32_t uName);
+void DeleteGlFramebuffer(std::uint32_t uName);
+void DeleteGlRenderbuffer(std::uint32_t uName);
 
 // Owns one name and releases it with pDelete when it is reset or destroyed,
 // so it must not outlive the OpenGL context. Can be moved, not copied.

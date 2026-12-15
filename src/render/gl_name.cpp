@@ -43,4 +43,14 @@ void DeleteGlTexture(std::uint32_t uName)
     gl::DeleteTextures(1, &uName);
 }
 
+void DeleteGlFramebuffer(std::uint32_t uName)
+{
+    gl::DeleteFramebuffers(1, &uName);
+}
+
+void DeleteGlRenderbuffer(std::uint32_t uName)
+{
+    gl::DeleteRenderbuffers(1, &uName);
+}
+
 } // namespace amber
