@@ -25,7 +25,7 @@ import re
 import shutil
 import sys
 
-from toolchain import ROOT, build_environment, find_tool, run
+from toolchain import ROOT, build_environment, find_tool, run, use_safe_output
 
 BUILD_DIR = "build-debug"
 # The programs of a normal build and the targets built only on request.
@@ -208,6 +208,7 @@ def check_tidy(files):
 # ---------------------------------------------------------------- main
 
 def main():
+    use_safe_output()
     parser = argparse.ArgumentParser(description="Local checks for Amber Render.")
     parser.add_argument("--build", action="store_true", help="build, report own warnings and run tests")
     parser.add_argument("--tidy", action="store_true", help="run clang-tidy, implies --build")

@@ -6,7 +6,8 @@
  * File:    toolchain.py
  * Purpose: Finds the build tools for the scripts in tools/: CMake, Ninja and
  *          the compiler, on Windows also inside a Visual Studio installation,
- *          and runs commands from the repository root.
+ *          runs commands from the repository root and keeps the output of the
+ *          scripts printable.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -16,6 +17,7 @@ import os
 import platform
 import shutil
 import subprocess
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -61,6 +63,14 @@ def build_environment():
     # Tools already on PATH keep priority, so the user's own versions win.
     env["PATH"] = os.pathsep.join([env.get("PATH", "")] + extra)
     return env
+
+
+def use_safe_output():
+    """Prints characters the console cannot show as replacements instead of
+    failing. The Windows console and redirected output use the code page of
+    the system, while the output of the tools may hold any character."""
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="replace")
 
 
 def run(command, env=None):

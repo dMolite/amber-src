@@ -63,7 +63,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-from toolchain import ROOT, build_environment, run
+from toolchain import ROOT, build_environment, run, use_safe_output
 
 BUILD_DIR = "build-release"
 DIST_DIR = os.path.join(BUILD_DIR, "dist")
@@ -505,6 +505,7 @@ def make_package(name, arguments):
 
 
 def main():
+    use_safe_output()
     parser = argparse.ArgumentParser(description="Builds and packs a program of Amber Render for a release.")
     parser.add_argument("package", nargs="?", choices=sorted(PACKAGES), help="the package to make")
     parser.add_argument("--list", action="store_true", help="show the packages")
