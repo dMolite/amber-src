@@ -10,6 +10,7 @@
 #include "status_bar.hpp"
 
 #include "loader.hpp"
+#include "version.hpp"
 
 #include "toolkit/files.hpp"
 #include "ui/theme.hpp"
@@ -109,7 +110,7 @@ bool DrawStatusBar(const SStatus& status)
             bCancel = DrawBackgroundTask(*status.pBackground);
         }
 
-        const std::string strVersion = std::format("Amber Explorer {}", AMBER_VERSION);
+        const std::string strVersion = std::format("Amber Explorer {}", GetVersionText());
         const float flWidth = ImGui::CalcTextSize(strVersion.c_str()).x;
         const float flRight = flLeft + ImGui::GetWindowWidth() - flMargin - flWidth;
         ImGui::SameLine();

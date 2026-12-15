@@ -9,6 +9,8 @@
 
 #include "menu.hpp"
 
+#include "version.hpp"
+
 #include "toolkit/files.hpp"
 #include "ui/theme.hpp"
 
@@ -134,7 +136,7 @@ void DrawAboutWindow()
     {
         return;
     }
-    ImGui::TextColored(ui::palette::AMBER, "Amber Explorer %s", AMBER_VERSION);
+    ImGui::TextColored(ui::palette::AMBER, "Amber Explorer %s", GetVersionText());
     ImGui::TextUnformatted("A dig site for the fossils of Site B.");
     ImGui::TextUnformatted("Part of Amber Render, licensed under GPL-3.0-or-later.");
     ImGui::TextUnformatted(AMBER_COPYRIGHT);

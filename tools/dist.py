@@ -16,6 +16,7 @@
 Usage (from the repository root):
   python tools/dist.py explorer            build and pack the Amber Explorer
   python tools/dist.py explorer --upload   also publish it as a release
+  python tools/dist.py explorer --revision a   pack version 0.0.1 as 0.0.1a
   python tools/dist.py explorer --clean    first empty the release build folder
   python tools/dist.py --list              show the packages that can be made
 
@@ -30,7 +31,13 @@ named after the version links to it, with the checksum and the notes of
 --notes <file.md>. The commit the package was made from gets the tag
 <prefix><version> here, to be pushed by hand. Before building, the upload
 checks that neither the release nor the tag exist yet, so every release needs
-a new version in CMakeLists.txt.
+a new version of its program in CMakeLists.txt.
+
+--revision <letter> packs the same version of the program again, for a
+change of the package only, such as its README: the letter is added to the
+names of the ZIP file, the release, the package and the tags. The program
+itself keeps the version from CMakeLists.txt, which allows only numbers. A
+change of the program needs a new version instead.
 
 The upload reads a GitLab access token with the scope api from the
 environment variable GITLAB_TOKEN; it is never written anywhere. GITLAB_URL
@@ -108,8 +115,10 @@ LIBRARIES = {
     },
 }
 
-# What a package holds. "files" are (from, path there, path in the package):
-# "build" is the folder of the built programs, "source" the repository.
+# What a package holds. "version" is the CMake cache variable with the version
+# of the program, set in CMakeLists.txt. "files" are (from, path there, path in
+# the package): "build" is the folder of the built programs, "source" the
+# repository.
 # "release" says where --upload publishes it: the public project on GitLab,
 # the name in its package registry, the branch its release tags, and the
 # prefix of the tag of the commit here.
@@ -117,6 +126,7 @@ PACKAGES = {
     "explorer": {
         "title": "Amber Explorer",
         "archive": "AmberExplorer",
+        "version": "AMBER_EXPLORER_VERSION",
         "targets": ["amber_explorer"],
         "files": [
             ("build", "amber_explorer.exe", "amber_explorer.exe"),
@@ -199,12 +209,14 @@ def configure(env, clean):
     return cmake
 
 
-def project_version():
-    """The version of the project, as CMake read it from CMakeLists.txt."""
+def package_version(package):
+    """The version of the program of the package, as CMake read it from
+    CMakeLists.txt."""
+    variable = package["version"]
     with open(os.path.join(ROOT, BUILD_DIR, "CMakeCache.txt"), encoding="utf-8", errors="replace") as f:
-        match = re.search(r"^CMAKE_PROJECT_VERSION:STATIC=(\S+)$", f.read(), re.M)
+        match = re.search(r"^%s:\w+=(\S+)$" % re.escape(variable), f.read(), re.M)
     if not match:
-        raise DistError("The project version is missing in %s/CMakeCache.txt." % BUILD_DIR)
+        raise DistError("%s is missing in %s/CMakeCache.txt." % (variable, BUILD_DIR))
     return match.group(1)
 
 
@@ -329,7 +341,9 @@ class Release:
     """Publishes one version of a package on GitLab."""
 
     def __init__(self, package, version):
+        """version: the version of the release, with the revision letter."""
         self.settings = package["release"]
+        self.version_variable = package["version"]
         self.title = "%s %s" % (package["title"], version)
         self.version = version
         self.tag = "v" + version
@@ -370,12 +384,12 @@ class Release:
                             % (self.settings["project"], GITLAB_URL))
         status, _ = self.request("GET", "/releases/" + self.tag)
         if status != 404:
-            raise DistError("The release %s of %s exists already. Raise the version in CMakeLists.txt."
-                            % (self.tag, self.settings["project"]))
+            raise DistError("The release %s of %s exists already. Raise %s in CMakeLists.txt, or give "
+                            "another --revision." % (self.tag, self.settings["project"], self.version_variable))
         code, _ = run(["git", "rev-parse", "--quiet", "--verify", "refs/tags/" + self.local_tag])
         if code == 0:
-            raise DistError("The tag %s exists already here. Raise the version in CMakeLists.txt."
-                            % self.local_tag)
+            raise DistError("The tag %s exists already here. Raise %s in CMakeLists.txt, or give another "
+                            "--revision." % (self.local_tag, self.version_variable))
         print("  %s will be published in %s/%s" % (self.title, GITLAB_URL, self.settings["project"]))
 
     def upload(self, zip_path):
@@ -413,11 +427,23 @@ class Release:
 
 # ---------------------------------------------------------------- main
 
-def read_notes(path, package, version):
-    if not path:
-        return "%s %s for Windows (64-bit)." % (package["title"], version)
-    with open(path, encoding="utf-8") as f:
-        return f.read()
+def read_notes(path, package, version, revision):
+    """The notes of the release; a revision also says which version the
+    program reports."""
+    if path:
+        with open(path, encoding="utf-8") as f:
+            notes = f.read().strip()
+    else:
+        notes = "%s %s%s for Windows (64-bit)." % (package["title"], version, revision)
+    if revision:
+        notes += "\n\nRevision %s of the package; the program reports version %s." % (revision, version)
+    return notes
+
+
+def revision_letter(text):
+    if not re.fullmatch(r"[a-z]", text):
+        raise argparse.ArgumentTypeError("a revision is one letter from a to z, not '%s'" % text)
+    return text
 
 
 def make_package(name, arguments):
@@ -435,20 +461,21 @@ def make_package(name, arguments):
     step("Configure")
     env = build_environment()
     cmake = configure(env, arguments.clean)
-    version = project_version()
-    print("  %s %s" % (package["title"], version))
+    version = package_version(package)
+    revision = arguments.revision or ""
+    print("  %s %s%s" % (package["title"], version, revision))
 
     release = None
     if arguments.upload:
         step("Release check")
-        release = Release(package, version)
+        release = Release(package, version + revision)
         release.check()
 
     step("Build")
     build(env, cmake, package)
 
     step("Files")
-    base = "%s-%s" % (package["archive"], version)
+    base = "%s-%s%s" % (package["archive"], version, revision)
     stage = os.path.join(ROOT, DIST_DIR, base)
     if os.path.isdir(stage):
         shutil.rmtree(stage)
@@ -456,7 +483,7 @@ def make_package(name, arguments):
     collect(package, stage)
 
     step("Third-party licenses")
-    write_notices(package, version, stage)
+    write_notices(package, version + revision, stage)
 
     step("Package content")
     check_package(package, stage)
@@ -469,11 +496,12 @@ def make_package(name, arguments):
     if release:
         step("Upload")
         address = release.upload(zip_path)
-        release.publish(zip_path, address, checksum, read_notes(arguments.notes, package, version), commit)
+        release.publish(zip_path, address, checksum, read_notes(arguments.notes, package, version, revision),
+                        commit)
         release.tag_commit()
         print("\n%s from commit %s is published." % (release.title, commit))
         return
-    print("\n%s %s from commit %s is ready in %s" % (package["title"], version, commit, DIST_DIR))
+    print("\n%s %s%s from commit %s is ready in %s" % (package["title"], version, revision, commit, DIST_DIR))
 
 
 def main():
@@ -484,6 +512,8 @@ def main():
     parser.add_argument("--allow-dirty", action="store_true", help="also pack uncommitted changes, for tests")
     parser.add_argument("--upload", action="store_true", help="publish the package as a release on GitLab")
     parser.add_argument("--notes", metavar="FILE", help="Markdown file with the notes of the release")
+    parser.add_argument("--revision", metavar="LETTER", type=revision_letter,
+                        help="pack the same version again, as <version><letter>")
     arguments = parser.parse_args()
 
     if arguments.list or not arguments.package:

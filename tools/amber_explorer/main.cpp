@@ -14,6 +14,7 @@
 #include "core/log_history.hpp"
 #include "explorer.hpp"
 #include "platform/paths.hpp"
+#include "version.hpp"
 
 #include <SDL3/SDL_main.h>
 #include <SDL3/SDL_messagebox.h>
@@ -37,7 +38,7 @@ static int RunApplication(const std::string& strStartFile)
     const std::string strBaseDirectory = GetBaseDirectory();
     InitLogging(strBaseDirectory + "amber_explorer.log");
     SetLogHistory(&logHistory);
-    LogInfo("Amber Explorer starting");
+    LogInfo("Amber Explorer {} starting", GetVersionText());
 
     // The same settings as the game: window size, V-Sync, game data folder.
     CConfig config;

@@ -49,23 +49,57 @@ function(amber_hide_console target)
   endif()
 endfunction()
 
+# The commit the programs are built from, for their version text: the target
+# amber_git_version asks Git at every build and writes generated/git_version.h
+# (see cmake/GitVersion.cmake). It is written once while configuring too, so
+# the file exists before the first build.
+find_package(Git QUIET)
+set(AMBER_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+set(AMBER_GIT_VERSION_COMMAND
+  "${CMAKE_COMMAND}"
+  "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
+  "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+  "-DOUTPUT=${AMBER_GENERATED_DIR}/git_version.h"
+  -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/GitVersion.cmake")
+execute_process(COMMAND ${AMBER_GIT_VERSION_COMMAND})
+add_custom_target(amber_git_version
+  COMMAND ${AMBER_GIT_VERSION_COMMAND}
+  BYPRODUCTS "${AMBER_GENERATED_DIR}/git_version.h"
+  VERBATIM)
+
+# Lets a target include git_version.h and writes the file before the target
+# is compiled.
+function(amber_use_git_version target)
+  target_include_directories(${target} PRIVATE "${AMBER_GENERATED_DIR}")
+  add_dependencies(${target} amber_git_version)
+endfunction()
+
 # Gives a Windows executable its icon (.ico from resources/icons, made by
 # tools/make_icons.py) and the version information that Explorer shows under
 # Properties > Details: product name, description of what the program does,
 # file and product version, copyright and language. SDL uses the first icon of
 # the executable for its windows. The resource script is written into the
-# build folder, so no .rc file lives in the repository.
+# build folder, so no .rc file lives in the repository. version is the
+# version of the program, major.minor.patch; the product version also names
+# the commit, from git_version.h. The file version allows only numbers.
 set(AMBER_COPYRIGHT "© 2026 Isla Sorna Preservation")
 
-function(amber_add_resources target product description icon_file)
+function(amber_add_resources target product description icon_file version)
+  if(NOT version MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
+    message(FATAL_ERROR "The version of ${target} must be major.minor.patch, not '${version}'")
+  endif()
   if(WIN32)
-    set(version_numbers "${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0")
+    set(version_numbers "${CMAKE_MATCH_1},${CMAKE_MATCH_2},${CMAKE_MATCH_3},0")
     set(resource_file "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc")
     # 0x0409 is English (United States), 1200 the Unicode code page; the
-    # strings are written as UTF-8, which the pragma tells the compiler.
-    file(WRITE "${resource_file}"
+    # strings are written as UTF-8, which the pragma tells the compiler. The
+    # resource compiler joins the two strings of the product version. The file
+    # is only rewritten when its content changes, so configuring again does
+    # not link the program again.
+    file(CONFIGURE OUTPUT "${resource_file}" CONTENT
 "#pragma code_page(65001)
 #include <winver.h>
+#include \"git_version.h\"
 
 1 ICON \"${icon_file}\"
 
@@ -82,12 +116,12 @@ BEGIN
     BEGIN
       VALUE \"CompanyName\", \"Isla Sorna Preservation\"
       VALUE \"FileDescription\", \"${description}\"
-      VALUE \"FileVersion\", \"${PROJECT_VERSION}\"
+      VALUE \"FileVersion\", \"${version}\"
       VALUE \"InternalName\", \"${target}\"
       VALUE \"LegalCopyright\", \"${AMBER_COPYRIGHT}\"
       VALUE \"OriginalFilename\", \"${target}.exe\"
       VALUE \"ProductName\", \"${product}\"
-      VALUE \"ProductVersion\", \"${PROJECT_VERSION}\"
+      VALUE \"ProductVersion\", \"${version}\" AMBER_GIT_SUFFIX
     END
   END
   BLOCK \"VarFileInfo\"
@@ -95,8 +129,9 @@ BEGIN
     VALUE \"Translation\", 0x0409, 1200
   END
 END
-")
+" @ONLY)
     target_sources(${target} PRIVATE "${resource_file}")
+    amber_use_git_version(${target})
   endif()
 endfunction()
 
@@ -215,6 +250,10 @@ add_custom_command(TARGET amber_render POST_BUILD
 # amber_explorer [file.grf|file.scn]
 # The graphical tool to look into the files of the game, built with Dear
 # ImGui. It writes files only when the user asks for it.
+# It is released on its own, so it has its own version, apart from the version
+# of the project. Raise it for every release of the explorer; tools/dist.py
+# reads it from the cache.
+set(AMBER_EXPLORER_VERSION 0.0.1 CACHE INTERNAL "Version of the Amber Explorer")
 add_executable(amber_explorer
   tools/amber_explorer/entries_panel.cpp
   tools/amber_explorer/explorer.cpp
@@ -232,16 +271,19 @@ add_executable(amber_explorer
   tools/amber_explorer/status_bar.cpp
   tools/amber_explorer/texture_panel.cpp
   tools/amber_explorer/textures_panel.cpp
+  tools/amber_explorer/version.cpp
   tools/amber_explorer/widgets.cpp)
 target_link_libraries(amber_explorer PRIVATE amber_engine imgui)
+amber_use_git_version(amber_explorer)
 target_compile_definitions(amber_explorer PRIVATE
-  AMBER_VERSION="${PROJECT_VERSION}"
+  AMBER_VERSION="${AMBER_EXPLORER_VERSION}"
   AMBER_COPYRIGHT="${AMBER_COPYRIGHT}")
 amber_set_warnings(amber_explorer)
 amber_hide_console(amber_explorer)
 amber_add_resources(amber_explorer "Amber Explorer"
   "Browse and inspect the game files of Trespasser"
-  "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/amber-explorer.ico")
+  "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/amber-explorer.ico"
+  "${AMBER_EXPLORER_VERSION}")
 # SDL3 beside the program, also when only the explorer is built, and the
 # picture of the Start panel and the symbols of the Level panel, read at run
 # time from beside the program.
