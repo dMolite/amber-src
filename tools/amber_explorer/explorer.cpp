@@ -14,8 +14,8 @@
 #include "formats/audio.hpp"
 #include "formats/text.hpp"
 #include "menu.hpp"
-#include "render/gl/gl_loader.hpp"
 #include "render/imgui_renderer.hpp"
+#include "render/render_state.hpp"
 #include "status_bar.hpp"
 #include "toolkit/files.hpp"
 #include "toolkit/level.hpp"
@@ -389,10 +389,8 @@ void CExplorer::DrawFrame()
     int iWidth = 0;
     int iHeight = 0;
     m_window.GetPixelSize(iWidth, iHeight);
-    gl::Viewport(0, 0, iWidth, iHeight);
     const ImVec4& background = ui::palette::WOOD_DEEP;
-    gl::ClearColor(background.x, background.y, background.z, 1.0F);
-    gl::Clear(GL_COLOR_BUFFER_BIT);
+    ClearPicture(iWidth, iHeight, {background.x, background.y, background.z});
     m_imgui.EndFrame();
     m_renderContext.Present();
 }

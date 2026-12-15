@@ -14,6 +14,7 @@
 #include "core/log.hpp"
 #include "formats/text.hpp"
 #include "input/input.hpp"
+#include "render/render_state.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -118,9 +119,7 @@ bool CModelViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
 
 void CModelViewer::Render(int iWidth, int iHeight, double dAlpha) const
 {
-    gl::Viewport(0, 0, iWidth, iHeight);
-    gl::ClearColor(0.08F, 0.08F, 0.10F, 1.0F);
-    gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    ClearPicture(iWidth, iHeight, {0.08F, 0.08F, 0.10F});
     if (iWidth <= 0 || iHeight <= 0)
     {
         return;

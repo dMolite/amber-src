@@ -15,7 +15,7 @@
 #include "core/stopwatch.hpp"
 #include "formats/text.hpp"
 #include "math/placement.hpp"
-#include "render/gl/gl_loader.hpp"
+#include "render/render_state.hpp"
 
 #include <algorithm>
 #include <array>
@@ -561,9 +561,7 @@ void CLevelScene::SetTerrainView(ETerrainView eView)
 
 void CLevelScene::Render(const SFlyCamera& camera, int iWidth, int iHeight, float flTime) const
 {
-    gl::Viewport(0, 0, iWidth, iHeight);
-    gl::ClearColor(PLAIN_BACKGROUND.flX, PLAIN_BACKGROUND.flY, PLAIN_BACKGROUND.flZ, 1.0F);
-    gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    ClearPicture(iWidth, iHeight, PLAIN_BACKGROUND);
     if (iWidth <= 0 || iHeight <= 0)
     {
         return;

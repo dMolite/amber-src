@@ -10,6 +10,7 @@
 #include "render/scene_renderer.hpp"
 
 #include "render/gl/gl_loader.hpp"
+#include "render/render_state.hpp"
 #include "shader_sources.hpp"
 
 #include <cstddef>
@@ -171,8 +172,10 @@ void CSceneRenderer::SetInstances(std::size_t uModel, const std::vector<SMatrix4
 void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightDirection, ERenderStyle eStyle,
                           bool bWireframe, const SFog& fog, bool bRelief) const
 {
-    gl::Enable(GL_DEPTH_TEST);
-    gl::PolygonMode(GL_FRONT_AND_BACK, bWireframe ? GL_LINE : GL_FILL);
+    SRenderState state;
+    state.bDepthTest = true;
+    state.bWireframe = bWireframe;
+    ApplyRenderState(state);
     m_program.Use();
     m_program.Set(m_iViewProjectionLocation, viewProjection);
     m_program.Set(m_iLightLocation, lightDirection);
@@ -191,9 +194,12 @@ void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightD
     }
     // Overlays are tested against the depth of everything else but leave it as it
     // is, so that among themselves the later triangle wins.
-    gl::DepthMask(GL_FALSE);
-    gl::Enable(GL_POLYGON_OFFSET_FILL);
-    gl::PolygonOffset(OVERLAY_OFFSET_SLOPE, OVERLAY_OFFSET_STEPS);
+    SRenderState overlay = state;
+    overlay.bDepthWrite = false;
+    overlay.bDepthOffset = true;
+    overlay.flOffsetSlope = OVERLAY_OFFSET_SLOPE;
+    overlay.flOffsetSteps = OVERLAY_OFFSET_STEPS;
+    ApplyRenderState(overlay);
     for (const SModel& model : m_vecModels)
     {
         if (model.bOverlay)
@@ -201,27 +207,19 @@ void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightD
             DrawModel(model, bFlat, bRelief, false);
         }
     }
-    gl::Disable(GL_POLYGON_OFFSET_FILL);
     // What shines through comes last, so that everything behind it is there. It
     // is not sorted: of several such surfaces behind each other, the one drawn
     // later covers more, wherever it is.
-    gl::Enable(GL_BLEND);
-    gl::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    SRenderState blended = state;
+    blended.bDepthWrite = false;
+    blended.eBlend = EBlend::ALPHA;
+    SRenderState blendedOverlay = overlay;
+    blendedOverlay.eBlend = EBlend::ALPHA;
     for (const SModel& model : m_vecModels)
     {
-        if (model.bOverlay)
-        {
-            gl::Enable(GL_POLYGON_OFFSET_FILL);
-        }
+        ApplyRenderState(model.bOverlay ? blendedOverlay : blended);
         DrawModel(model, bFlat, bRelief, true);
-        gl::Disable(GL_POLYGON_OFFSET_FILL);
     }
-    gl::Disable(GL_BLEND);
-    // The sky repeats its texture.
-    CSampler::Release(0);
-    CSampler::Release(1);
-    // Clearing the depth buffer needs this again.
-    gl::DepthMask(GL_TRUE);
 }
 
 void CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRelief, bool bBlended) const
@@ -274,8 +272,9 @@ void CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRelief, bo
 void CSceneRenderer::DrawSky(const SSkyView& sky) const
 {
     // Without a depth test nothing is written to the depth buffer either.
-    gl::Disable(GL_DEPTH_TEST);
-    gl::PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    ApplyRenderState({});
+    // The sky repeats its texture.
+    CSampler::Release(0);
     m_skyProgram.Use();
     m_skyProgram.Set("uForward", sky.forward);
     m_skyProgram.Set("uRight", sky.right);
@@ -318,7 +317,9 @@ void CSceneRenderer::DrawLines(const SMatrix4& viewProjection, const SVector3& c
     {
         return;
     }
-    gl::Enable(GL_DEPTH_TEST);
+    SRenderState state;
+    state.bDepthTest = true;
+    ApplyRenderState(state);
     m_lineProgram.Use();
     m_lineProgram.Set("uViewProjection", viewProjection);
     m_lineProgram.Set("uColor", color);

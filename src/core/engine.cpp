@@ -13,7 +13,7 @@
 #include "core/config.hpp"
 #include "core/log.hpp"
 #include "formats/text.hpp"
-#include "render/gl/gl_loader.hpp"
+#include "render/render_state.hpp"
 #include "toolkit/level_triggers.hpp"
 #include "ui/theme.hpp"
 #include "ui/view_marker.hpp"
@@ -266,8 +266,7 @@ void CEngine::Render(double dAlpha)
     m_window.GetPixelSize(iWidth, iHeight);
     if (!m_upViewer && !m_upWorld)
     {
-        gl::ClearColor(0.95F, 0.62F, 0.15F, 1.0F); // amber
-        gl::Clear(GL_COLOR_BUFFER_BIT);
+        ClearPicture(iWidth, iHeight, {0.95F, 0.62F, 0.15F}); // amber
     }
     else
     {

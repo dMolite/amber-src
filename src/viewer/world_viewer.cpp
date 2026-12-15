@@ -15,7 +15,7 @@
 #include "formats/text.hpp"
 #include "input/input.hpp"
 #include "math/placement.hpp"
-#include "render/gl/gl_loader.hpp"
+#include "render/render_state.hpp"
 #include "toolkit/files.hpp"
 #include "toolkit/level.hpp"
 #include "toolkit/placement_details.hpp"
@@ -382,15 +382,11 @@ void CWorldViewer::Render(int iWidth, int iHeight, double dAlpha) const
 
 void CWorldViewer::DrawCrosshair(int iWidth, int iHeight)
 {
-    // Two small filled rectangles, which needs no shader of its own.
+    // Two small filled rectangles.
     constexpr int ARM = 7;
-    gl::Enable(GL_SCISSOR_TEST);
-    gl::ClearColor(1.0F, 1.0F, 1.0F, 1.0F);
-    gl::Scissor(iWidth / 2 - ARM, iHeight / 2, 2 * ARM + 1, 1);
-    gl::Clear(GL_COLOR_BUFFER_BIT);
-    gl::Scissor(iWidth / 2, iHeight / 2 - ARM, 1, 2 * ARM + 1);
-    gl::Clear(GL_COLOR_BUFFER_BIT);
-    gl::Disable(GL_SCISSOR_TEST);
+    constexpr SVector3 WHITE = {1.0F, 1.0F, 1.0F};
+    FillRectangle(iWidth / 2 - ARM, iHeight / 2, 2 * ARM + 1, 1, WHITE);
+    FillRectangle(iWidth / 2, iHeight / 2 - ARM, 1, 2 * ARM + 1, WHITE);
 }
 
 void CWorldViewer::Inspect()

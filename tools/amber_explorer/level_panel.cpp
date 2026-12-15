@@ -657,9 +657,6 @@ void CLevelPanel::MoveCamera()
 void CLevelPanel::RenderScene() const
 {
     m_upScene->Render(m_camera, m_framebuffer.GetWidth(), m_framebuffer.GetHeight(), m_flTime);
-    // Dear ImGui draws the panels filled and without depth.
-    gl::PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-    gl::Disable(GL_DEPTH_TEST);
 }
 
 } // namespace amber::explorer

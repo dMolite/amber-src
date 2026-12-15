@@ -12,6 +12,7 @@
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
 #include "render/imgui_renderer.hpp"
+#include "render/render_state.hpp"
 #include "toolkit/level.hpp"
 #include "ui/theme.hpp"
 #include "viewer/level.hpp"
@@ -242,15 +243,11 @@ void CModelPanel::MoveCamera()
 void CModelPanel::RenderModel() const
 {
     const ImVec4& background = ui::palette::WOOD_DEEP;
-    gl::ClearColor(background.x, background.y, background.z, 1.0F);
-    gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    ClearPicture(m_framebuffer.GetWidth(), m_framebuffer.GetHeight(), {background.x, background.y, background.z});
 
     const float flAspect = static_cast<float>(m_framebuffer.GetWidth()) / static_cast<float>(m_framebuffer.GetHeight());
     const SOrbitView view = m_camera.GetView(m_bounds, flAspect);
     m_upRenderer->Draw(view.viewProjection, view.light, m_eStyle, m_bWireframe, {}, m_bRelief);
-    // Dear ImGui draws the panels filled.
-    gl::PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-    gl::Disable(GL_DEPTH_TEST);
 }
 
 } // namespace amber::explorer
