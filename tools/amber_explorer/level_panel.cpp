@@ -53,7 +53,7 @@ void CLevelPanel::SetLevel(const formats::CContainer* pContainer, const std::str
 {
     // Also across a call without textures that comes first when they change.
     const bool bSameLevel = pContainer != nullptr && strPath == m_strPath;
-    m_bKeepCamera = bSameLevel && (m_upScene != nullptr || m_bKeepCamera);
+    m_bKeepCamera = bSameLevel && (m_upWorldRenderer != nullptr || m_bKeepCamera);
     m_pContainer = pContainer;
     m_strPath = pContainer != nullptr ? strPath : std::string();
     m_strName = toolkit::PathToUtf8(toolkit::PathFromUtf8(m_strPath).filename());
@@ -61,11 +61,11 @@ void CLevelPanel::SetLevel(const formats::CContainer* pContainer, const std::str
     m_strHint = strHint;
     // The next scene draws with the same renderer, without building its
     // shaders again.
-    if (m_upScene)
+    if (m_upWorldRenderer)
     {
-        m_upRenderer = m_upScene->TakeRenderer();
+        m_upRenderer = m_upWorldRenderer->TakeRenderer();
     }
-    m_upScene.reset();
+    m_upWorldRenderer.reset();
     m_bFailed = false;
     m_bCanceled = false;
     ++m_uGeneration;
@@ -84,13 +84,14 @@ void CLevelPanel::SetSelectedPlacement(std::optional<std::size_t> uPlacement)
 void CLevelPanel::ApplySelection()
 {
     m_bWantedNotDrawn = false;
-    if (!m_upScene)
+    if (!m_upWorldRenderer)
     {
         return;
     }
-    const std::optional<std::size_t> shown = m_wanted ? m_upScene->FindPlacement(*m_wanted) : std::nullopt;
+    const std::optional<std::size_t> shown =
+        m_wanted ? m_upWorldRenderer->GetWorld().FindPlacement(*m_wanted) : std::nullopt;
     m_bWantedNotDrawn = m_wanted && !shown;
-    m_upScene->SetSelected(shown);
+    m_upWorldRenderer->SetSelected(shown);
     if (shown)
     {
         LogDebug("Level view: highlighting {}", NamePlacement(*shown));
@@ -103,19 +104,19 @@ void CLevelPanel::ApplySelection()
 
 void CLevelPanel::FlyToSelection()
 {
-    if (!m_upScene)
+    if (!m_upWorldRenderer)
     {
         m_bFlyPending = true;
         return;
     }
-    const std::optional<SBounds> sphere = m_upScene->GetSelectedSphere();
+    const std::optional<SBounds> sphere = m_upWorldRenderer->GetSelectedSphere();
     if (!sphere)
     {
         LogDebug("Level view: nothing drawn to fly to");
         return;
     }
-    m_flight.Start(m_camera, CLevelScene::FaceSphere(m_camera, *sphere));
-    LogDebug("Level view: flying to {}", NamePlacement(*m_upScene->GetSelected()));
+    m_flight.Start(m_camera, FaceSphere(m_camera, *sphere));
+    LogDebug("Level view: flying to {}", NamePlacement(*m_upWorldRenderer->GetSelected()));
 }
 
 void CLevelPanel::SetStructure(const toolkit::SLevelStructure* pStructure, const toolkit::SLevelTriggers* pTriggers)
@@ -130,42 +131,43 @@ void CLevelPanel::ApplySettings()
     {
         // The first scene tells the defaults, but shows the terrain surface;
         // a scene without textures is flat, but the next one may have them.
-        m_settings = SSettings{ERenderStyle::TEXTURED, m_upScene->IsShowingHidden(), m_upScene->IsShowingTriggers(),
-                               ETerrainView::SURFACE,  m_upScene->HasAtmosphere(),   m_upScene->HasRelief()};
+        m_settings = SSettings{
+            ERenderStyle::TEXTURED, m_upWorldRenderer->IsShowingHidden(), m_upWorldRenderer->IsShowingTriggers(),
+            ETerrainView::SURFACE,  m_upWorldRenderer->HasAtmosphere(),   m_upWorldRenderer->HasRelief()};
     }
     // Without textures the scene stays flat.
-    if (m_upScene->GetStyle() != ERenderStyle::FLAT)
+    if (m_upWorldRenderer->GetStyle() != ERenderStyle::FLAT)
     {
-        m_upScene->SetStyle(m_settings->eStyle);
+        m_upWorldRenderer->SetStyle(m_settings->eStyle);
     }
-    m_upScene->SetShowHidden(m_settings->bShowHidden);
-    m_upScene->SetShowTriggers(m_settings->bShowTriggers);
+    m_upWorldRenderer->SetShowHidden(m_settings->bShowHidden);
+    m_upWorldRenderer->SetShowTriggers(m_settings->bShowTriggers);
     ETerrainView eView = m_settings->eTerrainView;
-    if (eView == ETerrainView::SURFACE && !m_upScene->HasSurface())
+    if (eView == ETerrainView::SURFACE && !m_upWorldRenderer->GetWorld().HasSurface())
     {
         eView = ETerrainView::GRID;
     }
-    m_upScene->SetTerrainView(eView);
-    m_upScene->SetAtmosphere(m_settings->bAtmosphere);
-    m_upScene->SetRelief(m_settings->bRelief);
-    m_upScene->SetBoxView(m_settings->eBoxView);
-    m_upScene->SetColors(m_colors);
+    m_upWorldRenderer->SetTerrainView(eView);
+    m_upWorldRenderer->SetAtmosphere(m_settings->bAtmosphere);
+    m_upWorldRenderer->SetRelief(m_settings->bRelief);
+    m_upWorldRenderer->SetBoxView(m_settings->eBoxView);
+    m_upWorldRenderer->SetColors(m_colors);
 }
 
-void CLevelPanel::SetColors(const SLevelColors& colors, const ImVec4& linkColor, const ImVec4& soundColor)
+void CLevelPanel::SetColors(const SWorldColors& colors, const ImVec4& linkColor, const ImVec4& soundColor)
 {
     m_colors = colors;
     m_linkColor = linkColor;
     m_soundColor = soundColor;
-    if (m_upScene)
+    if (m_upWorldRenderer)
     {
-        m_upScene->SetColors(colors);
+        m_upWorldRenderer->SetColors(colors);
     }
 }
 
 void CLevelPanel::Reset()
 {
-    m_upScene.reset();
+    m_upWorldRenderer.reset();
     m_upRenderer.reset();
     m_framebuffer.Reset();
 }
@@ -173,8 +175,8 @@ void CLevelPanel::Reset()
 void CLevelPanel::StartLoading(CLoader& loader)
 {
     // Shared by the work, the steps on the main thread and the finish.
-    auto data = std::make_shared<std::optional<SLevelSceneData>>();
-    auto upScene = std::make_shared<std::unique_ptr<CLevelScene>>();
+    auto data = std::make_shared<std::optional<SPreparedWorld>>();
+    auto upScene = std::make_shared<std::unique_ptr<CWorldRenderer>>();
     const formats::CContainer* pContainer = m_pContainer;
     const toolkit::SLevelTextures* pTextures = m_pTextures;
     const std::string strPath = m_strPath;
@@ -182,7 +184,7 @@ void CLevelPanel::StartLoading(CLoader& loader)
     const auto Work = [data, pContainer, pTextures, strPath](formats::CProgress& progress)
     {
         progress.BeginStep("Preparing the level view");
-        *data = CLevelScene::Prepare(*pContainer, strPath, pTextures, &progress);
+        *data = PrepareWorld(*pContainer, strPath, pTextures, &progress);
     };
     const auto Upload = [this, data, upScene](formats::CProgress& progress)
     {
@@ -193,7 +195,7 @@ void CLevelPanel::StartLoading(CLoader& loader)
                 return true;
             }
             progress.BeginStep("Uploading to the graphics card");
-            auto scene = std::make_unique<CLevelScene>(std::move(m_upRenderer));
+            auto scene = std::make_unique<CWorldRenderer>(std::move(m_upRenderer));
             const bool bStarted = scene->BeginUpload(std::move(**data));
             data->reset();
             if (!bStarted)
@@ -233,24 +235,24 @@ void CLevelPanel::StartLoading(CLoader& loader)
             LogError("Cannot show the level '{}'", m_strPath);
             return;
         }
-        m_upScene = std::move(*upScene);
+        m_upWorldRenderer = std::move(*upScene);
         ApplySettings();
         ApplySelection();
         if (!m_bKeepCamera)
         {
-            m_camera = m_upScene->GetStartCamera("");
+            m_camera = m_upWorldRenderer->GetWorld().GetStartCamera("");
         }
         m_flight.Stop();
         if (m_bFlyPending)
         {
             m_bFlyPending = false;
-            if (const std::optional<SBounds> sphere = m_upScene->GetSelectedSphere())
+            if (const std::optional<SBounds> sphere = m_upWorldRenderer->GetSelectedSphere())
             {
-                m_camera = CLevelScene::FaceSphere(m_camera, *sphere);
+                m_camera = FaceSphere(m_camera, *sphere);
             }
         }
-        LogDebug("Level view: {} of {} placements shown", m_upScene->GetShownPlacements(),
-                 m_upScene->GetLevel().vecPlacements.size());
+        LogDebug("Level view: {} of {} placements shown", m_upWorldRenderer->GetShownPlacements(),
+                 m_upWorldRenderer->GetWorld().GetLevel().vecPlacements.size());
     };
     m_bLoading = loader.Start(m_strName + " (level view)", 2, Work, Finish, Upload);
 }
@@ -276,7 +278,7 @@ std::optional<std::size_t> CLevelPanel::Draw(const char* szName, bool* pOpen, CL
                 m_bCanceled = false;
             }
         }
-        else if (!m_upScene)
+        else if (!m_upWorldRenderer)
         {
             ImGui::TextColored(ui::palette::TEXT_MUTED, "Loading the level ...");
             if (!m_bLoading && !loader.IsBusy())
@@ -300,21 +302,21 @@ void CLevelPanel::DrawHeader() const
 {
     ImGui::TextColored(ui::palette::AMBER, "%s", m_strName.c_str());
     ImGui::SameLine();
-    const SLevel& level = m_upScene->GetLevel();
+    const SLevel& level = m_upWorldRenderer->GetWorld().GetLevel();
     ImGui::TextColored(ui::palette::TEXT_MUTED, "  %zu of %zu placements shown, %zu models",
-                       m_upScene->GetShownPlacements(), level.vecPlacements.size(), level.vecModels.size());
+                       m_upWorldRenderer->GetShownPlacements(), level.vecPlacements.size(), level.vecModels.size());
     if (m_pTextures == nullptr || !m_pTextures->finder)
     {
         ImGui::SameLine();
         ImGui::TextColored(ui::palette::TEXT_DISABLED, "  no textures");
     }
-    if (const auto selected = m_upScene->GetSelected())
+    if (const auto selected = m_upWorldRenderer->GetSelected())
     {
         ImGui::SameLine();
         ImGui::TextColored(ui::palette::TEXT_MUTED, "  Selected:");
         ImGui::SameLine();
         ImGui::TextColored(ui::palette::AMBER, "%s", NamePlacement(*selected).c_str());
-        if (!m_upScene->IsShown(*selected))
+        if (!m_upWorldRenderer->GetWorld().IsShown(*selected, m_upWorldRenderer->GetShown()))
         {
             ImGui::SameLine();
             ImGui::TextColored(ui::palette::TEXT_DISABLED, "%s",
@@ -337,7 +339,7 @@ void CLevelPanel::DrawToolbar()
 {
     const bool bTextures = m_pTextures != nullptr && m_pTextures->finder;
     SSettings& settings = *m_settings;
-    int iStyle = static_cast<int>(m_upScene->GetStyle());
+    int iStyle = static_cast<int>(m_upWorldRenderer->GetStyle());
     ImGui::BeginDisabled(!bTextures);
     ImGui::RadioButton("Textured", &iStyle, static_cast<int>(ERenderStyle::TEXTURED));
     ImGui::SetItemTooltip(bTextures ? "Textures and colors of the materials" : "The level has no textures");
@@ -345,10 +347,10 @@ void CLevelPanel::DrawToolbar()
     ImGui::SameLine();
     ImGui::RadioButton("Flat", &iStyle, static_cast<int>(ERenderStyle::FLAT));
     ImGui::SetItemTooltip("One color, every triangle evenly lit");
-    if (iStyle != static_cast<int>(m_upScene->GetStyle()))
+    if (iStyle != static_cast<int>(m_upWorldRenderer->GetStyle()))
     {
         settings.eStyle = static_cast<ERenderStyle>(iStyle);
-        m_upScene->SetStyle(settings.eStyle);
+        m_upWorldRenderer->SetStyle(settings.eStyle);
         LogDebug("Level view: {}", settings.eStyle == ERenderStyle::FLAT ? "flat" : "textured");
     }
 
@@ -374,37 +376,37 @@ void CLevelPanel::DrawToolbar()
     ImGui::SetItemTooltip("A loudspeaker at each trigger that plays a sound; point at it for the names");
 
     ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
-    ImGui::BeginDisabled(!m_upScene->HasTerrain());
+    ImGui::BeginDisabled(!m_upWorldRenderer->GetWorld().HasTerrain());
     ImGui::TextColored(ui::palette::TEXT_MUTED, "Terrain");
     ImGui::SameLine();
-    int iTerrain = static_cast<int>(m_upScene->GetTerrainView());
+    int iTerrain = static_cast<int>(m_upWorldRenderer->GetTerrainView());
     ImGui::RadioButton("Off", &iTerrain, static_cast<int>(ETerrainView::OFF));
     ImGui::SameLine();
-    ImGui::BeginDisabled(!m_upScene->HasSurface());
+    ImGui::BeginDisabled(!m_upWorldRenderer->GetWorld().HasSurface());
     ImGui::RadioButton("Surface", &iTerrain, static_cast<int>(ETerrainView::SURFACE));
-    ImGui::SetItemTooltip(m_upScene->HasSurface() ? "The ground with the flat objects laid onto it"
-                                                  : "No surface could be built from the terrain");
+    ImGui::SetItemTooltip(m_upWorldRenderer->GetWorld().HasSurface() ? "The ground with the flat objects laid onto it"
+                                                                     : "No surface could be built from the terrain");
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::RadioButton("Grid", &iTerrain, static_cast<int>(ETerrainView::GRID));
     ImGui::SetItemTooltip("The edges of the terrain cells");
     ImGui::EndDisabled();
-    if (iTerrain != static_cast<int>(m_upScene->GetTerrainView()))
+    if (iTerrain != static_cast<int>(m_upWorldRenderer->GetTerrainView()))
     {
         settings.eTerrainView = static_cast<ETerrainView>(iTerrain);
-        m_upScene->SetTerrainView(settings.eTerrainView);
+        m_upWorldRenderer->SetTerrainView(settings.eTerrainView);
     }
 
     ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
     if (ToggleButton("Atmosphere", settings.bAtmosphere, ui::palette::TEXT))
     {
-        m_upScene->SetAtmosphere(settings.bAtmosphere);
+        m_upWorldRenderer->SetAtmosphere(settings.bAtmosphere);
     }
     ImGui::SetItemTooltip("Fog and sky as the level sets them");
     ImGui::SameLine();
     if (ToggleButton("Relief", settings.bRelief, ui::palette::TEXT))
     {
-        m_upScene->SetRelief(settings.bRelief);
+        m_upWorldRenderer->SetRelief(settings.bRelief);
     }
     ImGui::SetItemTooltip("Light textures with a relief by it");
 
@@ -423,39 +425,39 @@ void CLevelPanel::DrawToolbar()
     if (iBoxes != static_cast<int>(settings.eBoxView))
     {
         settings.eBoxView = static_cast<EBoxView>(iBoxes);
-        m_upScene->SetBoxView(settings.eBoxView);
+        m_upWorldRenderer->SetBoxView(settings.eBoxView);
     }
 }
 
 void CLevelPanel::ToggleHidden()
 {
-    if (!m_settings || !m_upScene)
+    if (!m_settings || !m_upWorldRenderer)
     {
         return;
     }
     m_settings->bShowHidden = !m_settings->bShowHidden;
-    m_upScene->SetShowHidden(m_settings->bShowHidden);
+    m_upWorldRenderer->SetShowHidden(m_settings->bShowHidden);
     LogDebug("Level view: hidden objects {}", m_settings->bShowHidden ? "shown" : "not shown");
 }
 
 void CLevelPanel::NextBoxes()
 {
-    if (!m_settings || !m_upScene)
+    if (!m_settings || !m_upWorldRenderer)
     {
         return;
     }
     m_settings->eBoxView = NextBoxView(m_settings->eBoxView);
-    m_upScene->SetBoxView(m_settings->eBoxView);
+    m_upWorldRenderer->SetBoxView(m_settings->eBoxView);
 }
 
 void CLevelPanel::ToggleTriggers()
 {
-    if (!m_settings || !m_upScene)
+    if (!m_settings || !m_upWorldRenderer)
     {
         return;
     }
     m_settings->bShowTriggers = !m_settings->bShowTriggers;
-    m_upScene->SetShowTriggers(m_settings->bShowTriggers);
+    m_upWorldRenderer->SetShowTriggers(m_settings->bShowTriggers);
     LogDebug("Level view: triggers {}", m_settings->bShowTriggers ? "shown" : "not shown");
 }
 
@@ -464,23 +466,25 @@ std::optional<std::size_t> CLevelPanel::Pick(const ImVec2& min, const ImVec2& si
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     const float flX = (mouse.x - min.x) / size.x * 2.0F - 1.0F;
     const float flY = 1.0F - (mouse.y - min.y) / size.y * 2.0F;
-    const SSceneHit hit = m_upScene->Inspect(CLevelScene::GetViewRay(m_camera, flX, flY, size.x / size.y));
+    const SWorldHit hit = m_upWorldRenderer->GetWorld().Inspect(GetViewRay(m_camera, flX, flY, size.x / size.y),
+                                                                m_upWorldRenderer->GetShown());
     // An object in front of the surface, else a flat object laid onto it.
     const std::optional<std::size_t> selected = hit.seen ? hit.seen : hit.laid;
-    m_upScene->SetSelected(selected);
+    m_upWorldRenderer->SetSelected(selected);
     m_bWantedNotDrawn = false;
     if (!selected)
     {
         LogDebug("Level view: nothing clicked");
         return std::nullopt;
     }
-    LogInfo("Level view: clicked {}", m_upScene->DescribePlacement(*selected, NamePlacement(*selected)));
-    return m_upScene->GetLevel().vecPlacements[*selected].uPlacement;
+    LogInfo("Level view: clicked {}",
+            m_upWorldRenderer->GetWorld().DescribePlacement(*selected, NamePlacement(*selected)));
+    return m_upWorldRenderer->GetWorld().GetLevel().vecPlacements[*selected].uPlacement;
 }
 
 std::string CLevelPanel::NamePlacement(std::size_t uPlacement) const
 {
-    const SLevel& level = m_upScene->GetLevel();
+    const SLevel& level = m_upWorldRenderer->GetWorld().GetLevel();
     const SLevelPlacement& placement = level.vecPlacements[uPlacement];
     return NameStructurePlacement(placement.uPlacement, level.vecModels[placement.uModel].strName);
 }
@@ -547,14 +551,14 @@ std::optional<std::size_t> CLevelPanel::DrawView()
 
 void CLevelPanel::DrawTriggerLinks(const ImVec2& min, const ImVec2& size) const
 {
-    const std::optional<std::size_t> selected = m_upScene->GetSelected();
+    const std::optional<std::size_t> selected = m_upWorldRenderer->GetSelected();
     if (!selected || m_pTriggers == nullptr)
     {
         return;
     }
-    const std::size_t uSelected = m_upScene->GetLevel().vecPlacements[*selected].uPlacement;
-    for (const SViewLine& line :
-         m_upScene->ProjectLinks(m_camera, toolkit::FindTriggerLinks(*m_pTriggers, uSelected), size.x / size.y))
+    const std::size_t uSelected = m_upWorldRenderer->GetWorld().GetLevel().vecPlacements[*selected].uPlacement;
+    for (const SViewLine& line : m_upWorldRenderer->GetWorld().ProjectLinks(
+             m_camera, toolkit::FindTriggerLinks(*m_pTriggers, uSelected), size.x / size.y))
     {
         ui::DrawViewLink(*ImGui::GetWindowDrawList(), min, size, {line.flX0, line.flY0}, {line.flX1, line.flY1},
                          m_linkColor);
@@ -579,7 +583,7 @@ void CLevelPanel::DrawSoundSymbols(const ImVec2& min, const ImVec2& size) const
             continue;
         }
         const std::optional<SViewCircle> circle =
-            m_upScene->ProjectPlacement(m_camera, trigger.uPlacement, size.x / size.y);
+            m_upWorldRenderer->GetWorld().ProjectPlacement(m_camera, trigger.uPlacement, size.x / size.y);
         if (!circle)
         {
             continue;
@@ -612,12 +616,12 @@ void CLevelPanel::DrawSoundSymbols(const ImVec2& min, const ImVec2& size) const
 
 void CLevelPanel::DrawSelectionMarker(const ImVec2& min, const ImVec2& size) const
 {
-    const std::optional<SBounds> sphere = m_upScene->GetSelectedSphere();
+    const std::optional<SBounds> sphere = m_upWorldRenderer->GetSelectedSphere();
     if (!sphere)
     {
         return;
     }
-    const SViewCircle circle = CLevelScene::ProjectSphere(m_camera, sphere->center, sphere->flRadius, size.x / size.y);
+    const SViewCircle circle = ProjectSphere(m_camera, sphere->center, sphere->flRadius, size.x / size.y);
     const std::string strDistance = std::format("{:.0f} m", circle.flDistance);
     ui::DrawViewMarker(
         *ImGui::GetWindowDrawList(), min, size,
@@ -689,7 +693,7 @@ void CLevelPanel::MoveCamera()
 
 void CLevelPanel::RenderScene() const
 {
-    m_upScene->Render(m_camera, m_framebuffer.GetWidth(), m_framebuffer.GetHeight(), m_flTime);
+    m_upWorldRenderer->Render(m_camera, m_framebuffer.GetWidth(), m_framebuffer.GetHeight(), m_flTime);
 }
 
 } // namespace amber::explorer

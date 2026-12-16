@@ -13,11 +13,11 @@
 #include "formats/container.hpp"
 #include "game/player_controller.hpp"
 #include "math/vector.hpp"
+#include "render/world_renderer.hpp"
 #include "toolkit/entry_details.hpp"
 #include "toolkit/level_structure.hpp"
 #include "toolkit/level_triggers.hpp"
 #include "toolkit/textures.hpp"
-#include "viewer/level_scene.hpp"
 #include "world/camera.hpp"
 
 #include <cstddef>
@@ -70,12 +70,12 @@ public:
 
     EBoxView GetBoxView() const
     {
-        return m_scene.GetBoxView();
+        return m_worldRenderer.GetBoxView();
     }
 
     void SetBoxView(EBoxView eView)
     {
-        m_scene.SetBoxView(eView);
+        m_worldRenderer.SetBoxView(eView);
     }
 
     // Position of the selected placement in the level structure.
@@ -121,7 +121,7 @@ private:
     void Inspect();
     // Highlights the object of hit in front of the surface, else the flat
     // object laid onto it, and reads its details.
-    void Select(const SSceneHit& hit);
+    void Select(const SWorldHit& hit);
     // Selects the placement at uScene of SLevel::vecPlacements, if any.
     void SelectDrawn(std::optional<std::size_t> uScene);
     // Reads name and details of m_selectedPlacement.
@@ -147,7 +147,7 @@ private:
     std::optional<toolkit::SLevelStructure> m_structure;
     // The triggers of m_structure; empty without it.
     toolkit::SLevelTriggers m_triggers;
-    CLevelScene m_scene;
+    CWorldRenderer m_worldRenderer;
     SFlyCamera m_camera;
     SVector3 m_previousPosition = {0.0F, 0.0F, 0.0F};
     CPlayerController m_player;

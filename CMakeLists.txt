@@ -221,19 +221,20 @@ add_library(amber_engine STATIC
   src/render/texture_cache.cpp
   src/render/texture.cpp
   src/render/vertex_array.cpp
+  src/render/world_renderer.cpp
   src/ui/details_view.cpp
   src/ui/hardware_view.cpp
   src/ui/imgui_layer.cpp
   src/ui/theme.cpp
   src/ui/view_marker.cpp
-  src/viewer/level_scene.cpp
   src/viewer/model_viewer.cpp
   src/viewer/world_viewer.cpp
   src/world/camera.cpp
   src/world/level.cpp
   src/world/mesh_data.cpp
   src/world/picking.cpp
-  src/world/terrain_surface.cpp)
+  src/world/terrain_surface.cpp
+  src/world/world.cpp)
 
 target_include_directories(amber_engine PUBLIC src)
 target_link_libraries(amber_engine

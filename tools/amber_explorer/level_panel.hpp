@@ -13,11 +13,11 @@
 #include "formats/container.hpp"
 #include "loader.hpp"
 #include "render/framebuffer.hpp"
+#include "render/world_renderer.hpp"
 #include "toolkit/level_structure.hpp"
 #include "toolkit/level_triggers.hpp"
 #include "toolkit/textures.hpp"
 #include "ui/theme.hpp"
-#include "viewer/level_scene.hpp"
 #include "world/camera.hpp"
 
 #include <imgui.h>
@@ -66,7 +66,7 @@ public:
     // The colors of hidden objects, triggers and the selection, of the lines
     // between triggers and what they name and of the sound symbols; also for
     // what is shown.
-    void SetColors(const SLevelColors& colors, const ImVec4& linkColor, const ImVec4& soundColor);
+    void SetColors(const SWorldColors& colors, const ImVec4& linkColor, const ImVec4& soundColor);
 
     // The picture of the sound symbols, 0 to draw a simple one; it must stay
     // valid while it is set.
@@ -128,13 +128,13 @@ private:
     std::string m_strHint;
     const toolkit::SLevelStructure* m_pStructure = nullptr;
     const toolkit::SLevelTriggers* m_pTriggers = nullptr;
-    SLevelColors m_colors;
+    SWorldColors m_colors;
     ImVec4 m_linkColor = ui::palette::TRIGGER;
     ImVec4 m_soundColor = ui::palette::SOUND;
     ImTextureID m_soundPicture = 0;
 
     // Nothing until the level is loaded.
-    std::unique_ptr<CLevelScene> m_upScene;
+    std::unique_ptr<CWorldRenderer> m_upWorldRenderer;
     // The renderer of the scene before, for the next one.
     std::unique_ptr<CSceneRenderer> m_upRenderer;
     // While a loading task of the panel runs.

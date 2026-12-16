@@ -60,7 +60,8 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   world/level_test.cpp
   world/mesh_data_test.cpp
   world/picking_test.cpp
-  world/terrain_surface_test.cpp)
+  world/terrain_surface_test.cpp
+  world/world_test.cpp)
 
 target_include_directories(amber_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # The example settings are checked against what the config writes.

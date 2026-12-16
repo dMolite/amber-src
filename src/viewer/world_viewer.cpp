@@ -44,7 +44,7 @@ bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject
         return false;
     }
     m_upTextures = LoadLevelTextures(*m_container, strPath);
-    if (!m_scene.Load(*m_container, strPath, m_upTextures.get()))
+    if (!m_worldRenderer.Load(*m_container, strPath, m_upTextures.get()))
     {
         return false;
     }
@@ -59,7 +59,7 @@ bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject
         LogWarning("Cannot read the placements of the level: {}", strError);
     }
     BuildPlacementRows();
-    m_camera = m_scene.GetStartCamera(strObject);
+    m_camera = m_worldRenderer.GetWorld().GetStartCamera(strObject);
     m_previousPosition = m_camera.position;
     m_bWalking = false;
     return true;
@@ -67,7 +67,7 @@ bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject
 
 void CWorldViewer::SelectAt(float flX, float flY, float flAspect)
 {
-    Select(m_scene.Inspect(CLevelScene::GetViewRay(m_camera, flX, flY, flAspect)));
+    Select(m_worldRenderer.GetWorld().Inspect(GetViewRay(m_camera, flX, flY, flAspect), m_worldRenderer.GetShown()));
     if (!m_strSelected.empty())
     {
         LogInfo("Selected {}", m_strSelected);
@@ -78,18 +78,18 @@ void CWorldViewer::SelectAt(float flX, float flY, float flAspect)
     }
 }
 
-void CWorldViewer::Select(const SSceneHit& hit)
+void CWorldViewer::Select(const SWorldHit& hit)
 {
     SelectDrawn(hit.seen ? hit.seen : hit.laid);
 }
 
 void CWorldViewer::SelectDrawn(std::optional<std::size_t> uScene)
 {
-    m_scene.SetSelected(uScene);
+    m_worldRenderer.SetSelected(uScene);
     m_selectedPlacement.reset();
     if (uScene)
     {
-        const std::size_t uPlacement = m_scene.GetLevel().vecPlacements[*uScene].uPlacement;
+        const std::size_t uPlacement = m_worldRenderer.GetWorld().GetLevel().vecPlacements[*uScene].uPlacement;
         m_selectedPlacement = m_structure ? uPlacement : *uScene;
     }
     DescribeSelection();
@@ -101,7 +101,7 @@ void CWorldViewer::SelectPlacement(std::size_t uPlacement)
     {
         return;
     }
-    m_scene.SetSelected(m_scene.FindPlacement(uPlacement));
+    m_worldRenderer.SetSelected(m_worldRenderer.GetWorld().FindPlacement(uPlacement));
     m_selectedPlacement = uPlacement;
     DescribeSelection();
     LogInfo("Selected {}", m_strSelected);
@@ -115,10 +115,10 @@ void CWorldViewer::DescribeSelection()
     {
         return;
     }
-    const std::optional<std::size_t> drawn = m_scene.GetSelected();
+    const std::optional<std::size_t> drawn = m_worldRenderer.GetSelected();
     if (!m_structure)
     {
-        m_strSelected = m_scene.DescribePlacement(*drawn);
+        m_strSelected = m_worldRenderer.GetWorld().DescribePlacement(*drawn);
         return;
     }
     const toolkit::SLevelPlacement& named = m_structure->vecPlacements[*m_selectedPlacement];
@@ -128,13 +128,13 @@ void CWorldViewer::DescribeSelection()
         strName = named.strClass.empty() ? named.strName : std::format("{}  [{}]", named.strName, named.strClass);
     }
     m_selectedDetails = toolkit::DescribePlacement(*m_container, *m_structure, *m_selectedPlacement, &m_triggers);
-    m_strSelected = drawn ? m_scene.DescribePlacement(*drawn, strName)
+    m_strSelected = drawn ? m_worldRenderer.GetWorld().DescribePlacement(*drawn, strName)
                           : std::format("{} (not drawn, it has no model)", strName.empty() ? "Unnamed" : strName);
 }
 
 void CWorldViewer::FlyToSelection()
 {
-    const std::optional<SBounds> sphere = m_scene.GetSelectedSphere();
+    const std::optional<SBounds> sphere = m_worldRenderer.GetSelectedSphere();
     if (!sphere)
     {
         LogInfo("Nothing drawn to fly to");
@@ -145,17 +145,17 @@ void CWorldViewer::FlyToSelection()
         m_bWalking = false;
         LogInfo("Flying");
     }
-    m_flight.Start(m_camera, CLevelScene::FaceSphere(m_camera, *sphere));
+    m_flight.Start(m_camera, FaceSphere(m_camera, *sphere));
 }
 
 std::optional<SViewCircle> CWorldViewer::GetSelectionCircle(float flAspect) const
 {
-    const std::optional<SBounds> sphere = m_scene.GetSelectedSphere();
+    const std::optional<SBounds> sphere = m_worldRenderer.GetSelectedSphere();
     if (!sphere)
     {
         return std::nullopt;
     }
-    return CLevelScene::ProjectSphere(m_camera, sphere->center, sphere->flRadius, flAspect);
+    return ProjectSphere(m_camera, sphere->center, sphere->flRadius, flAspect);
 }
 
 std::vector<SViewLine> CWorldViewer::GetTriggerLines(float flAspect) const
@@ -164,7 +164,8 @@ std::vector<SViewLine> CWorldViewer::GetTriggerLines(float flAspect) const
     {
         return {};
     }
-    return m_scene.ProjectLinks(m_camera, toolkit::FindTriggerLinks(m_triggers, *m_selectedPlacement), flAspect);
+    return m_worldRenderer.GetWorld().ProjectLinks(
+        m_camera, toolkit::FindTriggerLinks(m_triggers, *m_selectedPlacement), flAspect);
 }
 
 void CWorldViewer::BuildPlacementRows()
@@ -175,7 +176,7 @@ void CWorldViewer::BuildPlacementRows()
         return;
     }
     // Unnamed placements are named by their model.
-    const SLevel& level = m_scene.GetLevel();
+    const SLevel& level = m_worldRenderer.GetWorld().GetLevel();
     std::vector<const std::string*> vecModels(m_structure->vecPlacements.size(), nullptr);
     for (const SLevelPlacement& placement : level.vecPlacements)
     {
@@ -219,31 +220,32 @@ bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
     if (input.WasPressed(EAction::NEXT_ITEM) || input.WasPressed(EAction::PREVIOUS_ITEM))
     {
         const std::size_t uStep = input.WasPressed(EAction::NEXT_ITEM) ? 1 : uCount - 1;
-        m_scene.SetConvention(m_scene.GetConvention() + uStep);
+        m_worldRenderer.SetConvention(m_worldRenderer.GetWorld().GetConvention() + uStep);
         bTitleChanged = true;
-        LogInfo("Rotation order: {}", ROTATION_CONVENTIONS[m_scene.GetConvention()].szName);
+        LogInfo("Rotation order: {}", ROTATION_CONVENTIONS[m_worldRenderer.GetWorld().GetConvention()].szName);
     }
     if (input.WasPressed(EAction::TOGGLE_HIDDEN))
     {
-        m_scene.SetShowHidden(!m_scene.IsShowingHidden());
+        m_worldRenderer.SetShowHidden(!m_worldRenderer.IsShowingHidden());
         bTitleChanged = true;
     }
     if (input.WasPressed(EAction::TOGGLE_TRIGGERS))
     {
-        m_scene.SetShowTriggers(!m_scene.IsShowingTriggers());
+        m_worldRenderer.SetShowTriggers(!m_worldRenderer.IsShowingTriggers());
         bTitleChanged = true;
     }
     if (input.WasPressed(EAction::TOGGLE_TEXTURES))
     {
-        m_scene.SetStyle(m_scene.GetStyle() == ERenderStyle::FLAT ? ERenderStyle::TEXTURED : ERenderStyle::FLAT);
+        m_worldRenderer.SetStyle(m_worldRenderer.GetStyle() == ERenderStyle::FLAT ? ERenderStyle::TEXTURED
+                                                                                  : ERenderStyle::FLAT);
         bTitleChanged = true;
     }
     if (input.WasPressed(EAction::TOGGLE_FOG))
     {
-        m_scene.SetAtmosphere(!m_scene.HasAtmosphere());
+        m_worldRenderer.SetAtmosphere(!m_worldRenderer.HasAtmosphere());
         bTitleChanged = true;
     }
-    if (input.WasPressed(EAction::TOGGLE_TERRAIN) && m_scene.HasTerrain())
+    if (input.WasPressed(EAction::TOGGLE_TERRAIN) && m_worldRenderer.GetWorld().HasTerrain())
     {
         NextTerrainView();
         bTitleChanged = true;
@@ -255,12 +257,12 @@ bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
     }
     if (input.WasPressed(EAction::TOGGLE_RELIEF))
     {
-        m_scene.SetRelief(!m_scene.HasRelief());
+        m_worldRenderer.SetRelief(!m_worldRenderer.HasRelief());
         bTitleChanged = true;
     }
     if (input.WasPressed(EAction::TOGGLE_BOXES))
     {
-        m_scene.SetBoxView(NextBoxView(m_scene.GetBoxView()));
+        m_worldRenderer.SetBoxView(NextBoxView(m_worldRenderer.GetBoxView()));
         bTitleChanged = true;
     }
 
@@ -298,16 +300,17 @@ bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
 
 void CWorldViewer::NextTerrainView()
 {
-    switch (m_scene.GetTerrainView())
+    switch (m_worldRenderer.GetTerrainView())
     {
         case ETerrainView::OFF:
-            m_scene.SetTerrainView(m_scene.HasSurface() ? ETerrainView::SURFACE : ETerrainView::GRID);
+            m_worldRenderer.SetTerrainView(m_worldRenderer.GetWorld().HasSurface() ? ETerrainView::SURFACE
+                                                                                   : ETerrainView::GRID);
             break;
         case ETerrainView::SURFACE:
-            m_scene.SetTerrainView(ETerrainView::GRID);
+            m_worldRenderer.SetTerrainView(ETerrainView::GRID);
             break;
         case ETerrainView::GRID:
-            m_scene.SetTerrainView(ETerrainView::OFF);
+            m_worldRenderer.SetTerrainView(ETerrainView::OFF);
             break;
     }
 }
@@ -321,7 +324,7 @@ void CWorldViewer::ToggleWalking()
         LogInfo("Flying");
         return;
     }
-    const CMeshHeights* pGround = m_scene.GetGround();
+    const CMeshHeights* pGround = m_worldRenderer.GetWorld().GetGround();
     if (pGround == nullptr)
     {
         LogWarning("Cannot walk: the level has no terrain surface");
@@ -335,9 +338,9 @@ void CWorldViewer::ToggleWalking()
     m_bWalking = true;
     // A jump of the camera, not a movement to be smoothed.
     m_camera.position = m_player.GetEyePosition();
-    if (m_scene.GetTerrainView() == ETerrainView::OFF)
+    if (m_worldRenderer.GetTerrainView() == ETerrainView::OFF)
     {
-        m_scene.SetTerrainView(ETerrainView::SURFACE);
+        m_worldRenderer.SetTerrainView(ETerrainView::SURFACE);
     }
     LogInfo("Walking from {:.1f} {:.1f} {:.1f}", m_camera.position.flX, m_camera.position.flY, m_camera.position.flZ);
 }
@@ -354,7 +357,7 @@ void CWorldViewer::MoveCamera(const CInput& input, float flSeconds)
         return;
     }
 
-    const CMeshHeights* pGround = m_scene.GetGround();
+    const CMeshHeights* pGround = m_worldRenderer.GetWorld().GetGround();
     if (m_bWalking && pGround != nullptr)
     {
         SPlayerCommand command;
@@ -378,7 +381,7 @@ void CWorldViewer::Render(int iWidth, int iHeight, double dAlpha) const
     const auto flAlpha = static_cast<float>(dAlpha);
     SFlyCamera camera = m_camera;
     camera.position = m_previousPosition + (m_camera.position - m_previousPosition) * flAlpha;
-    m_scene.Render(camera, iWidth, iHeight, m_flTime);
+    m_worldRenderer.Render(camera, iWidth, iHeight, m_flTime);
     if (iWidth > 0 && iHeight > 0)
     {
         DrawCrosshair(iWidth, iHeight);
@@ -396,15 +399,16 @@ void CWorldViewer::DrawCrosshair(int iWidth, int iHeight)
 
 void CWorldViewer::Inspect()
 {
-    const SSceneHit hit = m_scene.Inspect({m_camera.position, m_camera.GetForward()});
+    const SWorldHit hit =
+        m_worldRenderer.GetWorld().Inspect({m_camera.position, m_camera.GetForward()}, m_worldRenderer.GetShown());
     Select(hit);
     if (hit.seen)
     {
-        m_strInspected = m_scene.DescribePlacement(*hit.seen);
+        m_strInspected = m_worldRenderer.GetWorld().DescribePlacement(*hit.seen);
     }
     else if (hit.ground)
     {
-        m_strInspected = m_scene.DescribeGround(*hit.ground);
+        m_strInspected = m_worldRenderer.GetWorld().DescribeGround(*hit.ground);
     }
     else
     {
@@ -413,17 +417,17 @@ void CWorldViewer::Inspect()
     LogInfo("Inspect: {}", m_strInspected);
     if (hit.hidden)
     {
-        LogInfo("Inspect: behind the surface: {}", m_scene.DescribePlacement(*hit.hidden));
+        LogInfo("Inspect: behind the surface: {}", m_worldRenderer.GetWorld().DescribePlacement(*hit.hidden));
     }
 }
 
 std::string CWorldViewer::GetTitle() const
 {
     std::string strTerrain;
-    if (m_scene.GetTerrainView() != ETerrainView::OFF)
+    if (m_worldRenderer.GetTerrainView() != ETerrainView::OFF)
     {
-        strTerrain = m_scene.GetTerrainView() == ETerrainView::GRID ? " - terrain grid" : " - terrain";
-        if (!m_scene.HasSurface())
+        strTerrain = m_worldRenderer.GetTerrainView() == ETerrainView::GRID ? " - terrain grid" : " - terrain";
+        if (!m_worldRenderer.GetWorld().HasSurface())
         {
             strTerrain += " (flat, no surface)";
         }
@@ -434,7 +438,7 @@ std::string CWorldViewer::GetTitle() const
         return std::format("{} - Amber Render", m_strInspected);
     }
     const char* szBoxes = "";
-    switch (m_scene.GetBoxView())
+    switch (m_worldRenderer.GetBoxView())
     {
         case EBoxView::OFF:
             break;
@@ -445,14 +449,15 @@ std::string CWorldViewer::GetTitle() const
             szBoxes = " - hulls";
             break;
     }
-    const std::size_t uConvention = m_scene.GetConvention();
-    return std::format(
-        "Amber Render - {} - {} placements - rotation {} ({}/{}) - {}{}{}{}{}{}{}", m_bWalking ? "walking" : "flying",
-        m_scene.GetShownPlacements(), ROTATION_CONVENTIONS[uConvention].szName, uConvention + 1,
-        ROTATION_CONVENTIONS.size(), m_scene.GetStyle() == ERenderStyle::FLAT ? "flat shaded" : "textured",
-        m_scene.HasRelief() ? "" : " - relief off", m_scene.IsShowingHidden() ? " - with hidden objects" : "",
-        m_scene.IsShowingTriggers() ? " - with triggers" : "", m_scene.HasAtmosphere() ? "" : " - fog off", strTerrain,
-        szBoxes);
+    const std::size_t uConvention = m_worldRenderer.GetWorld().GetConvention();
+    return std::format("Amber Render - {} - {} placements - rotation {} ({}/{}) - {}{}{}{}{}{}{}",
+                       m_bWalking ? "walking" : "flying", m_worldRenderer.GetShownPlacements(),
+                       ROTATION_CONVENTIONS[uConvention].szName, uConvention + 1, ROTATION_CONVENTIONS.size(),
+                       m_worldRenderer.GetStyle() == ERenderStyle::FLAT ? "flat shaded" : "textured",
+                       m_worldRenderer.HasRelief() ? "" : " - relief off",
+                       m_worldRenderer.IsShowingHidden() ? " - with hidden objects" : "",
+                       m_worldRenderer.IsShowingTriggers() ? " - with triggers" : "",
+                       m_worldRenderer.HasAtmosphere() ? "" : " - fog off", strTerrain, szBoxes);
 }
 
 } // namespace amber

@@ -22,6 +22,12 @@ namespace
 constexpr float VERTICAL_FOV = 0.8F;
 // Below this radius a model counts as a point.
 constexpr float MIN_RADIUS = 0.001F;
+// A framed object fills this part of the height of the view.
+constexpr float FRAME_PART = 0.5F;
+// But the camera comes no nearer to its middle than this.
+constexpr float MIN_FRAME_DISTANCE = 2.0F;
+// Nearer than this a point counts as behind the camera.
+constexpr float MIN_DEPTH = 0.01F;
 
 // Slow at the start and the end.
 float Ease(float flT)
@@ -113,6 +119,87 @@ void CCameraFlight::Update(float flSeconds, SFlyCamera& camera)
         camera = m_to;
         m_bFlying = false;
     }
+}
+
+SRay GetViewRay(const SFlyCamera& camera, float flX, float flY, float flAspect)
+{
+    const SVector3 forward = camera.GetForward();
+    const SVector3 right = Normalize(Cross(forward, {0.0F, 0.0F, 1.0F}));
+    const SVector3 up = Cross(right, forward);
+    const float flHalfHeight = std::tan(camera.flVerticalFov * 0.5F);
+    const SVector3 direction = forward + right * (flX * flHalfHeight * flAspect) + up * (flY * flHalfHeight);
+    return {camera.position, Normalize(direction)};
+}
+
+SViewCircle ProjectSphere(const SFlyCamera& camera, const SVector3& center, float flRadius, float flAspect)
+{
+    const SVector3 forward = camera.GetForward();
+    const SVector3 right = Normalize(Cross(forward, {0.0F, 0.0F, 1.0F}));
+    const SVector3 up = Cross(right, forward);
+    const float flHalfHeight = std::tan(camera.flVerticalFov * 0.5F);
+    const SVector3 offset = center - camera.position;
+    const float flDepth = Dot(offset, forward);
+    SViewCircle circle;
+    circle.flDistance = Length(offset);
+    if (flDepth < MIN_DEPTH)
+    {
+        circle.flX = Dot(offset, right);
+        circle.flY = Dot(offset, up);
+        return circle;
+    }
+    circle.bInFront = true;
+    circle.flX = Dot(offset, right) / (flDepth * flHalfHeight * flAspect);
+    circle.flY = Dot(offset, up) / (flDepth * flHalfHeight);
+    circle.flRadius = flRadius / (flDepth * flHalfHeight);
+    return circle;
+}
+
+std::optional<SViewLine> ProjectLine(const SFlyCamera& camera, const SVector3& from, const SVector3& to, float flAspect)
+{
+    const SVector3 forward = camera.GetForward();
+    const float flFrom = Dot(from - camera.position, forward);
+    const float flTo = Dot(to - camera.position, forward);
+    if (flFrom < MIN_DEPTH && flTo < MIN_DEPTH)
+    {
+        return std::nullopt;
+    }
+    SVector3 start = from;
+    SVector3 end = to;
+    // Cuts the line where it passes the plane at MIN_DEPTH.
+    if (flFrom < MIN_DEPTH)
+    {
+        start = from + (to - from) * ((MIN_DEPTH - flFrom) / (flTo - flFrom));
+    }
+    else if (flTo < MIN_DEPTH)
+    {
+        end = to + (from - to) * ((MIN_DEPTH - flTo) / (flFrom - flTo));
+    }
+    const SViewCircle first = ProjectSphere(camera, start, 0.0F, flAspect);
+    const SViewCircle second = ProjectSphere(camera, end, 0.0F, flAspect);
+    return SViewLine{first.flX, first.flY, second.flX, second.flY};
+}
+
+SFlyCamera FrameSphere(SFlyCamera camera, const SBounds& sphere)
+{
+    const float flHalfHeight = std::tan(camera.flVerticalFov * 0.5F);
+    const float flDistance = std::max(sphere.flRadius / (flHalfHeight * FRAME_PART), MIN_FRAME_DISTANCE);
+    camera.position = sphere.center - camera.GetForward() * flDistance;
+    return camera;
+}
+
+SFlyCamera FaceSphere(SFlyCamera camera, const SBounds& sphere)
+{
+    const SVector3 offset = sphere.center - camera.position;
+    const float flHorizontal = std::hypot(offset.flX, offset.flY);
+    // Standing in its middle the camera keeps looking where it looks.
+    if (flHorizontal > 0.0F || offset.flZ != 0.0F)
+    {
+        // The inverse of SFlyCamera::GetForward.
+        camera.flYaw = std::atan2(-offset.flX, offset.flY);
+        camera.flPitch =
+            std::clamp(std::atan2(offset.flZ, flHorizontal), -SFlyCamera::MAX_PITCH, SFlyCamera::MAX_PITCH);
+    }
+    return FrameSphere(camera, sphere);
 }
 
 } // namespace amber

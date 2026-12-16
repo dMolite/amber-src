@@ -4,7 +4,8 @@
  * File:    camera.hpp
  * Purpose: The cameras of the views: the orbit camera, which circles around
  *          a model and looks at its middle, the fly camera of the levels and
- *          the smooth flight of a fly camera to another place.
+ *          the smooth flight of a fly camera to another place; where points
+ *          and spheres lie in the view of a fly camera.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -14,6 +15,9 @@
 #include "math/matrix.hpp"
 #include "math/vector.hpp"
 #include "world/mesh_data.hpp"
+#include "world/picking.hpp"
+
+#include <optional>
 
 namespace amber
 {
@@ -110,6 +114,51 @@ struct SFlyCamera
     // Horizontal and of length 1, to the right of the view.
     SVector3 GetRight() const;
 };
+
+// Where a sphere lies in a view.
+struct SViewCircle
+{
+    // The middle, from -1 at the left to 1 at the right and from -1 at the
+    // bottom to 1 at the top; behind the camera only the direction to it.
+    float flX = 0.0F;
+    float flY = 0.0F;
+    // In the units of flY, so a half of the height of the view is 1.
+    float flRadius = 0.0F;
+    // From the camera to the middle.
+    float flDistance = 0.0F;
+    bool bInFront = false;
+};
+
+// A line as it lies in a view, cut off where it passes behind the camera. The
+// points in the units of SViewCircle::flX and flY.
+struct SViewLine
+{
+    float flX0 = 0.0F;
+    float flY0 = 0.0F;
+    float flX1 = 0.0F;
+    float flY1 = 0.0F;
+};
+
+// The ray from camera through a point of the view, with flX from -1 at the left
+// to 1 at the right and flY from -1 at the bottom to 1 at the top; flAspect is
+// the width of the view by its height.
+SRay GetViewRay(const SFlyCamera& camera, float flX, float flY, float flAspect);
+
+// The opposite: where the sphere at center with flRadius lies in the view of
+// camera with the aspect flAspect.
+SViewCircle ProjectSphere(const SFlyCamera& camera, const SVector3& center, float flRadius, float flAspect);
+
+// The line from from to to in the view of camera with the aspect flAspect;
+// nothing if all of it lies behind the camera.
+std::optional<SViewLine> ProjectLine(const SFlyCamera& camera, const SVector3& from, const SVector3& to,
+                                     float flAspect);
+
+// camera, moved along its view so that sphere fills about half of the height
+// of the view.
+SFlyCamera FrameSphere(SFlyCamera camera, const SBounds& sphere);
+
+// The same after turning camera towards the sphere, as when flying there.
+SFlyCamera FaceSphere(SFlyCamera camera, const SBounds& sphere);
 
 // Moves a fly camera smoothly to another place and direction, so that the
 // user keeps the bearings when the view jumps to an object.
