@@ -32,6 +32,22 @@ two digits, counting from `00`: `$JRaptorA00` to `$JRaptorA26`, `$JAnne00` to
 table above has one set; instances of the same animal, such as `RaptorA120-00`, have
 a model with the same points but no set of their own.
 
+An instance names its model in the property `Mesh`: `RaptorA120-00` has `Mesh`
+`RaptorA`, and its joints are `$JRaptorA00` to `$JRaptorA26`. The property `Physics`
+names the same model in every instance. A placement without `Mesh` is the model
+itself, such as the placement `RaptorA`; a further placement such as `Brachi-01`
+uses the object `Brachi` (see [region.md](region.md)), and the player uses its
+placement of the class `Player`, `Anne`. So the name of the model is:
+
+1. the text of `Mesh` in the properties of the object of the placement, if there is one,
+2. otherwise the name of that object.
+
+This gives a set of exactly as many joints as the scene block has records for all
+207 animals and 10 players of the 10 files (172 of them through `Mesh`). The name
+of the placement is not enough: `Para_A301-00` uses `Para`. Neither is the property
+`Body`: `TRex_Alpha_A00-00` has `Body` `$Trex_Alpha_Body-00` but the joints
+`$JTRex_Alpha_A00` and following.
+
 The number of joints is always `NumJoints + NumDoubleJoints` (all 10 level files):
 
 | Model                                     | `Type`   | `NumJoints` | `NumDoubleJoints` | Joints | Points | Shadow joints |
@@ -188,4 +204,3 @@ the joint placements.
 - Whether the points of a double joint really move between its two joints, and how
   the transform between them is formed.
 - Which joint hangs on which. Only the numbering and the positions suggest it.
-- How an instance such as `RaptorA120-00` finds the joints of `RaptorA`.

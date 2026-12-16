@@ -201,7 +201,7 @@ Triggers and their actions (`ActionType`) are described in [triggers.md](trigger
 |----------------------|----------------------------------------------------------|
 | `CInstance`          | an object: `Tangible`, `Moveable`, `Mass`, `Density`, `Friction`, `Elasticity` for the physics, `Shadow`, `Unlit`, `Visible` for drawing, `Culling` the distance beyond which it is not drawn, `SoundMaterial` |
 | `CGun`               | `Push`, `ROF` (rate of fire), `RecoilForce`, `Sample`, `EmptyClipSample` |
-| `CAnimal`            | `HitPoints`, `Regeneration`, `CriticalHit`, `ReallyDie`, `Type`, and `Head`, `Body`, `Tail` as names of objects; `NumJoints`, `NumDoubleJoints` and `DetailShadow` for the skeleton, see [skeleton.md](skeleton.md) |
+| `CAnimal`            | `HitPoints`, `Regeneration`, `CriticalHit`, `ReallyDie`, `Type`, and `Head`, `Body`, `Tail` as names of objects; `NumJoints`, `NumDoubleJoints` and `DetailShadow` for the skeleton, `Mesh` and `Physics` as the name of the model of an instance, see [skeleton.md](skeleton.md) |
 | `CMagnet`            | joins two objects: `MasterObject`, `SlaveObject`, `HandPickup`, `ShoulderHold`, `Breakable` |
 | `AI Command`         | `Dinosaur`, `Vocal`                                      |
 | `CParticles`         | `Min`, `Max` groups, color `R`, `G`, `B`, `Solid`       |
