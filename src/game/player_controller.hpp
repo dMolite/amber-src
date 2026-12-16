@@ -10,8 +10,8 @@
 
 #pragma once
 
-#include "game/ground.hpp"
 #include "math/vector.hpp"
+#include "world/ground.hpp"
 
 namespace amber
 {

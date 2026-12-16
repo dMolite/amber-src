@@ -11,12 +11,14 @@
 
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
+#include "math/matrix.hpp"
 #include "render/imgui_renderer.hpp"
+#include "render/model_surfaces.hpp"
 #include "render/render_state.hpp"
 #include "toolkit/level.hpp"
 #include "ui/theme.hpp"
-#include "viewer/level.hpp"
 #include "widgets.hpp"
+#include "world/level.hpp"
 
 #include <imgui.h>
 
@@ -104,14 +106,11 @@ bool CModelPanel::Show(std::size_t uEntry)
     m_bHasMapping = model->bHasMapping;
     m_bounds = ComputeBounds(model->mesh.vecVertices);
 
-    CLevelUploader uploader(*m_upRenderer, m_pTextures);
-    SMatrix4 identity;
-    identity.flValues = {1.0F, 0.0F, 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F,
-                         0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, 0.0F, 1.0F};
-    m_upRenderer->SetInstances(uploader.Add(*model), {identity});
+    CTextureCache textures(*m_upRenderer, m_pTextures);
+    m_upRenderer->SetInstances(m_upRenderer->AddModel(model->mesh, MakeSurfaces(*model, textures)), {IDENTITY});
     m_uTriangles = model->mesh.vecVertices.size() / 3;
-    m_uTextures = uploader.GetTextureCount();
-    m_uMissingTextures = uploader.GetMissingCount();
+    m_uTextures = textures.GetTextureCount();
+    m_uMissingTextures = textures.GetMissingCount();
     LogDebug("Showing model '{}': {} triangles, {} textures, {} not shown, built in {:.1f} ms", m_strName, m_uTriangles,
              m_uTextures, m_uMissingTextures, buildTime.GetMilliseconds());
     return true;

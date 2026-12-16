@@ -8,7 +8,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
-#include "viewer/level.hpp"
+#include "world/level.hpp"
 
 #include "support/level_region.hpp"
 #include "support/object_container.hpp"

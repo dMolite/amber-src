@@ -12,10 +12,10 @@
 
 #include "formats/container.hpp"
 #include "render/framebuffer.hpp"
-#include "render/mesh_data.hpp"
 #include "render/scene_renderer.hpp"
 #include "toolkit/textures.hpp"
-#include "viewer/camera.hpp"
+#include "world/camera.hpp"
+#include "world/mesh_data.hpp"
 
 #include <cstddef>
 #include <cstdint>

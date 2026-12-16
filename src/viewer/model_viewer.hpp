@@ -11,8 +11,8 @@
 #pragma once
 
 #include "render/scene_renderer.hpp"
-#include "viewer/camera.hpp"
-#include "viewer/level.hpp"
+#include "world/camera.hpp"
+#include "world/level.hpp"
 
 #include <cstddef>
 #include <memory>

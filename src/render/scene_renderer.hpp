@@ -13,10 +13,10 @@
 #include "formats/texture.hpp"
 #include "math/matrix.hpp"
 #include "render/buffer.hpp"
-#include "render/mesh_data.hpp"
 #include "render/shader_program.hpp"
 #include "render/texture.hpp"
 #include "render/vertex_array.hpp"
+#include "world/mesh_data.hpp"
 
 #include <cstddef>
 #include <vector>

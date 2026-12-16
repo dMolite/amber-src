@@ -13,10 +13,10 @@
 
 #include "formats/progress.hpp"
 #include "formats/terrain.hpp"
-#include "game/ground.hpp"
 #include "math/matrix.hpp"
 #include "math/vector.hpp"
-#include "render/mesh_data.hpp"
+#include "world/ground.hpp"
+#include "world/mesh_data.hpp"
 
 #include <array>
 #include <cstddef>

@@ -7,7 +7,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
-#include "viewer/picking.hpp"
+#include "world/picking.hpp"
 
 #include <doctest/doctest.h>
 

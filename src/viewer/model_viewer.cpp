@@ -14,6 +14,8 @@
 #include "core/log.hpp"
 #include "formats/text.hpp"
 #include "input/input.hpp"
+#include "math/matrix.hpp"
+#include "render/model_surfaces.hpp"
 #include "render/render_state.hpp"
 
 #include <algorithm>
@@ -156,14 +158,11 @@ void CModelViewer::Select(std::size_t uModel)
 
     // Only the shown model and its textures are kept in the renderer.
     m_renderer.Clear();
-    CLevelUploader uploader(m_renderer, m_upTextures.get());
-    SMatrix4 identity;
-    identity.flValues = {1.0F, 0.0F, 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F,
-                         0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, 0.0F, 1.0F};
-    m_renderer.SetInstances(uploader.Add(model), {identity});
-    m_uMissingTextures = uploader.GetMissingCount();
+    CTextureCache textures(m_renderer, m_upTextures.get());
+    m_renderer.SetInstances(m_renderer.AddModel(model.mesh, MakeSurfaces(model, textures)), {IDENTITY});
+    m_uMissingTextures = textures.GetMissingCount();
     LogInfo("Model {}: '{}', {} triangles, {} textures, {} not shown", uModel + 1, model.strName,
-            model.mesh.vecVertices.size() / 3, uploader.GetTextureCount(), m_uMissingTextures);
+            model.mesh.vecVertices.size() / 3, textures.GetTextureCount(), m_uMissingTextures);
 }
 
 } // namespace amber

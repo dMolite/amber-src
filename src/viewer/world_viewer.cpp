@@ -19,7 +19,7 @@
 #include "toolkit/files.hpp"
 #include "toolkit/level.hpp"
 #include "toolkit/placement_details.hpp"
-#include "viewer/picking.hpp"
+#include "world/picking.hpp"
 
 #include <format>
 

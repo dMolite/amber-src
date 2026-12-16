@@ -8,7 +8,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
-#include "viewer/level.hpp"
+#include "world/level.hpp"
 
 #include "core/log.hpp"
 #include "formats/container.hpp"
@@ -26,6 +26,7 @@
 #include <filesystem>
 #include <map>
 #include <string_view>
+#include <unordered_map>
 #include <variant>
 
 namespace amber
@@ -36,9 +37,6 @@ namespace
 
 using formats::ToLower;
 using toolkit::FindBlock;
-
-// Shown for models without a material.
-constexpr SVector3 GREY = {128.0F / 255.0F, 128.0F / 255.0F, 128.0F / 255.0F};
 
 // Part of the texture name of surfaces which, by our interpretation, only hide
 // what lies behind them and are not drawn themselves.
@@ -432,74 +430,6 @@ std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std:
     }
     LogInfo("Level '{}': {} models, {} placements", strPath, level->vecModels.size(), level->vecPlacements.size());
     return level;
-}
-
-CLevelUploader::CLevelUploader(CSceneRenderer& renderer, const toolkit::SLevelTextures* pTextures)
-    : m_renderer(renderer), m_pTextures(pTextures)
-{
-}
-
-std::size_t CLevelUploader::Add(const SLevelModel& model, bool bOverlay)
-{
-    std::vector<SSurface> vecSurfaces;
-    for (const SMeshPart& part : model.mesh.vecParts)
-    {
-        SSurface surface = {GREY, NO_TEXTURE};
-        if (part.uMaterialSlot < model.vecSlots.size())
-        {
-            const SLevelSlot& slot = model.vecSlots[part.uMaterialSlot];
-            surface.color = slot.color;
-            if (slot.uTextureId)
-            {
-                surface.uTexture = FindTexture(*slot.uTextureId).value_or(NO_TEXTURE);
-            }
-            m_uMissing += slot.bNamesTexture && surface.uTexture == NO_TEXTURE ? 1 : 0;
-        }
-        vecSurfaces.push_back(surface);
-    }
-    return m_renderer.AddModel(model.mesh, vecSurfaces, bOverlay);
-}
-
-void CLevelUploader::AddDecoded(std::uint32_t uTextureId, const formats::SImage* pImage, const std::string& strError)
-{
-    if (m_textureNumbers.contains(uTextureId) || m_failed.contains(uTextureId))
-    {
-        return;
-    }
-    if (pImage == nullptr)
-    {
-        LogWarning("Cannot decode texture {:08x}: {}", uTextureId, strError);
-        m_failed.insert(uTextureId);
-        return;
-    }
-    m_textureNumbers.emplace(uTextureId, m_renderer.AddTexture(*pImage));
-}
-
-std::optional<std::size_t> CLevelUploader::FindTexture(std::uint32_t uTextureId)
-{
-    if (m_pTextures == nullptr)
-    {
-        return std::nullopt;
-    }
-    const auto it = m_textureNumbers.find(uTextureId);
-    if (it != m_textureNumbers.end())
-    {
-        return it->second;
-    }
-    if (m_failed.contains(uTextureId))
-    {
-        return std::nullopt;
-    }
-    std::string strError;
-    const auto image = toolkit::DecodeLevelTexture(*m_pTextures, uTextureId, strError);
-    if (!image)
-    {
-        LogWarning("Cannot decode texture {:08x}: {}", uTextureId, strError);
-        // Not tried again.
-        m_failed.insert(uTextureId);
-        return std::nullopt;
-    }
-    return m_textureNumbers.emplace(uTextureId, m_renderer.AddTexture(*image)).first->second;
 }
 
 } // namespace amber

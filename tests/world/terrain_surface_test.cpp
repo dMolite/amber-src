@@ -7,7 +7,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
-#include "viewer/terrain_surface.hpp"
+#include "world/terrain_surface.hpp"
 
 #include <doctest/doctest.h>
 

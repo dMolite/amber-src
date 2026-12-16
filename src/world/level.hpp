@@ -2,8 +2,9 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    level.hpp
- * Purpose: Loads what the viewers show of a level: the models, their materials
- *          and the placements.
+ * Purpose: Loads what the engine and the tools show of a level: the models,
+ *          their materials and the placements. Without OpenGL; the renderer
+ *          gets the models through render/model_surfaces.hpp.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -15,17 +16,14 @@
 #include "formats/region.hpp"
 #include "formats/terrain.hpp"
 #include "formats/value_table.hpp"
-#include "render/mesh_data.hpp"
-#include "render/scene_renderer.hpp"
 #include "toolkit/textures.hpp"
+#include "world/mesh_data.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
-#include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 namespace amber
@@ -151,51 +149,5 @@ std::unique_ptr<toolkit::SLevelTextures> LoadLevelTextures(const formats::CConta
 // returned, without a log, if it is canceled.
 std::optional<SLevel> LoadLevel(const formats::CContainer& container, const std::string& strPath,
                                 const toolkit::SLevelTextures* pTextures, formats::CProgress* pProgress = nullptr);
-
-// Hands models to a renderer and decodes each of their textures once.
-class CLevelUploader
-{
-public:
-    // Both have to outlive the uploader; pTextures may be nullptr, the models
-    // then have no textures.
-    CLevelUploader(CSceneRenderer& renderer, const toolkit::SLevelTextures* pTextures);
-
-    // Returns the number of the model in the renderer. For overlay see
-    // CSceneRenderer::AddModel.
-    std::size_t Add(const SLevelModel& model, bool bOverlay = false);
-
-    // Hands over a texture decoded elsewhere, ahead of the models that use it.
-    // Without pImage it counts as one that cannot be decoded, for strError.
-    void AddDecoded(std::uint32_t uTextureId, const formats::SImage* pImage, const std::string& strError);
-
-    // Textures that materials name but which could not be shown.
-    std::size_t GetMissingCount() const
-    {
-        return m_uMissing;
-    }
-
-    CSceneRenderer& GetRenderer()
-    {
-        return m_renderer;
-    }
-
-    std::size_t GetTextureCount() const
-    {
-        return m_textureNumbers.size();
-    }
-
-private:
-    CSceneRenderer& m_renderer;
-    const toolkit::SLevelTextures* m_pTextures;
-    // Texture ID to its number in the renderer.
-    std::unordered_map<std::uint32_t, std::size_t> m_textureNumbers;
-    std::size_t m_uMissing = 0;
-    // Textures that cannot be decoded, so that they are tried only once.
-    std::unordered_set<std::uint32_t> m_failed;
-
-    // The number of the texture in the renderer, decoding it the first time;
-    // nothing if it cannot be decoded.
-    std::optional<std::size_t> FindTexture(std::uint32_t uTextureId);
-};
 
 } // namespace amber

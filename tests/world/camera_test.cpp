@@ -7,7 +7,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
-#include "viewer/camera.hpp"
+#include "world/camera.hpp"
 
 #include <doctest/doctest.h>
 

@@ -8,7 +8,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
-#include "render/mesh_data.hpp"
+#include "world/mesh_data.hpp"
 
 #include "formats/geometry.hpp"
 #include "formats/mapping.hpp"

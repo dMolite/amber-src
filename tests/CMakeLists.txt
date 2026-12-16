@@ -38,7 +38,6 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   math/placement_test.cpp
   platform/system_info_test.cpp
   render/gl_name_test.cpp
-  render/mesh_data_test.cpp
   toolkit/entry_details_test.cpp
   toolkit/entry_list_test.cpp
   toolkit/file_names_test.cpp
@@ -57,10 +56,11 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   toolkit/sound_list_test.cpp
   toolkit/sound_names_test.cpp
   toolkit/texture_list_test.cpp
-  viewer/level_test.cpp
-  viewer/camera_test.cpp
-  viewer/picking_test.cpp
-  viewer/terrain_surface_test.cpp)
+  world/camera_test.cpp
+  world/level_test.cpp
+  world/mesh_data_test.cpp
+  world/picking_test.cpp
+  world/terrain_surface_test.cpp)
 
 target_include_directories(amber_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # The example settings are checked against what the config writes.

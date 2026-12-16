@@ -11,7 +11,7 @@
 #include "formats/geometry.hpp"
 #include "formats/mapping.hpp"
 #include "formats/triangle_model.hpp"
-#include "render/mesh_data.hpp"
+#include "world/mesh_data.hpp"
 
 #include <doctest/doctest.h>
 

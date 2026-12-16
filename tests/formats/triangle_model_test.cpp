@@ -8,9 +8,9 @@
  *****************************************************************************/
 
 #include "formats/triangle_model.hpp"
-#include "render/mesh_data.hpp"
 #include "support/byte_builder.hpp"
 #include "support/triangle_block.hpp"
+#include "world/mesh_data.hpp"
 
 #include <doctest/doctest.h>
 

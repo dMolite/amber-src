@@ -10,7 +10,8 @@
  *****************************************************************************/
 
 Usage (from the repository root):
-  python tools/check.py            file headers, formatting, repository content
+  python tools/check.py            file headers, formatting, repository content,
+                                   OpenGL only in src/render, layers of src
   python tools/check.py --build    also build, report own warnings, run tests
   python tools/check.py --tidy     also run clang-tidy (slow, implies --build)
   python tools/check.py --fix      apply clang-format before checking
@@ -55,6 +56,20 @@ MAX_FILE_BYTES = 1024 * 1024
 OPENGL_FOLDER = "src/render/"
 OPENGL_PATTERN = re.compile(r"\bgl::|\bGL_[A-Z0-9_]+|\bGL(?:u?int|enum|sizei|float|boolean|bitfield|char)\b"
                             r"|\bSDL_GL_|SDL_opengl|ImGui_ImplOpenGL3|imgui_impl_opengl3|render/gl/")
+
+# Which folders of src a folder may include from, so that the layers of the
+# engine stay apart. world holds the level data without OpenGL and SDL, which
+# the renderer, the game and the tools share; render draws it. Folders not
+# listed are not checked.
+LAYER_INCLUDES = {
+    "world": {"core", "math", "formats", "toolkit", "world"},
+    "render": {"core", "math", "formats", "toolkit", "world", "render"},
+}
+# Libraries a layer must not use itself.
+LAYER_FORBIDDEN = {
+    "world": re.compile(r"<SDL3/"),
+}
+INCLUDE_PATTERN = re.compile(r'^\s*#\s*include\s*"([A-Za-z0-9_]+)/')
 
 PASSED = "passed"
 FAILED = "FAILED"
@@ -130,6 +145,27 @@ def check_opengl(files):
                 found = OPENGL_PATTERN.search(line)
                 if found:
                     problems.append("%s:%d: '%s' outside %s" % (name, number, found.group(0), OPENGL_FOLDER))
+    return (FAILED if problems else PASSED), problems
+
+
+def check_layers(files):
+    problems = []
+    for name in files:
+        parts = name.split("/")
+        if os.path.splitext(name)[1] not in CPP_EXTENSIONS or len(parts) < 3 or parts[0] != "src":
+            continue
+        layer = parts[1]
+        allowed = LAYER_INCLUDES.get(layer)
+        if allowed is None:
+            continue
+        forbidden = LAYER_FORBIDDEN.get(layer)
+        with open(os.path.join(ROOT, name), encoding="utf-8", errors="replace") as f:
+            for number, line in enumerate(f, 1):
+                found = INCLUDE_PATTERN.match(line)
+                if found and found.group(1) not in allowed:
+                    problems.append("%s:%d: src/%s must not include %s/" % (name, number, layer, found.group(1)))
+                if forbidden and line.lstrip().startswith("#") and forbidden.search(line):
+                    problems.append("%s:%d: src/%s must not use %s" % (name, number, layer, line.strip()))
     return (FAILED if problems else PASSED), problems
 
 
@@ -242,6 +278,7 @@ def main():
     checks = [("File headers", lambda: check_headers(files)),
               ("Repository content", lambda: check_content(files)),
               ("OpenGL in src/render", lambda: check_opengl(files)),
+              ("Layers", lambda: check_layers(files)),
               ("Formatting", lambda: check_format(files, arguments.fix))]
     if arguments.build or arguments.tidy:
         checks.append(("Build", check_build))

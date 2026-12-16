@@ -15,6 +15,7 @@
 #include "core/stopwatch.hpp"
 #include "formats/text.hpp"
 #include "math/placement.hpp"
+#include "render/model_surfaces.hpp"
 #include "render/render_state.hpp"
 
 #include <algorithm>
@@ -309,7 +310,7 @@ bool CLevelScene::BeginUpload(SLevelSceneData data)
     }
     m_level = std::move(data.level);
     m_pending = std::move(data);
-    m_uploader.emplace(*m_upRenderer, m_pTextures);
+    m_textureCache.emplace(*m_upRenderer, m_pTextures);
     m_vecRendererModels.clear();
     m_vecRendererModels.reserve(m_level.vecModels.size());
 
@@ -404,8 +405,8 @@ CLevelScene::~CLevelScene()
 std::unique_ptr<CSceneRenderer> CLevelScene::TakeRenderer()
 {
     StopDecoding();
-    // The uploader and the selection copies refer to the renderer.
-    m_uploader.reset();
+    // The texture cache and the selection copies refer to the renderer.
+    m_textureCache.reset();
     m_selectionModels.clear();
     m_laidSelectionModels.clear();
     m_shownSelection.reset();
@@ -452,7 +453,7 @@ void CLevelScene::DecodeTextures()
 
 bool CLevelScene::UploadNext()
 {
-    if (!m_uploader)
+    if (!m_textureCache)
     {
         return true;
     }
@@ -471,7 +472,7 @@ bool CLevelScene::UploadNext()
         m_decoded.pop_front();
         lock.unlock();
         m_decodedChanged.notify_all();
-        m_uploader->AddDecoded(decoded.uTextureId, decoded.image ? &*decoded.image : nullptr, decoded.strError);
+        m_textureCache->AddDecoded(decoded.uTextureId, decoded.image ? &*decoded.image : nullptr, decoded.strError);
         if (uIndex + 1 == uTextures)
         {
             StopDecoding();
@@ -479,7 +480,8 @@ bool CLevelScene::UploadNext()
     }
     else if (uIndex - uTextures < uModels)
     {
-        m_vecRendererModels.push_back(m_uploader->Add(m_level.vecModels[uIndex - uTextures]));
+        const SLevelModel& model = m_level.vecModels[uIndex - uTextures];
+        m_vecRendererModels.push_back(m_upRenderer->AddModel(model.mesh, MakeSurfaces(model, *m_textureCache)));
     }
     else if (uIndex - uTextures - uModels < m_vecHelperQueue.size())
     {
@@ -498,10 +500,10 @@ bool CLevelScene::UploadNext()
 void CLevelScene::FinishUpload()
 {
     const CStopwatch finishTime;
-    if (m_uploader)
+    if (m_textureCache)
     {
-        LogInfo("Level scene: {} textures, {} material slots without their texture", m_uploader->GetTextureCount(),
-                m_uploader->GetMissingCount());
+        LogInfo("Level scene: {} textures, {} material slots without their texture", m_textureCache->GetTextureCount(),
+                m_textureCache->GetMissingCount());
     }
     if (m_pending && m_pending->sky)
     {
@@ -509,7 +511,7 @@ void CLevelScene::FinishUpload()
     }
     UploadTerrain();
     UpdateInstances();
-    m_uploader.reset();
+    m_textureCache.reset();
     m_pending.reset();
     LogDebug("Level scene: sky, terrain and placements handed over in {:.1f} ms", finishTime.GetMilliseconds());
 }
@@ -1082,9 +1084,10 @@ void CLevelScene::UploadTerrain()
     {
         STerrainLook look;
         look.vecModels.push_back(m_upRenderer->AddModel(data.surface->mesh, {{TERRAIN_COLOR, NO_TEXTURE}}));
-        if (data.draped && m_uploader)
+        if (data.draped && m_textureCache)
         {
-            look.vecModels.push_back(m_uploader->Add(*data.draped, true));
+            look.vecModels.push_back(
+                m_upRenderer->AddModel(data.draped->mesh, MakeSurfaces(*data.draped, *m_textureCache), true));
         }
         look.vecLines = std::move(data.surface->vecLines);
         look.surface = std::move(data.surface->mesh);

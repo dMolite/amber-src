@@ -12,12 +12,13 @@
 
 #include "formats/container.hpp"
 #include "math/vector.hpp"
-#include "render/mesh_data.hpp"
 #include "render/scene_renderer.hpp"
-#include "viewer/camera.hpp"
-#include "viewer/level.hpp"
-#include "viewer/picking.hpp"
-#include "viewer/terrain_surface.hpp"
+#include "render/texture_cache.hpp"
+#include "world/camera.hpp"
+#include "world/level.hpp"
+#include "world/mesh_data.hpp"
+#include "world/picking.hpp"
+#include "world/terrain_surface.hpp"
 
 #include <condition_variable>
 #include <cstddef>
@@ -437,7 +438,7 @@ private:
     SLevel m_level;
     // Between BeginUpload and the end of the upload: what is still to upload.
     std::optional<SLevelSceneData> m_pending;
-    std::optional<CLevelUploader> m_uploader;
+    std::optional<CTextureCache> m_textureCache;
     // What UploadNext hands over: the textures of the models and of the flat
     // terrain objects, in the order of their first use, then the models, then
     // the models that get a helper copy.

@@ -213,11 +213,12 @@ add_library(amber_engine STATIC
   src/render/gl/gl_loader.cpp
   src/render/gl_name.cpp
   src/render/imgui_renderer.cpp
-  src/render/mesh_data.cpp
+  src/render/model_surfaces.cpp
   src/render/render_context.cpp
   src/render/render_state.cpp
   src/render/scene_renderer.cpp
   src/render/shader_program.cpp
+  src/render/texture_cache.cpp
   src/render/texture.cpp
   src/render/vertex_array.cpp
   src/ui/details_view.cpp
@@ -225,13 +226,14 @@ add_library(amber_engine STATIC
   src/ui/imgui_layer.cpp
   src/ui/theme.cpp
   src/ui/view_marker.cpp
-  src/viewer/level.cpp
   src/viewer/level_scene.cpp
   src/viewer/model_viewer.cpp
-  src/viewer/camera.cpp
-  src/viewer/picking.cpp
-  src/viewer/terrain_surface.cpp
-  src/viewer/world_viewer.cpp)
+  src/viewer/world_viewer.cpp
+  src/world/camera.cpp
+  src/world/level.cpp
+  src/world/mesh_data.cpp
+  src/world/picking.cpp
+  src/world/terrain_surface.cpp)
 
 target_include_directories(amber_engine PUBLIC src)
 target_link_libraries(amber_engine

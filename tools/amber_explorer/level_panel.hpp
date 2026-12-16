@@ -17,8 +17,8 @@
 #include "toolkit/level_triggers.hpp"
 #include "toolkit/textures.hpp"
 #include "ui/theme.hpp"
-#include "viewer/camera.hpp"
 #include "viewer/level_scene.hpp"
+#include "world/camera.hpp"
 
 #include <imgui.h>
 
