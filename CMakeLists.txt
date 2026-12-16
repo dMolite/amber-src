@@ -190,11 +190,9 @@ add_library(amber_toolkit STATIC
 target_link_libraries(amber_toolkit PUBLIC amber_formats PRIVATE stb)
 amber_set_warnings(amber_toolkit)
 
-# Everything except the entry point, shared by the game, the tools and the tests.
+# The layers below the engine, shared by the engine, the tools and the tests.
 add_library(amber_engine STATIC
-  src/core/application.cpp
   src/core/config.cpp
-  src/core/engine.cpp
   src/core/frame_timer.cpp
   src/core/log.cpp
   src/core/log_archive.cpp
@@ -203,6 +201,7 @@ add_library(amber_engine STATIC
   src/input/input.cpp
   src/math/matrix.cpp
   src/math/placement.cpp
+  src/platform/application.cpp
   src/platform/paths.cpp
   src/platform/platform.cpp
   src/platform/sound_player.cpp
@@ -271,7 +270,8 @@ target_include_directories(amber_engine PRIVATE "${AMBER_GENERATED_DIR}")
 set(AMBER_RENDER_VERSION 0.0.1 CACHE INTERNAL "Version of Amber Render")
 add_executable(amber_render
   src/main.cpp
-  src/core/version.cpp)
+  src/core/version.cpp
+  src/engine/engine.cpp)
 target_link_libraries(amber_render PRIVATE amber_engine)
 amber_use_git_version(amber_render)
 target_compile_definitions(amber_render PRIVATE

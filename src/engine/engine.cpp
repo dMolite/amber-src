@@ -8,7 +8,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
-#include "core/engine.hpp"
+#include "engine/engine.hpp"
 
 #include "core/config.hpp"
 #include "core/log.hpp"

@@ -58,12 +58,17 @@ OPENGL_PATTERN = re.compile(r"\bgl::|\bGL_[A-Z0-9_]+|\bGL(?:u?int|enum|sizei|flo
                             r"|\bSDL_GL_|SDL_opengl|ImGui_ImplOpenGL3|imgui_impl_opengl3|render/gl/")
 
 # Which folders of src a folder may include from, so that the layers of the
-# engine stay apart. world holds the level data without OpenGL and SDL, which
-# the renderer, the game and the tools share; render draws it. Folders not
-# listed are not checked.
+# engine stay apart. core is the lowest; platform wraps SDL;
+# world holds the level data without OpenGL and SDL, which the renderer, the
+# game and the tools share; render draws it; viewer holds the development
+# views of the engine on top of both; engine puts them all together for
+# amber_render. Folders not listed are not checked.
 LAYER_INCLUDES = {
+    "core": {"core", "formats", "toolkit"},
+    "platform": {"core", "formats", "toolkit", "platform"},
     "world": {"core", "math", "formats", "toolkit", "world"},
     "render": {"core", "math", "formats", "toolkit", "world", "render"},
+    "viewer": {"core", "math", "formats", "toolkit", "world", "render", "input", "game", "viewer"},
 }
 # Libraries a layer must not use itself.
 LAYER_FORBIDDEN = {

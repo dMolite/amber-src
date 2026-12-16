@@ -7,7 +7,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
-#include "core/application.hpp"
+#include "platform/application.hpp"
 
 #include "core/log.hpp"
 #include "core/log_archive.hpp"

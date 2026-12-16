@@ -8,10 +8,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
-#include "core/application.hpp"
-#include "core/engine.hpp"
 #include "core/log.hpp"
 #include "core/version.hpp"
+#include "engine/engine.hpp"
+#include "platform/application.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
