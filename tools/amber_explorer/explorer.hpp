@@ -20,8 +20,8 @@
 #include "log_panel.hpp"
 #include "model_panel.hpp"
 #include "options_window.hpp"
+#include "platform/platform.hpp"
 #include "platform/sound_player.hpp"
-#include "platform/window.hpp"
 #include "properties_panel.hpp"
 #include "render/render_context.hpp"
 #include "render/texture.hpp"
@@ -162,8 +162,9 @@ private:
     void SelectSoundForProperties();
 
     CConfig& m_config;
-    CWindow m_window;
-    // After the window, so that it goes first.
+    // SDL, sound and the window; first, so that it goes last.
+    CPlatform m_platform;
+    // After the platform, so that it goes before the window.
     CRenderContext m_renderContext;
     // Folder of the program, with trailing separator or empty.
     std::string m_strBaseDirectory;
@@ -176,8 +177,6 @@ private:
     // The loudspeaker at the triggers in the Level panel; empty if it could
     // not be loaded, then the panel draws a simple one.
     CTexture m_soundPicture;
-    bool m_bSdlStarted = false;
-    bool m_bAudioStarted = false;
     bool m_bRunning = false;
     ui::CImGuiLayer m_imgui;
     SPanelVisibility m_panels;

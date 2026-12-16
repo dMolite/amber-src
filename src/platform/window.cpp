@@ -20,7 +20,7 @@ CWindow::~CWindow()
     Destroy();
 }
 
-bool CWindow::Create(const CConfig& config, SDL_WindowFlags uRendererFlags)
+bool CWindow::Create(const CConfig& config, const std::string& strTitle, SDL_WindowFlags uRendererFlags)
 {
     SDL_WindowFlags uFlags = uRendererFlags | SDL_WINDOW_RESIZABLE;
     if (config.IsFullscreen())
@@ -28,7 +28,7 @@ bool CWindow::Create(const CConfig& config, SDL_WindowFlags uRendererFlags)
         uFlags |= SDL_WINDOW_FULLSCREEN;
     }
 
-    m_pWindow = SDL_CreateWindow("Amber Render", config.GetWindowWidth(), config.GetWindowHeight(), uFlags);
+    m_pWindow = SDL_CreateWindow(strTitle.c_str(), config.GetWindowWidth(), config.GetWindowHeight(), uFlags);
     if (m_pWindow == nullptr)
     {
         LogError("SDL_CreateWindow failed: {}", SDL_GetError());

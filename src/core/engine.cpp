@@ -87,7 +87,7 @@ int CEngine::Run()
             m_input.ConsumePresses();
         }
 
-        if (m_window.IsMinimized())
+        if (m_platform.GetWindow().IsMinimized())
         {
             SDL_Delay(MINIMIZED_DELAY_MS);
         }
@@ -106,20 +106,15 @@ int CEngine::Run()
 
 bool CEngine::Initialize()
 {
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
-    {
-        LogError("SDL_Init failed: {}", SDL_GetError());
-        return false;
-    }
-
-    if (!m_window.Create(m_config, CRenderContext::PrepareWindow()) ||
-        !m_renderContext.Create(m_window.GetSdlWindow(), m_config.IsVSyncEnabled()))
+    const SPlatformSettings platform{.strTitle = "Amber Render", .bGamepads = true, .bAudio = false};
+    if (!m_platform.Start(m_config, platform, CRenderContext::PrepareWindow()) ||
+        !m_renderContext.Create(m_platform.GetWindow().GetSdlWindow(), m_config.IsVSyncEnabled()))
     {
         return false;
     }
     ui::LogHardware(ui::DescribeHardware(m_renderContext));
     // Without Dear ImGui the engine runs on, only without the overlay.
-    if (!m_imgui.Start(m_window, nullptr, false))
+    if (!m_imgui.Start(m_platform.GetWindow(), nullptr, false))
     {
         m_imgui.Stop();
         LogWarning("The debug overlay is not available");
@@ -132,7 +127,7 @@ bool CEngine::Initialize()
         {
             return false;
         }
-        m_window.SetTitle(m_upWorld->GetTitle());
+        m_platform.GetWindow().SetTitle(m_upWorld->GetTitle());
     }
     else if (!m_viewOptions.strFile.empty())
     {
@@ -141,7 +136,7 @@ bool CEngine::Initialize()
         {
             return false;
         }
-        m_window.SetTitle(m_upViewer->GetTitle());
+        m_platform.GetWindow().SetTitle(m_upViewer->GetTitle());
     }
     return true;
 }
@@ -156,8 +151,7 @@ void CEngine::Shutdown()
     m_framebuffer.Reset();
     m_imgui.Stop();
     m_renderContext.Destroy();
-    m_window.Destroy();
-    SDL_Quit();
+    m_platform.Stop();
 }
 
 void CEngine::ProcessEvents()
@@ -207,18 +201,18 @@ void CEngine::Update()
         {
             SetOverlay(false);
         }
-        else if (m_window.IsMouseCaptured())
+        else if (m_platform.GetWindow().IsMouseCaptured())
         {
-            m_window.SetMouseCaptured(false);
+            m_platform.GetWindow().SetMouseCaptured(false);
         }
         else
         {
             m_bRunning = false;
         }
     }
-    else if (m_input.WasPressed(EAction::PRIMARY) && !m_window.IsMouseCaptured() && !m_bOverlay)
+    else if (m_input.WasPressed(EAction::PRIMARY) && !m_platform.GetWindow().IsMouseCaptured() && !m_bOverlay)
     {
-        m_window.SetMouseCaptured(true);
+        m_platform.GetWindow().SetMouseCaptured(true);
     }
 
     // Always consumed, so that movement cannot pile up.
@@ -249,15 +243,15 @@ void CEngine::Update()
             }
         }
     }
-    const bool bLook = m_window.IsMouseCaptured() || (m_bDragging && m_flDragDistance >= CLICK_DISTANCE);
+    const bool bLook = m_platform.GetWindow().IsMouseCaptured() || (m_bDragging && m_flDragDistance >= CLICK_DISTANCE);
 
     if (m_upViewer && m_upViewer->Update(m_input, bLook, flMouseX, flMouseY))
     {
-        m_window.SetTitle(m_upViewer->GetTitle());
+        m_platform.GetWindow().SetTitle(m_upViewer->GetTitle());
     }
     if (m_upWorld && m_upWorld->Update(m_input, bLook, flMouseX, flMouseY))
     {
-        m_window.SetTitle(m_upWorld->GetTitle());
+        m_platform.GetWindow().SetTitle(m_upWorld->GetTitle());
     }
 }
 
@@ -265,7 +259,7 @@ void CEngine::Render(double dAlpha)
 {
     int iWidth = 0;
     int iHeight = 0;
-    m_window.GetPixelSize(iWidth, iHeight);
+    m_platform.GetWindow().GetPixelSize(iWidth, iHeight);
     if (!m_upViewer && !m_upWorld)
     {
         ClearPicture(iWidth, iHeight, {0.95F, 0.62F, 0.15F}); // amber
@@ -330,7 +324,7 @@ void CEngine::SetOverlay(bool bOpen)
     m_bDragging = false;
     if (bOpen)
     {
-        m_window.SetMouseCaptured(false);
+        m_platform.GetWindow().SetMouseCaptured(false);
     }
     LogInfo("Debug overlay {}", bOpen ? "open" : "closed");
 }
@@ -346,7 +340,7 @@ void CEngine::SelectAtMouse() const
     SDL_GetMouseState(&flMouseX, &flMouseY);
     int iWidth = 0;
     int iHeight = 0;
-    SDL_GetWindowSize(m_window.GetSdlWindow(), &iWidth, &iHeight);
+    SDL_GetWindowSize(m_platform.GetWindow().GetSdlWindow(), &iWidth, &iHeight);
     if (iWidth <= 0 || iHeight <= 0)
     {
         return;
@@ -552,7 +546,7 @@ void CEngine::DrawBoxChoice()
     if (iBoxes != static_cast<int>(m_upWorld->GetBoxView()))
     {
         m_upWorld->SetBoxView(static_cast<EBoxView>(iBoxes));
-        m_window.SetTitle(m_upWorld->GetTitle());
+        m_platform.GetWindow().SetTitle(m_upWorld->GetTitle());
     }
 }
 

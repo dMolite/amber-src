@@ -12,7 +12,7 @@
 
 #include "core/frame_timer.hpp"
 #include "input/input.hpp"
-#include "platform/window.hpp"
+#include "platform/platform.hpp"
 #include "render/framebuffer.hpp"
 #include "render/render_context.hpp"
 #include "ui/details_view.hpp"
@@ -86,8 +86,9 @@ private:
     void SelectAtMouse() const;
 
     const CConfig& m_config;
-    CWindow m_window;
-    // After the window, so that it goes first.
+    // SDL and the window; first, so that it goes last.
+    CPlatform m_platform;
+    // After the platform, so that it goes before the window.
     CRenderContext m_renderContext;
     CInput m_input;
     CFrameTimer m_frameTimer;

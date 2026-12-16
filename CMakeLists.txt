@@ -203,6 +203,7 @@ add_library(amber_engine STATIC
   src/math/matrix.cpp
   src/math/placement.cpp
   src/platform/paths.cpp
+  src/platform/platform.cpp
   src/platform/sound_player.cpp
   src/platform/system_info.cpp
   src/platform/window.cpp

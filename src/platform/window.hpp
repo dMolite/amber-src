@@ -29,9 +29,9 @@ public:
     CWindow& operator=(const CWindow&) = delete;
 
     // Opens the window with the flags the renderer asks for
-    // (CRenderContext::PrepareWindow). SDL video must be initialized. Returns
-    // false and logs the reason.
-    bool Create(const CConfig& config, SDL_WindowFlags uRendererFlags);
+    // (CRenderContext::PrepareWindow). SDL video must be initialized
+    // (platform.hpp). Returns false and logs the reason.
+    bool Create(const CConfig& config, const std::string& strTitle, SDL_WindowFlags uRendererFlags);
 
     // Safe to call repeatedly. Must happen after the render context is
     // destroyed and before SDL_Quit.

@@ -232,12 +232,12 @@ int CExplorer::Run(const std::string& strStartFile)
     m_bRunning = true;
     while (m_bRunning)
     {
-        if (m_window.IsMinimized())
+        if (m_platform.GetWindow().IsMinimized())
         {
             SDL_WaitEventTimeout(nullptr, MINIMIZED_WAIT_MS);
         }
         ProcessEvents();
-        if (m_bRunning && !m_window.IsMinimized())
+        if (m_bRunning && !m_platform.GetWindow().IsMinimized())
         {
             DrawFrame();
         }
@@ -248,27 +248,16 @@ int CExplorer::Run(const std::string& strStartFile)
 bool CExplorer::Initialize()
 {
     ApplySettings();
-    if (!SDL_Init(SDL_INIT_VIDEO))
-    {
-        LogError("SDL_Init failed: {}", SDL_GetError());
-        return false;
-    }
-    m_bSdlStarted = true;
     // Without sound the explorer still works; only the sounds stay silent.
-    m_bAudioStarted = SDL_InitSubSystem(SDL_INIT_AUDIO);
-    if (!m_bAudioStarted)
-    {
-        LogWarning("No sound: {}", SDL_GetError());
-    }
-    if (!m_window.Create(m_config, CRenderContext::PrepareWindow()) ||
-        !m_renderContext.Create(m_window.GetSdlWindow(), m_config.IsVSyncEnabled()))
+    const SPlatformSettings platform{.strTitle = "Amber Explorer", .bGamepads = false, .bAudio = true};
+    if (!m_platform.Start(m_config, platform, CRenderContext::PrepareWindow()) ||
+        !m_renderContext.Create(m_platform.GetWindow().GetSdlWindow(), m_config.IsVSyncEnabled()))
     {
         return false;
     }
     ui::LogHardware(ui::DescribeHardware(m_renderContext));
-    m_window.SetTitle("Amber Explorer");
 
-    if (!m_imgui.Start(m_window, m_strLayoutFile.c_str(), true))
+    if (!m_imgui.Start(m_platform.GetWindow(), m_strLayoutFile.c_str(), true))
     {
         return false;
     }
@@ -321,17 +310,12 @@ void CExplorer::Shutdown()
     m_texturePanel.Reset();
     m_modelPanel.Reset();
     m_levelPanel.Reset();
-    // Before SDL_Quit; without a log line, as nothing may throw here.
+    // Before SDL stops; without a log line, as nothing may throw here.
     m_soundPlayer.Stop();
     m_playingSound.reset();
     m_imgui.Stop();
     m_renderContext.Destroy();
-    m_window.Destroy();
-    if (m_bSdlStarted)
-    {
-        SDL_Quit();
-        m_bSdlStarted = false;
-    }
+    m_platform.Stop();
 }
 
 void CExplorer::ProcessEvents()
@@ -340,8 +324,9 @@ void CExplorer::ProcessEvents()
     while (SDL_PollEvent(&event))
     {
         m_imgui.ProcessEvent(event);
-        if (event.type == SDL_EVENT_QUIT || (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
-                                             event.window.windowID == SDL_GetWindowID(m_window.GetSdlWindow())))
+        if (event.type == SDL_EVENT_QUIT ||
+            (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
+             event.window.windowID == SDL_GetWindowID(m_platform.GetWindow().GetSdlWindow())))
         {
             m_bRunning = false;
         }
@@ -383,14 +368,14 @@ void CExplorer::DrawFrame()
     m_bResetLayout = false;
     DrawPanels();
     DrawAboutWindow();
-    if (m_options.Draw(m_config, m_window.GetSdlWindow()))
+    if (m_options.Draw(m_config, m_platform.GetWindow().GetSdlWindow()))
     {
         ApplySettings();
     }
 
     int iWidth = 0;
     int iHeight = 0;
-    m_window.GetPixelSize(iWidth, iHeight);
+    m_platform.GetWindow().GetPixelSize(iWidth, iHeight);
     const ImVec4& background = ui::palette::WOOD_DEEP;
     ClearPicture(iWidth, iHeight, {background.x, background.y, background.z});
     m_imgui.EndFrame();
@@ -770,7 +755,7 @@ void CExplorer::ShowOpenDialog(EFileChoice eChoice)
                                       : (eChoice == EFileChoice::TEXTURES ? TEXTURE_FILTERS : FILE_FILTERS);
     m_eDialogChoice = eChoice;
     LogDebug("File dialog for {} opens in '{}'", filters[0].name, strStart);
-    SDL_ShowOpenFileDialog(&CExplorer::OnFileChosen, this, m_window.GetSdlWindow(), filters.data(),
+    SDL_ShowOpenFileDialog(&CExplorer::OnFileChosen, this, m_platform.GetWindow().GetSdlWindow(), filters.data(),
                            static_cast<int>(filters.size()), strStart.empty() ? nullptr : strStart.c_str(), false);
 }
 
@@ -1037,7 +1022,7 @@ void CExplorer::CloseAudio()
 void CExplorer::PlaySelectedSound()
 {
     const std::optional<std::size_t> selected = m_soundsPanel.GetSelected();
-    if (!m_audio || !selected || !m_audio->vecSounds[*selected] || !m_bAudioStarted)
+    if (!m_audio || !selected || !m_audio->vecSounds[*selected] || !m_platform.HasAudio())
     {
         return;
     }
@@ -1082,7 +1067,7 @@ SSoundPlayback CExplorer::UpdatePlayback()
     playback.sound = m_playingSound;
     playback.dPosition = m_soundPlayer.GetPosition();
     playback.dLength = m_soundPlayer.GetLength();
-    playback.bAvailable = m_bAudioStarted;
+    playback.bAvailable = m_platform.HasAudio();
     return playback;
 }
 
@@ -1132,7 +1117,7 @@ void CExplorer::FinishOpenLevel(const std::shared_ptr<SLevelLoad>& pLoad, bool b
     m_recentFiles.Add(strPath);
     ImGui::MarkIniSettingsDirty();
     const std::string strName = FileNameOf(strPath);
-    m_window.SetTitle("Amber Explorer - " + strName);
+    m_platform.GetWindow().SetTitle("Amber Explorer - " + strName);
     const CStopwatch listTime;
     m_entriesPanel.SetContainer(&*m_level, strName);
     m_propertiesPanel.SetContainer(&*m_level);
@@ -1552,7 +1537,7 @@ void CExplorer::CloseLevel()
     m_bFocusStart = true;
     LogDebug("Texture and Model panels closed, Start panel shown");
     m_strLevelPath.clear();
-    m_window.SetTitle("Amber Explorer");
+    m_platform.GetWindow().SetTitle("Amber Explorer");
 }
 
 } // namespace amber::explorer
