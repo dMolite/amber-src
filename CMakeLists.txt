@@ -261,11 +261,23 @@ add_custom_command(
 target_sources(amber_engine PRIVATE "${AMBER_GENERATED_DIR}/shader_sources.hpp")
 target_include_directories(amber_engine PRIVATE "${AMBER_GENERATED_DIR}")
 
+# The engine. Its version is raised for every release of the engine, apart
+# from the version of the explorer; tools/dist.py reads such versions from the
+# cache.
+set(AMBER_RENDER_VERSION 0.0.1 CACHE INTERNAL "Version of Amber Render")
 add_executable(amber_render
-  src/main.cpp)
+  src/main.cpp
+  src/core/version.cpp)
 target_link_libraries(amber_render PRIVATE amber_engine)
+amber_use_git_version(amber_render)
+target_compile_definitions(amber_render PRIVATE
+  AMBER_VERSION="${AMBER_RENDER_VERSION}")
 amber_set_warnings(amber_render)
 amber_hide_console(amber_render)
+amber_add_resources(amber_render "Amber Render"
+  "Plays Trespasser on a new engine"
+  "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/amber-render.ico"
+  "${AMBER_RENDER_VERSION}")
 
 # Place SDL3 next to the executables so they start without PATH changes,
 # and the example settings next to the amber.toml they explain.
@@ -299,8 +311,8 @@ add_executable(amber_explorer
   tools/amber_explorer/status_bar.cpp
   tools/amber_explorer/texture_panel.cpp
   tools/amber_explorer/textures_panel.cpp
-  tools/amber_explorer/version.cpp
-  tools/amber_explorer/widgets.cpp)
+  tools/amber_explorer/widgets.cpp
+  src/core/version.cpp)
 target_link_libraries(amber_explorer PRIVATE amber_engine imgui)
 amber_use_git_version(amber_explorer)
 target_compile_definitions(amber_explorer PRIVATE

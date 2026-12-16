@@ -44,8 +44,8 @@ struct SViewOptions
 class CEngine
 {
 public:
-    // config must outlive the engine.
-    explicit CEngine(const CConfig& config, SViewOptions viewOptions = {});
+    // config must outlive the engine. strVersion is shown in the overlay.
+    CEngine(const CConfig& config, std::string strVersion, SViewOptions viewOptions = {});
     ~CEngine();
 
     CEngine(const CEngine&) = delete;
@@ -94,6 +94,7 @@ private:
     // Closes the gamepads before SDL stops.
     CInput m_input;
     CFrameTimer m_frameTimer;
+    std::string m_strVersion;
     SViewOptions m_viewOptions;
     // At most one of the two exists. Both hold OpenGL objects.
     std::unique_ptr<CModelViewer> m_upViewer;

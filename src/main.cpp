@@ -11,6 +11,7 @@
 #include "core/application.hpp"
 #include "core/engine.hpp"
 #include "core/log.hpp"
+#include "core/version.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -53,13 +54,14 @@ static SViewOptions ParseViewOptions(int iArgumentCount, char** pArguments, cons
 
 static int RunApplication(int iArgumentCount, char** pArguments)
 {
-    CApplication application({"Amber Render", {}, "amber.log", 0});
+    CApplication application({"Amber Render", GetVersionText(), "amber.log", 0});
     const CConfig& config = application.GetConfig();
 
     // The engine must be gone before the application stops logging.
     int iResult = 0;
     {
-        CEngine engine(config, ParseViewOptions(iArgumentCount, pArguments, config.GetGameDataPath()));
+        CEngine engine(config, GetVersionText(),
+                       ParseViewOptions(iArgumentCount, pArguments, config.GetGameDataPath()));
         iResult = engine.Run();
     }
     return application.Finish(iResult);

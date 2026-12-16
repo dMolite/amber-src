@@ -9,8 +9,8 @@
 
 #include "status_bar.hpp"
 
+#include "core/version.hpp"
 #include "loader.hpp"
-#include "version.hpp"
 
 #include "toolkit/files.hpp"
 #include "ui/theme.hpp"

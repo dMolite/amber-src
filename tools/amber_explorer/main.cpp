@@ -10,8 +10,8 @@
  *****************************************************************************/
 
 #include "core/application.hpp"
+#include "core/version.hpp"
 #include "explorer.hpp"
-#include "version.hpp"
 
 #include <SDL3/SDL_main.h>
 #include <SDL3/SDL_messagebox.h>

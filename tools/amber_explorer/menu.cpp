@@ -9,7 +9,7 @@
 
 #include "menu.hpp"
 
-#include "version.hpp"
+#include "core/version.hpp"
 
 #include "toolkit/files.hpp"
 #include "ui/theme.hpp"

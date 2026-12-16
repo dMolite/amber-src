@@ -53,8 +53,8 @@ constexpr float PLACEMENTS_WIDTH = 24.0F;
 
 } // namespace
 
-CEngine::CEngine(const CConfig& config, SViewOptions viewOptions)
-    : m_config(config), m_viewOptions(std::move(viewOptions))
+CEngine::CEngine(const CConfig& config, std::string strVersion, SViewOptions viewOptions)
+    : m_config(config), m_strVersion(std::move(strVersion)), m_viewOptions(std::move(viewOptions))
 {
 }
 
@@ -481,6 +481,7 @@ void CEngine::DrawOverlay()
     ImGui::SetNextWindowPos(ImVec2(flMargin, flMargin), ImGuiCond_FirstUseEver);
     if (ImGui::Begin("Amber Render", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
     {
+        ImGui::TextColored(ui::palette::TEXT_MUTED, "Version %s", m_strVersion.c_str());
         ImGui::TextColored(ui::palette::AMBER, "%.0f frames/s", io.Framerate);
         ImGui::SameLine();
         ImGui::TextColored(ui::palette::TEXT_MUTED, "(%.1f ms)", io.Framerate > 0.0F ? 1000.0F / io.Framerate : 0.0F);
