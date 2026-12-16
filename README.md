@@ -25,7 +25,7 @@ experienced again.
 
 ## Clean-room
 
-- No leaked source code is used, read, or referenced.
+- No leaked source code is used or referenced.
 - No third-party file-format documentation is used. Formats are analysed by us
   and documented by us.
 - This repository contains no original game assets. You need your own copy of

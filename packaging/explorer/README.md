@@ -111,8 +111,8 @@ went wrong. Never attach files of the game.
 ## Clean-room
 
 The formats of the game were analyzed by us, from our own copies of the game.
-No leaked source code and no third-party documentation of the formats was
-used. This package contains no original game assets.
+No leaked source code is used or referenced, and no third-party documentation
+of the formats was used. This package contains no original game assets.
 
 ## License
 

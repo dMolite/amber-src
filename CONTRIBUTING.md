@@ -6,7 +6,7 @@ Thanks for your interest. Amber Render is built by Isla Sorna Preservation.
 
 These rules protect the project and are not negotiable.
 
-- Do not contribute if you have read leaked source code of the original game.
+- Do not use or reference leaked source code of the original game.
 - Do not use third-party documentation, tools or code that describe the
   original file formats or game internals.
 - Do not use AI tools as a source of knowledge about the original formats or
