@@ -58,10 +58,8 @@ CEngine::CEngine(const CConfig& config, SViewOptions viewOptions)
 {
 }
 
-CEngine::~CEngine()
-{
-    Shutdown();
-}
+// The members go by their order, see engine.hpp.
+CEngine::~CEngine() = default;
 
 int CEngine::Run()
 {
@@ -139,19 +137,6 @@ bool CEngine::Initialize()
         m_platform.GetWindow().SetTitle(m_upViewer->GetTitle());
     }
     return true;
-}
-
-void CEngine::Shutdown()
-{
-    // SDL objects have to go before SDL itself.
-    m_input.Shutdown();
-    // The viewers release OpenGL objects, so they go before the context.
-    m_upViewer.reset();
-    m_upWorld.reset();
-    m_framebuffer.Reset();
-    m_imgui.Stop();
-    m_renderContext.Destroy();
-    m_platform.Stop();
 }
 
 void CEngine::ProcessEvents()

@@ -59,7 +59,6 @@ private:
     static constexpr std::size_t SEARCH_SIZE = 128;
 
     bool Initialize();
-    void Shutdown();
     void ProcessEvents();
     void Update();
     void Render(double dAlpha);
@@ -85,15 +84,18 @@ private:
     // Selects what lies under the mouse in the level.
     void SelectAtMouse() const;
 
+    // The members are destroyed in reverse order, so whatever needs SDL, the
+    // window or the OpenGL context comes after them and goes first.
     const CConfig& m_config;
     // SDL and the window; first, so that it goes last.
     CPlatform m_platform;
     // After the platform, so that it goes before the window.
     CRenderContext m_renderContext;
+    // Closes the gamepads before SDL stops.
     CInput m_input;
     CFrameTimer m_frameTimer;
     SViewOptions m_viewOptions;
-    // At most one of the two exists.
+    // At most one of the two exists. Both hold OpenGL objects.
     std::unique_ptr<CModelViewer> m_upViewer;
     std::unique_ptr<CWorldViewer> m_upWorld;
     // The viewers draw into this picture, which is then copied into the window.

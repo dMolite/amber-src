@@ -216,7 +216,10 @@ CExplorer::CExplorer(CConfig& config, std::string strBaseDirectory, CLogHistory&
 
 CExplorer::~CExplorer()
 {
-    Shutdown();
+    // Their tasks reach into the panels and the level, so the threads stop
+    // before anything else goes; the rest goes by the order of the members.
+    m_background.Stop();
+    m_loader.Stop();
 }
 
 int CExplorer::Run(const std::string& strStartFile)
@@ -296,26 +299,6 @@ bool CExplorer::Initialize()
                    toolkit::PathToUtf8(soundPath), strError);
     }
     return true;
-}
-
-void CExplorer::Shutdown()
-{
-    // Before anything the loading threads may read goes away.
-    m_background.Stop();
-    m_loader.Stop();
-    // Before the OpenGL context goes away.
-    m_startPicture.Reset();
-    m_levelPanel.SetSoundPicture(0);
-    m_soundPicture.Reset();
-    m_texturePanel.Reset();
-    m_modelPanel.Reset();
-    m_levelPanel.Reset();
-    // Before SDL stops; without a log line, as nothing may throw here.
-    m_soundPlayer.Stop();
-    m_playingSound.reset();
-    m_imgui.Stop();
-    m_renderContext.Destroy();
-    m_platform.Stop();
 }
 
 void CExplorer::ProcessEvents()

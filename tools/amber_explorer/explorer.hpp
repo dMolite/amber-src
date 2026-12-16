@@ -75,7 +75,6 @@ public:
 private:
     bool Initialize();
     void RegisterSettings();
-    void Shutdown();
     void ProcessEvents();
     void DrawFrame();
     void DrawPanels();
@@ -161,6 +160,8 @@ private:
     void SelectTextureForProperties();
     void SelectSoundForProperties();
 
+    // The members are destroyed in reverse order, so whatever needs SDL, the
+    // window or the OpenGL context comes after them and goes first.
     CConfig& m_config;
     // SDL, sound and the window; first, so that it goes last.
     CPlatform m_platform;
@@ -178,6 +179,8 @@ private:
     // not be loaded, then the panel draws a simple one.
     CTexture m_soundPicture;
     bool m_bRunning = false;
+    // Before Dear ImGui, which writes them into the layout file when it stops.
+    toolkit::CRecentFiles m_recentFiles;
     ui::CImGuiLayer m_imgui;
     SPanelVisibility m_panels;
     // Whether the Hex panel was drawn in the last frame.
@@ -207,7 +210,6 @@ private:
     // Set by the View menu, the dock space builds the default layout again.
     bool m_bResetLayout = false;
 
-    toolkit::CRecentFiles m_recentFiles;
     std::optional<formats::CContainer> m_level;
     // The texture files beside the level; nullptr if it has none.
     std::unique_ptr<toolkit::SLevelTextures> m_textures;
