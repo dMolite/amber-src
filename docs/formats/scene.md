@@ -340,8 +340,9 @@ values are stored several times is not known.
 A record has twelve floats: a 3 x 3 rotation matrix and three further values. All
 5546 matrices are orthonormal with determinant 1. N lies between 21 and 35.
 
-Interpretation: the records describe the posture of the parts of the animal, and
-the three further values are positions.
+There is one record for each joint of the skeleton of the animal, in the order of
+the joints; the three further values are the position of the joint. See
+[skeleton.md](skeleton.md).
 
 #### Animal tail
 
@@ -477,7 +478,8 @@ were found by trying words of general use with the CRC32.
 | `Terrain`      | 72                         | settings of the terrain      |
 | `Audio Daemon` | 36                         | unknown                      |
 
-- **`Player`** is laid out like the block of an animal, with 22 records. 236 bytes
+- **`Player`** is laid out like the block of an animal, with 22 records, one for
+  each joint of `Anne`, see [skeleton.md](skeleton.md). 236 bytes
   follow the records (176 in version 16). Its position is that of the placement of
   the class `Player` in 8 files; it differs by 0.005 in `testscene` and by 3.8 in
   `testscnnght`. The 59 integers of the tail are the same in all 9 files of

@@ -141,6 +141,10 @@ counter-clockwise (computed as `(p1 - p0) x (p2 - p0)`).
 Texture coordinates and material of a triangle model are in its mapping block,
 see [mapping.md](mapping.md).
 
+The models of animals, of the player and of their shadows are triangle models. Each
+of their points belongs to one joint of a skeleton; which one is not stored here but
+in the properties of the joint placements, see [skeleton.md](skeleton.md).
+
 ## Extra points
 
 The extra points are the corners of a **body which encloses the model**. All

@@ -201,7 +201,7 @@ Triggers and their actions (`ActionType`) are described in [triggers.md](trigger
 |----------------------|----------------------------------------------------------|
 | `CInstance`          | an object: `Tangible`, `Moveable`, `Mass`, `Density`, `Friction`, `Elasticity` for the physics, `Shadow`, `Unlit`, `Visible` for drawing, `Culling` the distance beyond which it is not drawn, `SoundMaterial` |
 | `CGun`               | `Push`, `ROF` (rate of fire), `RecoilForce`, `Sample`, `EmptyClipSample` |
-| `CAnimal`            | `HitPoints`, `Regeneration`, `CriticalHit`, `ReallyDie`, `Type`, and `Head`, `Body`, `Tail` as names of objects |
+| `CAnimal`            | `HitPoints`, `Regeneration`, `CriticalHit`, `ReallyDie`, `Type`, and `Head`, `Body`, `Tail` as names of objects; `NumJoints`, `NumDoubleJoints` and `DetailShadow` for the skeleton, see [skeleton.md](skeleton.md) |
 | `CMagnet`            | joins two objects: `MasterObject`, `SlaveObject`, `HandPickup`, `ShoulderHold`, `Breakable` |
 | `AI Command`         | `Dinosaur`, `Vocal`                                      |
 | `CParticles`         | `Min`, `Max` groups, color `R`, `G`, `B`, `Solid`       |
@@ -210,7 +210,8 @@ Triggers and their actions (`ActionType`) are described in [triggers.md](trigger
 | `CSky`, `CEntityWater`, `CWaterDisturbance`, `CEntityAttached`, `CBackdrop`, `CLightDirectional`, `CMuzzleFlash`, `Teleport` | further kinds of placements |
 
 A property set without a `Class` is a list of numbers `A00`, `A01`, ... , often
-with `Anim00`, `Anim01`, ...
+with `Anim00`, `Anim01`, ... For the joints of a skeleton, the placements named
+`$J...`, these numbers are points of the model, see [skeleton.md](skeleton.md).
 
 ## Sounds
 
@@ -233,4 +234,4 @@ every block is read exactly to its end.
 - The action numbers and properties are interpreted from their names only. A game
   test would confirm them, for example 22 (visibility) or 18 (teleport). The
   numbers 24 and 31 have no parameters, and the lists `A00`, `A01`, ... of
-  property sets without a `Class` are not explained.
+  property sets without a `Class` are explained only for the joints of skeletons.
