@@ -192,6 +192,7 @@ amber_set_warnings(amber_toolkit)
 
 # Everything except the entry point, shared by the game, the tools and the tests.
 add_library(amber_engine STATIC
+  src/core/application.cpp
   src/core/config.cpp
   src/core/engine.cpp
   src/core/frame_timer.cpp

@@ -9,11 +9,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
-#include "core/config.hpp"
-#include "core/log.hpp"
-#include "core/log_history.hpp"
+#include "core/application.hpp"
 #include "explorer.hpp"
-#include "platform/paths.hpp"
 #include "version.hpp"
 
 #include <SDL3/SDL_main.h>
@@ -34,27 +31,14 @@ constexpr std::size_t LOG_HISTORY_SIZE = 5000;
 static int RunApplication(const std::string& strStartFile)
 {
     // The Log panel also shows the messages from before the window opens.
-    CLogHistory logHistory(LOG_HISTORY_SIZE);
-    const std::string strBaseDirectory = GetBaseDirectory();
-    InitLogging(strBaseDirectory + "amber_explorer.log");
-    SetLogHistory(&logHistory);
-    LogInfo("Amber Explorer {} starting", GetVersionText());
-
-    // The same settings as the game: window size, V-Sync, game data folder.
-    CConfig config;
-    if (!config.Load(strBaseDirectory + "amber.toml"))
-    {
-        LogWarning("Continuing with default settings");
-    }
+    CApplication application({"Amber Explorer", GetVersionText(), "amber_explorer.log", LOG_HISTORY_SIZE});
 
     int iResult = 0;
     {
-        CExplorer explorer(config, strBaseDirectory, logHistory);
+        CExplorer explorer(application.GetConfig(), application.GetBaseDirectory(), *application.GetLogHistory());
         iResult = explorer.Run(strStartFile);
     }
-    LogInfo("Amber Explorer exiting with code {}", iResult);
-    ShutdownLogging();
-    return iResult;
+    return application.Finish(iResult);
 }
 
 } // namespace amber::explorer
