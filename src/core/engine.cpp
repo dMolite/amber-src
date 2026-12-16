@@ -517,7 +517,9 @@ void CEngine::DrawOverlay()
         if (m_upWorld)
         {
             ImGui::TextColored(ui::palette::TEXT_DISABLED, "Click or I selects, Placements searches");
-            ImGui::TextColored(ui::palette::TEXT_DISABLED, "H shows hidden objects, K triggers");
+            ImGui::TextColored(ui::palette::TEXT_DISABLED, "H shows hidden objects, K triggers, X boxes");
+            ImGui::Separator();
+            DrawBoxChoice();
         }
     }
     ImGui::End();
@@ -527,6 +529,25 @@ void CEngine::DrawOverlay()
         DrawPlacements();
     }
     DrawSelection();
+}
+
+void CEngine::DrawBoxChoice()
+{
+    int iBoxes = static_cast<int>(m_upWorld->GetBoxView());
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "Boxes");
+    ImGui::SameLine();
+    ImGui::RadioButton("Off", &iBoxes, static_cast<int>(EBoxView::OFF));
+    ImGui::SameLine();
+    ImGui::RadioButton("Computed", &iBoxes, static_cast<int>(EBoxView::COMPUTED));
+    ImGui::SetItemTooltip("The box around the vertices of every model");
+    ImGui::SameLine();
+    ImGui::RadioButton("Game data", &iBoxes, static_cast<int>(EBoxView::HULL));
+    ImGui::SetItemTooltip("The body the extra points of every model form; crosses where it is no box");
+    if (iBoxes != static_cast<int>(m_upWorld->GetBoxView()))
+    {
+        m_upWorld->SetBoxView(static_cast<EBoxView>(iBoxes));
+        m_window.SetTitle(m_upWorld->GetTitle());
+    }
 }
 
 void CEngine::LogStatistics(double dFrameSeconds)

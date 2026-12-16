@@ -43,6 +43,7 @@ enum class EAction
     TOGGLE_WALK,
     TOGGLE_OVERLAY,
     TOGGLE_TRIGGERS,
+    TOGGLE_BOXES,
     COUNT,
 };
 

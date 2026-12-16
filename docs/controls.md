@@ -27,6 +27,7 @@ Started with `--world`.
 | relief                            | `B`             | D-pad up           |
 | objects the game does not draw    | `H`             | Back               |
 | volumes of the triggers           | `K`             | none               |
+| boxes: off, computed, game data   | `X`             | none               |
 | name the object in the middle     | `I`             | none               |
 | change the rotation order         | `←` `→`         | D-pad left, right  |
 | free the mouse, quit              | `Esc`           | Start              |
@@ -38,6 +39,12 @@ invisible bodies for collisions and hidden surfaces. They appear as translucent
 blue shapes, whatever their material says. `K` shows the volumes of the
 triggers in translucent magenta. Grey surfaces are those
 whose texture is missing in the files.
+
+`X` draws a box around every shown object. "Computed" is the box around its
+vertices, along the axes of the model, in yellow. "Game data" is the body the
+extra points of the model form, see [geometry.md](formats/geometry.md), in red:
+its edges if they are the corners of a box, else a small cross at every point.
+The debug overlay (`F1`) chooses the boxes too.
 
 Walking needs a level with terrain and starts on the ground below the camera. It
 is an early version, see [player.md](player.md).

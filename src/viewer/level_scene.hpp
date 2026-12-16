@@ -45,6 +45,32 @@ enum class ETerrainView
     GRID,
 };
 
+// Which box is drawn around every shown placement.
+enum class EBoxView
+{
+    OFF,
+    // The box around the vertices, along the axes of the model.
+    COMPUTED,
+    // The body the extra points of the model form: its edges if it is a box,
+    // otherwise a small cross at every point.
+    HULL,
+};
+
+// The view after eView, for a key that steps through them.
+constexpr EBoxView NextBoxView(EBoxView eView)
+{
+    switch (eView)
+    {
+        case EBoxView::OFF:
+            return EBoxView::COMPUTED;
+        case EBoxView::COMPUTED:
+            return EBoxView::HULL;
+        case EBoxView::HULL:
+            break;
+    }
+    return EBoxView::OFF;
+}
+
 // What a ray from the camera meets.
 struct SSceneHit
 {
@@ -351,6 +377,13 @@ public:
 
     void SetTerrainView(ETerrainView eView);
 
+    EBoxView GetBoxView() const
+    {
+        return m_eBoxView;
+    }
+
+    void SetBoxView(EBoxView eView);
+
 private:
     // The surface with what lies on it.
     struct STerrainLook
@@ -373,6 +406,9 @@ private:
     void StopDecoding();
     // Hands the transformations of the shown placements to the renderer.
     void UpdateInstances();
+    // Appends the lines of the box view around the level model uModel, placed
+    // by transform.
+    void AppendBox(std::size_t uModel, const SMatrix4& transform, std::vector<SVector3>& vecLines) const;
     // Shows the copy of the selected placement, if it is shown itself.
     void UpdateSelection();
     // The flat objects laid onto the surface at point, the one on top first.
@@ -430,6 +466,13 @@ private:
     std::vector<std::size_t> m_vecTriggerModels;
     // Per level model: the sphere around it before it is placed.
     std::vector<SBounds> m_vecModelBounds;
+    // Per level model: the box around its vertices, and the box its extra
+    // points form, if they form one.
+    std::vector<SBox> m_vecModelBoxes;
+    std::vector<std::optional<SBox>> m_vecHullBoxes;
+    // Line sets in the renderer.
+    std::size_t m_uTerrainLines = 0;
+    std::size_t m_uBoxLines = 0;
     std::optional<std::size_t> m_selected;
     // Renderer models of the selection copies: per model, and per flat object
     // laid onto the surface. Made the first time they are needed.
@@ -446,6 +489,7 @@ private:
     bool m_bAtmosphere = true;
     bool m_bRelief = true;
     ETerrainView m_eTerrainView = ETerrainView::OFF;
+    EBoxView m_eBoxView = EBoxView::OFF;
     // Nothing if there is no surface.
     std::optional<STerrainLook> m_terrainLook;
     // Per placement: it is a flat terrain object that the surface carries.

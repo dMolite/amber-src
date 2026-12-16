@@ -238,10 +238,12 @@ std::optional<SLevelModel> ReadModel(const formats::CContainer& container, const
     if (objectModel->polygons)
     {
         model.mesh = BuildMesh(*objectModel->polygons);
+        model.vecHull = objectModel->polygons->vecExtraPoints;
     }
-    else
+    else if (const std::optional<formats::STriangleModel>& triangles = objectModel->triangles)
     {
-        model.mesh = BuildMesh(*objectModel->triangles, mapping ? &*mapping : nullptr);
+        model.mesh = BuildMesh(*triangles, mapping ? &*mapping : nullptr);
+        model.vecHull = triangles->vecExtraPoints;
     }
     if (model.mesh.vecVertices.empty())
     {

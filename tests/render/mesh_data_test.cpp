@@ -2,7 +2,8 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    mesh_data_test.cpp
- * Purpose: Tests of the triangulation of both kinds of models.
+ * Purpose: Tests of the triangulation of both kinds of models and of the
+ *          boxes around them.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -13,6 +14,9 @@
 #include "render/mesh_data.hpp"
 
 #include <doctest/doctest.h>
+
+#include <algorithm>
+#include <vector>
 
 namespace
 {
@@ -138,4 +142,70 @@ TEST_CASE("a model without faces has no triangles and empty bounds")
     CHECK(mesh.vecVertices.empty());
     CHECK(mesh.vecParts.empty());
     CHECK(amber::ComputeBounds(mesh.vecVertices).flRadius == 0.0F);
+}
+
+TEST_CASE("the box around the vertices")
+{
+    const std::vector<amber::SMeshVertex> vecVertices = {
+        {{1.0F, -2.0F, 0.5F}, {}, {}}, {{-1.0F, 3.0F, 0.0F}, {}, {}}, {{0.0F, 0.0F, -4.0F}, {}, {}}};
+    const amber::SBox box = amber::ComputeBox(vecVertices);
+    CHECK(box.minimum.flX == -1.0F);
+    CHECK(box.minimum.flY == -2.0F);
+    CHECK(box.minimum.flZ == -4.0F);
+    CHECK(box.maximum.flX == 1.0F);
+    CHECK(box.maximum.flY == 3.0F);
+    CHECK(box.maximum.flZ == 0.5F);
+}
+
+TEST_CASE("extra points form a box only if they are its 8 corners")
+{
+    // The corners in a mixed order, with a small rounding error.
+    std::vector<amber::SVector3> vecPoints = {{1, 1, 1},  {-1, -1, -1}, {1, -1, 1},  {-1, 1, -1},
+                                              {1, 1, -1}, {-1, -1, 1},  {1, -1, -1}, {-1, 1, 1.0005F}};
+    const std::optional<amber::SBox> box = amber::FindCornerBox(vecPoints, 0.001F);
+    REQUIRE(box.has_value());
+    CHECK(box->minimum.flX == -1.0F);
+    CHECK(box->maximum.flZ == 1.0005F);
+
+    // A slanted side: one corner moved inwards.
+    vecPoints[0] = {0.5F, 1.0F, 1.0F};
+    CHECK_FALSE(amber::FindCornerBox(vecPoints, 0.001F).has_value());
+
+    // Not 8 points.
+    vecPoints.pop_back();
+    CHECK_FALSE(amber::FindCornerBox(vecPoints, 0.001F).has_value());
+    CHECK_FALSE(amber::FindCornerBox({}, 0.001F).has_value());
+}
+
+TEST_CASE("a box has 12 edges along the axes")
+{
+    const amber::SBox box = {{0.0F, 0.0F, 0.0F}, {1.0F, 2.0F, 3.0F}};
+    std::vector<amber::SVector3> vecLines;
+    amber::AppendBoxEdges(box, amber::IDENTITY, vecLines);
+    REQUIRE(vecLines.size() == 24);
+
+    int iAlongX = 0;
+    int iAlongY = 0;
+    int iAlongZ = 0;
+    for (std::size_t i = 0; i < vecLines.size(); i += 2)
+    {
+        const amber::SVector3 edge = vecLines[i + 1] - vecLines[i];
+        iAlongX += edge.flX == 1.0F && edge.flY == 0.0F && edge.flZ == 0.0F ? 1 : 0;
+        iAlongY += edge.flX == 0.0F && edge.flY == 2.0F && edge.flZ == 0.0F ? 1 : 0;
+        iAlongZ += edge.flX == 0.0F && edge.flY == 0.0F && edge.flZ == 3.0F ? 1 : 0;
+    }
+    CHECK(iAlongX == 4);
+    CHECK(iAlongY == 4);
+    CHECK(iAlongZ == 4);
+}
+
+TEST_CASE("a cross has three lines around its point")
+{
+    std::vector<amber::SVector3> vecLines = {{9.0F, 9.0F, 9.0F}};
+    amber::AppendCrosses({{1.0F, 2.0F, 3.0F}}, 0.5F, amber::IDENTITY, vecLines);
+    // What was there stays.
+    REQUIRE(vecLines.size() == 7);
+    CHECK(vecLines[1].flX == 0.75F);
+    CHECK(vecLines[2].flX == 1.25F);
+    CHECK(vecLines[6].flZ == 3.25F);
 }

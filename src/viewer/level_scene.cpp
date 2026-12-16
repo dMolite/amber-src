@@ -58,6 +58,13 @@ constexpr float SKY_DRIFT_PER_WIND = 5.0F;
 // Narrows the haze above the horizon.
 constexpr float SKY_HAZE_PER_FOG = 0.45F;
 constexpr SVector3 TERRAIN_GRID_COLOR = {0.2F, 1.0F, 0.35F};
+constexpr SVector3 COMPUTED_BOX_COLOR = {0.95F, 0.95F, 0.3F};
+constexpr SVector3 HULL_COLOR = {1.0F, 0.35F, 0.2F};
+// The extra points are corners of a box if they lie this close to them.
+constexpr float HULL_CORNER_TOLERANCE = 0.001F;
+// Length of the crosses at extra points that form no box, in units of the
+// model before it is scaled; its largest coordinate is 1.
+constexpr float HULL_CROSS_SIZE = 0.1F;
 // Opacity of objects which are not drawn in the game, of trigger volumes and of
 // the selection, see SLevelColors. Grey stays for surfaces whose texture is
 // missing.
@@ -73,7 +80,6 @@ constexpr float FLAT_THICKNESS = 0.05F;
 // Height of these objects above the surface. What covers what is decided by the
 // order of drawing, not by this.
 constexpr float TERRAIN_OBJECT_LIFT = 0.01F;
-constexpr SMatrix4 IDENTITY = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
 
 using formats::ToLower;
 
@@ -292,6 +298,8 @@ bool CLevelScene::BeginUpload(SLevelSceneData data)
     {
         return false;
     }
+    m_uTerrainLines = m_upRenderer->AddLineSet();
+    m_uBoxLines = m_upRenderer->AddLineSet();
     m_upTextures = std::move(data.upTextures);
     m_pTextures = data.pTextures;
     // Without textures the models are shown flat shaded.
@@ -330,9 +338,15 @@ bool CLevelScene::BeginUpload(SLevelSceneData data)
     }
     m_vecModelBounds.clear();
     m_vecModelBounds.reserve(m_level.vecModels.size());
+    m_vecModelBoxes.clear();
+    m_vecModelBoxes.reserve(m_level.vecModels.size());
+    m_vecHullBoxes.clear();
+    m_vecHullBoxes.reserve(m_level.vecModels.size());
     for (const SLevelModel& model : m_level.vecModels)
     {
         m_vecModelBounds.push_back(ComputeBounds(model.mesh.vecVertices));
+        m_vecModelBoxes.push_back(ComputeBox(model.mesh.vecVertices));
+        m_vecHullBoxes.push_back(FindCornerBox(model.vecHull, HULL_CORNER_TOLERANCE));
     }
     // Every texture once, in the order the models and the flat terrain
     // objects use them.
@@ -559,6 +573,12 @@ void CLevelScene::SetTerrainView(ETerrainView eView)
     ApplyTerrainView();
 }
 
+void CLevelScene::SetBoxView(EBoxView eView)
+{
+    m_eBoxView = eView;
+    UpdateInstances();
+}
+
 void CLevelScene::Render(const SFlyCamera& camera, int iWidth, int iHeight, float flTime) const
 {
     ClearPicture(iWidth, iHeight, PLAIN_BACKGROUND);
@@ -579,7 +599,12 @@ void CLevelScene::Render(const SFlyCamera& camera, int iWidth, int iHeight, floa
     m_upRenderer->Draw(viewProjection, light, m_eStyle, false, fog, m_bRelief);
     if (m_eTerrainView == ETerrainView::GRID)
     {
-        m_upRenderer->DrawLines(viewProjection, TERRAIN_GRID_COLOR);
+        m_upRenderer->DrawLines(m_uTerrainLines, viewProjection, TERRAIN_GRID_COLOR);
+    }
+    if (m_eBoxView != EBoxView::OFF)
+    {
+        m_upRenderer->DrawLines(m_uBoxLines, viewProjection,
+                                m_eBoxView == EBoxView::HULL ? HULL_COLOR : COMPUTED_BOX_COLOR);
     }
 }
 
@@ -1010,7 +1035,7 @@ void CLevelScene::ApplyTerrainView()
         if (bShown)
         {
             // The surface stays under the grid, so that its lines are readable.
-            m_upRenderer->SetLines(m_terrainLook->vecLines);
+            m_upRenderer->SetLines(m_uTerrainLines, m_terrainLook->vecLines);
         }
     }
     // The laid objects replace their flat copies.
@@ -1069,7 +1094,7 @@ void CLevelScene::UploadTerrain()
         m_ground.emplace(m_terrainLook->surface);
         return;
     }
-    m_upRenderer->SetLines(data.vecFlatGrid);
+    m_upRenderer->SetLines(m_uTerrainLines, data.vecFlatGrid);
 }
 
 void CLevelScene::UploadHelperModel(const SHelperCopy& copy)
@@ -1086,6 +1111,7 @@ void CLevelScene::UpdateInstances()
     std::vector<std::vector<SMatrix4>> vecTransforms(m_level.vecModels.size());
     std::vector<std::vector<SMatrix4>> vecHelperTransforms(m_level.vecModels.size());
     std::vector<std::vector<SMatrix4>> vecTriggerTransforms(m_level.vecModels.size());
+    std::vector<SVector3> vecBoxLines;
     m_uShownPlacements = 0;
     for (std::size_t uPlacement = 0; uPlacement < m_level.vecPlacements.size(); ++uPlacement)
     {
@@ -1094,13 +1120,15 @@ void CLevelScene::UpdateInstances()
             continue;
         }
         const SLevelPlacement& placement = m_level.vecPlacements[uPlacement];
+        const SMatrix4 transform = PlacementMatrix(placement.position, placement.rotation, placement.flScale,
+                                                   ROTATION_CONVENTIONS[m_uConvention]);
+        // A flat object laid onto the surface keeps its box where it is placed.
+        AppendBox(placement.uModel, transform, vecBoxLines);
         if (m_eTerrainView != ETerrainView::OFF && uPlacement < m_vecDraped.size() && m_vecDraped[uPlacement])
         {
             ++m_uShownPlacements;
             continue;
         }
-        const SMatrix4 transform = PlacementMatrix(placement.position, placement.rotation, placement.flScale,
-                                                   ROTATION_CONVENTIONS[m_uConvention]);
         auto& vecTarget = placement.bTrigger  ? vecTriggerTransforms
                           : placement.bHidden ? vecHelperTransforms
                                               : vecTransforms;
@@ -1119,7 +1147,30 @@ void CLevelScene::UpdateInstances()
             m_upRenderer->SetInstances(m_vecTriggerModels[i], vecTriggerTransforms[i]);
         }
     }
+    m_upRenderer->SetLines(m_uBoxLines, vecBoxLines);
     UpdateSelection();
+}
+
+void CLevelScene::AppendBox(std::size_t uModel, const SMatrix4& transform, std::vector<SVector3>& vecLines) const
+{
+    switch (m_eBoxView)
+    {
+        case EBoxView::OFF:
+            break;
+        case EBoxView::COMPUTED:
+            AppendBoxEdges(m_vecModelBoxes[uModel], transform, vecLines);
+            break;
+        case EBoxView::HULL:
+            if (const std::optional<SBox>& hull = m_vecHullBoxes[uModel])
+            {
+                AppendBoxEdges(*hull, transform, vecLines);
+            }
+            else
+            {
+                AppendCrosses(m_level.vecModels[uModel].vecHull, HULL_CROSS_SIZE, transform, vecLines);
+            }
+            break;
+    }
 }
 
 std::string CLevelScene::DescribePlacement(std::size_t uPlacement, const std::string& strName) const

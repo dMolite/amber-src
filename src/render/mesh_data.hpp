@@ -2,18 +2,20 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    mesh_data.hpp
- * Purpose: Turns a parsed model into triangles the GPU can draw. Pure data
- *          conversion without any graphics calls.
+ * Purpose: Turns a parsed model into triangles the GPU can draw, and boxes
+ *          into lines. Pure data conversion without any graphics calls.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
 #pragma once
 
+#include "math/matrix.hpp"
 #include "math/vector.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace amber
@@ -65,6 +67,29 @@ SMesh BuildMesh(const formats::SGeometry& geometry);
 SMesh BuildMesh(const formats::STriangleModel& model, const formats::SMapping* pMapping);
 
 SBounds ComputeBounds(const std::vector<SMeshVertex>& vecVertices);
+
+// A box with its sides along the axes.
+struct SBox
+{
+    SVector3 minimum;
+    SVector3 maximum;
+};
+
+// The box around all vertices; at the origin without any.
+SBox ComputeBox(const std::vector<SMeshVertex>& vecVertices);
+
+// The box if the points are exactly its 8 corners, each within flTolerance;
+// otherwise nothing.
+std::optional<SBox> FindCornerBox(const std::vector<SVector3>& vecPoints, float flTolerance);
+
+// Appends the 12 edges of box as lines, two points each, its corners moved by
+// transform.
+void AppendBoxEdges(const SBox& box, const SMatrix4& transform, std::vector<SVector3>& vecLines);
+
+// Appends a cross of three lines along the axes, flSize long, at every point,
+// moved by transform.
+void AppendCrosses(const std::vector<SVector3>& vecPoints, float flSize, const SMatrix4& transform,
+                   std::vector<SVector3>& vecLines);
 
 // True if all texture coordinates of a part lie from 0 to 1, so that its texture
 // is shown at most once. The part has to belong to the mesh.

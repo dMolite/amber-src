@@ -148,6 +148,7 @@ void CLevelPanel::ApplySettings()
     m_upScene->SetTerrainView(eView);
     m_upScene->SetAtmosphere(m_settings->bAtmosphere);
     m_upScene->SetRelief(m_settings->bRelief);
+    m_upScene->SetBoxView(m_settings->eBoxView);
     m_upScene->SetColors(m_colors);
 }
 
@@ -406,6 +407,24 @@ void CLevelPanel::DrawToolbar()
         m_upScene->SetRelief(settings.bRelief);
     }
     ImGui::SetItemTooltip("Light textures with a relief by it");
+
+    ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "Boxes");
+    ImGui::SameLine();
+    int iBoxes = static_cast<int>(settings.eBoxView);
+    ImGui::RadioButton("Off##boxes", &iBoxes, static_cast<int>(EBoxView::OFF));
+    ImGui::SetItemTooltip("No boxes (X steps through them)");
+    ImGui::SameLine();
+    ImGui::RadioButton("Computed", &iBoxes, static_cast<int>(EBoxView::COMPUTED));
+    ImGui::SetItemTooltip("The box around the vertices of every model (X)");
+    ImGui::SameLine();
+    ImGui::RadioButton("Game data", &iBoxes, static_cast<int>(EBoxView::HULL));
+    ImGui::SetItemTooltip("The body the extra points of every model form; crosses where it is no box (X)");
+    if (iBoxes != static_cast<int>(settings.eBoxView))
+    {
+        settings.eBoxView = static_cast<EBoxView>(iBoxes);
+        m_upScene->SetBoxView(settings.eBoxView);
+    }
 }
 
 void CLevelPanel::ToggleHidden()
@@ -417,6 +436,16 @@ void CLevelPanel::ToggleHidden()
     m_settings->bShowHidden = !m_settings->bShowHidden;
     m_upScene->SetShowHidden(m_settings->bShowHidden);
     LogDebug("Level view: hidden objects {}", m_settings->bShowHidden ? "shown" : "not shown");
+}
+
+void CLevelPanel::NextBoxes()
+{
+    if (!m_settings || !m_upScene)
+    {
+        return;
+    }
+    m_settings->eBoxView = NextBoxView(m_settings->eBoxView);
+    m_upScene->SetBoxView(m_settings->eBoxView);
 }
 
 void CLevelPanel::ToggleTriggers()
@@ -635,6 +664,10 @@ void CLevelPanel::MoveCamera()
     if (ImGui::IsKeyPressed(ImGuiKey_F, false))
     {
         FlyToSelection();
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_X, false))
+    {
+        NextBoxes();
     }
     const bool bFast = io.KeyShift;
     const float flForward = KeyValue(ImGuiKey_W) - KeyValue(ImGuiKey_S);

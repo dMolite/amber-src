@@ -53,6 +53,9 @@ struct SLevelModel
     bool bHasMapping;
     // All its surfaces only hide what lies behind them.
     bool bOccluder = false;
+    // The extra points of the model, the corners of a body around it; see
+    // docs/formats/geometry.md.
+    std::vector<SVector3> vecHull;
 };
 
 struct SLevelPlacement

@@ -128,11 +128,17 @@ public:
     // Fills the picture with the sky. Call before Draw.
     void DrawSky(const SSkyView& sky) const;
 
-    // Replaces the lines, two points per line.
-    void SetLines(const std::vector<SVector3>& vecPoints);
+    // A set of lines that is filled and drawn on its own. Returns its number.
+    // Clear removes all sets.
+    std::size_t AddLineSet();
 
-    // Draws the lines in one color, hidden by whatever lies in front of them.
-    void DrawLines(const SMatrix4& viewProjection, const SVector3& color) const;
+    // Replaces the lines of the set uSet, two points per line. An unknown set
+    // is ignored.
+    void SetLines(std::size_t uSet, const std::vector<SVector3>& vecPoints);
+
+    // Draws the lines of the set uSet in one color, hidden by whatever lies in
+    // front of them.
+    void DrawLines(std::size_t uSet, const SMatrix4& viewProjection, const SVector3& color) const;
 
 private:
     struct SModel
@@ -178,10 +184,15 @@ private:
     // The sky needs no vertex data, but OpenGL wants a vertex array.
     CVertexArray m_skyVertexArray;
 
+    struct SLineSet
+    {
+        CVertexArray vertexArray;
+        CBuffer points;
+        int iPointCount = 0;
+    };
+
     CShaderProgram m_lineProgram;
-    CVertexArray m_lineVertexArray;
-    CBuffer m_lineBuffer;
-    int m_iLinePointCount = 0;
+    std::vector<SLineSet> m_vecLineSets;
 };
 
 } // namespace amber

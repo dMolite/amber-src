@@ -61,8 +61,6 @@ bool CSceneRenderer::Create()
     m_clampSampler.Create(ETextureFilter::SMOOTH, ETextureWrap::CLAMP, "scene clamp");
 
     m_skyVertexArray.Create("scene sky");
-    m_lineVertexArray.Create("scene lines");
-    m_lineVertexArray.AddAttribute(0, 3, 0, VERTEX_BINDING);
 
     m_iViewProjectionLocation = m_program.GetLocation("uViewProjection");
     m_iLightLocation = m_program.GetLocation("uLightDirection");
@@ -89,7 +87,7 @@ void CSceneRenderer::Clear()
         CVertexArray::Release();
     }
     m_vecModels.clear();
-    SetLines({});
+    m_vecLineSets.clear();
     m_vecTextures.clear();
     m_vecNormalTextures.clear();
     m_vecBlendedTextures.clear();
@@ -294,37 +292,51 @@ void CSceneRenderer::DrawSky(const SSkyView& sky) const
     gl::DrawArrays(GL_TRIANGLES, 0, 3);
 }
 
-void CSceneRenderer::SetLines(const std::vector<SVector3>& vecPoints)
+std::size_t CSceneRenderer::AddLineSet()
 {
-    m_iLinePointCount = static_cast<int>(vecPoints.size());
-    // Without the program there is no context either.
-    if (!m_lineProgram.IsEmpty() && !vecPoints.empty())
+    SLineSet& set = m_vecLineSets.emplace_back();
+    // Without the program there is no context either; the set stays empty.
+    if (IsCreated())
     {
-        m_lineBuffer.Write(AsBytes(vecPoints), "scene lines");
-        // The buffer may have a new number.
-        m_lineVertexArray.SetBuffer(VERTEX_BINDING, m_lineBuffer, sizeof(SVector3));
+        set.vertexArray.Create("scene lines");
+        set.vertexArray.AddAttribute(0, 3, 0, VERTEX_BINDING);
     }
-    else
-    {
-        m_lineBuffer.Reset();
-        m_iLinePointCount = 0;
-    }
+    return m_vecLineSets.size() - 1;
 }
 
-void CSceneRenderer::DrawLines(const SMatrix4& viewProjection, const SVector3& color) const
+void CSceneRenderer::SetLines(std::size_t uSet, const std::vector<SVector3>& vecPoints)
 {
-    if (m_iLinePointCount == 0)
+    if (uSet >= m_vecLineSets.size() || m_vecLineSets[uSet].vertexArray.IsEmpty())
     {
         return;
     }
+    SLineSet& set = m_vecLineSets[uSet];
+    set.iPointCount = static_cast<int>(vecPoints.size());
+    if (vecPoints.empty())
+    {
+        set.points.Reset();
+        return;
+    }
+    set.points.Write(AsBytes(vecPoints), "scene lines");
+    // The buffer may have a new number.
+    set.vertexArray.SetBuffer(VERTEX_BINDING, set.points, sizeof(SVector3));
+}
+
+void CSceneRenderer::DrawLines(std::size_t uSet, const SMatrix4& viewProjection, const SVector3& color) const
+{
+    if (uSet >= m_vecLineSets.size() || m_vecLineSets[uSet].iPointCount == 0)
+    {
+        return;
+    }
+    const SLineSet& set = m_vecLineSets[uSet];
     SRenderState state;
     state.bDepthTest = true;
     ApplyRenderState(state);
     m_lineProgram.Use();
     m_lineProgram.Set("uViewProjection", viewProjection);
     m_lineProgram.Set("uColor", color);
-    m_lineVertexArray.Bind();
-    gl::DrawArrays(GL_LINES, 0, m_iLinePointCount);
+    set.vertexArray.Bind();
+    gl::DrawArrays(GL_LINES, 0, set.iPointCount);
 }
 
 } // namespace amber

@@ -22,6 +22,8 @@ struct SMatrix4
     std::array<float, 16> flValues{};
 };
 
+constexpr SMatrix4 IDENTITY = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
+
 // Applies b first, then a.
 SMatrix4 Multiply(const SMatrix4& a, const SMatrix4& b);
 

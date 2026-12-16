@@ -208,7 +208,7 @@ bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
     bool bTitleChanged = false;
     for (const EAction eAction :
          {EAction::TOGGLE_TERRAIN, EAction::TOGGLE_HIDDEN, EAction::TOGGLE_TRIGGERS, EAction::TOGGLE_TEXTURES,
-          EAction::TOGGLE_FOG, EAction::TOGGLE_RELIEF, EAction::TOGGLE_WALK})
+          EAction::TOGGLE_FOG, EAction::TOGGLE_RELIEF, EAction::TOGGLE_WALK, EAction::TOGGLE_BOXES})
     {
         if (input.WasPressed(eAction))
         {
@@ -256,6 +256,11 @@ bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
     if (input.WasPressed(EAction::TOGGLE_RELIEF))
     {
         m_scene.SetRelief(!m_scene.HasRelief());
+        bTitleChanged = true;
+    }
+    if (input.WasPressed(EAction::TOGGLE_BOXES))
+    {
+        m_scene.SetBoxView(NextBoxView(m_scene.GetBoxView()));
         bTitleChanged = true;
     }
 
@@ -428,13 +433,26 @@ std::string CWorldViewer::GetTitle() const
         // In front, as long titles are cut off.
         return std::format("{} - Amber Render", m_strInspected);
     }
+    const char* szBoxes = "";
+    switch (m_scene.GetBoxView())
+    {
+        case EBoxView::OFF:
+            break;
+        case EBoxView::COMPUTED:
+            szBoxes = " - boxes";
+            break;
+        case EBoxView::HULL:
+            szBoxes = " - hulls";
+            break;
+    }
     const std::size_t uConvention = m_scene.GetConvention();
     return std::format(
-        "Amber Render - {} - {} placements - rotation {} ({}/{}) - {}{}{}{}{}{}", m_bWalking ? "walking" : "flying",
+        "Amber Render - {} - {} placements - rotation {} ({}/{}) - {}{}{}{}{}{}{}", m_bWalking ? "walking" : "flying",
         m_scene.GetShownPlacements(), ROTATION_CONVENTIONS[uConvention].szName, uConvention + 1,
         ROTATION_CONVENTIONS.size(), m_scene.GetStyle() == ERenderStyle::FLAT ? "flat shaded" : "textured",
         m_scene.HasRelief() ? "" : " - relief off", m_scene.IsShowingHidden() ? " - with hidden objects" : "",
-        m_scene.IsShowingTriggers() ? " - with triggers" : "", m_scene.HasAtmosphere() ? "" : " - fog off", strTerrain);
+        m_scene.IsShowingTriggers() ? " - with triggers" : "", m_scene.HasAtmosphere() ? "" : " - fog off", strTerrain,
+        szBoxes);
 }
 
 } // namespace amber

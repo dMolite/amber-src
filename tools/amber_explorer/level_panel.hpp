@@ -97,6 +97,7 @@ private:
     std::optional<std::size_t> Pick(const ImVec2& min, const ImVec2& size);
     void ToggleHidden();
     void ToggleTriggers();
+    void NextBoxes();
     // The name of the placement at uPlacement of the scene, with its class.
     std::string NamePlacement(std::size_t uPlacement) const;
     // The same for the placement at uPlacement of the level structure;
@@ -176,6 +177,7 @@ private:
         bool bAtmosphere = true;
         bool bRelief = true;
         bool bShowSounds = true;
+        EBoxView eBoxView = EBoxView::OFF;
     };
     std::optional<SSettings> m_settings;
 };

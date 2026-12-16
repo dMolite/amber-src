@@ -72,6 +72,8 @@ private:
     // Opens or closes the debug overlay; while it is open the mouse is free.
     void SetOverlay(bool bOpen);
     void DrawOverlay();
+    // Chooses the boxes of the level view; needs a level.
+    void DrawBoxChoice();
     // The window with the placement selected in the level.
     void DrawSelection();
     // The window that searches the placements by name or class; choosing one

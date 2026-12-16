@@ -68,6 +68,16 @@ public:
     // without a model to draw.
     void SelectPlacement(std::size_t uPlacement);
 
+    EBoxView GetBoxView() const
+    {
+        return m_scene.GetBoxView();
+    }
+
+    void SetBoxView(EBoxView eView)
+    {
+        m_scene.SetBoxView(eView);
+    }
+
     // Position of the selected placement in the level structure.
     std::optional<std::size_t> GetSelectedPlacement() const
     {
