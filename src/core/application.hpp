@@ -33,7 +33,8 @@ struct SApplicationSettings
 };
 
 // Create it first in main and let it go last: everything else may log while
-// it lives. Can be neither copied nor moved.
+// it lives. The log of the run before is kept in the folder logs/ beside the
+// log file (log_archive.hpp). Can be neither copied nor moved.
 class CApplication
 {
 public:

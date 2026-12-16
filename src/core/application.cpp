@@ -10,10 +10,13 @@
 #include "core/application.hpp"
 
 #include "core/log.hpp"
+#include "core/log_archive.hpp"
 #include "platform/paths.hpp"
 
 #include <SDL3/SDL_filesystem.h>
 
+#include <chrono>
+#include <ctime>
 #include <utility>
 
 namespace amber
@@ -21,6 +24,11 @@ namespace amber
 
 namespace
 {
+
+// The logs of earlier runs, in the base folder, and how many of each program
+// are kept there.
+constexpr const char* LOG_FOLDER = "logs";
+constexpr std::size_t KEPT_LOGS = 20;
 
 void CheckGameDataPath(const std::string& strPath)
 {
@@ -49,16 +57,30 @@ CApplication::CApplication(SApplicationSettings settings)
     {
         m_upLogHistory = std::make_unique<CLogHistory>(m_settings.uLogHistorySize);
     }
+    // The log of the last run moves aside first; if it cannot, it is
+    // overwritten as before.
+    const std::string strLogPath = m_strBaseDirectory + m_settings.strLogFile;
+    const SLogArchive archive = ArchiveLogFile(strLogPath, m_strBaseDirectory + LOG_FOLDER, KEPT_LOGS);
     // Without the file the messages still go to the console.
-    InitLogging(m_strBaseDirectory + m_settings.strLogFile);
+    InitLogging(strLogPath);
     SetLogHistory(m_upLogHistory.get());
+    const std::string strNow =
+        FormatDateTime(ToLocalTime(std::chrono::system_clock::to_time_t(std::chrono::system_clock::now())));
     if (m_settings.strVersion.empty())
     {
-        LogInfo("{} starting", m_settings.strName);
+        LogInfo("{} starting at {}", m_settings.strName, strNow);
     }
     else
     {
-        LogInfo("{} {} starting", m_settings.strName, m_settings.strVersion);
+        LogInfo("{} {} starting at {}", m_settings.strName, m_settings.strVersion, strNow);
+    }
+    if (!archive.strError.empty())
+    {
+        LogWarning("Cannot keep the previous log in '{}', it was overwritten: {}", LOG_FOLDER, archive.strError);
+    }
+    else if (!archive.strArchivedPath.empty())
+    {
+        LogDebug("Previous log kept as '{}', {} older removed", archive.strArchivedPath, archive.uRemoved);
     }
 
     // The game and the tools share the settings: window, V-Sync, game data folder.

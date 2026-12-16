@@ -89,7 +89,8 @@ data_path = 'C:\Games\Trespasser'
 ```
 
 The textures are read from the files beside the level file. The log is written to
-`amber.log` next to the program.
+`amber.log` next to the program; the logs of the 20 runs before are kept in
+`logs/`, named by date and time.
 
 ### Controls
 

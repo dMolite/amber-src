@@ -11,6 +11,7 @@
 add_executable(amber_tests EXCLUDE_FROM_ALL
   core/config_test.cpp
   core/frame_timer_test.cpp
+  core/log_archive_test.cpp
   core/log_history_test.cpp
   core/log_test.cpp
   core/stopwatch_test.cpp

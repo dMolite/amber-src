@@ -197,6 +197,7 @@ add_library(amber_engine STATIC
   src/core/engine.cpp
   src/core/frame_timer.cpp
   src/core/log.cpp
+  src/core/log_archive.cpp
   src/core/log_history.cpp
   src/game/player_controller.cpp
   src/input/input.cpp

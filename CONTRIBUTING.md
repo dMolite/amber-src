@@ -147,8 +147,9 @@ They need Python 3.8 or newer and Git.
 ## Reporting bugs
 
 Open an issue with your operating system, GPU, driver version, steps to
-reproduce and the `amber.log` file next to the executable. The log contains
-folder paths, so check it before you attach it.
+reproduce and the `amber.log` file next to the executable. If the problem
+happened in an earlier run, its log is in `logs/`, named by date and time. The
+log contains folder paths, so check it before you attach it.
 
 ## License
 
