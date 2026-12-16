@@ -21,6 +21,7 @@
 #include "toolkit/level.hpp"
 #include "toolkit/level_tree.hpp"
 #include "toolkit/scene_blocks.hpp"
+#include "ui/hardware_view.hpp"
 #include "ui/theme.hpp"
 
 #include <imgui.h>
@@ -264,6 +265,7 @@ bool CExplorer::Initialize()
     {
         return false;
     }
+    ui::LogHardware(ui::DescribeHardware(m_renderContext));
     m_window.SetTitle("Amber Explorer");
 
     if (!m_imgui.Start(m_window, m_strLayoutFile.c_str(), true))
@@ -707,7 +709,7 @@ void CExplorer::HandleMenu(const SMenuRequest& request)
     }
     if (request.bOptions)
     {
-        m_options.Open(m_config);
+        m_options.Open(m_config, m_renderContext);
     }
     // Files are neither opened nor closed while one is loading.
     if (m_loader.IsBusy())

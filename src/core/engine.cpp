@@ -15,6 +15,7 @@
 #include "formats/text.hpp"
 #include "render/render_state.hpp"
 #include "toolkit/level_triggers.hpp"
+#include "ui/hardware_view.hpp"
 #include "ui/theme.hpp"
 #include "ui/view_marker.hpp"
 #include "viewer/model_viewer.hpp"
@@ -116,6 +117,7 @@ bool CEngine::Initialize()
     {
         return false;
     }
+    ui::LogHardware(ui::DescribeHardware(m_renderContext));
     // Without Dear ImGui the engine runs on, only without the overlay.
     if (!m_imgui.Start(m_window, nullptr, false))
     {
@@ -520,6 +522,10 @@ void CEngine::DrawOverlay()
             ImGui::TextColored(ui::palette::TEXT_DISABLED, "H shows hidden objects, K triggers, X boxes");
             ImGui::Separator();
             DrawBoxChoice();
+        }
+        if (ImGui::CollapsingHeader("Hardware"))
+        {
+            ui::DrawHardware(ui::DescribeHardware(m_renderContext));
         }
     }
     ImGui::End();

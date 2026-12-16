@@ -203,6 +203,7 @@ add_library(amber_engine STATIC
   src/math/placement.cpp
   src/platform/paths.cpp
   src/platform/sound_player.cpp
+  src/platform/system_info.cpp
   src/platform/window.cpp
   src/render/buffer.cpp
   src/render/framebuffer.cpp
@@ -217,6 +218,7 @@ add_library(amber_engine STATIC
   src/render/texture.cpp
   src/render/vertex_array.cpp
   src/ui/details_view.cpp
+  src/ui/hardware_view.cpp
   src/ui/imgui_layer.cpp
   src/ui/theme.cpp
   src/ui/view_marker.cpp

@@ -13,8 +13,23 @@
 
 #include <SDL3/SDL_video.h>
 
+#include <optional>
+#include <string>
+
 namespace amber
 {
+
+// What the driver tells about the graphics card, for reports of problems.
+struct SGpuInfo
+{
+    std::string strVendor;
+    std::string strRenderer;
+    // The OpenGL version; its end names the version of the driver.
+    std::string strVersion;
+    std::string strShadingLanguage;
+    // Dedicated video memory in MiB; empty if the driver does not tell.
+    std::optional<int> iVideoMemory;
+};
 
 class CRenderContext
 {
@@ -43,9 +58,29 @@ public:
     // Shows the finished picture in the window.
     void Present();
 
+    // Filled by Create.
+    const SGpuInfo& GetGpuInfo() const
+    {
+        return m_gpuInfo;
+    }
+
+    // Free video memory in MiB now; empty if the driver does not tell or
+    // there is no context.
+    std::optional<int> QueryFreeVideoMemory() const;
+
 private:
+    // Extensions that tell the free video memory.
+    enum class EMemoryInfo
+    {
+        NONE,
+        NVIDIA,
+        AMD,
+    };
+
     SDL_Window* m_pWindow = nullptr;
     SDL_GLContext m_pContext = nullptr;
+    SGpuInfo m_gpuInfo;
+    EMemoryInfo m_eMemoryInfo = EMemoryInfo::NONE;
 };
 
 } // namespace amber
