@@ -203,6 +203,20 @@ private:
     CShaderProgram m_skyProgram;
     // The sky needs no vertex data, but OpenGL wants a vertex array.
     CVertexArray m_skyVertexArray;
+    // Looked up once: a lookup each frame waits for the driver.
+    struct SSkyLocations
+    {
+        int iForward = -1;
+        int iRight = -1;
+        int iUp = -1;
+        int iHorizonColor = -1;
+        int iHeight = -1;
+        int iRepeat = -1;
+        int iOffset = -1;
+        int iHaze = -1;
+        int iTextured = -1;
+    };
+    SSkyLocations m_skyLocations;
 
     struct SLineSet
     {
@@ -212,6 +226,8 @@ private:
     };
 
     CShaderProgram m_lineProgram;
+    int m_iLineViewProjectionLocation = -1;
+    int m_iLineColorLocation = -1;
     std::vector<SLineSet> m_vecLineSets;
 };
 

@@ -45,7 +45,8 @@ public:
     static void Release();
 
     // -1 if the program has no such uniform, or the shader compiler removed
-    // it as unused; setting -1 does nothing.
+    // it as unused; setting -1 does nothing. Look it up once after Create:
+    // the lookup waits until the driver has done all earlier commands.
     int GetLocation(const char* szName) const;
 
     // The program need not be in use.
@@ -54,12 +55,6 @@ public:
     void Set(int iLocation, const SVector2& value) const;
     void Set(int iLocation, const SVector3& value) const;
     void Set(int iLocation, const SMatrix4& value) const;
-
-    // The same by name, for uniforms that are set rarely.
-    template <typename TValue> void Set(const char* szName, const TValue& value) const
-    {
-        Set(GetLocation(szName), value);
-    }
 
 private:
     CGlName<&DeleteGlProgram> m_name;

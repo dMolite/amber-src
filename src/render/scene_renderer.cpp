@@ -73,6 +73,19 @@ bool CSceneRenderer::Create()
     m_iReliefLocation = m_program.GetLocation("uRelief");
     m_iBlendedLocation = m_program.GetLocation("uBlended");
     m_iOpacityLocation = m_program.GetLocation("uOpacity");
+
+    m_skyLocations.iForward = m_skyProgram.GetLocation("uForward");
+    m_skyLocations.iRight = m_skyProgram.GetLocation("uRight");
+    m_skyLocations.iUp = m_skyProgram.GetLocation("uUp");
+    m_skyLocations.iHorizonColor = m_skyProgram.GetLocation("uHorizonColor");
+    m_skyLocations.iHeight = m_skyProgram.GetLocation("uHeight");
+    m_skyLocations.iRepeat = m_skyProgram.GetLocation("uRepeat");
+    m_skyLocations.iOffset = m_skyProgram.GetLocation("uOffset");
+    m_skyLocations.iHaze = m_skyProgram.GetLocation("uHaze");
+    m_skyLocations.iTextured = m_skyProgram.GetLocation("uTextured");
+
+    m_iLineViewProjectionLocation = m_lineProgram.GetLocation("uViewProjection");
+    m_iLineColorLocation = m_lineProgram.GetLocation("uColor");
     return true;
 }
 
@@ -287,16 +300,16 @@ SDrawCounts CSceneRenderer::DrawSky(const SSkyView& sky) const
     // The sky repeats its texture.
     CSampler::Release(0);
     m_skyProgram.Use();
-    m_skyProgram.Set("uForward", sky.forward);
-    m_skyProgram.Set("uRight", sky.right);
-    m_skyProgram.Set("uUp", sky.up);
-    m_skyProgram.Set("uHorizonColor", sky.horizonColor);
-    m_skyProgram.Set("uHeight", sky.flHeight);
-    m_skyProgram.Set("uRepeat", sky.flRepeat);
-    m_skyProgram.Set("uOffset", sky.offset);
-    m_skyProgram.Set("uHaze", SVector2{sky.flHazeFull, sky.flHazeEnd});
+    m_skyProgram.Set(m_skyLocations.iForward, sky.forward);
+    m_skyProgram.Set(m_skyLocations.iRight, sky.right);
+    m_skyProgram.Set(m_skyLocations.iUp, sky.up);
+    m_skyProgram.Set(m_skyLocations.iHorizonColor, sky.horizonColor);
+    m_skyProgram.Set(m_skyLocations.iHeight, sky.flHeight);
+    m_skyProgram.Set(m_skyLocations.iRepeat, sky.flRepeat);
+    m_skyProgram.Set(m_skyLocations.iOffset, sky.offset);
+    m_skyProgram.Set(m_skyLocations.iHaze, SVector2{sky.flHazeFull, sky.flHazeEnd});
     const bool bTextured = sky.uTexture < m_vecTextures.size();
-    m_skyProgram.Set("uTextured", bTextured);
+    m_skyProgram.Set(m_skyLocations.iTextured, bTextured);
     if (bTextured)
     {
         m_vecTextures[sky.uTexture].Bind(0);
@@ -347,8 +360,8 @@ SDrawCounts CSceneRenderer::DrawLines(std::size_t uSet, const SMatrix4& viewProj
     state.bDepthTest = true;
     ApplyRenderState(state);
     m_lineProgram.Use();
-    m_lineProgram.Set("uViewProjection", viewProjection);
-    m_lineProgram.Set("uColor", color);
+    m_lineProgram.Set(m_iLineViewProjectionLocation, viewProjection);
+    m_lineProgram.Set(m_iLineColorLocation, color);
     set.vertexArray.Bind();
     gl::DrawArrays(GL_LINES, 0, set.iPointCount);
     return {.uDrawCalls = 1};
