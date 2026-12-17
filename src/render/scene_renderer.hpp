@@ -179,11 +179,23 @@ private:
     // What Draw has set so far, so that it sets only what changes.
     struct SBound;
 
+    // A part of a model that is not an overlay, in the order of drawing.
+    struct SPartRef
+    {
+        std::size_t uTexture;
+        bool bClamped;
+        std::size_t uModel;
+        std::size_t uPart;
+    };
+
     // Draws all copies of one mesh with the program already set up: either its
-    // blended parts or all others. state is applied before the first part that
-    // is drawn, unless it is applied already.
+    // blended parts or all others.
     SDrawCounts DrawModel(const SModel& model, const SRenderState& state, bool bFlat, bool bRelief, bool bBlended,
                           SBound& bound) const;
+    // Draws all copies of the part uPart, if it is blended as bBlended says.
+    // state is applied first, unless it is applied already.
+    SDrawCounts DrawPart(const SModel& model, std::size_t uPart, const SRenderState& state, bool bFlat, bool bRelief,
+                         bool bBlended, SBound& bound) const;
 
     CShaderProgram m_program;
     // Reads a texture without mixing in the opposite edge. Without it textures
@@ -195,6 +207,11 @@ private:
     // One per texture: it is mixed with what lies behind.
     std::vector<bool> m_vecBlendedTextures;
     std::vector<SModel> m_vecModels;
+    // The parts of all models but overlays, sorted by texture before Draw
+    // needs them, so that the texture changes as seldom as possible. As they
+    // write the depth, their order shows only where two lie in one place.
+    mutable std::vector<SPartRef> m_vecSortedParts;
+    mutable bool m_bPartsSorted = true;
     int m_iViewProjectionLocation = -1;
     int m_iLightLocation = -1;
     int m_iColorLocation = -1;

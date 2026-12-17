@@ -13,10 +13,12 @@
 #include "render/render_state.hpp"
 #include "shader_sources.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <tuple>
 #include <utility>
 
 namespace amber
@@ -112,6 +114,8 @@ void CSceneRenderer::Clear()
         CVertexArray::Release();
     }
     m_vecModels.clear();
+    m_vecSortedParts.clear();
+    m_bPartsSorted = true;
     m_vecLineSets.clear();
     m_vecTextures.clear();
     m_vecNormalTextures.clear();
@@ -170,6 +174,17 @@ std::size_t CSceneRenderer::AddModel(const SMesh& mesh, const std::vector<SSurfa
                                INSTANCE_BINDING);
         }
         array.SetPerInstance(INSTANCE_BINDING);
+        if (!bOverlay)
+        {
+            for (std::size_t i = 0; i < model.vecParts.size(); ++i)
+            {
+                m_vecSortedParts.push_back({.uTexture = vecSurfaces[i].uTexture,
+                                            .bClamped = model.vecClamped[i],
+                                            .uModel = m_vecModels.size(),
+                                            .uPart = i});
+            }
+            m_bPartsSorted = false;
+        }
     }
     m_vecModels.push_back(std::move(model));
     return m_vecModels.size() - 1;
@@ -227,10 +242,21 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
 
     for (const SModel& model : m_vecModels)
     {
-        if (!model.bOverlay)
+        if (model.iInstanceCount > 0)
         {
-            counts += DrawModel(model, state, bFlat, bRelief, false, bound);
+            ++counts.uMeshes;
+            counts.uCopies += static_cast<std::size_t>(model.iInstanceCount);
         }
+    }
+    if (!m_bPartsSorted)
+    {
+        std::ranges::sort(m_vecSortedParts, {}, [](const SPartRef& part)
+                          { return std::tuple(part.uTexture, part.bClamped, part.uModel, part.uPart); });
+        m_bPartsSorted = true;
+    }
+    for (const SPartRef& part : m_vecSortedParts)
+    {
+        counts += DrawPart(m_vecModels[part.uModel], part.uPart, state, bFlat, bRelief, false, bound);
     }
     // Overlays are tested against the depth of everything else but leave it as it
     // is, so that among themselves the later triangle wins.
@@ -269,70 +295,75 @@ SDrawCounts CSceneRenderer::DrawModel(const SModel& model, const SRenderState& s
     {
         return counts;
     }
-    const auto uCopies = static_cast<std::size_t>(model.iInstanceCount);
-    // Every mesh comes here once for its blended parts and once for the others.
-    if (!bBlended)
-    {
-        counts.uMeshes = 1;
-        counts.uCopies = uCopies;
-    }
     for (std::size_t i = 0; i < model.vecParts.size(); ++i)
     {
-        const SSurface& surface = model.vecSurfaces[i];
-        const bool bTextured = !bFlat && surface.uTexture < m_vecTextures.size();
-        // A color with an opacity below 1 is mixed with what lies behind, like a
-        // texture with opacities.
-        const bool bPartBlended = bTextured ? m_vecBlendedTextures[surface.uTexture] : surface.flOpacity < 1.0F;
-        if (bPartBlended != bBlended)
-        {
-            continue;
-        }
-        if (bound.pState != &state)
-        {
-            ApplyRenderState(state);
-            bound.pState = &state;
-        }
-        if (bound.pVertexArray != &model.vertexArray)
-        {
-            model.vertexArray.Bind();
-            bound.pVertexArray = &model.vertexArray;
-        }
-        SetChanged(m_program, m_iColorLocation, bFlat ? AMBER : surface.color, bound.color);
-        SetChanged(m_program, m_iTexturedLocation, bTextured, bound.bTextured);
-        SetChanged(m_program, m_iBlendedLocation, bBlended, bound.bBlended);
-        SetChanged(m_program, m_iOpacityLocation, bTextured ? 1.0F : surface.flOpacity, bound.flOpacity);
-        if (bTextured && bound.uTexture != surface.uTexture)
-        {
-            m_vecTextures[surface.uTexture].Bind(0);
-            bound.uTexture = surface.uTexture;
-        }
-        const bool bClamped = model.vecClamped[i];
-        if (bound.bClamped != bClamped)
-        {
-            if (bClamped)
-            {
-                m_clampSampler.Bind(0);
-                m_clampSampler.Bind(1);
-            }
-            else
-            {
-                CSampler::Release(0);
-                CSampler::Release(1);
-            }
-            bound.bClamped = bClamped;
-        }
-        const bool bShowRelief = bRelief && bTextured && !m_vecNormalTextures[surface.uTexture].IsEmpty();
-        SetChanged(m_program, m_iReliefLocation, bShowRelief, bound.bRelief);
-        if (bShowRelief && bound.uNormalTexture != surface.uTexture)
-        {
-            m_vecNormalTextures[surface.uTexture].Bind(1);
-            bound.uNormalTexture = surface.uTexture;
-        }
-        gl::DrawArraysInstanced(GL_TRIANGLES, static_cast<GLint>(model.vecParts[i].uFirstVertex),
-                                static_cast<GLsizei>(model.vecParts[i].uVertexCount), model.iInstanceCount);
-        ++counts.uDrawCalls;
-        counts.uTriangles += model.vecParts[i].uVertexCount / 3 * uCopies;
+        counts += DrawPart(model, i, state, bFlat, bRelief, bBlended, bound);
     }
+    return counts;
+}
+
+SDrawCounts CSceneRenderer::DrawPart(const SModel& model, std::size_t uPart, const SRenderState& state, bool bFlat,
+                                     bool bRelief, bool bBlended, SBound& bound) const
+{
+    SDrawCounts counts;
+    if (model.iInstanceCount == 0)
+    {
+        return counts;
+    }
+    const SSurface& surface = model.vecSurfaces[uPart];
+    const bool bTextured = !bFlat && surface.uTexture < m_vecTextures.size();
+    // A color with an opacity below 1 is mixed with what lies behind, like a
+    // texture with opacities.
+    const bool bPartBlended = bTextured ? m_vecBlendedTextures[surface.uTexture] : surface.flOpacity < 1.0F;
+    if (bPartBlended != bBlended)
+    {
+        return counts;
+    }
+    if (bound.pState != &state)
+    {
+        ApplyRenderState(state);
+        bound.pState = &state;
+    }
+    if (bound.pVertexArray != &model.vertexArray)
+    {
+        model.vertexArray.Bind();
+        bound.pVertexArray = &model.vertexArray;
+    }
+    SetChanged(m_program, m_iColorLocation, bFlat ? AMBER : surface.color, bound.color);
+    SetChanged(m_program, m_iTexturedLocation, bTextured, bound.bTextured);
+    SetChanged(m_program, m_iBlendedLocation, bBlended, bound.bBlended);
+    SetChanged(m_program, m_iOpacityLocation, bTextured ? 1.0F : surface.flOpacity, bound.flOpacity);
+    if (bTextured && bound.uTexture != surface.uTexture)
+    {
+        m_vecTextures[surface.uTexture].Bind(0);
+        bound.uTexture = surface.uTexture;
+    }
+    const bool bClamped = model.vecClamped[uPart];
+    if (bound.bClamped != bClamped)
+    {
+        if (bClamped)
+        {
+            m_clampSampler.Bind(0);
+            m_clampSampler.Bind(1);
+        }
+        else
+        {
+            CSampler::Release(0);
+            CSampler::Release(1);
+        }
+        bound.bClamped = bClamped;
+    }
+    const bool bShowRelief = bRelief && bTextured && !m_vecNormalTextures[surface.uTexture].IsEmpty();
+    SetChanged(m_program, m_iReliefLocation, bShowRelief, bound.bRelief);
+    if (bShowRelief && bound.uNormalTexture != surface.uTexture)
+    {
+        m_vecNormalTextures[surface.uTexture].Bind(1);
+        bound.uNormalTexture = surface.uTexture;
+    }
+    gl::DrawArraysInstanced(GL_TRIANGLES, static_cast<GLint>(model.vecParts[uPart].uFirstVertex),
+                            static_cast<GLsizei>(model.vecParts[uPart].uVertexCount), model.iInstanceCount);
+    counts.uDrawCalls = 1;
+    counts.uTriangles = model.vecParts[uPart].uVertexCount / 3 * static_cast<std::size_t>(model.iInstanceCount);
     return counts;
 }
 
