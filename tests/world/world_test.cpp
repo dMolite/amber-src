@@ -134,6 +134,22 @@ TEST_CASE("the camera starts at the named object or above the middle")
     CHECK(amber::ProjectSphere(overview, {5.0F, 0.0F, 0.0F}, 1.0F, 1.0F).bInFront);
 }
 
+TEST_CASE("the camera starts above the terrain when the placements lie below it")
+{
+    amber::SLevel level = MakeLevel();
+    for (amber::SLevelPlacement& placement : level.vecPlacements)
+    {
+        placement.position.flZ = -100.0F;
+    }
+    const amber::CWorld world(std::move(level), MakeSquare(200.0F), {true, false, false});
+    REQUIRE(world.GetGround() != nullptr);
+
+    const amber::SFlyCamera overview = world.GetStartCamera({});
+    CHECK(overview.position.flZ >= 10.0F);
+    // It still looks at the middle, now on the ground.
+    CHECK(amber::ProjectSphere(overview, {5.0F, 0.0F, 0.0F}, 1.0F, 1.0F).bInFront);
+}
+
 TEST_CASE("the projections of a fly camera match its view ray")
 {
     amber::SFlyCamera camera;

@@ -29,6 +29,8 @@ namespace
 
 // Distance of the camera from the middle of a level it starts above.
 constexpr float OVERVIEW_DISTANCE = 60.0F;
+// How high the camera starts at least above the ground below it.
+constexpr float GROUND_CLEARANCE = 10.0F;
 // Name part of the flat objects which, by our interpretation, belong onto the
 // terrain, and how thick one may be to count as flat.
 constexpr std::string_view TERRAIN_OBJECT_PREFIX = "trnobj";
@@ -490,7 +492,19 @@ SFlyCamera CWorld::GetStartCamera(const std::string& strObject) const
         target = {Median(vecX), Median(vecY), Median(vecZ)};
         flDistance = OVERVIEW_DISTANCE;
     }
+    // Many placements may lie below the terrain, so that their middle does too:
+    // the camera looks at the ground there and stays above the ground below it.
+    const IGround* pGround = GetGround();
+    if (const std::optional<float> flGround = pGround ? pGround->Find(target.flX, target.flY) : std::nullopt)
+    {
+        target.flZ = std::max(target.flZ, *flGround);
+    }
     camera.position = target - camera.GetForward() * flDistance;
+    const SVector3& eye = camera.position;
+    if (const std::optional<float> flGround = pGround ? pGround->Find(eye.flX, eye.flY) : std::nullopt)
+    {
+        camera.position.flZ = std::max(eye.flZ, *flGround + GROUND_CLEARANCE);
+    }
     return camera;
 }
 
