@@ -245,9 +245,11 @@ void CEngine::Update()
 
 void CEngine::Render(double dAlpha)
 {
+    CollectGpuTimes();
     int iWidth = 0;
     int iHeight = 0;
     m_platform.GetWindow().GetPixelSize(iWidth, iHeight);
+    m_worldGpuTimer.Begin();
     if (!m_upViewer && !m_upWorld)
     {
         ClearPicture(iWidth, iHeight, {0.95F, 0.62F, 0.15F}); // amber
@@ -256,11 +258,27 @@ void CEngine::Render(double dAlpha)
     {
         RenderViewers(iWidth, iHeight, dAlpha);
     }
+    m_worldGpuTimer.End();
     if (m_bOverlay)
     {
         m_imgui.BeginFrame();
         DrawOverlay();
+        m_overlayGpuTimer.Begin();
         m_imgui.EndFrame();
+        m_overlayGpuTimer.End();
+    }
+}
+
+void CEngine::CollectGpuTimes()
+{
+    double dMilliseconds = 0.0;
+    while (m_worldGpuTimer.TakeResult(dMilliseconds))
+    {
+        m_worldGpuTimes.Add(dMilliseconds);
+    }
+    while (m_overlayGpuTimer.TakeResult(dMilliseconds))
+    {
+        m_overlayGpuTimes.Add(dMilliseconds);
     }
 }
 
@@ -547,21 +565,26 @@ void CEngine::LogStatistics(double dFrameSeconds)
     m_dShownFramesPerSecond = m_iFrameCount / m_dStatisticsSeconds;
     m_shownFrameTimes = m_frameTimes.Summarize();
     m_shownCpuTimes = m_cpuTimes.Summarize();
+    m_shownWorldGpuTimes = m_worldGpuTimes.Summarize();
+    m_shownOverlayGpuTimes = m_overlayGpuTimes.Summarize();
 
     float flMoveX = 0.0F;
     float flMoveY = 0.0F;
     m_input.GetMoveAxis(flMoveX, flMoveY);
-    LogDebug("{:.0f} frames/s, frame {:.2f} {:.2f} {:.2f} ms, CPU {:.2f} {:.2f} {:.2f} ms (average, 99 %, maximum), "
-             "{:.0f} ticks/s, move {:.2f} {:.2f}",
-             m_dShownFramesPerSecond, m_shownFrameTimes.dAverage, m_shownFrameTimes.dHigh, m_shownFrameTimes.dMax,
-             m_shownCpuTimes.dAverage, m_shownCpuTimes.dHigh, m_shownCpuTimes.dMax, m_iTickCount / m_dStatisticsSeconds,
-             flMoveX, flMoveY);
+    const auto formatTimes = [](const SFrameTimes& times)
+    { return std::format("{:.2f} {:.2f} {:.2f}", times.dAverage, times.dHigh, times.dMax); };
+    LogDebug("{:.0f} frames/s; ms average, 99 %, maximum: frame {}, CPU {}, GPU world {}; {:.0f} ticks/s, "
+             "move {:.2f} {:.2f}",
+             m_dShownFramesPerSecond, formatTimes(m_shownFrameTimes), formatTimes(m_shownCpuTimes),
+             formatTimes(m_shownWorldGpuTimes), m_iTickCount / m_dStatisticsSeconds, flMoveX, flMoveY);
 
     m_dStatisticsSeconds = 0.0;
     m_iFrameCount = 0;
     m_iTickCount = 0;
     m_frameTimes.Clear();
     m_cpuTimes.Clear();
+    m_worldGpuTimes.Clear();
+    m_overlayGpuTimes.Clear();
 }
 
 void CEngine::DrawFrameTimes() const
@@ -591,6 +614,9 @@ void CEngine::DrawFrameTimes() const
     };
     drawRow("Frame", "From the start of one frame to the next, waiting for V-Sync included", m_shownFrameTimes);
     drawRow("CPU", "Events, steps and drawing up to Present, without waiting", m_shownCpuTimes);
+    drawRow("GPU world", "The graphics card drawing the level or model and copying it into the window",
+            m_shownWorldGpuTimes);
+    drawRow("GPU overlay", "The graphics card drawing this overlay", m_shownOverlayGpuTimes);
     ImGui::EndTable();
 }
 

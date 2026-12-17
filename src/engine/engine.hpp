@@ -15,6 +15,7 @@
 #include "input/input.hpp"
 #include "platform/platform.hpp"
 #include "render/framebuffer.hpp"
+#include "render/gpu_timer.hpp"
 #include "render/render_context.hpp"
 #include "ui/details_view.hpp"
 #include "ui/imgui_layer.hpp"
@@ -63,6 +64,8 @@ private:
     void ProcessEvents();
     void Update();
     void Render(double dAlpha);
+    // Adds the times of the graphics card that are ready by now.
+    void CollectGpuTimes();
     // Draws the model or level viewer into the window.
     void RenderViewers(int iWidth, int iHeight, double dAlpha);
     // Once a second sums up the times of the frames since then, for the log
@@ -106,6 +109,9 @@ private:
     std::unique_ptr<CWorldViewer> m_upWorld;
     // The viewers draw into this picture, which is then copied into the window.
     CFramebuffer m_framebuffer;
+    // The time the graphics card spends on the viewers and on the overlay.
+    CGpuTimer m_worldGpuTimer{"world"};
+    CGpuTimer m_overlayGpuTimer{"overlay"};
     bool m_bRunning = false;
     // The debug overlay of Dear ImGui, switched with F1.
     ui::CImGuiLayer m_imgui;
@@ -135,10 +141,14 @@ private:
     // Present, without waiting for V-Sync.
     CFrameStatistics m_frameTimes;
     CFrameStatistics m_cpuTimes;
+    CFrameStatistics m_worldGpuTimes;
+    CFrameStatistics m_overlayGpuTimes;
     // What the overlay shows: the sums of the last whole second.
     double m_dShownFramesPerSecond = 0.0;
     SFrameTimes m_shownFrameTimes;
     SFrameTimes m_shownCpuTimes;
+    SFrameTimes m_shownWorldGpuTimes;
+    SFrameTimes m_shownOverlayGpuTimes;
 };
 
 } // namespace amber

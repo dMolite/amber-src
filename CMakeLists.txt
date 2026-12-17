@@ -210,6 +210,7 @@ add_library(amber_engine STATIC
   src/platform/window.cpp
   src/render/buffer.cpp
   src/render/framebuffer.cpp
+  src/render/gpu_timer.cpp
   src/render/gl/gl_loader.cpp
   src/render/gl_name.cpp
   src/render/imgui_renderer.cpp

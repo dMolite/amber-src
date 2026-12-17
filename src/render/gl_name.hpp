@@ -25,6 +25,7 @@ void DeleteGlSampler(std::uint32_t uName);
 void DeleteGlTexture(std::uint32_t uName);
 void DeleteGlFramebuffer(std::uint32_t uName);
 void DeleteGlRenderbuffer(std::uint32_t uName);
+void DeleteGlQuery(std::uint32_t uName);
 
 // Owns one name and releases it with pDelete when it is reset or destroyed,
 // so it must not outlive the OpenGL context. Can be moved, not copied.

@@ -53,4 +53,9 @@ void DeleteGlRenderbuffer(std::uint32_t uName)
     gl::DeleteRenderbuffers(1, &uName);
 }
 
+void DeleteGlQuery(std::uint32_t uName)
+{
+    gl::DeleteQueries(1, &uName);
+}
+
 } // namespace amber
