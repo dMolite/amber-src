@@ -17,6 +17,7 @@
 #include "render/framebuffer.hpp"
 #include "render/gpu_timer.hpp"
 #include "render/render_context.hpp"
+#include "render/scene_renderer.hpp"
 #include "ui/details_view.hpp"
 #include "ui/imgui_layer.hpp"
 
@@ -66,13 +67,14 @@ private:
     void Render(double dAlpha);
     // Adds the times of the graphics card that are ready by now.
     void CollectGpuTimes();
-    // Draws the model or level viewer into the window.
-    void RenderViewers(int iWidth, int iHeight, double dAlpha);
+    // Draws the model or level viewer into the window and returns what it drew.
+    SDrawCounts RenderViewers(int iWidth, int iHeight, double dAlpha);
     // Once a second sums up the times of the frames since then, for the log
     // and the overlay.
     void LogStatistics(double dFrameSeconds);
-    // The frame rate and the times of the frames in the overlay.
-    void DrawFrameTimes() const;
+    // The frame rate, the times of the frames and what the last one drew in the
+    // overlay, with the switch for V-Sync.
+    void DrawFrameTimes();
     // False for an event the open overlay takes for itself, so that typing or
     // clicking in its windows does not move the camera.
     bool IsForGame(const SDL_Event& event) const;
@@ -149,6 +151,8 @@ private:
     SFrameTimes m_shownCpuTimes;
     SFrameTimes m_shownWorldGpuTimes;
     SFrameTimes m_shownOverlayGpuTimes;
+    // What the viewers drew in the last frame.
+    SDrawCounts m_drawCounts;
 };
 
 } // namespace amber

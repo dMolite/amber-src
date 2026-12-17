@@ -85,10 +85,7 @@ bool CRenderContext::Create(SDL_Window* pWindow, bool bVSync)
     gl::EnableDebugOutput();
 #endif
 
-    if (!SDL_GL_SetSwapInterval(bVSync ? 1 : 0))
-    {
-        LogWarning("Cannot set V-Sync: {}", SDL_GetError());
-    }
+    SetVSync(bVSync);
     m_gpuInfo = {GetGlString(GL_VENDOR), GetGlString(GL_RENDERER), GetGlString(GL_VERSION),
                  GetGlString(GL_SHADING_LANGUAGE_VERSION), std::nullopt};
     if (HasExtension("GL_NVX_gpu_memory_info"))
@@ -147,6 +144,16 @@ void CRenderContext::Destroy()
 void CRenderContext::Present()
 {
     SDL_GL_SwapWindow(m_pWindow);
+}
+
+void CRenderContext::SetVSync(bool bVSync)
+{
+    if (!SDL_GL_SetSwapInterval(bVSync ? 1 : 0))
+    {
+        LogWarning("Cannot turn V-Sync {}: {}", bVSync ? "on" : "off", SDL_GetError());
+        return;
+    }
+    m_bVSync = bVSync;
 }
 
 } // namespace amber

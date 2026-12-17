@@ -250,13 +250,14 @@ void CEngine::Render(double dAlpha)
     int iHeight = 0;
     m_platform.GetWindow().GetPixelSize(iWidth, iHeight);
     m_worldGpuTimer.Begin();
+    m_drawCounts = {};
     if (!m_upViewer && !m_upWorld)
     {
         ClearPicture(iWidth, iHeight, {0.95F, 0.62F, 0.15F}); // amber
     }
     else
     {
-        RenderViewers(iWidth, iHeight, dAlpha);
+        m_drawCounts = RenderViewers(iWidth, iHeight, dAlpha);
     }
     m_worldGpuTimer.End();
     if (m_bOverlay)
@@ -282,7 +283,7 @@ void CEngine::CollectGpuTimes()
     }
 }
 
-void CEngine::RenderViewers(int iWidth, int iHeight, double dAlpha)
+SDrawCounts CEngine::RenderViewers(int iWidth, int iHeight, double dAlpha)
 {
     // Without a picture, for example at the size 0, the viewers draw straight
     // into the window.
@@ -291,18 +292,13 @@ void CEngine::RenderViewers(int iWidth, int iHeight, double dAlpha)
     {
         m_framebuffer.Bind();
     }
-    if (m_upViewer)
-    {
-        m_upViewer->Render(iWidth, iHeight, dAlpha);
-    }
-    else
-    {
-        m_upWorld->Render(iWidth, iHeight, dAlpha);
-    }
+    const SDrawCounts counts =
+        m_upViewer ? m_upViewer->Render(iWidth, iHeight, dAlpha) : m_upWorld->Render(iWidth, iHeight, dAlpha);
     if (bOffscreen)
     {
         m_framebuffer.CopyToWindow(iWidth, iHeight);
     }
+    return counts;
 }
 
 bool CEngine::IsForGame(const SDL_Event& event) const
@@ -573,10 +569,11 @@ void CEngine::LogStatistics(double dFrameSeconds)
     m_input.GetMoveAxis(flMoveX, flMoveY);
     const auto formatTimes = [](const SFrameTimes& times)
     { return std::format("{:.2f} {:.2f} {:.2f}", times.dAverage, times.dHigh, times.dMax); };
-    LogDebug("{:.0f} frames/s; ms average, 99 %, maximum: frame {}, CPU {}, GPU world {}; {:.0f} ticks/s, "
-             "move {:.2f} {:.2f}",
-             m_dShownFramesPerSecond, formatTimes(m_shownFrameTimes), formatTimes(m_shownCpuTimes),
-             formatTimes(m_shownWorldGpuTimes), m_iTickCount / m_dStatisticsSeconds, flMoveX, flMoveY);
+    LogDebug("{:.0f} frames/s, V-Sync {}; ms average, 99 %, maximum: frame {}, CPU {}, GPU world {}; {} draw calls, "
+             "{} triangles; {:.0f} ticks/s, move {:.2f} {:.2f}",
+             m_dShownFramesPerSecond, m_renderContext.IsVSync() ? "on" : "off", formatTimes(m_shownFrameTimes),
+             formatTimes(m_shownCpuTimes), formatTimes(m_shownWorldGpuTimes), m_drawCounts.uDrawCalls,
+             m_drawCounts.uTriangles, m_iTickCount / m_dStatisticsSeconds, flMoveX, flMoveY);
 
     m_dStatisticsSeconds = 0.0;
     m_iFrameCount = 0;
@@ -587,9 +584,17 @@ void CEngine::LogStatistics(double dFrameSeconds)
     m_overlayGpuTimes.Clear();
 }
 
-void CEngine::DrawFrameTimes() const
+void CEngine::DrawFrameTimes()
 {
     ImGui::TextColored(ui::palette::AMBER, "%.0f frames/s", m_dShownFramesPerSecond);
+    ImGui::SameLine();
+    bool bVSync = m_renderContext.IsVSync();
+    if (ImGui::Checkbox("V-Sync", &bVSync))
+    {
+        m_renderContext.SetVSync(bVSync);
+        LogInfo("V-Sync {}", m_renderContext.IsVSync() ? "on" : "off");
+    }
+    ImGui::SetItemTooltip("Waits for the screen; off, the frames show what the computer can do");
     constexpr ImGuiTableFlags TABLE_FLAGS = ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings;
     if (!ImGui::BeginTable("frame_times", 4, TABLE_FLAGS))
     {
@@ -618,6 +623,8 @@ void CEngine::DrawFrameTimes() const
             m_shownWorldGpuTimes);
     drawRow("GPU overlay", "The graphics card drawing this overlay", m_shownOverlayGpuTimes);
     ImGui::EndTable();
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu draw calls, %zu meshes in %zu copies, %zu triangles",
+                       m_drawCounts.uDrawCalls, m_drawCounts.uMeshes, m_drawCounts.uCopies, m_drawCounts.uTriangles);
 }
 
 } // namespace amber

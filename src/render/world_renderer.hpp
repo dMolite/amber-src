@@ -139,8 +139,8 @@ public:
     }
 
     // Draws into the viewport 0, 0, iWidth, iHeight of the bound target.
-    // flTime counts seconds and moves the clouds.
-    void Render(const SFlyCamera& camera, int iWidth, int iHeight, float flTime) const;
+    // flTime counts seconds and moves the clouds. Returns what was drawn.
+    SDrawCounts Render(const SFlyCamera& camera, int iWidth, int iHeight, float flTime) const;
 
     // What is shown, for CWorld::Inspect and CWorld::IsShown.
     SShownParts GetShown() const
@@ -271,8 +271,9 @@ private:
     void UploadTerrain();
     // Hands what the current view of the terrain shows to the renderer.
     void ApplyTerrainView();
-    // Draws the background for a camera at eye and returns the matching fog.
-    SFog DrawBackground(const SFlyCamera& camera, float flAspect, float flTime) const;
+    // Draws the background for a camera at eye and returns the matching fog;
+    // adds what it drew to counts.
+    SFog DrawBackground(const SFlyCamera& camera, float flAspect, float flTime, SDrawCounts& counts) const;
 
     // Never null until TakeRenderer.
     std::unique_ptr<CSceneRenderer> m_upRenderer;

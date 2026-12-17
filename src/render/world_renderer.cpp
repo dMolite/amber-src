@@ -361,12 +361,13 @@ void CWorldRenderer::SetBoxView(EBoxView eView)
     UpdateInstances();
 }
 
-void CWorldRenderer::Render(const SFlyCamera& camera, int iWidth, int iHeight, float flTime) const
+SDrawCounts CWorldRenderer::Render(const SFlyCamera& camera, int iWidth, int iHeight, float flTime) const
 {
+    SDrawCounts counts;
     ClearPicture(iWidth, iHeight, PLAIN_BACKGROUND);
     if (iWidth <= 0 || iHeight <= 0)
     {
-        return;
+        return counts;
     }
 
     const SVector3& eye = camera.position;
@@ -374,20 +375,21 @@ void CWorldRenderer::Render(const SFlyCamera& camera, int iWidth, int iHeight, f
     const float flAspect = static_cast<float>(iWidth) / static_cast<float>(iHeight);
     const SMatrix4 projection = Perspective(camera.flVerticalFov, flAspect, NEAR_PLANE, FAR_PLANE);
 
-    const SFog fog = DrawBackground(camera, flAspect, flTime);
+    const SFog fog = DrawBackground(camera, flAspect, flTime, counts);
     // A fixed sun.
     const SVector3 light = Normalize({0.4F, 0.3F, 0.85F});
     const SMatrix4 viewProjection = Multiply(projection, view);
-    m_upRenderer->Draw(viewProjection, light, m_eStyle, false, fog, m_bRelief);
+    counts += m_upRenderer->Draw(viewProjection, light, m_eStyle, false, fog, m_bRelief);
     if (m_eTerrainView == ETerrainView::GRID)
     {
-        m_upRenderer->DrawLines(m_uTerrainLines, viewProjection, TERRAIN_GRID_COLOR);
+        counts += m_upRenderer->DrawLines(m_uTerrainLines, viewProjection, TERRAIN_GRID_COLOR);
     }
     if (m_eBoxView != EBoxView::OFF)
     {
-        m_upRenderer->DrawLines(m_uBoxLines, viewProjection,
-                                m_eBoxView == EBoxView::HULL ? HULL_COLOR : COMPUTED_BOX_COLOR);
+        counts += m_upRenderer->DrawLines(m_uBoxLines, viewProjection,
+                                          m_eBoxView == EBoxView::HULL ? HULL_COLOR : COMPUTED_BOX_COLOR);
     }
+    return counts;
 }
 
 void CWorldRenderer::SetSelected(std::optional<std::size_t> uPlacement)
@@ -447,7 +449,7 @@ void CWorldRenderer::UpdateSelection()
     m_upRenderer->SetInstances(it->second, {m_upWorld->GetPlacementTransform(uPlacement)});
 }
 
-SFog CWorldRenderer::DrawBackground(const SFlyCamera& camera, float flAspect, float flTime) const
+SFog CWorldRenderer::DrawBackground(const SFlyCamera& camera, float flAspect, float flTime, SDrawCounts& counts) const
 {
     SFog fog;
     // The flat shaded view shows the shapes only.
@@ -486,7 +488,7 @@ SFog CWorldRenderer::DrawBackground(const SFlyCamera& camera, float flAspect, fl
         sky.flHazeFull = (1.0F - values.flFogFar) * SKY_HAZE_PER_FOG;
         sky.flHazeEnd = (1.0F - values.flFogNear) * SKY_HAZE_PER_FOG;
     }
-    m_upRenderer->DrawSky(sky);
+    counts += m_upRenderer->DrawSky(sky);
     return fog;
 }
 

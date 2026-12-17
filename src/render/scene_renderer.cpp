@@ -167,9 +167,10 @@ void CSceneRenderer::SetInstances(std::size_t uModel, const std::vector<SMatrix4
     model.vertexArray.SetBuffer(INSTANCE_BINDING, model.instances, sizeof(SMatrix4));
 }
 
-void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightDirection, ERenderStyle eStyle,
-                          bool bWireframe, const SFog& fog, bool bRelief) const
+SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightDirection, ERenderStyle eStyle,
+                                 bool bWireframe, const SFog& fog, bool bRelief) const
 {
+    SDrawCounts counts;
     SRenderState state;
     state.bDepthTest = true;
     state.bWireframe = bWireframe;
@@ -187,7 +188,7 @@ void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightD
     {
         if (!model.bOverlay)
         {
-            DrawModel(model, bFlat, bRelief, false);
+            counts += DrawModel(model, bFlat, bRelief, false);
         }
     }
     // Overlays are tested against the depth of everything else but leave it as it
@@ -202,7 +203,7 @@ void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightD
     {
         if (model.bOverlay)
         {
-            DrawModel(model, bFlat, bRelief, false);
+            counts += DrawModel(model, bFlat, bRelief, false);
         }
     }
     // What shines through comes last, so that everything behind it is there. It
@@ -216,15 +217,24 @@ void CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightD
     for (const SModel& model : m_vecModels)
     {
         ApplyRenderState(model.bOverlay ? blendedOverlay : blended);
-        DrawModel(model, bFlat, bRelief, true);
+        counts += DrawModel(model, bFlat, bRelief, true);
     }
+    return counts;
 }
 
-void CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRelief, bool bBlended) const
+SDrawCounts CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRelief, bool bBlended) const
 {
+    SDrawCounts counts;
     if (model.iInstanceCount == 0)
     {
-        return;
+        return counts;
+    }
+    const auto uCopies = static_cast<std::size_t>(model.iInstanceCount);
+    // Every mesh comes here once for its blended parts and once for the others.
+    if (!bBlended)
+    {
+        counts.uMeshes = 1;
+        counts.uCopies = uCopies;
     }
     model.vertexArray.Bind();
     for (std::size_t i = 0; i < model.vecParts.size(); ++i)
@@ -264,10 +274,13 @@ void CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRelief, bo
         }
         gl::DrawArraysInstanced(GL_TRIANGLES, static_cast<GLint>(model.vecParts[i].uFirstVertex),
                                 static_cast<GLsizei>(model.vecParts[i].uVertexCount), model.iInstanceCount);
+        ++counts.uDrawCalls;
+        counts.uTriangles += model.vecParts[i].uVertexCount / 3 * uCopies;
     }
+    return counts;
 }
 
-void CSceneRenderer::DrawSky(const SSkyView& sky) const
+SDrawCounts CSceneRenderer::DrawSky(const SSkyView& sky) const
 {
     // Without a depth test nothing is written to the depth buffer either.
     ApplyRenderState({});
@@ -290,6 +303,7 @@ void CSceneRenderer::DrawSky(const SSkyView& sky) const
     }
     m_skyVertexArray.Bind();
     gl::DrawArrays(GL_TRIANGLES, 0, 3);
+    return {.uDrawCalls = 1};
 }
 
 std::size_t CSceneRenderer::AddLineSet()
@@ -322,11 +336,11 @@ void CSceneRenderer::SetLines(std::size_t uSet, const std::vector<SVector3>& vec
     set.vertexArray.SetBuffer(VERTEX_BINDING, set.points, sizeof(SVector3));
 }
 
-void CSceneRenderer::DrawLines(std::size_t uSet, const SMatrix4& viewProjection, const SVector3& color) const
+SDrawCounts CSceneRenderer::DrawLines(std::size_t uSet, const SMatrix4& viewProjection, const SVector3& color) const
 {
     if (uSet >= m_vecLineSets.size() || m_vecLineSets[uSet].iPointCount == 0)
     {
-        return;
+        return {};
     }
     const SLineSet& set = m_vecLineSets[uSet];
     SRenderState state;
@@ -337,6 +351,7 @@ void CSceneRenderer::DrawLines(std::size_t uSet, const SMatrix4& viewProjection,
     m_lineProgram.Set("uColor", color);
     set.vertexArray.Bind();
     gl::DrawArrays(GL_LINES, 0, set.iPointCount);
+    return {.uDrawCalls = 1};
 }
 
 } // namespace amber

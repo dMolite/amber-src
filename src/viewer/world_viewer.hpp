@@ -54,7 +54,8 @@ public:
     // Returns true if the title changed.
     bool Update(const CInput& input, bool bMouseCaptured, float flMouseX, float flMouseY);
 
-    void Render(int iWidth, int iHeight, double dAlpha) const;
+    // Returns what was drawn.
+    SDrawCounts Render(int iWidth, int iHeight, double dAlpha) const;
 
     // Settings of the view, for the window title.
     std::string GetTitle() const;

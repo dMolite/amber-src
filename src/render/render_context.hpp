@@ -58,6 +58,15 @@ public:
     // Shows the finished picture in the window.
     void Present();
 
+    // With V-Sync Present waits for the screen to show the picture. Logs a
+    // warning if the driver refuses; IsVSync stays as it was then.
+    void SetVSync(bool bVSync);
+
+    bool IsVSync() const
+    {
+        return m_bVSync;
+    }
+
     // Filled by Create.
     const SGpuInfo& GetGpuInfo() const
     {
@@ -81,6 +90,7 @@ private:
     SDL_GLContext m_pContext = nullptr;
     SGpuInfo m_gpuInfo;
     EMemoryInfo m_eMemoryInfo = EMemoryInfo::NONE;
+    bool m_bVSync = false;
 };
 
 } // namespace amber

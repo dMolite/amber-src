@@ -79,6 +79,26 @@ enum class ERenderStyle
     TEXTURED,
 };
 
+// What was drawn, for the debug overlay. Lines and the sky count as draw calls
+// only.
+struct SDrawCounts
+{
+    std::size_t uDrawCalls = 0;
+    // The meshes with at least one copy, and their copies.
+    std::size_t uMeshes = 0;
+    std::size_t uCopies = 0;
+    std::size_t uTriangles = 0;
+
+    SDrawCounts& operator+=(const SDrawCounts& other)
+    {
+        uDrawCalls += other.uDrawCalls;
+        uMeshes += other.uMeshes;
+        uCopies += other.uCopies;
+        uTriangles += other.uTriangles;
+        return *this;
+    }
+};
+
 // All methods and the destructor need the OpenGL context to be alive.
 class CSceneRenderer
 {
@@ -122,11 +142,11 @@ public:
     // lightDirection points from the surface towards the light. Both sides of a
     // triangle are lit, because the winding of the models is not known. bRelief
     // lights textures with normals by their relief.
-    void Draw(const SMatrix4& viewProjection, const SVector3& lightDirection, ERenderStyle eStyle, bool bWireframe,
-              const SFog& fog = {}, bool bRelief = true) const;
+    SDrawCounts Draw(const SMatrix4& viewProjection, const SVector3& lightDirection, ERenderStyle eStyle,
+                     bool bWireframe, const SFog& fog = {}, bool bRelief = true) const;
 
     // Fills the picture with the sky. Call before Draw.
-    void DrawSky(const SSkyView& sky) const;
+    SDrawCounts DrawSky(const SSkyView& sky) const;
 
     // A set of lines that is filled and drawn on its own. Returns its number.
     // Clear removes all sets.
@@ -138,7 +158,7 @@ public:
 
     // Draws the lines of the set uSet in one color, hidden by whatever lies in
     // front of them.
-    void DrawLines(std::size_t uSet, const SMatrix4& viewProjection, const SVector3& color) const;
+    SDrawCounts DrawLines(std::size_t uSet, const SMatrix4& viewProjection, const SVector3& color) const;
 
 private:
     struct SModel
@@ -156,7 +176,7 @@ private:
 
     // Draws all copies of one mesh with the program already set up: either its
     // blended parts or all others.
-    void DrawModel(const SModel& model, bool bFlat, bool bRelief, bool bBlended) const;
+    SDrawCounts DrawModel(const SModel& model, bool bFlat, bool bRelief, bool bBlended) const;
 
     CShaderProgram m_program;
     // Reads a texture without mixing in the opposite edge. Without it textures

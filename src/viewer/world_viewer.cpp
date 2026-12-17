@@ -375,17 +375,18 @@ void CWorldViewer::MoveCamera(const CInput& input, float flSeconds)
     m_camera.Fly(flMoveY, flMoveX, flUp, flSeconds, input.IsDown(EAction::FAST));
 }
 
-void CWorldViewer::Render(int iWidth, int iHeight, double dAlpha) const
+SDrawCounts CWorldViewer::Render(int iWidth, int iHeight, double dAlpha) const
 {
     // Between the last two steps, so that the movement is smooth.
     const auto flAlpha = static_cast<float>(dAlpha);
     SFlyCamera camera = m_camera;
     camera.position = m_previousPosition + (m_camera.position - m_previousPosition) * flAlpha;
-    m_worldRenderer.Render(camera, iWidth, iHeight, m_flTime);
+    const SDrawCounts counts = m_worldRenderer.Render(camera, iWidth, iHeight, m_flTime);
     if (iWidth > 0 && iHeight > 0)
     {
         DrawCrosshair(iWidth, iHeight);
     }
+    return counts;
 }
 
 void CWorldViewer::DrawCrosshair(int iWidth, int iHeight)
