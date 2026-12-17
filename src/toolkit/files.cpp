@@ -94,6 +94,26 @@ std::optional<std::filesystem::path> FindFileIgnoringCase(const std::filesystem:
     return std::nullopt;
 }
 
+std::vector<std::filesystem::path> FindFilesWithExtension(const std::filesystem::path& folder,
+                                                          std::string_view strExtension)
+{
+    std::vector<std::filesystem::path> vecFound;
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(folder, error))
+    {
+        const std::string strName = PathToUtf8(entry.path().filename());
+        if (entry.is_regular_file(error) && strName.size() > strExtension.size() &&
+            formats::EqualsIgnoringCase(std::string_view(strName).substr(strName.size() - strExtension.size()),
+                                        strExtension))
+        {
+            vecFound.push_back(entry.path());
+        }
+    }
+    std::ranges::sort(vecFound, [](const std::filesystem::path& a, const std::filesystem::path& b)
+                      { return formats::LessIgnoringCase(PathToUtf8(a.filename()), PathToUtf8(b.filename())); });
+    return vecFound;
+}
+
 EFolderState GetFolderState(const std::filesystem::path& path, std::string& strError)
 {
     std::error_code error;

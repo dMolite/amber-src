@@ -12,8 +12,12 @@
 
 #include "core/config.hpp"
 #include "core/log.hpp"
+#include "core/log_archive.hpp"
+#include "core/measure_run.hpp"
 #include "formats/text.hpp"
+#include "platform/paths.hpp"
 #include "render/render_state.hpp"
+#include "toolkit/files.hpp"
 #include "toolkit/level_triggers.hpp"
 #include "ui/hardware_view.hpp"
 #include "ui/theme.hpp"
@@ -25,7 +29,9 @@
 
 #include <SDL3/SDL.h>
 
+#include <chrono>
 #include <cmath>
+#include <ctime>
 #include <format>
 #include <string>
 #include <utility>
@@ -93,15 +99,26 @@ int CEngine::Run()
         else
         {
             Render(m_frameTimer.GetAlpha());
-            m_cpuTimes.Add(static_cast<double>(SDL_GetTicksNS() - uNow) / static_cast<double>(SDL_NS_PER_MS));
+            const double dCpuMilliseconds =
+                static_cast<double>(SDL_GetTicksNS() - uNow) / static_cast<double>(SDL_NS_PER_MS);
+            m_cpuTimes.Add(dCpuMilliseconds);
             m_frameTimes.Add(dFrameSeconds * MILLISECONDS_PER_SECOND);
             m_renderContext.Present();
             ++m_iFrameCount;
+            if (m_upMeasure && !StepMeasuring(dFrameSeconds, dCpuMilliseconds))
+            {
+                m_bRunning = false;
+            }
         }
 
         LogStatistics(dFrameSeconds);
     }
 
+    // Also when the run was stopped early, with the levels done so far.
+    if (m_upMeasure)
+    {
+        WriteMeasureTable();
+    }
     return 0;
 }
 
@@ -121,7 +138,17 @@ bool CEngine::Initialize()
         LogWarning("The debug overlay is not available");
     }
 
-    if (!m_viewOptions.strFile.empty() && m_viewOptions.bWorld)
+    if (m_viewOptions.bMeasure)
+    {
+        if (m_viewOptions.vecMeasureLevels.empty())
+        {
+            LogError("Nothing to measure: name level files or a folder, or set game.data_path in the config");
+            return false;
+        }
+        LogInfo("Measuring {} levels, each with and without V-Sync", m_viewOptions.vecMeasureLevels.size());
+        m_upMeasure = std::make_unique<CMeasureRun>(m_viewOptions.vecMeasureLevels);
+    }
+    else if (!m_viewOptions.strFile.empty() && m_viewOptions.bWorld)
     {
         m_upWorld = std::make_unique<CWorldViewer>();
         if (!m_upWorld->Load(m_viewOptions.strFile, m_viewOptions.strObject))
@@ -276,6 +303,10 @@ void CEngine::CollectGpuTimes()
     while (m_worldGpuTimer.TakeResult(dMilliseconds))
     {
         m_worldGpuTimes.Add(dMilliseconds);
+        if (m_upMeasure)
+        {
+            m_upMeasure->AddGpuTime(dMilliseconds);
+        }
     }
     while (m_overlayGpuTimer.TakeResult(dMilliseconds))
     {
@@ -299,6 +330,99 @@ SDrawCounts CEngine::RenderViewers(int iWidth, int iHeight, double dAlpha)
         m_framebuffer.CopyToWindow(iWidth, iHeight);
     }
     return counts;
+}
+
+bool CEngine::StepMeasuring(double dFrameSeconds, double dCpuMilliseconds)
+{
+    const std::size_t uRows = m_upMeasure->GetRows().size();
+    m_upMeasure->AddFrame(dFrameSeconds, dCpuMilliseconds, m_drawCounts.uDrawCalls, m_drawCounts.uTriangles);
+    if (m_upMeasure->GetRows().size() > uRows)
+    {
+        const SMeasureRow& row = m_upMeasure->GetRows().back();
+        LogInfo("Measured {} with V-Sync {}: {:.0f} frames/s; ms average, 99 %, maximum: frame {:.2f} {:.2f} {:.2f}, "
+                "CPU {:.2f} {:.2f} {:.2f}, GPU {:.2f} {:.2f} {:.2f}; {} draw calls, {} triangles",
+                row.strLevel, row.bVSync ? "on" : "off", row.dFramesPerSecond, row.frame.dAverage, row.frame.dHigh,
+                row.frame.dMax, row.cpu.dAverage, row.cpu.dHigh, row.cpu.dMax, row.gpu.dAverage, row.gpu.dHigh,
+                row.gpu.dMax, row.uDrawCalls, row.uTriangles);
+    }
+
+    while (const std::optional<std::string> level = m_upMeasure->TakeLevelToLoad())
+    {
+        // The old level goes first, so that two never fill the memory at once.
+        m_upWorld.reset();
+        auto upWorld = std::make_unique<CWorldViewer>();
+        if (upWorld->Load(*level, ""))
+        {
+            m_upWorld = std::move(upWorld);
+            m_upWorld->ShowTerrainSurface();
+            m_flMeasureStartYaw = m_upWorld->GetCameraYaw();
+            break;
+        }
+        LogWarning("Measuring skips '{}'", *level);
+        m_upMeasure->SkipLevel();
+    }
+    if (m_upMeasure->IsDone())
+    {
+        return false;
+    }
+
+    if (m_renderContext.IsVSync() != m_upMeasure->WantsVSync())
+    {
+        m_renderContext.SetVSync(m_upMeasure->WantsVSync());
+    }
+    if (m_upWorld)
+    {
+        m_upWorld->SetCameraYaw(m_flMeasureStartYaw + m_upMeasure->GetTurnAngle());
+    }
+    std::string strTitle = "Amber Render - measuring " + m_upMeasure->Describe();
+    if (strTitle != m_strMeasureTitle)
+    {
+        m_platform.GetWindow().SetTitle(strTitle);
+        m_strMeasureTitle = std::move(strTitle);
+    }
+    return true;
+}
+
+void CEngine::WriteMeasureTable() const
+{
+    const std::vector<SMeasureRow>& vecRows = m_upMeasure->GetRows();
+    if (vecRows.empty())
+    {
+        LogWarning("The measuring run ended before any level was measured");
+        return;
+    }
+    const std::tm now = ToLocalTime(std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
+    int iWidth = 0;
+    int iHeight = 0;
+    m_platform.GetWindow().GetPixelSize(iWidth, iHeight);
+
+    std::string strText = "# Frame times of Amber Render\n\n";
+    strText += std::format("Version {}, measured {}{}.\n\n", m_strVersion, FormatDateTime(now),
+                           m_upMeasure->IsDone() ? "" : ", stopped early");
+    strText += std::format("Window {} x {} pixels. Each level waits {:.0f} s after loading and after switching "
+                           "V-Sync, then the camera turns once around in {:.0f} s from where the level starts it, with "
+                           "the surface of the terrain shown where the level has one. "
+                           "Times in milliseconds as average / 99 % / maximum over that turn; draw calls and "
+                           "triangles are the most of one frame.\n\n",
+                           iWidth, iHeight, CMeasureRun::SETTLE_SECONDS, CMeasureRun::TURN_SECONDS);
+    for (const ui::SHardwareLine& line : ui::DescribeHardware(m_renderContext))
+    {
+        strText += std::format("- {}: {}\n", line.strName, line.strValue);
+    }
+    strText += "\n" + FormatMeasureTable(vecRows);
+
+    const std::string strFolder = GetBaseDirectory() + "logs";
+    const std::string strPath =
+        std::format("{}/measure_{:04}-{:02}-{:02}_{:02}-{:02}-{:02}.md", strFolder, now.tm_year + 1900, now.tm_mon + 1,
+                    now.tm_mday, now.tm_hour, now.tm_min, now.tm_sec);
+    std::string strError;
+    if (!toolkit::CreateFolders(toolkit::PathFromUtf8(strFolder), strError) ||
+        !toolkit::WriteTextFile(toolkit::PathFromUtf8(strPath), strText, strError))
+    {
+        LogError("Cannot write the measurements to '{}': {}", strPath, strError);
+        return;
+    }
+    LogInfo("Measurements written to '{}'", strPath);
 }
 
 bool CEngine::IsForGame(const SDL_Event& event) const

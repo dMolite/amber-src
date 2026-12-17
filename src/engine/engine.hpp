@@ -32,6 +32,7 @@ namespace amber
 {
 
 class CConfig;
+class CMeasureRun;
 class CModelViewer;
 class CWorldViewer;
 
@@ -42,6 +43,9 @@ struct SViewOptions
     std::string strObject;
     // The whole level instead of single models.
     bool bWorld = false;
+    // Measures these level files one after the other instead, see CMeasureRun.
+    bool bMeasure = false;
+    std::vector<std::string> vecMeasureLevels;
 };
 
 class CEngine
@@ -67,6 +71,12 @@ private:
     void Render(double dAlpha);
     // Adds the times of the graphics card that are ready by now.
     void CollectGpuTimes();
+    // After each drawn frame of a measuring run: hands the frame to the run,
+    // loads the next level, switches V-Sync and turns the camera as it says.
+    // Returns false once the run is done.
+    bool StepMeasuring(double dFrameSeconds, double dCpuMilliseconds);
+    // Writes the table of the measuring run into the folder of the logs.
+    void WriteMeasureTable() const;
     // Draws the model or level viewer into the window and returns what it drew.
     SDrawCounts RenderViewers(int iWidth, int iHeight, double dAlpha);
     // Once a second sums up the times of the frames since then, for the log
@@ -153,6 +163,11 @@ private:
     SFrameTimes m_shownOverlayGpuTimes;
     // What the viewers drew in the last frame.
     SDrawCounts m_drawCounts;
+    // Only while measuring; the yaw the camera of the level started with, and
+    // the title shown for the run.
+    std::unique_ptr<CMeasureRun> m_upMeasure;
+    float m_flMeasureStartYaw = 0.0F;
+    std::string m_strMeasureTitle;
 };
 
 } // namespace amber

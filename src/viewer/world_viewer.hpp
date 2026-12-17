@@ -57,6 +57,21 @@ public:
     // Returns what was drawn.
     SDrawCounts Render(int iWidth, int iHeight, double dAlpha) const;
 
+    // Where the camera looks around Z, in radians; the measuring run turns it.
+    float GetCameraYaw() const
+    {
+        return m_camera.flYaw;
+    }
+
+    void SetCameraYaw(float flYaw)
+    {
+        m_camera.flYaw = flYaw;
+    }
+
+    // Shows the surface of the terrain, as the game does, if the level has
+    // one; otherwise nothing changes.
+    void ShowTerrainSurface();
+
     // Settings of the view, for the window title.
     std::string GetTitle() const;
 

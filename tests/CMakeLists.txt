@@ -15,6 +15,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   core/log_archive_test.cpp
   core/log_history_test.cpp
   core/log_test.cpp
+  core/measure_run_test.cpp
   core/stopwatch_test.cpp
   formats/audio_test.cpp
   formats/container_test.cpp

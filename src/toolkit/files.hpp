@@ -43,6 +43,12 @@ std::optional<std::vector<std::uint8_t>> ReadWholeFile(const std::filesystem::pa
 std::optional<std::filesystem::path> FindFileIgnoringCase(const std::filesystem::path& folder,
                                                           std::string_view strFileName);
 
+// The files in the folder, not below it, whose names end in strExtension
+// (such as ".grf") whatever its case, sorted by name ignoring case. Empty if
+// the folder cannot be read.
+std::vector<std::filesystem::path> FindFilesWithExtension(const std::filesystem::path& folder,
+                                                          std::string_view strExtension);
+
 enum class EFolderState
 {
     MISSING,

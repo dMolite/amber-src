@@ -198,6 +198,7 @@ add_library(amber_engine STATIC
   src/core/log.cpp
   src/core/log_archive.cpp
   src/core/log_history.cpp
+  src/core/measure_run.cpp
   src/game/player_controller.cpp
   src/input/input.cpp
   src/math/matrix.cpp

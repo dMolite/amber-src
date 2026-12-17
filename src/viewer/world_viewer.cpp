@@ -298,6 +298,14 @@ bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
     return bTitleChanged;
 }
 
+void CWorldViewer::ShowTerrainSurface()
+{
+    if (m_worldRenderer.GetWorld().HasSurface())
+    {
+        m_worldRenderer.SetTerrainView(ETerrainView::SURFACE);
+    }
+}
+
 void CWorldViewer::NextTerrainView()
 {
     switch (m_worldRenderer.GetTerrainView())

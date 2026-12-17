@@ -88,6 +88,23 @@ TEST_CASE("files are found whatever the case of their names")
     CHECK_FALSE(amber::toolkit::FindFileIgnoringCase(temporary.Get(), "as-130.spz").has_value());
 }
 
+TEST_CASE("files with an extension are found in order whatever their case")
+{
+    const CTemporaryFolder temporary("files_extension");
+    std::string strError;
+    REQUIRE(amber::toolkit::CreateFolders(temporary.Get() / "sub.grf", strError));
+    for (const char* pszName : {"lab.GRF", "be.grf", "Jr.Grf", "be.scn", "grf"})
+    {
+        REQUIRE(amber::toolkit::WriteTextFile(temporary.Get() / pszName, "", strError));
+    }
+    const std::vector<std::filesystem::path> vecFound = amber::toolkit::FindFilesWithExtension(temporary.Get(), ".grf");
+    REQUIRE(vecFound.size() == 3);
+    CHECK(vecFound[0].filename() == "be.grf");
+    CHECK(vecFound[1].filename() == "Jr.Grf");
+    CHECK(vecFound[2].filename() == "lab.GRF");
+    CHECK(amber::toolkit::FindFilesWithExtension(temporary.Get() / "missing", ".grf").empty());
+}
+
 TEST_CASE("UTF-8 paths keep their characters both ways")
 {
     const std::string strPath = "Spielstände/Jurassic Park/Größe.grf";

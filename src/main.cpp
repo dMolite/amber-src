@@ -12,19 +12,64 @@
 #include "core/version.hpp"
 #include "engine/engine.hpp"
 #include "platform/application.hpp"
+#include "toolkit/files.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace amber
 {
 
+// A file or folder that does not exist as given is looked up in the game data
+// folder.
+static std::string FindGameFile(const std::string& strPath, const std::string& strGameDataPath)
+{
+    if (!SDL_GetPathInfo(strPath.c_str(), nullptr) && !strGameDataPath.empty())
+    {
+        return strGameDataPath + "/" + strPath;
+    }
+    return strPath;
+}
+
+// The level files to measure: each argument is a level file or a folder, whose
+// .grf files all count; without arguments the game data folder.
+static std::vector<std::string> FindMeasureLevels(int iArgumentCount, char** pArguments,
+                                                  const std::string& strGameDataPath)
+{
+    std::vector<std::string> vecNames(pArguments + 2, pArguments + iArgumentCount);
+    if (vecNames.empty() && !strGameDataPath.empty())
+    {
+        vecNames.push_back(strGameDataPath);
+    }
+    std::vector<std::string> vecLevels;
+    for (const std::string& strName : vecNames)
+    {
+        const std::string strPath = FindGameFile(strName, strGameDataPath);
+        SDL_PathInfo info{};
+        if (SDL_GetPathInfo(strPath.c_str(), &info) && info.type == SDL_PATHTYPE_DIRECTORY)
+        {
+            for (const std::filesystem::path& level :
+                 toolkit::FindFilesWithExtension(toolkit::PathFromUtf8(strPath), ".grf"))
+            {
+                vecLevels.push_back(toolkit::PathToUtf8(level));
+            }
+        }
+        else
+        {
+            vecLevels.push_back(strPath);
+        }
+    }
+    return vecLevels;
+}
+
 // "--view <level.grf> [object]" starts the model viewer and "--world" with the
-// same arguments the world viewer. A file that does not exist as given is looked
-// up in the game data folder.
+// same arguments the world viewer. "--measure [level.grf|folder ...]" measures
+// the frame times of the levels, see FindMeasureLevels.
 static SViewOptions ParseViewOptions(int iArgumentCount, char** pArguments, const std::string& strGameDataPath)
 {
     SViewOptions options;
@@ -33,18 +78,20 @@ static SViewOptions ParseViewOptions(int iArgumentCount, char** pArguments, cons
         return options;
     }
     const std::string_view strMode = pArguments[1];
+    if (strMode == "--measure")
+    {
+        options.bMeasure = true;
+        options.vecMeasureLevels = FindMeasureLevels(iArgumentCount, pArguments, strGameDataPath);
+        return options;
+    }
     if ((strMode != "--view" && strMode != "--world") || iArgumentCount < 3 || iArgumentCount > 4)
     {
-        LogWarning("Usage: amber_render [--view|--world <level.grf> [object]]");
+        LogWarning("Usage: amber_render [--view|--world <level.grf> [object]] [--measure [level.grf|folder ...]]");
         return options;
     }
 
     options.bWorld = strMode == "--world";
-    options.strFile = pArguments[2];
-    if (!SDL_GetPathInfo(options.strFile.c_str(), nullptr) && !strGameDataPath.empty())
-    {
-        options.strFile = strGameDataPath + "/" + options.strFile;
-    }
+    options.strFile = FindGameFile(pArguments[2], strGameDataPath);
     if (iArgumentCount == 4)
     {
         options.strObject = pArguments[3];
