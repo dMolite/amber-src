@@ -38,6 +38,7 @@ namespace
 {
 
 constexpr double STATISTICS_INTERVAL_SECONDS = 1.0;
+constexpr double MILLISECONDS_PER_SECOND = 1000.0;
 // Pause per frame while minimized, because V-Sync may not block then.
 constexpr Uint32 MINIMIZED_DELAY_MS = 10;
 // A press with the overlay open that moves the mouse less than this many
@@ -92,6 +93,8 @@ int CEngine::Run()
         else
         {
             Render(m_frameTimer.GetAlpha());
+            m_cpuTimes.Add(static_cast<double>(SDL_GetTicksNS() - uNow) / static_cast<double>(SDL_NS_PER_MS));
+            m_frameTimes.Add(dFrameSeconds * MILLISECONDS_PER_SECOND);
             m_renderContext.Present();
             ++m_iFrameCount;
         }
@@ -476,15 +479,12 @@ void CEngine::DrawSelectionMarker() const
 
 void CEngine::DrawOverlay()
 {
-    const ImGuiIO& io = ImGui::GetIO();
     const float flMargin = ImGui::GetFontSize();
     ImGui::SetNextWindowPos(ImVec2(flMargin, flMargin), ImGuiCond_FirstUseEver);
     if (ImGui::Begin("Amber Render", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
     {
         ImGui::TextColored(ui::palette::TEXT_MUTED, "Version %s", m_strVersion.c_str());
-        ImGui::TextColored(ui::palette::AMBER, "%.0f frames/s", io.Framerate);
-        ImGui::SameLine();
-        ImGui::TextColored(ui::palette::TEXT_MUTED, "(%.1f ms)", io.Framerate > 0.0F ? 1000.0F / io.Framerate : 0.0F);
+        DrawFrameTimes();
         if (m_upWorld)
         {
             ImGui::TextUnformatted(m_upWorld->GetTitle().c_str());
@@ -544,15 +544,54 @@ void CEngine::LogStatistics(double dFrameSeconds)
         return;
     }
 
+    m_dShownFramesPerSecond = m_iFrameCount / m_dStatisticsSeconds;
+    m_shownFrameTimes = m_frameTimes.Summarize();
+    m_shownCpuTimes = m_cpuTimes.Summarize();
+
     float flMoveX = 0.0F;
     float flMoveY = 0.0F;
     m_input.GetMoveAxis(flMoveX, flMoveY);
-    LogDebug("{:.0f} frames/s, {:.0f} ticks/s, move {:.2f} {:.2f}", m_iFrameCount / m_dStatisticsSeconds,
-             m_iTickCount / m_dStatisticsSeconds, flMoveX, flMoveY);
+    LogDebug("{:.0f} frames/s, frame {:.2f} {:.2f} {:.2f} ms, CPU {:.2f} {:.2f} {:.2f} ms (average, 99 %, maximum), "
+             "{:.0f} ticks/s, move {:.2f} {:.2f}",
+             m_dShownFramesPerSecond, m_shownFrameTimes.dAverage, m_shownFrameTimes.dHigh, m_shownFrameTimes.dMax,
+             m_shownCpuTimes.dAverage, m_shownCpuTimes.dHigh, m_shownCpuTimes.dMax, m_iTickCount / m_dStatisticsSeconds,
+             flMoveX, flMoveY);
 
     m_dStatisticsSeconds = 0.0;
     m_iFrameCount = 0;
     m_iTickCount = 0;
+    m_frameTimes.Clear();
+    m_cpuTimes.Clear();
+}
+
+void CEngine::DrawFrameTimes() const
+{
+    ImGui::TextColored(ui::palette::AMBER, "%.0f frames/s", m_dShownFramesPerSecond);
+    constexpr ImGuiTableFlags TABLE_FLAGS = ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings;
+    if (!ImGui::BeginTable("frame_times", 4, TABLE_FLAGS))
+    {
+        return;
+    }
+    ImGui::TableSetupColumn("ms");
+    ImGui::TableSetupColumn("Average");
+    ImGui::TableSetupColumn("99 %");
+    ImGui::TableSetupColumn("Max");
+    ImGui::TableHeadersRow();
+    const auto drawRow = [](const char* pszName, const char* pszTooltip, const SFrameTimes& times)
+    {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(pszName);
+        ImGui::SetItemTooltip("%s", pszTooltip);
+        for (const double dValue : {times.dAverage, times.dHigh, times.dMax})
+        {
+            ImGui::TableNextColumn();
+            ImGui::Text("%.2f", dValue);
+        }
+    };
+    drawRow("Frame", "From the start of one frame to the next, waiting for V-Sync included", m_shownFrameTimes);
+    drawRow("CPU", "Events, steps and drawing up to Present, without waiting", m_shownCpuTimes);
+    ImGui::EndTable();
 }
 
 } // namespace amber

@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include "core/frame_statistics.hpp"
 #include "core/frame_timer.hpp"
 #include "input/input.hpp"
 #include "platform/platform.hpp"
@@ -64,7 +65,11 @@ private:
     void Render(double dAlpha);
     // Draws the model or level viewer into the window.
     void RenderViewers(int iWidth, int iHeight, double dAlpha);
+    // Once a second sums up the times of the frames since then, for the log
+    // and the overlay.
     void LogStatistics(double dFrameSeconds);
+    // The frame rate and the times of the frames in the overlay.
+    void DrawFrameTimes() const;
     // False for an event the open overlay takes for itself, so that typing or
     // clicking in its windows does not move the camera.
     bool IsForGame(const SDL_Event& event) const;
@@ -125,6 +130,15 @@ private:
     double m_dStatisticsSeconds = 0.0;
     int m_iFrameCount = 0;
     int m_iTickCount = 0;
+    // Of every drawn frame the time from the start of the previous one, and
+    // the time the processor worked on it: events, steps and drawing up to
+    // Present, without waiting for V-Sync.
+    CFrameStatistics m_frameTimes;
+    CFrameStatistics m_cpuTimes;
+    // What the overlay shows: the sums of the last whole second.
+    double m_dShownFramesPerSecond = 0.0;
+    SFrameTimes m_shownFrameTimes;
+    SFrameTimes m_shownCpuTimes;
 };
 
 } // namespace amber
