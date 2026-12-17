@@ -25,6 +25,8 @@ struct SVector3
     float flX;
     float flY;
     float flZ;
+
+    bool operator==(const SVector3&) const = default;
 };
 
 inline SVector3 operator+(const SVector3& a, const SVector3& b)

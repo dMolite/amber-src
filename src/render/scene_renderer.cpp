@@ -15,6 +15,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <utility>
 
@@ -38,6 +39,17 @@ constexpr float OVERLAY_OFFSET_STEPS = -4.0F;
 template <typename TElement> std::span<const std::byte> AsBytes(const std::vector<TElement>& vecElements)
 {
     return std::as_bytes(std::span(vecElements));
+}
+
+// Sets the uniform at iLocation unless it has the value already.
+template <typename TValue>
+void SetChanged(const CShaderProgram& program, int iLocation, const TValue& value, std::optional<TValue>& known)
+{
+    if (known != value)
+    {
+        program.Set(iLocation, value);
+        known = value;
+    }
 }
 
 } // namespace
@@ -180,14 +192,30 @@ void CSceneRenderer::SetInstances(std::size_t uModel, const std::vector<SMatrix4
     model.vertexArray.SetBuffer(INSTANCE_BINDING, model.instances, sizeof(SMatrix4));
 }
 
+struct CSceneRenderer::SBound
+{
+    const SRenderState* pState = nullptr;
+    const CVertexArray* pVertexArray = nullptr;
+    std::optional<SVector3> color;
+    std::optional<bool> bTextured;
+    std::optional<bool> bBlended;
+    std::optional<float> flOpacity;
+    std::optional<bool> bRelief;
+    // The textures on units 0 and 1.
+    std::optional<std::size_t> uTexture;
+    std::optional<std::size_t> uNormalTexture;
+    // The clamping sampler on both units, or none.
+    std::optional<bool> bClamped;
+};
+
 SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightDirection, ERenderStyle eStyle,
                                  bool bWireframe, const SFog& fog, bool bRelief) const
 {
     SDrawCounts counts;
+    SBound bound;
     SRenderState state;
     state.bDepthTest = true;
     state.bWireframe = bWireframe;
-    ApplyRenderState(state);
     m_program.Use();
     m_program.Set(m_iViewProjectionLocation, viewProjection);
     m_program.Set(m_iLightLocation, lightDirection);
@@ -201,7 +229,7 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
     {
         if (!model.bOverlay)
         {
-            counts += DrawModel(model, bFlat, bRelief, false);
+            counts += DrawModel(model, state, bFlat, bRelief, false, bound);
         }
     }
     // Overlays are tested against the depth of everything else but leave it as it
@@ -211,12 +239,11 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
     overlay.bDepthOffset = true;
     overlay.flOffsetSlope = OVERLAY_OFFSET_SLOPE;
     overlay.flOffsetSteps = OVERLAY_OFFSET_STEPS;
-    ApplyRenderState(overlay);
     for (const SModel& model : m_vecModels)
     {
         if (model.bOverlay)
         {
-            counts += DrawModel(model, bFlat, bRelief, false);
+            counts += DrawModel(model, overlay, bFlat, bRelief, false, bound);
         }
     }
     // What shines through comes last, so that everything behind it is there. It
@@ -229,13 +256,13 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
     blendedOverlay.eBlend = EBlend::ALPHA;
     for (const SModel& model : m_vecModels)
     {
-        ApplyRenderState(model.bOverlay ? blendedOverlay : blended);
-        counts += DrawModel(model, bFlat, bRelief, true);
+        counts += DrawModel(model, model.bOverlay ? blendedOverlay : blended, bFlat, bRelief, true, bound);
     }
     return counts;
 }
 
-SDrawCounts CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRelief, bool bBlended) const
+SDrawCounts CSceneRenderer::DrawModel(const SModel& model, const SRenderState& state, bool bFlat, bool bRelief,
+                                      bool bBlended, SBound& bound) const
 {
     SDrawCounts counts;
     if (model.iInstanceCount == 0)
@@ -249,7 +276,6 @@ SDrawCounts CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRel
         counts.uMeshes = 1;
         counts.uCopies = uCopies;
     }
-    model.vertexArray.Bind();
     for (std::size_t i = 0; i < model.vecParts.size(); ++i)
     {
         const SSurface& surface = model.vecSurfaces[i];
@@ -261,29 +287,46 @@ SDrawCounts CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRel
         {
             continue;
         }
-        m_program.Set(m_iColorLocation, bFlat ? AMBER : surface.color);
-        m_program.Set(m_iTexturedLocation, bTextured);
-        m_program.Set(m_iBlendedLocation, bBlended);
-        m_program.Set(m_iOpacityLocation, bTextured ? 1.0F : surface.flOpacity);
-        if (bTextured)
+        if (bound.pState != &state)
+        {
+            ApplyRenderState(state);
+            bound.pState = &state;
+        }
+        if (bound.pVertexArray != &model.vertexArray)
+        {
+            model.vertexArray.Bind();
+            bound.pVertexArray = &model.vertexArray;
+        }
+        SetChanged(m_program, m_iColorLocation, bFlat ? AMBER : surface.color, bound.color);
+        SetChanged(m_program, m_iTexturedLocation, bTextured, bound.bTextured);
+        SetChanged(m_program, m_iBlendedLocation, bBlended, bound.bBlended);
+        SetChanged(m_program, m_iOpacityLocation, bTextured ? 1.0F : surface.flOpacity, bound.flOpacity);
+        if (bTextured && bound.uTexture != surface.uTexture)
         {
             m_vecTextures[surface.uTexture].Bind(0);
+            bound.uTexture = surface.uTexture;
         }
-        if (model.vecClamped[i])
+        const bool bClamped = model.vecClamped[i];
+        if (bound.bClamped != bClamped)
         {
-            m_clampSampler.Bind(0);
-            m_clampSampler.Bind(1);
-        }
-        else
-        {
-            CSampler::Release(0);
-            CSampler::Release(1);
+            if (bClamped)
+            {
+                m_clampSampler.Bind(0);
+                m_clampSampler.Bind(1);
+            }
+            else
+            {
+                CSampler::Release(0);
+                CSampler::Release(1);
+            }
+            bound.bClamped = bClamped;
         }
         const bool bShowRelief = bRelief && bTextured && !m_vecNormalTextures[surface.uTexture].IsEmpty();
-        m_program.Set(m_iReliefLocation, bShowRelief);
-        if (bShowRelief)
+        SetChanged(m_program, m_iReliefLocation, bShowRelief, bound.bRelief);
+        if (bShowRelief && bound.uNormalTexture != surface.uTexture)
         {
             m_vecNormalTextures[surface.uTexture].Bind(1);
+            bound.uNormalTexture = surface.uTexture;
         }
         gl::DrawArraysInstanced(GL_TRIANGLES, static_cast<GLint>(model.vecParts[i].uFirstVertex),
                                 static_cast<GLsizei>(model.vecParts[i].uVertexCount), model.iInstanceCount);

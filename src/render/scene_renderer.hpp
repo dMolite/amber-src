@@ -24,6 +24,8 @@
 namespace amber
 {
 
+struct SRenderState;
+
 constexpr std::size_t NO_TEXTURE = static_cast<std::size_t>(-1);
 
 // Look of one part of a mesh in the textured view.
@@ -174,9 +176,14 @@ private:
         bool bOverlay = false;
     };
 
+    // What Draw has set so far, so that it sets only what changes.
+    struct SBound;
+
     // Draws all copies of one mesh with the program already set up: either its
-    // blended parts or all others.
-    SDrawCounts DrawModel(const SModel& model, bool bFlat, bool bRelief, bool bBlended) const;
+    // blended parts or all others. state is applied before the first part that
+    // is drawn, unless it is applied already.
+    SDrawCounts DrawModel(const SModel& model, const SRenderState& state, bool bFlat, bool bRelief, bool bBlended,
+                          SBound& bound) const;
 
     CShaderProgram m_program;
     // Reads a texture without mixing in the opposite edge. Without it textures
