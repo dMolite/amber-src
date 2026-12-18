@@ -1,0 +1,72 @@
+#*****************************************************************************
+# Copyright (c) 2026 Isla Sorna Preservation
+#
+# File:    release.yml
+# Purpose: Publishes a program as a release of this repository, started by
+#          hand under Actions > Release > Run workflow. tools/dist.py builds
+#          and packs it on a clean runner from the newest commit of main,
+#          uploads the ZIP file and its checksum, and GitHub tags the commit.
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#*****************************************************************************
+
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: The program to release (python tools/dist.py --list)
+        type: choice
+        options:
+          - explorer
+        required: true
+      revision:
+        description: Revision letter, only to pack the same version again (empty for a new version)
+        type: string
+        required: false
+      notes:
+        description: Markdown file in the repository with the notes of the release (empty for the standard text)
+        type: string
+        required: false
+
+permissions:
+  contents: write
+
+# One release at a time; a second one waits instead of cancelling the first.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release ${{ inputs.package }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          Write-Output "::error::Releases are made from main only, not from $env:GITHUB_REF_NAME."
+          exit 1
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The inputs reach the script as variables, never as part of the
+      # command text.
+      - name: Build, pack and publish
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PACKAGE: ${{ inputs.package }}
+          REVISION: ${{ inputs.revision }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          $arguments = @($env:PACKAGE, "--upload", "--clean")
+          if ($env:REVISION) { $arguments += @("--revision", $env:REVISION) }
+          if ($env:NOTES) { $arguments += @("--notes", $env:NOTES) }
+          python tools/dist.py @arguments
+          exit $LASTEXITCODE

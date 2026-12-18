@@ -4,7 +4,8 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    check.py
- * Purpose: Local checks to run before pushing, as the project has no CI.
+ * Purpose: The checks to run before pushing. The CI on GitHub runs the same
+ *          checks for every push (.github/workflows/ci.yml).
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -15,6 +16,7 @@ Usage (from the repository root):
   python tools/check.py --build    also build, report own warnings, run tests
   python tools/check.py --tidy     also run clang-tidy (slow, implies --build)
   python tools/check.py --fix      apply clang-format before checking
+  python tools/check.py --strict   count a skipped check as failed, as the CI does
 
 Needs Python 3.8 or newer and Git. A missing optional tool skips its check.
 On Windows the tools shipped with Visual Studio are found automatically.
@@ -48,6 +50,9 @@ ALLOWED_EXTENSIONS = HEADER_EXTENSIONS | {".md"}
 # folders.
 ASSET_EXTENSIONS = {".svg", ".png", ".ico", ".toml"}
 ASSET_FOLDERS = ("images/", "resources/")
+# The workflows of the CI on GitHub, with a file header like the sources.
+WORKFLOW_FOLDER = ".github/workflows/"
+WORKFLOW_EXTENSION = ".yml"
 MAX_FILE_BYTES = 1024 * 1024
 
 # OpenGL is used only inside src/render; everything else goes through its
@@ -96,13 +101,18 @@ def repository_files():
     return sorted({f for f in output.splitlines() if os.path.isfile(os.path.join(ROOT, f))})
 
 
+def is_workflow(name):
+    return name.startswith(WORKFLOW_FOLDER) and name.endswith(WORKFLOW_EXTENSION)
+
+
 # ---------------------------------------------------------------- checks
 
 def check_headers(files):
     problems = []
     for name in files:
         base = os.path.basename(name)
-        if os.path.splitext(base)[1] not in HEADER_EXTENSIONS and base != "CMakeLists.txt":
+        if (os.path.splitext(base)[1] not in HEADER_EXTENSIONS and base != "CMakeLists.txt"
+                and not is_workflow(name)):
             continue
         with open(os.path.join(ROOT, name), encoding="utf-8", errors="replace") as f:
             head = "".join(f.readline() for _ in range(HEADER_LINES))
@@ -130,7 +140,8 @@ def check_content(files):
         base = os.path.basename(name)
         extension = os.path.splitext(base)[1].lower()
         allowed = (base in ALLOWED_NAMES or extension in ALLOWED_EXTENSIONS
-                   or (extension in ASSET_EXTENSIONS and name.startswith(ASSET_FOLDERS)))
+                   or (extension in ASSET_EXTENSIONS and name.startswith(ASSET_FOLDERS))
+                   or is_workflow(name))
         if not allowed:
             problems.append("%s: unexpected file type or location" % name)
         size = os.path.getsize(os.path.join(ROOT, name))
@@ -277,6 +288,7 @@ def main():
     parser.add_argument("--build", action="store_true", help="build, report own warnings and run tests")
     parser.add_argument("--tidy", action="store_true", help="run clang-tidy, implies --build")
     parser.add_argument("--fix", action="store_true", help="apply clang-format")
+    parser.add_argument("--strict", action="store_true", help="count a skipped check as failed")
     arguments = parser.parse_args()
 
     files = repository_files()
@@ -295,6 +307,10 @@ def main():
     for title, check in checks:
         print("== %s" % title, flush=True)
         status, messages = check()
+        # Without --strict a missing tool is fine on a computer that lacks it;
+        # the CI has every tool, so there it means the check did not run.
+        if status == SKIPPED and arguments.strict:
+            status = FAILED
         for message in messages:
             print("  " + message)
         results.append((title, status))
