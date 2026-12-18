@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <span>
 #include <tuple>
@@ -189,6 +190,8 @@ void CSceneRenderer::Clear()
     m_vecModels.clear();
     m_vecSortedParts.clear();
     m_bPartsSorted = true;
+    m_batch = SModel{};
+    m_bBatchBuilt = false;
     m_vecLineSets.clear();
     m_vecTextures.clear();
     m_vecNormalTextures.clear();
@@ -214,10 +217,33 @@ void CSceneRenderer::SetColor(std::size_t uModel, const SVector3& color)
     {
         return;
     }
-    for (SSurface& surface : m_vecModels[uModel].vecSurfaces)
+    SModel& model = m_vecModels[uModel];
+    for (SSurface& surface : model.vecSurfaces)
     {
         surface.color = color;
     }
+    if (!model.bOverlay)
+    {
+        m_bBatchBuilt = false;
+    }
+}
+
+void CSceneRenderer::CreateVertexArray(SModel& model, const std::vector<SMeshVertex>& vecVertices)
+{
+    model.vertices.Create(AsBytes(vecVertices), "scene vertices");
+    CVertexArray& array = model.vertexArray;
+    array.Create("scene model");
+    array.SetBuffer(VERTEX_BINDING, model.vertices, sizeof(SMeshVertex));
+    array.AddAttribute(0, 3, offsetof(SMeshVertex, position), VERTEX_BINDING);
+    array.AddAttribute(1, 3, offsetof(SMeshVertex, normal), VERTEX_BINDING);
+    array.AddAttribute(2, 2, offsetof(SMeshVertex, textureCoordinate), VERTEX_BINDING);
+    // One attribute per column of the matrix, advancing once per instance.
+    for (std::uint32_t uColumn = 0; uColumn < 4; ++uColumn)
+    {
+        array.AddAttribute(FIRST_MATRIX_LOCATION + uColumn, 4, std::size_t{uColumn} * 4 * sizeof(float),
+                           INSTANCE_BINDING);
+    }
+    array.SetPerInstance(INSTANCE_BINDING);
 }
 
 std::size_t CSceneRenderer::AddModel(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces, bool bOverlay)
@@ -243,22 +269,11 @@ std::size_t CSceneRenderer::AddModel(const SMesh& mesh, const std::vector<SSurfa
             pVertices = &joined.vecVertices;
         }
 
-        model.vertices.Create(AsBytes(*pVertices), "scene vertices");
-        CVertexArray& array = model.vertexArray;
-        array.Create("scene model");
-        array.SetBuffer(VERTEX_BINDING, model.vertices, sizeof(SMeshVertex));
-        array.AddAttribute(0, 3, offsetof(SMeshVertex, position), VERTEX_BINDING);
-        array.AddAttribute(1, 3, offsetof(SMeshVertex, normal), VERTEX_BINDING);
-        array.AddAttribute(2, 2, offsetof(SMeshVertex, textureCoordinate), VERTEX_BINDING);
-        // One attribute per column of the matrix, advancing once per instance.
-        for (std::uint32_t uColumn = 0; uColumn < 4; ++uColumn)
-        {
-            array.AddAttribute(FIRST_MATRIX_LOCATION + uColumn, 4, std::size_t{uColumn} * 4 * sizeof(float),
-                               INSTANCE_BINDING);
-        }
-        array.SetPerInstance(INSTANCE_BINDING);
+        CreateVertexArray(model, *pVertices);
         if (!bOverlay)
         {
+            model.vecVertices = mesh.vecVertices;
+            m_bBatchBuilt = false;
             for (std::size_t i = 0; i < model.vecParts.size(); ++i)
             {
                 m_vecSortedParts.push_back({.uTexture = vecSurfaces[i].uTexture,
@@ -281,6 +296,11 @@ void CSceneRenderer::SetInstances(std::size_t uModel, const std::vector<SMatrix4
     }
     SModel& model = m_vecModels[uModel];
     model.iInstanceCount = static_cast<int>(vecTransforms.size());
+    if (!model.bOverlay)
+    {
+        model.vecTransforms = vecTransforms;
+        m_bBatchBuilt = false;
+    }
     if (vecTransforms.empty())
     {
         return;
@@ -337,9 +357,22 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
                           { return std::tuple(part.uTexture, part.bClamped, part.uModel, part.uPart); });
         m_bPartsSorted = true;
     }
-    for (const SPartRef& part : m_vecSortedParts)
+    if (bFlat)
     {
-        counts += DrawPart(m_vecModels[part.uModel], part.uPart, state, bFlat, bRelief, false, bound);
+        // Flat, the parts with blended textures are opaque too, and the batch
+        // leaves them out.
+        for (const SPartRef& part : m_vecSortedParts)
+        {
+            counts += DrawPart(m_vecModels[part.uModel], part.uPart, state, bFlat, bRelief, false, bound);
+        }
+    }
+    else
+    {
+        if (!m_bBatchBuilt)
+        {
+            BuildBatch();
+        }
+        counts += DrawModel(m_batch, state, bFlat, bRelief, false, bound);
     }
     // Overlays are tested against the depth of everything else but leave it as it
     // is, so that among themselves the later triangle wins.
@@ -368,6 +401,77 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
         counts += DrawModel(model, model.bOverlay ? blendedOverlay : blended, bFlat, bRelief, true, bound);
     }
     return counts;
+}
+
+void CSceneRenderer::BuildBatch() const
+{
+    const CStopwatch time;
+    struct SGroup
+    {
+        SSurface surface;
+        bool bClamped;
+        std::vector<SMeshVertex> vecVertices;
+    };
+    std::vector<SGroup> vecGroups;
+    std::map<std::tuple<std::size_t, bool, float, float, float>, std::size_t> groupOf;
+    std::size_t uParts = 0;
+    for (const SPartRef& ref : m_vecSortedParts)
+    {
+        const SModel& model = m_vecModels[ref.uModel];
+        if (model.iInstanceCount == 0)
+        {
+            continue;
+        }
+        const SSurface& surface = model.vecSurfaces[ref.uPart];
+        const bool bTextured = surface.uTexture < m_vecTextures.size();
+        if (bTextured ? m_vecBlendedTextures[surface.uTexture] : surface.flOpacity < 1.0F)
+        {
+            continue;
+        }
+        // With a texture only the texture matters, without one only the color.
+        const SVector3 color = bTextured ? SVector3{} : surface.color;
+        const auto key =
+            std::tuple(bTextured ? surface.uTexture : NO_TEXTURE, ref.bClamped, color.flX, color.flY, color.flZ);
+        const auto [it, bNew] = groupOf.try_emplace(key, vecGroups.size());
+        if (bNew)
+        {
+            vecGroups.push_back({.surface = surface, .bClamped = ref.bClamped, .vecVertices = {}});
+        }
+        std::vector<SMeshVertex>& vecTarget = vecGroups[it->second].vecVertices;
+        const SMeshPart& part = model.vecParts[ref.uPart];
+        for (const SMatrix4& transform : model.vecTransforms)
+        {
+            for (std::size_t i = part.uFirstVertex; i < part.uFirstVertex + part.uVertexCount; ++i)
+            {
+                const SMeshVertex& vertex = model.vecVertices[i];
+                vecTarget.push_back({.position = TransformPoint(transform, vertex.position),
+                                     .normal = TransformDirection(transform, vertex.normal),
+                                     .textureCoordinate = vertex.textureCoordinate});
+            }
+        }
+        ++uParts;
+    }
+
+    m_batch = SModel{};
+    std::vector<SMeshVertex> vecVertices;
+    for (SGroup& group : vecGroups)
+    {
+        m_batch.vecParts.push_back(
+            {.uMaterialSlot = 0, .uFirstVertex = vecVertices.size(), .uVertexCount = group.vecVertices.size()});
+        m_batch.vecSurfaces.push_back(group.surface);
+        m_batch.vecClamped.push_back(group.bClamped);
+        vecVertices.insert(vecVertices.end(), group.vecVertices.begin(), group.vecVertices.end());
+    }
+    m_bBatchBuilt = true;
+    if (!vecVertices.empty())
+    {
+        CreateVertexArray(m_batch, vecVertices);
+        m_batch.instances.Write(AsBytes(std::vector<SMatrix4>{IDENTITY}), "scene batch");
+        m_batch.vertexArray.SetBuffer(INSTANCE_BINDING, m_batch.instances, sizeof(SMatrix4));
+        m_batch.iInstanceCount = 1;
+    }
+    LogDebug("Scene: batch of {} parts drawn as {}, {} vertices, built in {:.1f} ms", uParts, vecGroups.size(),
+             vecVertices.size(), time.GetMilliseconds());
 }
 
 SDrawCounts CSceneRenderer::DrawModel(const SModel& model, const SRenderState& state, bool bFlat, bool bRelief,

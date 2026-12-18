@@ -38,4 +38,8 @@ SMatrix4 LookAt(const SVector3& eye, const SVector3& target, const SVector3& up)
 // Transforms a point and performs the perspective division.
 SVector3 TransformPoint(const SMatrix4& matrix, const SVector3& point);
 
+// Turns and scales a direction, without the shift. Like the scene shader it
+// does not normalize, which is right for matrices that scale evenly.
+SVector3 TransformDirection(const SMatrix4& matrix, const SVector3& direction);
+
 } // namespace amber

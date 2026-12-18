@@ -42,6 +42,16 @@ TEST_CASE("perspective maps the near and far plane to the depth limits")
     CheckVector(amber::TransformPoint(projection, {2.0F, 1.0F, -1.0F}), 1.0F, 1.0F, -1.0F);
 }
 
+TEST_CASE("a direction is turned and scaled but not shifted")
+{
+    amber::SMatrix4 transform;
+    // A quarter turn around Z, twice the size, moved by 3 in X.
+    transform.flValues = {0, 2, 0, 0, -2, 0, 0, 0, 0, 0, 2, 0, 3, 0, 0, 1};
+    CheckVector(amber::TransformDirection(transform, {1.0F, 0.0F, 0.0F}), 0.0F, 2.0F, 0.0F);
+    CheckVector(amber::TransformDirection(transform, {0.0F, 0.0F, 1.0F}), 0.0F, 0.0F, 2.0F);
+    CheckVector(amber::TransformPoint(transform, {1.0F, 0.0F, 0.0F}), 3.0F, 2.0F, 0.0F);
+}
+
 TEST_CASE("multiply applies the right matrix first")
 {
     amber::SMatrix4 move;

@@ -146,6 +146,9 @@ public:
     // lightDirection points from the surface towards the light. Both sides of a
     // triangle are lit, because the winding of the models is not known. bRelief
     // lights textures with normals by their relief.
+    // After the copies or colors of a mesh that is no overlay changed, the next
+    // call first puts the opaque parts of all copies together again, which takes
+    // up to a few hundred milliseconds in a large world.
     SDrawCounts Draw(const SMatrix4& viewProjection, const SVector3& lightDirection, ERenderStyle eStyle,
                      bool bWireframe, const SFog& fog = {}, bool bRelief = true) const;
 
@@ -176,6 +179,9 @@ private:
         // Per part: its texture stops at the edges instead of repeating.
         std::vector<bool> vecClamped;
         bool bOverlay = false;
+        // Kept to build the batch from; empty for overlays.
+        std::vector<SMeshVertex> vecVertices;
+        std::vector<SMatrix4> vecTransforms;
     };
 
     // What Draw has set so far, so that it sets only what changes.
@@ -189,6 +195,13 @@ private:
         std::size_t uModel;
         std::size_t uPart;
     };
+
+    // Fills the vertex buffer and the vertex array of model.
+    static void CreateVertexArray(SModel& model, const std::vector<SMeshVertex>& vecVertices);
+    // Puts the opaque parts of all copies of all models but overlays into
+    // m_batch, placed by their copies, one part per texture or, without a
+    // texture, per color.
+    void BuildBatch() const;
 
     // Draws all copies of one mesh with the program already set up: either its
     // blended parts or all others.
@@ -214,6 +227,11 @@ private:
     // write the depth, their order shows only where two lie in one place.
     mutable std::vector<SPartRef> m_vecSortedParts;
     mutable bool m_bPartsSorted = true;
+    // One model with one copy that draws what BuildBatch put together, so that
+    // all opaque parts of one texture take one draw call. Built again before
+    // Draw after the copies or colors of a model but an overlay changed.
+    mutable SModel m_batch;
+    mutable bool m_bBatchBuilt = false;
     int m_iViewProjectionLocation = -1;
     int m_iLightLocation = -1;
     int m_iColorLocation = -1;
