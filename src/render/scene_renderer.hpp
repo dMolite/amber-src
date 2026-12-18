@@ -24,6 +24,8 @@
 namespace amber
 {
 
+struct SRenderState;
+
 constexpr std::size_t NO_TEXTURE = static_cast<std::size_t>(-1);
 
 // Look of one part of a mesh in the textured view.
@@ -128,7 +130,9 @@ public:
     // vecSurfaces has one entry per part of the mesh. The mesh is not drawn
     // before it has instances. Returns its number. An overlay lies on other
     // meshes, like paint: it is drawn after them, its triangles cover each other
-    // in the order of the mesh, and it hides nothing drawn later.
+    // in the order of the mesh, and it hides nothing drawn later. Its parts that
+    // look alike are joined to be drawn at once, where no overlapping parts change
+    // their order; between the copies of an overlay the order may change.
     std::size_t AddModel(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces, bool bOverlay = false);
 
     // Gives every part of a model the color, for example after the user chose
@@ -142,6 +146,9 @@ public:
     // lightDirection points from the surface towards the light. Both sides of a
     // triangle are lit, because the winding of the models is not known. bRelief
     // lights textures with normals by their relief.
+    // After the copies or colors of a mesh that is no overlay changed, the next
+    // call first puts the opaque parts of all copies together again, which takes
+    // up to a few hundred milliseconds in a large world.
     SDrawCounts Draw(const SMatrix4& viewProjection, const SVector3& lightDirection, ERenderStyle eStyle,
                      bool bWireframe, const SFog& fog = {}, bool bRelief = true) const;
 
@@ -172,11 +179,38 @@ private:
         // Per part: its texture stops at the edges instead of repeating.
         std::vector<bool> vecClamped;
         bool bOverlay = false;
+        // Kept to build the batch from; empty for overlays.
+        std::vector<SMeshVertex> vecVertices;
+        std::vector<SMatrix4> vecTransforms;
     };
+
+    // What Draw has set so far, so that it sets only what changes.
+    struct SBound;
+
+    // A part of a model that is not an overlay, in the order of drawing.
+    struct SPartRef
+    {
+        std::size_t uTexture;
+        bool bClamped;
+        std::size_t uModel;
+        std::size_t uPart;
+    };
+
+    // Fills the vertex buffer and the vertex array of model.
+    static void CreateVertexArray(SModel& model, const std::vector<SMeshVertex>& vecVertices);
+    // Puts the opaque parts of all copies of all models but overlays into
+    // m_batch, placed by their copies, one part per texture or, without a
+    // texture, per color.
+    void BuildBatch() const;
 
     // Draws all copies of one mesh with the program already set up: either its
     // blended parts or all others.
-    SDrawCounts DrawModel(const SModel& model, bool bFlat, bool bRelief, bool bBlended) const;
+    SDrawCounts DrawModel(const SModel& model, const SRenderState& state, bool bFlat, bool bRelief, bool bBlended,
+                          SBound& bound) const;
+    // Draws all copies of the part uPart, if it is blended as bBlended says.
+    // state is applied first, unless it is applied already.
+    SDrawCounts DrawPart(const SModel& model, std::size_t uPart, const SRenderState& state, bool bFlat, bool bRelief,
+                         bool bBlended, SBound& bound) const;
 
     CShaderProgram m_program;
     // Reads a texture without mixing in the opposite edge. Without it textures
@@ -188,6 +222,16 @@ private:
     // One per texture: it is mixed with what lies behind.
     std::vector<bool> m_vecBlendedTextures;
     std::vector<SModel> m_vecModels;
+    // The parts of all models but overlays, sorted by texture before Draw
+    // needs them, so that the texture changes as seldom as possible. As they
+    // write the depth, their order shows only where two lie in one place.
+    mutable std::vector<SPartRef> m_vecSortedParts;
+    mutable bool m_bPartsSorted = true;
+    // One model with one copy that draws what BuildBatch put together, so that
+    // all opaque parts of one texture take one draw call. Built again before
+    // Draw after the copies or colors of a model but an overlay changed.
+    mutable SModel m_batch;
+    mutable bool m_bBatchBuilt = false;
     int m_iViewProjectionLocation = -1;
     int m_iLightLocation = -1;
     int m_iColorLocation = -1;
@@ -203,6 +247,20 @@ private:
     CShaderProgram m_skyProgram;
     // The sky needs no vertex data, but OpenGL wants a vertex array.
     CVertexArray m_skyVertexArray;
+    // Looked up once: a lookup each frame waits for the driver.
+    struct SSkyLocations
+    {
+        int iForward = -1;
+        int iRight = -1;
+        int iUp = -1;
+        int iHorizonColor = -1;
+        int iHeight = -1;
+        int iRepeat = -1;
+        int iOffset = -1;
+        int iHaze = -1;
+        int iTextured = -1;
+    };
+    SSkyLocations m_skyLocations;
 
     struct SLineSet
     {
@@ -212,6 +270,8 @@ private:
     };
 
     CShaderProgram m_lineProgram;
+    int m_iLineViewProjectionLocation = -1;
+    int m_iLineColorLocation = -1;
     std::vector<SLineSet> m_vecLineSets;
 };
 

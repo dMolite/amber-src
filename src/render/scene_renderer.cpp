@@ -9,13 +9,19 @@
 
 #include "render/scene_renderer.hpp"
 
+#include "core/log.hpp"
+#include "core/stopwatch.hpp"
 #include "render/gl/gl_loader.hpp"
 #include "render/render_state.hpp"
 #include "shader_sources.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <map>
+#include <optional>
 #include <span>
+#include <tuple>
 #include <utility>
 
 namespace amber
@@ -35,9 +41,91 @@ constexpr std::uint32_t FIRST_MATRIX_LOCATION = 3;
 constexpr float OVERLAY_OFFSET_SLOPE = -1.0F;
 constexpr float OVERLAY_OFFSET_STEPS = -4.0F;
 
+// The parts of an overlay mesh, joined by GroupOverlayParts: the vertices in
+// the new order and one part per group, with the surface and clamping of its
+// first part.
+struct SJoinedParts
+{
+    std::vector<SMeshVertex> vecVertices;
+    std::vector<SMeshPart> vecParts;
+    std::vector<SSurface> vecSurfaces;
+    std::vector<bool> vecClamped;
+};
+
+SJoinedParts JoinOverlayParts(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces,
+                              const std::vector<bool>& vecClamped)
+{
+    const CStopwatch time;
+    // Parts without vertices are left out.
+    std::vector<std::size_t> vecUsed;
+    std::vector<SBox> vecBoxes;
+    std::vector<std::size_t> vecLooks;
+    // One part of each look.
+    std::vector<std::size_t> vecLookParts;
+    for (std::size_t uPart = 0; uPart < mesh.vecParts.size(); ++uPart)
+    {
+        const SMeshPart& part = mesh.vecParts[uPart];
+        if (part.uVertexCount == 0)
+        {
+            continue;
+        }
+        vecUsed.push_back(uPart);
+        vecBoxes.push_back(ComputeBox(std::span(mesh.vecVertices).subspan(part.uFirstVertex, part.uVertexCount)));
+        const SSurface& surface = vecSurfaces[uPart];
+        const auto itLook = std::ranges::find_if(vecLookParts,
+                                                 [&](std::size_t uOther)
+                                                 {
+                                                     const SSurface& other = vecSurfaces[uOther];
+                                                     return other.uTexture == surface.uTexture &&
+                                                            other.color == surface.color &&
+                                                            other.flOpacity == surface.flOpacity &&
+                                                            vecClamped[uOther] == vecClamped[uPart];
+                                                 });
+        vecLooks.push_back(static_cast<std::size_t>(itLook - vecLookParts.begin()));
+        if (itLook == vecLookParts.end())
+        {
+            vecLookParts.push_back(uPart);
+        }
+    }
+
+    SJoinedParts joined;
+    joined.vecVertices.reserve(mesh.vecVertices.size());
+    for (const std::vector<std::size_t>& vecGroup : GroupOverlayParts(vecBoxes, vecLooks))
+    {
+        const std::size_t uFirstVertex = joined.vecVertices.size();
+        for (const std::size_t uIndex : vecGroup)
+        {
+            const SMeshPart& part = mesh.vecParts[vecUsed[uIndex]];
+            const auto itFirst = mesh.vecVertices.begin() + static_cast<std::ptrdiff_t>(part.uFirstVertex);
+            joined.vecVertices.insert(joined.vecVertices.end(), itFirst,
+                                      itFirst + static_cast<std::ptrdiff_t>(part.uVertexCount));
+        }
+        const std::size_t uFront = vecUsed[vecGroup.front()];
+        joined.vecParts.push_back({.uMaterialSlot = mesh.vecParts[uFront].uMaterialSlot,
+                                   .uFirstVertex = uFirstVertex,
+                                   .uVertexCount = joined.vecVertices.size() - uFirstVertex});
+        joined.vecSurfaces.push_back(vecSurfaces[uFront]);
+        joined.vecClamped.push_back(vecClamped[uFront]);
+    }
+    LogDebug("Scene: overlay of {} parts drawn as {} in {:.1f} ms to join", mesh.vecParts.size(),
+             joined.vecParts.size(), time.GetMilliseconds());
+    return joined;
+}
+
 template <typename TElement> std::span<const std::byte> AsBytes(const std::vector<TElement>& vecElements)
 {
     return std::as_bytes(std::span(vecElements));
+}
+
+// Sets the uniform at iLocation unless it has the value already.
+template <typename TValue>
+void SetChanged(const CShaderProgram& program, int iLocation, const TValue& value, std::optional<TValue>& known)
+{
+    if (known != value)
+    {
+        program.Set(iLocation, value);
+        known = value;
+    }
 }
 
 } // namespace
@@ -73,6 +161,19 @@ bool CSceneRenderer::Create()
     m_iReliefLocation = m_program.GetLocation("uRelief");
     m_iBlendedLocation = m_program.GetLocation("uBlended");
     m_iOpacityLocation = m_program.GetLocation("uOpacity");
+
+    m_skyLocations.iForward = m_skyProgram.GetLocation("uForward");
+    m_skyLocations.iRight = m_skyProgram.GetLocation("uRight");
+    m_skyLocations.iUp = m_skyProgram.GetLocation("uUp");
+    m_skyLocations.iHorizonColor = m_skyProgram.GetLocation("uHorizonColor");
+    m_skyLocations.iHeight = m_skyProgram.GetLocation("uHeight");
+    m_skyLocations.iRepeat = m_skyProgram.GetLocation("uRepeat");
+    m_skyLocations.iOffset = m_skyProgram.GetLocation("uOffset");
+    m_skyLocations.iHaze = m_skyProgram.GetLocation("uHaze");
+    m_skyLocations.iTextured = m_skyProgram.GetLocation("uTextured");
+
+    m_iLineViewProjectionLocation = m_lineProgram.GetLocation("uViewProjection");
+    m_iLineColorLocation = m_lineProgram.GetLocation("uColor");
     return true;
 }
 
@@ -87,6 +188,10 @@ void CSceneRenderer::Clear()
         CVertexArray::Release();
     }
     m_vecModels.clear();
+    m_vecSortedParts.clear();
+    m_bPartsSorted = true;
+    m_batch = SModel{};
+    m_bBatchBuilt = false;
     m_vecLineSets.clear();
     m_vecTextures.clear();
     m_vecNormalTextures.clear();
@@ -112,10 +217,33 @@ void CSceneRenderer::SetColor(std::size_t uModel, const SVector3& color)
     {
         return;
     }
-    for (SSurface& surface : m_vecModels[uModel].vecSurfaces)
+    SModel& model = m_vecModels[uModel];
+    for (SSurface& surface : model.vecSurfaces)
     {
         surface.color = color;
     }
+    if (!model.bOverlay)
+    {
+        m_bBatchBuilt = false;
+    }
+}
+
+void CSceneRenderer::CreateVertexArray(SModel& model, const std::vector<SMeshVertex>& vecVertices)
+{
+    model.vertices.Create(AsBytes(vecVertices), "scene vertices");
+    CVertexArray& array = model.vertexArray;
+    array.Create("scene model");
+    array.SetBuffer(VERTEX_BINDING, model.vertices, sizeof(SMeshVertex));
+    array.AddAttribute(0, 3, offsetof(SMeshVertex, position), VERTEX_BINDING);
+    array.AddAttribute(1, 3, offsetof(SMeshVertex, normal), VERTEX_BINDING);
+    array.AddAttribute(2, 2, offsetof(SMeshVertex, textureCoordinate), VERTEX_BINDING);
+    // One attribute per column of the matrix, advancing once per instance.
+    for (std::uint32_t uColumn = 0; uColumn < 4; ++uColumn)
+    {
+        array.AddAttribute(FIRST_MATRIX_LOCATION + uColumn, 4, std::size_t{uColumn} * 4 * sizeof(float),
+                           INSTANCE_BINDING);
+    }
+    array.SetPerInstance(INSTANCE_BINDING);
 }
 
 std::size_t CSceneRenderer::AddModel(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces, bool bOverlay)
@@ -130,21 +258,31 @@ std::size_t CSceneRenderer::AddModel(const SMesh& mesh, const std::vector<SSurfa
         {
             model.vecClamped.push_back(StaysInsideTexture(mesh, part));
         }
-
-        model.vertices.Create(AsBytes(mesh.vecVertices), "scene vertices");
-        CVertexArray& array = model.vertexArray;
-        array.Create("scene model");
-        array.SetBuffer(VERTEX_BINDING, model.vertices, sizeof(SMeshVertex));
-        array.AddAttribute(0, 3, offsetof(SMeshVertex, position), VERTEX_BINDING);
-        array.AddAttribute(1, 3, offsetof(SMeshVertex, normal), VERTEX_BINDING);
-        array.AddAttribute(2, 2, offsetof(SMeshVertex, textureCoordinate), VERTEX_BINDING);
-        // One attribute per column of the matrix, advancing once per instance.
-        for (std::uint32_t uColumn = 0; uColumn < 4; ++uColumn)
+        const std::vector<SMeshVertex>* pVertices = &mesh.vecVertices;
+        SJoinedParts joined;
+        if (bOverlay)
         {
-            array.AddAttribute(FIRST_MATRIX_LOCATION + uColumn, 4, std::size_t{uColumn} * 4 * sizeof(float),
-                               INSTANCE_BINDING);
+            joined = JoinOverlayParts(mesh, model.vecSurfaces, model.vecClamped);
+            model.vecParts = std::move(joined.vecParts);
+            model.vecSurfaces = std::move(joined.vecSurfaces);
+            model.vecClamped = std::move(joined.vecClamped);
+            pVertices = &joined.vecVertices;
         }
-        array.SetPerInstance(INSTANCE_BINDING);
+
+        CreateVertexArray(model, *pVertices);
+        if (!bOverlay)
+        {
+            model.vecVertices = mesh.vecVertices;
+            m_bBatchBuilt = false;
+            for (std::size_t i = 0; i < model.vecParts.size(); ++i)
+            {
+                m_vecSortedParts.push_back({.uTexture = vecSurfaces[i].uTexture,
+                                            .bClamped = model.vecClamped[i],
+                                            .uModel = m_vecModels.size(),
+                                            .uPart = i});
+            }
+            m_bPartsSorted = false;
+        }
     }
     m_vecModels.push_back(std::move(model));
     return m_vecModels.size() - 1;
@@ -158,6 +296,11 @@ void CSceneRenderer::SetInstances(std::size_t uModel, const std::vector<SMatrix4
     }
     SModel& model = m_vecModels[uModel];
     model.iInstanceCount = static_cast<int>(vecTransforms.size());
+    if (!model.bOverlay)
+    {
+        model.vecTransforms = vecTransforms;
+        m_bBatchBuilt = false;
+    }
     if (vecTransforms.empty())
     {
         return;
@@ -167,14 +310,30 @@ void CSceneRenderer::SetInstances(std::size_t uModel, const std::vector<SMatrix4
     model.vertexArray.SetBuffer(INSTANCE_BINDING, model.instances, sizeof(SMatrix4));
 }
 
+struct CSceneRenderer::SBound
+{
+    const SRenderState* pState = nullptr;
+    const CVertexArray* pVertexArray = nullptr;
+    std::optional<SVector3> color;
+    std::optional<bool> bTextured;
+    std::optional<bool> bBlended;
+    std::optional<float> flOpacity;
+    std::optional<bool> bRelief;
+    // The textures on units 0 and 1.
+    std::optional<std::size_t> uTexture;
+    std::optional<std::size_t> uNormalTexture;
+    // The clamping sampler on both units, or none.
+    std::optional<bool> bClamped;
+};
+
 SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightDirection, ERenderStyle eStyle,
                                  bool bWireframe, const SFog& fog, bool bRelief) const
 {
     SDrawCounts counts;
+    SBound bound;
     SRenderState state;
     state.bDepthTest = true;
     state.bWireframe = bWireframe;
-    ApplyRenderState(state);
     m_program.Use();
     m_program.Set(m_iViewProjectionLocation, viewProjection);
     m_program.Set(m_iLightLocation, lightDirection);
@@ -186,10 +345,34 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
 
     for (const SModel& model : m_vecModels)
     {
-        if (!model.bOverlay)
+        if (model.iInstanceCount > 0)
         {
-            counts += DrawModel(model, bFlat, bRelief, false);
+            ++counts.uMeshes;
+            counts.uCopies += static_cast<std::size_t>(model.iInstanceCount);
         }
+    }
+    if (!m_bPartsSorted)
+    {
+        std::ranges::sort(m_vecSortedParts, {}, [](const SPartRef& part)
+                          { return std::tuple(part.uTexture, part.bClamped, part.uModel, part.uPart); });
+        m_bPartsSorted = true;
+    }
+    if (bFlat)
+    {
+        // Flat, the parts with blended textures are opaque too, and the batch
+        // leaves them out.
+        for (const SPartRef& part : m_vecSortedParts)
+        {
+            counts += DrawPart(m_vecModels[part.uModel], part.uPart, state, bFlat, bRelief, false, bound);
+        }
+    }
+    else
+    {
+        if (!m_bBatchBuilt)
+        {
+            BuildBatch();
+        }
+        counts += DrawModel(m_batch, state, bFlat, bRelief, false, bound);
     }
     // Overlays are tested against the depth of everything else but leave it as it
     // is, so that among themselves the later triangle wins.
@@ -198,12 +381,11 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
     overlay.bDepthOffset = true;
     overlay.flOffsetSlope = OVERLAY_OFFSET_SLOPE;
     overlay.flOffsetSteps = OVERLAY_OFFSET_STEPS;
-    ApplyRenderState(overlay);
     for (const SModel& model : m_vecModels)
     {
         if (model.bOverlay)
         {
-            counts += DrawModel(model, bFlat, bRelief, false);
+            counts += DrawModel(model, overlay, bFlat, bRelief, false, bound);
         }
     }
     // What shines through comes last, so that everything behind it is there. It
@@ -216,47 +398,137 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
     blendedOverlay.eBlend = EBlend::ALPHA;
     for (const SModel& model : m_vecModels)
     {
-        ApplyRenderState(model.bOverlay ? blendedOverlay : blended);
-        counts += DrawModel(model, bFlat, bRelief, true);
+        counts += DrawModel(model, model.bOverlay ? blendedOverlay : blended, bFlat, bRelief, true, bound);
     }
     return counts;
 }
 
-SDrawCounts CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRelief, bool bBlended) const
+void CSceneRenderer::BuildBatch() const
+{
+    const CStopwatch time;
+    struct SGroup
+    {
+        SSurface surface;
+        bool bClamped;
+        std::vector<SMeshVertex> vecVertices;
+    };
+    std::vector<SGroup> vecGroups;
+    std::map<std::tuple<std::size_t, bool, float, float, float>, std::size_t> groupOf;
+    std::size_t uParts = 0;
+    for (const SPartRef& ref : m_vecSortedParts)
+    {
+        const SModel& model = m_vecModels[ref.uModel];
+        if (model.iInstanceCount == 0)
+        {
+            continue;
+        }
+        const SSurface& surface = model.vecSurfaces[ref.uPart];
+        const bool bTextured = surface.uTexture < m_vecTextures.size();
+        if (bTextured ? m_vecBlendedTextures[surface.uTexture] : surface.flOpacity < 1.0F)
+        {
+            continue;
+        }
+        // With a texture only the texture matters, without one only the color.
+        const SVector3 color = bTextured ? SVector3{} : surface.color;
+        const auto key =
+            std::tuple(bTextured ? surface.uTexture : NO_TEXTURE, ref.bClamped, color.flX, color.flY, color.flZ);
+        const auto [it, bNew] = groupOf.try_emplace(key, vecGroups.size());
+        if (bNew)
+        {
+            vecGroups.push_back({.surface = surface, .bClamped = ref.bClamped, .vecVertices = {}});
+        }
+        std::vector<SMeshVertex>& vecTarget = vecGroups[it->second].vecVertices;
+        const SMeshPart& part = model.vecParts[ref.uPart];
+        for (const SMatrix4& transform : model.vecTransforms)
+        {
+            for (std::size_t i = part.uFirstVertex; i < part.uFirstVertex + part.uVertexCount; ++i)
+            {
+                const SMeshVertex& vertex = model.vecVertices[i];
+                vecTarget.push_back({.position = TransformPoint(transform, vertex.position),
+                                     .normal = TransformDirection(transform, vertex.normal),
+                                     .textureCoordinate = vertex.textureCoordinate});
+            }
+        }
+        ++uParts;
+    }
+
+    m_batch = SModel{};
+    std::vector<SMeshVertex> vecVertices;
+    for (SGroup& group : vecGroups)
+    {
+        m_batch.vecParts.push_back(
+            {.uMaterialSlot = 0, .uFirstVertex = vecVertices.size(), .uVertexCount = group.vecVertices.size()});
+        m_batch.vecSurfaces.push_back(group.surface);
+        m_batch.vecClamped.push_back(group.bClamped);
+        vecVertices.insert(vecVertices.end(), group.vecVertices.begin(), group.vecVertices.end());
+    }
+    m_bBatchBuilt = true;
+    if (!vecVertices.empty())
+    {
+        CreateVertexArray(m_batch, vecVertices);
+        m_batch.instances.Write(AsBytes(std::vector<SMatrix4>{IDENTITY}), "scene batch");
+        m_batch.vertexArray.SetBuffer(INSTANCE_BINDING, m_batch.instances, sizeof(SMatrix4));
+        m_batch.iInstanceCount = 1;
+    }
+    LogDebug("Scene: batch of {} parts drawn as {}, {} vertices, built in {:.1f} ms", uParts, vecGroups.size(),
+             vecVertices.size(), time.GetMilliseconds());
+}
+
+SDrawCounts CSceneRenderer::DrawModel(const SModel& model, const SRenderState& state, bool bFlat, bool bRelief,
+                                      bool bBlended, SBound& bound) const
 {
     SDrawCounts counts;
     if (model.iInstanceCount == 0)
     {
         return counts;
     }
-    const auto uCopies = static_cast<std::size_t>(model.iInstanceCount);
-    // Every mesh comes here once for its blended parts and once for the others.
-    if (!bBlended)
-    {
-        counts.uMeshes = 1;
-        counts.uCopies = uCopies;
-    }
-    model.vertexArray.Bind();
     for (std::size_t i = 0; i < model.vecParts.size(); ++i)
     {
-        const SSurface& surface = model.vecSurfaces[i];
-        const bool bTextured = !bFlat && surface.uTexture < m_vecTextures.size();
-        // A color with an opacity below 1 is mixed with what lies behind, like a
-        // texture with opacities.
-        const bool bPartBlended = bTextured ? m_vecBlendedTextures[surface.uTexture] : surface.flOpacity < 1.0F;
-        if (bPartBlended != bBlended)
-        {
-            continue;
-        }
-        m_program.Set(m_iColorLocation, bFlat ? AMBER : surface.color);
-        m_program.Set(m_iTexturedLocation, bTextured);
-        m_program.Set(m_iBlendedLocation, bBlended);
-        m_program.Set(m_iOpacityLocation, bTextured ? 1.0F : surface.flOpacity);
-        if (bTextured)
-        {
-            m_vecTextures[surface.uTexture].Bind(0);
-        }
-        if (model.vecClamped[i])
+        counts += DrawPart(model, i, state, bFlat, bRelief, bBlended, bound);
+    }
+    return counts;
+}
+
+SDrawCounts CSceneRenderer::DrawPart(const SModel& model, std::size_t uPart, const SRenderState& state, bool bFlat,
+                                     bool bRelief, bool bBlended, SBound& bound) const
+{
+    SDrawCounts counts;
+    if (model.iInstanceCount == 0)
+    {
+        return counts;
+    }
+    const SSurface& surface = model.vecSurfaces[uPart];
+    const bool bTextured = !bFlat && surface.uTexture < m_vecTextures.size();
+    // A color with an opacity below 1 is mixed with what lies behind, like a
+    // texture with opacities.
+    const bool bPartBlended = bTextured ? m_vecBlendedTextures[surface.uTexture] : surface.flOpacity < 1.0F;
+    if (bPartBlended != bBlended)
+    {
+        return counts;
+    }
+    if (bound.pState != &state)
+    {
+        ApplyRenderState(state);
+        bound.pState = &state;
+    }
+    if (bound.pVertexArray != &model.vertexArray)
+    {
+        model.vertexArray.Bind();
+        bound.pVertexArray = &model.vertexArray;
+    }
+    SetChanged(m_program, m_iColorLocation, bFlat ? AMBER : surface.color, bound.color);
+    SetChanged(m_program, m_iTexturedLocation, bTextured, bound.bTextured);
+    SetChanged(m_program, m_iBlendedLocation, bBlended, bound.bBlended);
+    SetChanged(m_program, m_iOpacityLocation, bTextured ? 1.0F : surface.flOpacity, bound.flOpacity);
+    if (bTextured && bound.uTexture != surface.uTexture)
+    {
+        m_vecTextures[surface.uTexture].Bind(0);
+        bound.uTexture = surface.uTexture;
+    }
+    const bool bClamped = model.vecClamped[uPart];
+    if (bound.bClamped != bClamped)
+    {
+        if (bClamped)
         {
             m_clampSampler.Bind(0);
             m_clampSampler.Bind(1);
@@ -266,17 +538,19 @@ SDrawCounts CSceneRenderer::DrawModel(const SModel& model, bool bFlat, bool bRel
             CSampler::Release(0);
             CSampler::Release(1);
         }
-        const bool bShowRelief = bRelief && bTextured && !m_vecNormalTextures[surface.uTexture].IsEmpty();
-        m_program.Set(m_iReliefLocation, bShowRelief);
-        if (bShowRelief)
-        {
-            m_vecNormalTextures[surface.uTexture].Bind(1);
-        }
-        gl::DrawArraysInstanced(GL_TRIANGLES, static_cast<GLint>(model.vecParts[i].uFirstVertex),
-                                static_cast<GLsizei>(model.vecParts[i].uVertexCount), model.iInstanceCount);
-        ++counts.uDrawCalls;
-        counts.uTriangles += model.vecParts[i].uVertexCount / 3 * uCopies;
+        bound.bClamped = bClamped;
     }
+    const bool bShowRelief = bRelief && bTextured && !m_vecNormalTextures[surface.uTexture].IsEmpty();
+    SetChanged(m_program, m_iReliefLocation, bShowRelief, bound.bRelief);
+    if (bShowRelief && bound.uNormalTexture != surface.uTexture)
+    {
+        m_vecNormalTextures[surface.uTexture].Bind(1);
+        bound.uNormalTexture = surface.uTexture;
+    }
+    gl::DrawArraysInstanced(GL_TRIANGLES, static_cast<GLint>(model.vecParts[uPart].uFirstVertex),
+                            static_cast<GLsizei>(model.vecParts[uPart].uVertexCount), model.iInstanceCount);
+    counts.uDrawCalls = 1;
+    counts.uTriangles = model.vecParts[uPart].uVertexCount / 3 * static_cast<std::size_t>(model.iInstanceCount);
     return counts;
 }
 
@@ -287,16 +561,16 @@ SDrawCounts CSceneRenderer::DrawSky(const SSkyView& sky) const
     // The sky repeats its texture.
     CSampler::Release(0);
     m_skyProgram.Use();
-    m_skyProgram.Set("uForward", sky.forward);
-    m_skyProgram.Set("uRight", sky.right);
-    m_skyProgram.Set("uUp", sky.up);
-    m_skyProgram.Set("uHorizonColor", sky.horizonColor);
-    m_skyProgram.Set("uHeight", sky.flHeight);
-    m_skyProgram.Set("uRepeat", sky.flRepeat);
-    m_skyProgram.Set("uOffset", sky.offset);
-    m_skyProgram.Set("uHaze", SVector2{sky.flHazeFull, sky.flHazeEnd});
+    m_skyProgram.Set(m_skyLocations.iForward, sky.forward);
+    m_skyProgram.Set(m_skyLocations.iRight, sky.right);
+    m_skyProgram.Set(m_skyLocations.iUp, sky.up);
+    m_skyProgram.Set(m_skyLocations.iHorizonColor, sky.horizonColor);
+    m_skyProgram.Set(m_skyLocations.iHeight, sky.flHeight);
+    m_skyProgram.Set(m_skyLocations.iRepeat, sky.flRepeat);
+    m_skyProgram.Set(m_skyLocations.iOffset, sky.offset);
+    m_skyProgram.Set(m_skyLocations.iHaze, SVector2{sky.flHazeFull, sky.flHazeEnd});
     const bool bTextured = sky.uTexture < m_vecTextures.size();
-    m_skyProgram.Set("uTextured", bTextured);
+    m_skyProgram.Set(m_skyLocations.iTextured, bTextured);
     if (bTextured)
     {
         m_vecTextures[sky.uTexture].Bind(0);
@@ -347,8 +621,8 @@ SDrawCounts CSceneRenderer::DrawLines(std::size_t uSet, const SMatrix4& viewProj
     state.bDepthTest = true;
     ApplyRenderState(state);
     m_lineProgram.Use();
-    m_lineProgram.Set("uViewProjection", viewProjection);
-    m_lineProgram.Set("uColor", color);
+    m_lineProgram.Set(m_iLineViewProjectionLocation, viewProjection);
+    m_lineProgram.Set(m_iLineColorLocation, color);
     set.vertexArray.Bind();
     gl::DrawArrays(GL_LINES, 0, set.iPointCount);
     return {.uDrawCalls = 1};

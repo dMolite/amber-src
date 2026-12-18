@@ -33,6 +33,7 @@ namespace amber
 
 class CConfig;
 class CMeasureRun;
+struct SWorkTimes;
 class CModelViewer;
 class CWorldViewer;
 
@@ -74,7 +75,7 @@ private:
     // After each drawn frame of a measuring run: hands the frame to the run,
     // loads the next level, switches V-Sync and turns the camera as it says.
     // Returns false once the run is done.
-    bool StepMeasuring(double dFrameSeconds, double dCpuMilliseconds);
+    bool StepMeasuring(double dFrameSeconds, const SWorkTimes& work);
     // Writes the table of the measuring run into the folder of the logs.
     void WriteMeasureTable() const;
     // Draws the model or level viewer into the window and returns what it drew.
@@ -149,16 +150,17 @@ private:
     int m_iFrameCount = 0;
     int m_iTickCount = 0;
     // Of every drawn frame the time from the start of the previous one, and
-    // the time the processor worked on it: events, steps and drawing up to
-    // Present, without waiting for V-Sync.
+    // the times the processor worked on it (see SWorkTimes).
     CFrameStatistics m_frameTimes;
-    CFrameStatistics m_cpuTimes;
+    CFrameStatistics m_updateTimes;
+    CFrameStatistics m_renderTimes;
     CFrameStatistics m_worldGpuTimes;
     CFrameStatistics m_overlayGpuTimes;
     // What the overlay shows: the sums of the last whole second.
     double m_dShownFramesPerSecond = 0.0;
     SFrameTimes m_shownFrameTimes;
-    SFrameTimes m_shownCpuTimes;
+    SFrameTimes m_shownUpdateTimes;
+    SFrameTimes m_shownRenderTimes;
     SFrameTimes m_shownWorldGpuTimes;
     SFrameTimes m_shownOverlayGpuTimes;
     // What the viewers drew in the last frame.

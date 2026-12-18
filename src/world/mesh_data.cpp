@@ -3,7 +3,7 @@
  *
  * File:    mesh_data.cpp
  * Purpose: Triangulation of the two kinds of models, grouped by material slot,
- *          and the boxes and lines around them.
+ *          the boxes and lines around them, and groups of overlay parts.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <map>
+#include <utility>
 
 namespace amber
 {
@@ -122,18 +123,76 @@ SBounds ComputeBounds(const std::vector<SMeshVertex>& vecVertices)
     return bounds;
 }
 
-SBox ComputeBox(const std::vector<SMeshVertex>& vecVertices)
+SBox ComputeBox(std::span<const SMeshVertex> vertices)
 {
-    if (vecVertices.empty())
+    if (vertices.empty())
     {
         return {{0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 0.0F}};
     }
-    SBox box = {vecVertices.front().position, vecVertices.front().position};
-    for (const SMeshVertex& vertex : vecVertices)
+    SBox box = {vertices.front().position, vertices.front().position};
+    for (const SMeshVertex& vertex : vertices)
     {
         box = GrowBox(box, vertex.position);
     }
     return box;
+}
+
+bool BoxesOverlap(const SBox& a, const SBox& b, float flMargin)
+{
+    const auto Near = [flMargin](float flMinimumA, float flMaximumA, float flMinimumB, float flMaximumB)
+    { return flMinimumA <= flMaximumB + flMargin && flMinimumB <= flMaximumA + flMargin; };
+    return Near(a.minimum.flX, a.maximum.flX, b.minimum.flX, b.maximum.flX) &&
+           Near(a.minimum.flY, a.maximum.flY, b.minimum.flY, b.maximum.flY) &&
+           Near(a.minimum.flZ, a.maximum.flZ, b.minimum.flZ, b.maximum.flZ);
+}
+
+std::vector<std::vector<std::size_t>> GroupOverlayParts(std::span<const SBox> boxes, std::span<const std::size_t> looks)
+{
+    // Parts laid onto the terrain lie at heights that differ by rounding.
+    constexpr float MARGIN = 0.05F;
+    struct SGroup
+    {
+        std::size_t uLook;
+        // Around all its parts, to pass by a group quickly.
+        SBox bounds;
+        std::vector<std::size_t> vecParts;
+    };
+    std::vector<SGroup> vecGroups;
+    for (std::size_t uPart = 0; uPart < boxes.size() && uPart < looks.size(); ++uPart)
+    {
+        const SBox& box = boxes[uPart];
+        // The part has to come after every part it overlaps, so after the last
+        // group that holds one. Groups after that hold none.
+        std::size_t uFirst = 0;
+        for (std::size_t uGroup = vecGroups.size(); uGroup-- > 0;)
+        {
+            const SGroup& group = vecGroups[uGroup];
+            if (BoxesOverlap(group.bounds, box, MARGIN) &&
+                std::ranges::any_of(group.vecParts,
+                                    [&](std::size_t uOther) { return BoxesOverlap(boxes[uOther], box, MARGIN); }))
+            {
+                uFirst = uGroup;
+                break;
+            }
+        }
+        const auto itGroup =
+            std::ranges::find_if(vecGroups.begin() + static_cast<std::ptrdiff_t>(uFirst), vecGroups.end(),
+                                 [&](const SGroup& group) { return group.uLook == looks[uPart]; });
+        if (itGroup == vecGroups.end())
+        {
+            vecGroups.push_back({.uLook = looks[uPart], .bounds = box, .vecParts = {uPart}});
+            continue;
+        }
+        itGroup->bounds = GrowBox(GrowBox(itGroup->bounds, box.minimum), box.maximum);
+        itGroup->vecParts.push_back(uPart);
+    }
+    std::vector<std::vector<std::size_t>> vecResult;
+    vecResult.reserve(vecGroups.size());
+    for (SGroup& group : vecGroups)
+    {
+        vecResult.push_back(std::move(group.vecParts));
+    }
+    return vecResult;
 }
 
 std::optional<SBox> FindCornerBox(const std::vector<SVector3>& vecPoints, float flTolerance)

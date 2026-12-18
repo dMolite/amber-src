@@ -91,6 +91,7 @@ int CEngine::Run()
             Update();
             m_input.ConsumePresses();
         }
+        const Uint64 uUpdated = SDL_GetTicksNS();
 
         if (m_platform.GetWindow().IsMinimized())
         {
@@ -99,13 +100,16 @@ int CEngine::Run()
         else
         {
             Render(m_frameTimer.GetAlpha());
-            const double dCpuMilliseconds =
-                static_cast<double>(SDL_GetTicksNS() - uNow) / static_cast<double>(SDL_NS_PER_MS);
-            m_cpuTimes.Add(dCpuMilliseconds);
+            const Uint64 uRendered = SDL_GetTicksNS();
+            const SWorkTimes work{
+                .dUpdateMilliseconds = static_cast<double>(uUpdated - uNow) / static_cast<double>(SDL_NS_PER_MS),
+                .dRenderMilliseconds = static_cast<double>(uRendered - uUpdated) / static_cast<double>(SDL_NS_PER_MS)};
+            m_updateTimes.Add(work.dUpdateMilliseconds);
+            m_renderTimes.Add(work.dRenderMilliseconds);
             m_frameTimes.Add(dFrameSeconds * MILLISECONDS_PER_SECOND);
             m_renderContext.Present();
             ++m_iFrameCount;
-            if (m_upMeasure && !StepMeasuring(dFrameSeconds, dCpuMilliseconds))
+            if (m_upMeasure && !StepMeasuring(dFrameSeconds, work))
             {
                 m_bRunning = false;
             }
@@ -332,18 +336,17 @@ SDrawCounts CEngine::RenderViewers(int iWidth, int iHeight, double dAlpha)
     return counts;
 }
 
-bool CEngine::StepMeasuring(double dFrameSeconds, double dCpuMilliseconds)
+bool CEngine::StepMeasuring(double dFrameSeconds, const SWorkTimes& work)
 {
     const std::size_t uRows = m_upMeasure->GetRows().size();
-    m_upMeasure->AddFrame(dFrameSeconds, dCpuMilliseconds, m_drawCounts.uDrawCalls, m_drawCounts.uTriangles);
+    m_upMeasure->AddFrame(dFrameSeconds, work, m_drawCounts.uDrawCalls, m_drawCounts.uTriangles);
     if (m_upMeasure->GetRows().size() > uRows)
     {
         const SMeasureRow& row = m_upMeasure->GetRows().back();
-        LogInfo("Measured {} with V-Sync {}: {:.0f} frames/s; ms average, 99 %, maximum: frame {:.2f} {:.2f} {:.2f}, "
-                "CPU {:.2f} {:.2f} {:.2f}, GPU {:.2f} {:.2f} {:.2f}; {} draw calls, {} triangles",
-                row.strLevel, row.bVSync ? "on" : "off", row.dFramesPerSecond, row.frame.dAverage, row.frame.dHigh,
-                row.frame.dMax, row.cpu.dAverage, row.cpu.dHigh, row.cpu.dMax, row.gpu.dAverage, row.gpu.dHigh,
-                row.gpu.dMax, row.uDrawCalls, row.uTriangles);
+        LogInfo("Measured {} with V-Sync {}: {:.0f} frames/s; ms average, 99 %, maximum: frame {}, update {}, "
+                "render {}, GPU {}; {} draw calls, {} triangles",
+                row.strLevel, row.bVSync ? "on" : "off", row.dFramesPerSecond, FormatTimes(row.frame),
+                FormatTimes(row.update), FormatTimes(row.render), FormatTimes(row.gpu), row.uDrawCalls, row.uTriangles);
     }
 
     while (const std::optional<std::string> level = m_upMeasure->TakeLevelToLoad())
@@ -684,26 +687,26 @@ void CEngine::LogStatistics(double dFrameSeconds)
 
     m_dShownFramesPerSecond = m_iFrameCount / m_dStatisticsSeconds;
     m_shownFrameTimes = m_frameTimes.Summarize();
-    m_shownCpuTimes = m_cpuTimes.Summarize();
+    m_shownUpdateTimes = m_updateTimes.Summarize();
+    m_shownRenderTimes = m_renderTimes.Summarize();
     m_shownWorldGpuTimes = m_worldGpuTimes.Summarize();
     m_shownOverlayGpuTimes = m_overlayGpuTimes.Summarize();
 
     float flMoveX = 0.0F;
     float flMoveY = 0.0F;
     m_input.GetMoveAxis(flMoveX, flMoveY);
-    const auto formatTimes = [](const SFrameTimes& times)
-    { return std::format("{:.2f} {:.2f} {:.2f}", times.dAverage, times.dHigh, times.dMax); };
-    LogDebug("{:.0f} frames/s, V-Sync {}; ms average, 99 %, maximum: frame {}, CPU {}, GPU world {}; {} draw calls, "
-             "{} triangles; {:.0f} ticks/s, move {:.2f} {:.2f}",
-             m_dShownFramesPerSecond, m_renderContext.IsVSync() ? "on" : "off", formatTimes(m_shownFrameTimes),
-             formatTimes(m_shownCpuTimes), formatTimes(m_shownWorldGpuTimes), m_drawCounts.uDrawCalls,
-             m_drawCounts.uTriangles, m_iTickCount / m_dStatisticsSeconds, flMoveX, flMoveY);
+    LogDebug("{:.0f} frames/s, V-Sync {}; ms average, 99 %, maximum: frame {}, update {}, render {}, GPU world {}; "
+             "{} draw calls, {} triangles; {:.0f} ticks/s, move {:.2f} {:.2f}",
+             m_dShownFramesPerSecond, m_renderContext.IsVSync() ? "on" : "off", FormatTimes(m_shownFrameTimes),
+             FormatTimes(m_shownUpdateTimes), FormatTimes(m_shownRenderTimes), FormatTimes(m_shownWorldGpuTimes),
+             m_drawCounts.uDrawCalls, m_drawCounts.uTriangles, m_iTickCount / m_dStatisticsSeconds, flMoveX, flMoveY);
 
     m_dStatisticsSeconds = 0.0;
     m_iFrameCount = 0;
     m_iTickCount = 0;
     m_frameTimes.Clear();
-    m_cpuTimes.Clear();
+    m_updateTimes.Clear();
+    m_renderTimes.Clear();
     m_worldGpuTimes.Clear();
     m_overlayGpuTimes.Clear();
 }
@@ -742,7 +745,9 @@ void CEngine::DrawFrameTimes()
         }
     };
     drawRow("Frame", "From the start of one frame to the next, waiting for V-Sync included", m_shownFrameTimes);
-    drawRow("CPU", "Events, steps and drawing up to Present, without waiting", m_shownCpuTimes);
+    drawRow("Update", "Events and steps of the game: our own work, without OpenGL", m_shownUpdateTimes);
+    drawRow("Render", "Drawing up to Present; may hold waiting for the driver when its queue is full",
+            m_shownRenderTimes);
     drawRow("GPU world", "The graphics card drawing the level or model and copying it into the window",
             m_shownWorldGpuTimes);
     drawRow("GPU overlay", "The graphics card drawing this overlay", m_shownOverlayGpuTimes);

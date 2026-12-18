@@ -21,6 +21,16 @@
 namespace amber
 {
 
+// What the processor did for one frame, in milliseconds. Update is the events
+// and steps, our own work without OpenGL. Render is the drawing up to Present;
+// it may hold waiting for the driver, since the driver blocks whichever call
+// finds its queue full.
+struct SWorkTimes
+{
+    double dUpdateMilliseconds = 0.0;
+    double dRenderMilliseconds = 0.0;
+};
+
 // The result of one turn in one level.
 struct SMeasureRow
 {
@@ -29,7 +39,8 @@ struct SMeasureRow
     bool bVSync = false;
     double dFramesPerSecond = 0.0;
     SFrameTimes frame;
-    SFrameTimes cpu;
+    SFrameTimes update;
+    SFrameTimes render;
     SFrameTimes gpu;
     // The most any frame of the turn drew.
     std::size_t uDrawCalls = 0;
@@ -60,7 +71,7 @@ public:
     void SkipLevel();
 
     // Adds one drawn frame with what it drew and moves on by its length.
-    void AddFrame(double dFrameSeconds, double dCpuMilliseconds, std::size_t uDrawCalls, std::size_t uTriangles);
+    void AddFrame(double dFrameSeconds, const SWorkTimes& work, std::size_t uDrawCalls, std::size_t uTriangles);
 
     // Adds a time of the graphics card for the world, in milliseconds.
     void AddGpuTime(double dMilliseconds);
@@ -107,7 +118,8 @@ private:
     bool m_bVSync = true;
     double m_dPhaseSeconds = 0.0;
     CFrameStatistics m_frameTimes;
-    CFrameStatistics m_cpuTimes;
+    CFrameStatistics m_updateTimes;
+    CFrameStatistics m_renderTimes;
     CFrameStatistics m_gpuTimes;
     std::size_t m_uDrawCalls = 0;
     std::size_t m_uTriangles = 0;

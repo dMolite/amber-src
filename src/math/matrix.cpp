@@ -69,4 +69,12 @@ SVector3 TransformPoint(const SMatrix4& matrix, const SVector3& point)
     return flW != 0.0F ? result * (1.0F / flW) : result;
 }
 
+SVector3 TransformDirection(const SMatrix4& matrix, const SVector3& direction)
+{
+    const auto& m = matrix.flValues;
+    return {m[0] * direction.flX + m[4] * direction.flY + m[8] * direction.flZ,
+            m[1] * direction.flX + m[5] * direction.flY + m[9] * direction.flZ,
+            m[2] * direction.flX + m[6] * direction.flY + m[10] * direction.flZ};
+}
+
 } // namespace amber

@@ -2,8 +2,8 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    mesh_data_test.cpp
- * Purpose: Tests of the triangulation of both kinds of models and of the
- *          boxes around them.
+ * Purpose: Tests of the triangulation of both kinds of models, of the
+ *          boxes around them and of the groups of overlay parts.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -208,4 +208,76 @@ TEST_CASE("a cross has three lines around its point")
     CHECK(vecLines[1].flX == 0.75F);
     CHECK(vecLines[2].flX == 1.25F);
     CHECK(vecLines[6].flZ == 3.25F);
+}
+
+namespace
+{
+
+// A flat square of side 1 at x, y.
+amber::SBox Square(float flX, float flY)
+{
+    return {{flX, flY, 0.0F}, {flX + 1.0F, flY + 1.0F, 0.0F}};
+}
+
+} // namespace
+
+TEST_CASE("boxes overlap where they share a point or come within the margin")
+{
+    CHECK(amber::BoxesOverlap(Square(0.0F, 0.0F), Square(0.5F, 0.5F), 0.0F));
+    CHECK(amber::BoxesOverlap(Square(0.0F, 0.0F), Square(1.0F, 0.0F), 0.0F));
+    CHECK_FALSE(amber::BoxesOverlap(Square(0.0F, 0.0F), Square(1.1F, 0.0F), 0.0F));
+    CHECK(amber::BoxesOverlap(Square(0.0F, 0.0F), Square(1.1F, 0.0F), 0.2F));
+    // A box a little higher still counts with the margin.
+    const amber::SBox raised = {{0.5F, 0.5F, 0.01F}, {1.5F, 1.5F, 0.01F}};
+    CHECK_FALSE(amber::BoxesOverlap(Square(0.0F, 0.0F), raised, 0.0F));
+    CHECK(amber::BoxesOverlap(Square(0.0F, 0.0F), raised, 0.05F));
+}
+
+TEST_CASE("overlay parts that look alike and lie apart form one group")
+{
+    const std::vector<amber::SBox> vecBoxes = {Square(0.0F, 0.0F), Square(5.0F, 0.0F), Square(10.0F, 0.0F)};
+    const std::vector<std::size_t> vecLooks = {0, 1, 0};
+    const auto vecGroups = amber::GroupOverlayParts(vecBoxes, vecLooks);
+    REQUIRE(vecGroups.size() == 2);
+    CHECK(vecGroups[0] == std::vector<std::size_t>{0, 2});
+    CHECK(vecGroups[1] == std::vector<std::size_t>{1});
+}
+
+TEST_CASE("an overlay part stays after the parts it overlaps")
+{
+    // The third part lies on the second, which lies on the first.
+    const std::vector<amber::SBox> vecBoxes = {Square(0.0F, 0.0F), Square(0.5F, 0.0F), Square(1.0F, 0.0F)};
+    const std::vector<std::size_t> vecLooks = {0, 1, 0};
+    const auto vecGroups = amber::GroupOverlayParts(vecBoxes, vecLooks);
+    REQUIRE(vecGroups.size() == 3);
+    CHECK(vecGroups[0] == std::vector<std::size_t>{0});
+    CHECK(vecGroups[1] == std::vector<std::size_t>{1});
+    CHECK(vecGroups[2] == std::vector<std::size_t>{2});
+}
+
+TEST_CASE("overlapping overlay parts that look alike share a group in their order")
+{
+    const std::vector<amber::SBox> vecBoxes = {Square(0.0F, 0.0F), Square(0.5F, 0.0F)};
+    const std::vector<std::size_t> vecLooks = {3, 3};
+    const auto vecGroups = amber::GroupOverlayParts(vecBoxes, vecLooks);
+    REQUIRE(vecGroups.size() == 1);
+    CHECK(vecGroups[0] == std::vector<std::size_t>{0, 1});
+}
+
+TEST_CASE("an overlay part joins the first fitting group after its last overlap")
+{
+    // The fourth part lies on the first only, so it may join the group of the
+    // second, which comes after it.
+    const std::vector<amber::SBox> vecBoxes = {Square(0.0F, 0.0F), Square(5.0F, 0.0F), Square(10.0F, 0.0F),
+                                               Square(0.5F, 0.0F)};
+    const std::vector<std::size_t> vecLooks = {0, 1, 0, 1};
+    const auto vecGroups = amber::GroupOverlayParts(vecBoxes, vecLooks);
+    REQUIRE(vecGroups.size() == 2);
+    CHECK(vecGroups[0] == std::vector<std::size_t>{0, 2});
+    CHECK(vecGroups[1] == std::vector<std::size_t>{1, 3});
+}
+
+TEST_CASE("no overlay parts give no groups")
+{
+    CHECK(amber::GroupOverlayParts({}, {}).empty());
 }
