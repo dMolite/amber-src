@@ -9,6 +9,8 @@
 
 #include "render/scene_renderer.hpp"
 
+#include "core/log.hpp"
+#include "core/stopwatch.hpp"
 #include "render/gl/gl_loader.hpp"
 #include "render/render_state.hpp"
 #include "shader_sources.hpp"
@@ -37,6 +39,77 @@ constexpr std::uint32_t FIRST_MATRIX_LOCATION = 3;
 // buffer and so at every distance.
 constexpr float OVERLAY_OFFSET_SLOPE = -1.0F;
 constexpr float OVERLAY_OFFSET_STEPS = -4.0F;
+
+// The parts of an overlay mesh, joined by GroupOverlayParts: the vertices in
+// the new order and one part per group, with the surface and clamping of its
+// first part.
+struct SJoinedParts
+{
+    std::vector<SMeshVertex> vecVertices;
+    std::vector<SMeshPart> vecParts;
+    std::vector<SSurface> vecSurfaces;
+    std::vector<bool> vecClamped;
+};
+
+SJoinedParts JoinOverlayParts(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces,
+                              const std::vector<bool>& vecClamped)
+{
+    const CStopwatch time;
+    // Parts without vertices are left out.
+    std::vector<std::size_t> vecUsed;
+    std::vector<SBox> vecBoxes;
+    std::vector<std::size_t> vecLooks;
+    // One part of each look.
+    std::vector<std::size_t> vecLookParts;
+    for (std::size_t uPart = 0; uPart < mesh.vecParts.size(); ++uPart)
+    {
+        const SMeshPart& part = mesh.vecParts[uPart];
+        if (part.uVertexCount == 0)
+        {
+            continue;
+        }
+        vecUsed.push_back(uPart);
+        vecBoxes.push_back(ComputeBox(std::span(mesh.vecVertices).subspan(part.uFirstVertex, part.uVertexCount)));
+        const SSurface& surface = vecSurfaces[uPart];
+        const auto itLook = std::ranges::find_if(vecLookParts,
+                                                 [&](std::size_t uOther)
+                                                 {
+                                                     const SSurface& other = vecSurfaces[uOther];
+                                                     return other.uTexture == surface.uTexture &&
+                                                            other.color == surface.color &&
+                                                            other.flOpacity == surface.flOpacity &&
+                                                            vecClamped[uOther] == vecClamped[uPart];
+                                                 });
+        vecLooks.push_back(static_cast<std::size_t>(itLook - vecLookParts.begin()));
+        if (itLook == vecLookParts.end())
+        {
+            vecLookParts.push_back(uPart);
+        }
+    }
+
+    SJoinedParts joined;
+    joined.vecVertices.reserve(mesh.vecVertices.size());
+    for (const std::vector<std::size_t>& vecGroup : GroupOverlayParts(vecBoxes, vecLooks))
+    {
+        const std::size_t uFirstVertex = joined.vecVertices.size();
+        for (const std::size_t uIndex : vecGroup)
+        {
+            const SMeshPart& part = mesh.vecParts[vecUsed[uIndex]];
+            const auto itFirst = mesh.vecVertices.begin() + static_cast<std::ptrdiff_t>(part.uFirstVertex);
+            joined.vecVertices.insert(joined.vecVertices.end(), itFirst,
+                                      itFirst + static_cast<std::ptrdiff_t>(part.uVertexCount));
+        }
+        const std::size_t uFront = vecUsed[vecGroup.front()];
+        joined.vecParts.push_back({.uMaterialSlot = mesh.vecParts[uFront].uMaterialSlot,
+                                   .uFirstVertex = uFirstVertex,
+                                   .uVertexCount = joined.vecVertices.size() - uFirstVertex});
+        joined.vecSurfaces.push_back(vecSurfaces[uFront]);
+        joined.vecClamped.push_back(vecClamped[uFront]);
+    }
+    LogDebug("Scene: overlay of {} parts drawn as {} in {:.1f} ms to join", mesh.vecParts.size(),
+             joined.vecParts.size(), time.GetMilliseconds());
+    return joined;
+}
 
 template <typename TElement> std::span<const std::byte> AsBytes(const std::vector<TElement>& vecElements)
 {
@@ -159,8 +232,18 @@ std::size_t CSceneRenderer::AddModel(const SMesh& mesh, const std::vector<SSurfa
         {
             model.vecClamped.push_back(StaysInsideTexture(mesh, part));
         }
+        const std::vector<SMeshVertex>* pVertices = &mesh.vecVertices;
+        SJoinedParts joined;
+        if (bOverlay)
+        {
+            joined = JoinOverlayParts(mesh, model.vecSurfaces, model.vecClamped);
+            model.vecParts = std::move(joined.vecParts);
+            model.vecSurfaces = std::move(joined.vecSurfaces);
+            model.vecClamped = std::move(joined.vecClamped);
+            pVertices = &joined.vecVertices;
+        }
 
-        model.vertices.Create(AsBytes(mesh.vecVertices), "scene vertices");
+        model.vertices.Create(AsBytes(*pVertices), "scene vertices");
         CVertexArray& array = model.vertexArray;
         array.Create("scene model");
         array.SetBuffer(VERTEX_BINDING, model.vertices, sizeof(SMeshVertex));

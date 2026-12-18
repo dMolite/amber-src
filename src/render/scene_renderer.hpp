@@ -130,7 +130,9 @@ public:
     // vecSurfaces has one entry per part of the mesh. The mesh is not drawn
     // before it has instances. Returns its number. An overlay lies on other
     // meshes, like paint: it is drawn after them, its triangles cover each other
-    // in the order of the mesh, and it hides nothing drawn later.
+    // in the order of the mesh, and it hides nothing drawn later. Its parts that
+    // look alike are joined to be drawn at once, where no overlapping parts change
+    // their order; between the copies of an overlay the order may change.
     std::size_t AddModel(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces, bool bOverlay = false);
 
     // Gives every part of a model the color, for example after the user chose

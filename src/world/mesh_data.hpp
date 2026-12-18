@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace amber
@@ -76,7 +77,18 @@ struct SBox
 };
 
 // The box around all vertices; at the origin without any.
-SBox ComputeBox(const std::vector<SMeshVertex>& vecVertices);
+SBox ComputeBox(std::span<const SMeshVertex> vertices);
+
+// True if the boxes share a point or come closer than flMargin.
+bool BoxesOverlap(const SBox& a, const SBox& b, float flMargin);
+
+// Groups parts so that each group can be drawn at once, for overlays, where
+// the later of two triangles wins. vecLooks gives each part a number; only
+// parts with the same number share a group. Parts whose boxes overlap keep
+// their order, all others may swap. Returns the groups in the order of
+// drawing, each with its parts in order; together they hold every part once.
+std::vector<std::vector<std::size_t>> GroupOverlayParts(std::span<const SBox> boxes,
+                                                        std::span<const std::size_t> looks);
 
 // The box if the points are exactly its 8 corners, each within flTolerance;
 // otherwise nothing.
