@@ -127,11 +127,32 @@ data with behavior and private members.
   `Add ...`, `Fix ...`, `Remove ...`, `Refactor ...`, `CConfig: ...`
 - One logical change per commit. Add a body if the title is not enough.
 
+## Branches
+
+- `main` holds the released versions. Only `develop` is merged into it, as a
+  merge commit, by whoever makes a release.
+- `develop` is the shared state of work and the default branch. Changes reach
+  it only through pull requests.
+- Work happens on a branch of its own, made from `develop`, such as
+  `feature/<name>` or `fix/<name>`.
+
 ## Pull requests
 
-1. Fork the repository and create a branch.
+1. Fork the repository and create a branch from `develop`.
 2. Make sure the project builds without new warnings.
-3. Describe what changed, why, and how you tested it.
+3. Before you open the pull request, and again whenever `develop` has moved
+   on, rebase your branch onto `develop` instead of merging `develop` into it:
+
+   ```sh
+   git fetch origin
+   git rebase origin/develop
+   git push --force-with-lease
+   ```
+
+   On GitHub, the button Update branch does the same with Update with rebase.
+4. Open the pull request against `develop` and describe what changed, why, and
+   how you tested it.
+5. Once it is merged, delete your branch.
 
 Run the local checks before you open the pull request, and state the platform
 you built on:
