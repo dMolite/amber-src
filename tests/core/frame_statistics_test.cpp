@@ -59,3 +59,9 @@ TEST_CASE("frame statistics start again after Clear")
     CHECK(times.uCount == 1);
     CHECK(times.dMax == 5.0);
 }
+
+TEST_CASE("frame times are written as average / 99 % / maximum")
+{
+    const amber::SFrameTimes times{.uCount = 3, .dAverage = 1.254, .dHigh = 2.5, .dMax = 13.0};
+    CHECK(amber::FormatTimes(times) == "1.25 / 2.50 / 13.00");
+}

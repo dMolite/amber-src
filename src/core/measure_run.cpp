@@ -35,22 +35,19 @@ std::string LevelName(const std::string& strPath)
     return strName;
 }
 
-std::string FormatTimes(const SFrameTimes& times)
-{
-    return std::format("{:.2f} / {:.2f} / {:.2f}", times.dAverage, times.dHigh, times.dMax);
-}
-
 } // namespace
 
 std::string FormatMeasureTable(const std::vector<SMeasureRow>& vecRows)
 {
-    std::string strTable = "| Level | V-Sync | Frames/s | Frame ms | CPU ms | GPU ms | Draw calls | Triangles |\n"
-                           "|---|---|--:|--:|--:|--:|--:|--:|\n";
+    std::string strTable =
+        "| Level | V-Sync | Frames/s | Frame ms | Update ms | Render ms | GPU ms | Draw calls | Triangles |\n"
+        "|---|---|--:|--:|--:|--:|--:|--:|--:|\n";
     for (const SMeasureRow& row : vecRows)
     {
-        strTable += std::format("| {} | {} | {:.0f} | {} | {} | {} | {} | {} |\n", row.strLevel,
-                                row.bVSync ? "on" : "off", row.dFramesPerSecond, FormatTimes(row.frame),
-                                FormatTimes(row.cpu), FormatTimes(row.gpu), row.uDrawCalls, row.uTriangles);
+        strTable +=
+            std::format("| {} | {} | {:.0f} | {} | {} | {} | {} | {} | {} |\n", row.strLevel, row.bVSync ? "on" : "off",
+                        row.dFramesPerSecond, FormatTimes(row.frame), FormatTimes(row.update), FormatTimes(row.render),
+                        FormatTimes(row.gpu), row.uDrawCalls, row.uTriangles);
     }
     return strTable;
 }
@@ -80,8 +77,7 @@ void CMeasureRun::SkipLevel()
     }
 }
 
-void CMeasureRun::AddFrame(double dFrameSeconds, double dCpuMilliseconds, std::size_t uDrawCalls,
-                           std::size_t uTriangles)
+void CMeasureRun::AddFrame(double dFrameSeconds, const SWorkTimes& work, std::size_t uDrawCalls, std::size_t uTriangles)
 {
     if (m_ePhase == EPhase::SETTLE)
     {
@@ -92,7 +88,8 @@ void CMeasureRun::AddFrame(double dFrameSeconds, double dCpuMilliseconds, std::s
             m_ePhase = EPhase::TURN;
             m_dPhaseSeconds = 0.0;
             m_frameTimes.Clear();
-            m_cpuTimes.Clear();
+            m_updateTimes.Clear();
+            m_renderTimes.Clear();
             m_gpuTimes.Clear();
             m_uDrawCalls = 0;
             m_uTriangles = 0;
@@ -104,7 +101,8 @@ void CMeasureRun::AddFrame(double dFrameSeconds, double dCpuMilliseconds, std::s
         return;
     }
     m_frameTimes.Add(dFrameSeconds * MILLISECONDS_PER_SECOND);
-    m_cpuTimes.Add(dCpuMilliseconds);
+    m_updateTimes.Add(work.dUpdateMilliseconds);
+    m_renderTimes.Add(work.dRenderMilliseconds);
     m_uDrawCalls = std::max(m_uDrawCalls, uDrawCalls);
     m_uTriangles = std::max(m_uTriangles, uTriangles);
     m_dPhaseSeconds += dFrameSeconds;
@@ -147,7 +145,8 @@ void CMeasureRun::FinishTurn()
     row.strLevel = LevelName(m_vecLevels[m_uLevel]);
     row.bVSync = m_bVSync;
     row.frame = m_frameTimes.Summarize();
-    row.cpu = m_cpuTimes.Summarize();
+    row.update = m_updateTimes.Summarize();
+    row.render = m_renderTimes.Summarize();
     row.gpu = m_gpuTimes.Summarize();
     row.dFramesPerSecond = static_cast<double>(row.frame.uCount) / m_dPhaseSeconds;
     row.uDrawCalls = m_uDrawCalls;

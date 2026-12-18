@@ -19,13 +19,14 @@ namespace
 {
 
 constexpr double FRAME_SECONDS = 0.125;
+constexpr amber::SWorkTimes WORK{.dUpdateMilliseconds = 1.0, .dRenderMilliseconds = 2.0};
 
 // The wait and one whole turn in frames of FRAME_SECONDS: 2 s and 10 s.
 void DrawSettleAndTurn(amber::CMeasureRun& run)
 {
     for (int i = 0; i < 16 + 80; ++i)
     {
-        run.AddFrame(FRAME_SECONDS, 2.0, 10, 500);
+        run.AddFrame(FRAME_SECONDS, WORK, 10, 500);
         run.AddGpuTime(3.0);
     }
 }
@@ -49,19 +50,19 @@ TEST_CASE("a measuring run turns once with and once without V-Sync in each level
     CHECK(run.Describe() == "be (1/2), V-Sync on");
 
     // The wait: no turn yet, and nothing is counted.
-    run.AddFrame(1.0, 99.0, 1, 1);
+    run.AddFrame(1.0, {.dUpdateMilliseconds = 99.0, .dRenderMilliseconds = 99.0}, 1, 1);
     CHECK(run.GetTurnAngle() == 0.0F);
-    run.AddFrame(1.0, 99.0, 1, 1);
+    run.AddFrame(1.0, {.dUpdateMilliseconds = 99.0, .dRenderMilliseconds = 99.0}, 1, 1);
     // Half of the turn.
     for (int i = 0; i < 40; ++i)
     {
-        run.AddFrame(FRAME_SECONDS, 2.0, 10, 500);
+        run.AddFrame(FRAME_SECONDS, WORK, 10, 500);
     }
     CHECK(run.GetTurnAngle() == doctest::Approx(std::numbers::pi));
     run.AddGpuTime(3.0);
     for (int i = 0; i < 40; ++i)
     {
-        run.AddFrame(FRAME_SECONDS, 2.0, 10, 500);
+        run.AddFrame(FRAME_SECONDS, WORK, 10, 500);
     }
     REQUIRE(run.GetRows().size() == 1);
     CHECK_FALSE(run.WantsVSync());
@@ -82,7 +83,8 @@ TEST_CASE("a measuring run turns once with and once without V-Sync in each level
     CHECK(first.frame.uCount == 80);
     CHECK(first.dFramesPerSecond == doctest::Approx(8.0));
     CHECK(first.frame.dMax == doctest::Approx(125.0));
-    CHECK(first.cpu.dMax == doctest::Approx(2.0));
+    CHECK(first.update.dMax == doctest::Approx(1.0));
+    CHECK(first.render.dMax == doctest::Approx(2.0));
     CHECK(first.gpu.uCount == 1);
     CHECK(first.uDrawCalls == 10);
     CHECK(first.uTriangles == 500);
@@ -112,6 +114,7 @@ TEST_CASE("the measuring table has one line for each row")
     row.uTriangles = 56789;
     const std::string strTable = amber::FormatMeasureTable({row});
     CHECK(strTable.find("| Level | V-Sync |") == 0);
-    CHECK(strTable.find("| be | on | 60 | 16.67 / 17.00 / 18.25 | 0.00 / 0.00 / 0.00 | 0.00 / 0.00 / 0.00 | 1234 | "
-                        "56789 |\n") != std::string::npos);
+    CHECK(strTable.find("| Update ms | Render ms | GPU ms |") != std::string::npos);
+    CHECK(strTable.find("| be | on | 60 | 16.67 / 17.00 / 18.25 | 0.00 / 0.00 / 0.00 | 0.00 / 0.00 / 0.00 | "
+                        "0.00 / 0.00 / 0.00 | 1234 | 56789 |\n") != std::string::npos);
 }

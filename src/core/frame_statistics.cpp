@@ -10,6 +10,7 @@
 #include "core/frame_statistics.hpp"
 
 #include <algorithm>
+#include <format>
 #include <iterator>
 #include <numeric>
 
@@ -23,6 +24,11 @@ constexpr std::size_t HIGH_PERCENT = 99;
 constexpr std::size_t ALL_PERCENT = 100;
 
 } // namespace
+
+std::string FormatTimes(const SFrameTimes& times)
+{
+    return std::format("{:.2f} / {:.2f} / {:.2f}", times.dAverage, times.dHigh, times.dMax);
+}
 
 void CFrameStatistics::Add(double dMilliseconds)
 {

@@ -3,8 +3,8 @@
  *
  * File:    frame_statistics.hpp
  * Purpose: Collects the times of many frames and sums them up as average,
- *          99th percentile and maximum. Pure arithmetic without a clock, so
- *          it can be tested in isolation.
+ *          99th percentile and maximum, and writes such a sum as text. Pure
+ *          arithmetic without a clock, so it can be tested in isolation.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -12,6 +12,7 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
 #include <vector>
 
 namespace amber
@@ -27,6 +28,9 @@ struct SFrameTimes
     double dHigh = 0.0;
     double dMax = 0.0;
 };
+
+// "1.25 / 2.50 / 3.75": average, 99 % and maximum with two decimals.
+std::string FormatTimes(const SFrameTimes& times);
 
 class CFrameStatistics
 {
