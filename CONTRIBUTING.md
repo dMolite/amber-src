@@ -13,10 +13,10 @@ These rules protect the project and are not negotiable.
   game internals. Using them for other work is allowed, see below.
 - General, publicly documented standard formats that are not specific to the
   game (for example TGA, BMP, Smacker or Microsoft's SZDD compression) may be
-  looked up and used. Name the source in the merge request. Anything about how
+  looked up and used. Name the source in the pull request. Anything about how
   the game itself uses or builds on them still comes from your own analysis.
 - Derive format knowledge from your own analysis of your own copy of the game,
-  and describe how you found it in the merge request.
+  and describe how you found it in the pull request.
 - Never commit or attach original game files, extracted assets or parts of them.
 
 ### AI tools
@@ -127,14 +127,35 @@ data with behavior and private members.
   `Add ...`, `Fix ...`, `Remove ...`, `Refactor ...`, `CConfig: ...`
 - One logical change per commit. Add a body if the title is not enough.
 
-## Merge requests
+## Branches
 
-1. Fork the repository and create a branch.
+- `main` holds the released versions. Only `develop` is merged into it, as a
+  merge commit, by whoever makes a release.
+- `develop` is the shared state of work and the default branch. Changes reach
+  it only through pull requests.
+- Work happens on a branch of its own, made from `develop`, such as
+  `feature/<name>` or `fix/<name>`.
+
+## Pull requests
+
+1. Fork the repository and create a branch from `develop`.
 2. Make sure the project builds without new warnings.
-3. Describe what changed, why, and how you tested it.
+3. Before you open the pull request, and again whenever `develop` has moved
+   on, rebase your branch onto `develop` instead of merging `develop` into it:
 
-There is no CI. Run the local checks before you open the merge request, and
-state the platform you built on:
+   ```sh
+   git fetch origin
+   git rebase origin/develop
+   git push --force-with-lease
+   ```
+
+   On GitHub, the button Update branch does the same with Update with rebase.
+4. Open the pull request against `develop` and describe what changed, why, and
+   how you tested it.
+5. Once it is merged, delete your branch.
+
+Run the local checks before you open the pull request, and state the platform
+you built on:
 
 ```sh
 python tools/check.py --build    # headers, content, format, build, tests
@@ -142,7 +163,19 @@ python tools/check.py --tidy     # additionally clang-tidy
 python tools/check.py --fix      # apply clang-format
 ```
 
-They need Python 3.8 or newer and Git.
+They need Python 3.8 or newer and Git. The CI on GitHub runs the same checks
+on Windows with MSVC: `--build` for every push, `--tidy` for every pull
+request. It uses `--strict`, so a check whose tool is missing counts as
+failed there instead of being skipped.
+
+## Releases
+
+A program is released from `main` under Actions > Release > Run workflow.
+Raise its version in `CMakeLists.txt` first. The workflow builds and packs it
+with `tools/dist.py` and publishes the ZIP file and its checksum as a release
+of this repository, tagged as `explorer-v<version>` for the Amber Explorer.
+`python tools/dist.py explorer` makes the same package locally, without
+publishing it.
 
 ## Reporting bugs
 

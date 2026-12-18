@@ -7,8 +7,7 @@
  * Purpose: Builds a program in its own release folder and packs it with its
  *          files, the license and the licenses of the libraries it contains
  *          into a ZIP file for a release, with its SHA-256 checksum. On
- *          request uploads the ZIP file to the public project on GitLab and
- *          makes a release there.
+ *          request publishes it as a release of the repository on GitHub.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -25,13 +24,16 @@ made only from a working tree without uncommitted changes, so that every
 release matches a commit; --allow-dirty makes a test package anyway, which
 cannot be uploaded.
 
---upload publishes the package in the public project of the package on
-GitLab: the ZIP file goes to its generic package registry, and a release
-named after the version links to it, with the checksum and the notes of
---notes <file.md>. The commit the package was made from gets the tag
-<prefix><version> here, to be pushed by hand. Before building, the upload
-checks that neither the release nor the tag exist yet, so every release needs
-a new version of its program in CMakeLists.txt.
+--upload publishes the package as a release of the repository on GitHub,
+named after the version, with the ZIP file and its checksum as assets and the
+notes of --notes <file.md>. GitHub tags the commit the package was made from
+as <prefix><version>, such as explorer-v0.0.2; git fetch --tags brings the tag
+here. The release is made as a draft and only published once both files are
+uploaded, so a failed upload leaves no half release behind. Before building,
+the upload checks that the commit is on GitHub and that neither the release
+nor the tag exist yet, so every release needs a new version of its program in
+CMakeLists.txt. Releases are normally made by the workflow
+.github/workflows/release.yml, which runs this script on GitHub.
 
 --revision <letter> packs the same version of the program again, for a
 change of the package only, such as its README: the letter is added to the
@@ -39,9 +41,11 @@ names of the ZIP file, the release, the package and the tags. The program
 itself keeps the version from CMakeLists.txt, which allows only numbers. A
 change of the program needs a new version instead.
 
-The upload reads a GitLab access token with the scope api from the
-environment variable GITLAB_TOKEN; it is never written anywhere. GITLAB_URL
-selects another GitLab server than https://gitlab.com.
+The upload reads a GitHub token that may write the contents of the
+repository from the environment variable GITHUB_TOKEN; it is never written
+anywhere. The workflow gets one from GitHub for every run. The repository is
+GITHUB_REPOSITORY (owner/name), which GitHub sets in a workflow, otherwise the
+one of the remote origin.
 
 A new package is one more entry in PACKAGES. A library it contains needs an
 entry in LIBRARIES; its version and address are read from
@@ -119,9 +123,8 @@ LIBRARIES = {
 # of the program, set in CMakeLists.txt. "files" are (from, path there, path in
 # the package): "build" is the folder of the built programs, "source" the
 # repository.
-# "release" says where --upload publishes it: the public project on GitLab,
-# the name in its package registry, the branch its release tags, and the
-# prefix of the tag of the commit here.
+# "tag_prefix" comes before the version in the name of the tag of a release,
+# so that the programs, which are released apart, have tags apart.
 PACKAGES = {
     "explorer": {
         "title": "Amber Explorer",
@@ -138,12 +141,7 @@ PACKAGES = {
             ("source", "LICENSE", "LICENSE.txt"),
         ],
         "libraries": ["SDL3", "imgui", "JoltPhysics", "tomlplusplus", "stb"],
-        "release": {
-            "project": "dEMolite/amber-explorer",
-            "package": "amber-explorer",
-            "branch": "main",
-            "tag_prefix": "explorer-v",
-        },
+        "tag_prefix": "explorer-v",
     },
 }
 
@@ -153,7 +151,7 @@ PACKAGE_EXTENSIONS = {".exe", ".dll", ".png", ".md", ".txt", ".toml"}
 
 RULE = "-" * 78
 
-GITLAB_URL = os.environ.get("GITLAB_URL", "https://gitlab.com").rstrip("/")
+GITHUB_API = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
 
 
 class DistError(Exception):
@@ -167,13 +165,14 @@ def step(title):
 # ---------------------------------------------------------------- steps
 
 def check_working_tree(allow_dirty, upload):
-    """The commit the package is made from. Refuses uncommitted changes."""
+    """The commit the package is made from, short and in full. Refuses
+    uncommitted changes."""
     git = shutil.which("git")
     if not git:
         if upload:
             raise DistError("Git was not found on PATH; an upload needs it to check and tag the commit.")
         print("  Git was not found on PATH; the working tree is not checked.")
-        return "unknown"
+        return "unknown", ""
     code, output = run([git, "status", "--porcelain"])
     if code != 0:
         raise DistError("git status failed:\n" + output)
@@ -181,12 +180,13 @@ def check_working_tree(allow_dirty, upload):
     if changes and not allow_dirty:
         raise DistError("The working tree has %d uncommitted changes. Commit them first, or make a test "
                         "package with --allow-dirty." % len(changes))
-    code, output = run([git, "rev-parse", "--short", "HEAD"])
-    commit = output.strip() if code == 0 else "unknown"
+    code, output = run([git, "rev-parse", "HEAD"])
+    full = output.strip() if code == 0 else ""
+    commit = full[:7] or "unknown"
     if changes:
         commit += " with uncommitted changes"
     print("  Commit %s" % commit)
-    return commit
+    return commit, full
 
 
 def configure(env, clean):
@@ -337,25 +337,41 @@ def write_checksum(zip_path):
 
 # ---------------------------------------------------------------- release
 
+def repository():
+    """owner/name of the repository on GitHub: GITHUB_REPOSITORY in a
+    workflow, otherwise read from the address of the remote origin."""
+    name = os.environ.get("GITHUB_REPOSITORY", "")
+    if name:
+        return name
+    code, output = run(["git", "remote", "get-url", "origin"])
+    match = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?/?$", output.strip()) if code == 0 else None
+    if not match:
+        raise DistError("The remote origin is not a repository on GitHub. Set GITHUB_REPOSITORY to owner/name.")
+    return match.group(1)
+
+
 class Release:
-    """Publishes one version of a package on GitLab."""
+    """Publishes one version of a package as a release on GitHub."""
 
     def __init__(self, package, version):
         """version: the version of the release, with the revision letter."""
-        self.settings = package["release"]
         self.version_variable = package["version"]
         self.title = "%s %s" % (package["title"], version)
-        self.version = version
-        self.tag = "v" + version
-        self.local_tag = self.settings["tag_prefix"] + version
-        self.token = os.environ.get("GITLAB_TOKEN", "")
-        self.api = "%s/api/v4/projects/%s" % (GITLAB_URL, urllib.parse.quote(self.settings["project"], safe=""))
+        self.tag = package["tag_prefix"] + version
+        self.token = os.environ.get("GITHUB_TOKEN", "")
+        self.repository = repository()
+        self.api = "%s/repos/%s" % (GITHUB_API, self.repository)
 
-    def request(self, method, path, data=None, content_type=None):
-        """Status and decoded JSON answer of the API; 404 is an answer, other
-        errors raise."""
-        request = urllib.request.Request(self.api + path, data=data, method=method)
-        request.add_header("PRIVATE-TOKEN", self.token)
+    def request(self, method, path, data=None, content_type=None, missing=(404,)):
+        """Status and decoded JSON answer of the API. path is below the
+        repository, or a full address. The statuses in missing are answers,
+        other errors raise."""
+        address = path if path.startswith("https://") else self.api + path
+        request = urllib.request.Request(address, data=data, method=method)
+        request.add_header("Authorization", "Bearer " + self.token)
+        request.add_header("Accept", "application/vnd.github+json")
+        request.add_header("X-GitHub-Api-Version", "2022-11-28")
+        request.add_header("User-Agent", "amber-dist")
         if content_type:
             request.add_header("Content-Type", content_type)
         try:
@@ -363,66 +379,71 @@ class Release:
                 body = answer.read()
                 return answer.status, json.loads(body) if body else None
         except urllib.error.HTTPError as error:
-            if error.code == 404:
-                return 404, None
+            if error.code in missing:
+                return error.code, None
             detail = error.read().decode("utf-8", errors="replace").strip()
             if error.code in (401, 403):
-                detail = "the token in GITLAB_TOKEN is not valid or may not do this (%s)" % detail
-            raise DistError("GitLab answered %d to %s %s: %s" % (error.code, method, path or "/", detail))
+                detail = "the token in GITHUB_TOKEN is not valid or may not do this (%s)" % detail
+            raise DistError("GitHub answered %d to %s %s: %s" % (error.code, method, path or "/", detail))
         except urllib.error.URLError as error:
-            raise DistError("GitLab cannot be reached at %s: %s" % (GITLAB_URL, error.reason))
+            raise DistError("GitHub cannot be reached at %s: %s" % (GITHUB_API, error.reason))
 
-    def check(self):
-        """Before building: the token works, and neither the release nor the
-        tag of this version exist."""
+    def check(self, commit):
+        """Before building: the token works, the commit is on GitHub, and
+        neither the release nor the tag of this version exist."""
         if not self.token:
-            raise DistError("Set the environment variable GITLAB_TOKEN to a GitLab access token with the "
-                            "scope api.")
+            raise DistError("Set the environment variable GITHUB_TOKEN to a GitHub token that may write the "
+                            "contents of %s." % self.repository)
         status, _ = self.request("GET", "")
         if status == 404:
-            raise DistError("The project %s was not found on %s, or the token has no access to it."
-                            % (self.settings["project"], GITLAB_URL))
-        status, _ = self.request("GET", "/releases/" + self.tag)
+            raise DistError("The repository %s was not found on GitHub, or the token has no access to it."
+                            % self.repository)
+        # GitHub answers 422 for a commit it does not know.
+        status, _ = self.request("GET", "/commits/" + commit, missing=(404, 422))
+        if status != 200:
+            raise DistError("The commit %s is not on GitHub. Push it first." % commit[:7])
+        status, _ = self.request("GET", "/releases/tags/" + self.tag)
         if status != 404:
-            raise DistError("The release %s of %s exists already. Raise %s in CMakeLists.txt, or give "
-                            "another --revision." % (self.tag, self.settings["project"], self.version_variable))
-        code, _ = run(["git", "rev-parse", "--quiet", "--verify", "refs/tags/" + self.local_tag])
-        if code == 0:
-            raise DistError("The tag %s exists already here. Raise %s in CMakeLists.txt, or give another "
-                            "--revision." % (self.local_tag, self.version_variable))
-        print("  %s will be published in %s/%s" % (self.title, GITLAB_URL, self.settings["project"]))
+            raise DistError("The release %s exists already. Raise %s in CMakeLists.txt, or give another "
+                            "--revision." % (self.tag, self.version_variable))
+        status, _ = self.request("GET", "/git/ref/tags/" + self.tag)
+        if status != 404:
+            raise DistError("The tag %s exists already. Raise %s in CMakeLists.txt, or give another "
+                            "--revision." % (self.tag, self.version_variable))
+        print("  %s will be published in %s as %s" % (self.title, self.repository, self.tag))
 
-    def upload(self, zip_path):
-        """Uploads the file to the generic package registry; returns its
-        download address."""
-        name = os.path.basename(zip_path)
-        path = "/packages/generic/%s/%s/%s" % (self.settings["package"], self.version, urllib.parse.quote(name))
-        with open(zip_path, "rb") as f:
-            self.request("PUT", path, f.read(), "application/octet-stream")
-        print("  Uploaded %s" % name)
-        return self.api + path
-
-    def publish(self, zip_path, address, checksum, notes, commit):
-        name = os.path.basename(zip_path)
-        description = "%s\n\n**SHA-256** of `%s`:\n\n```\n%s\n```\n\nBuilt from commit %s." % (
+    def publish(self, files, checksum, notes, commit):
+        """Makes the release as a draft, uploads the files and then publishes
+        it, which tags the commit. A draft left by a failed upload is
+        deleted again."""
+        name = os.path.basename(files[0])
+        body = "%s\n\n**SHA-256** of `%s`:\n\n```\n%s\n```\n\nBuilt from commit %s." % (
             notes.strip(), name, checksum, commit)
         release = {
             "tag_name": self.tag,
-            "ref": self.settings["branch"],
+            "target_commitish": commit,
             "name": self.title,
-            "description": description,
-            "assets": {"links": [{"name": name, "url": address, "link_type": "package",
-                                  "direct_asset_path": "/" + name}]},
+            "body": body,
+            "draft": True,
         }
-        _, answer = self.request("POST", "/releases", json.dumps(release).encode("utf-8"), "application/json")
-        link = (answer or {}).get("_links", {}).get("self", "")
-        print("  Release %s %s" % (self.tag, link))
-
-    def tag_commit(self):
-        code, output = run(["git", "tag", "--annotate", self.local_tag, "--message", self.title])
-        if code != 0:
-            raise DistError("Tagging the commit failed:\n" + output)
-        print("  Tagged the commit as %s; push it with: git push origin %s" % (self.local_tag, self.local_tag))
+        _, draft = self.request("POST", "/releases", json.dumps(release).encode("utf-8"), "application/json")
+        try:
+            upload = draft["upload_url"].split("{")[0]
+            for path in files:
+                with open(path, "rb") as f:
+                    self.request("POST", "%s?name=%s" % (upload, urllib.parse.quote(os.path.basename(path))),
+                                 f.read(), "application/octet-stream")
+                print("  Uploaded %s" % os.path.basename(path))
+            _, published = self.request("PATCH", "/releases/%d" % draft["id"],
+                                        json.dumps({"draft": False}).encode("utf-8"), "application/json")
+        except DistError:
+            try:
+                self.request("DELETE", "/releases/%d" % draft["id"])
+                print("  The draft of the release was deleted again.")
+            except DistError as error:
+                print("  The draft of the release could not be deleted: %s" % error)
+            raise
+        print("  Release %s %s" % (self.tag, (published or {}).get("html_url", "")))
 
 
 # ---------------------------------------------------------------- main
@@ -456,7 +477,7 @@ def make_package(name, arguments):
         raise DistError("The notes file %s does not exist." % arguments.notes)
 
     step("Working tree")
-    commit = check_working_tree(arguments.allow_dirty, arguments.upload)
+    commit, full_commit = check_working_tree(arguments.allow_dirty, arguments.upload)
 
     step("Configure")
     env = build_environment()
@@ -469,7 +490,7 @@ def make_package(name, arguments):
     if arguments.upload:
         step("Release check")
         release = Release(package, version + revision)
-        release.check()
+        release.check(full_commit)
 
     step("Build")
     build(env, cmake, package)
@@ -495,11 +516,9 @@ def make_package(name, arguments):
 
     if release:
         step("Upload")
-        address = release.upload(zip_path)
-        release.publish(zip_path, address, checksum, read_notes(arguments.notes, package, version, revision),
-                        commit)
-        release.tag_commit()
-        print("\n%s from commit %s is published." % (release.title, commit))
+        release.publish([zip_path, zip_path + ".sha256"], checksum,
+                        read_notes(arguments.notes, package, version, revision), full_commit)
+        print("\n%s from commit %s is published as %s." % (release.title, commit, release.tag))
         return
     print("\n%s %s%s from commit %s is ready in %s" % (package["title"], version, revision, commit, DIST_DIR))
 
@@ -511,7 +530,7 @@ def main():
     parser.add_argument("--list", action="store_true", help="show the packages")
     parser.add_argument("--clean", action="store_true", help="empty the release build folder first")
     parser.add_argument("--allow-dirty", action="store_true", help="also pack uncommitted changes, for tests")
-    parser.add_argument("--upload", action="store_true", help="publish the package as a release on GitLab")
+    parser.add_argument("--upload", action="store_true", help="publish the package as a release on GitHub")
     parser.add_argument("--notes", metavar="FILE", help="Markdown file with the notes of the release")
     parser.add_argument("--revision", metavar="LETTER", type=revision_letter,
                         help="pack the same version again, as <version><letter>")
