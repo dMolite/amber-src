@@ -2,9 +2,10 @@
 # Copyright (c) 2026 Isla Sorna Preservation
 #
 # File:    ci.yml
-# Purpose: Runs tools/check.py for every push: file headers, repository
-#          content, layers, formatting, the debug build without own warnings
-#          and the tests. A pull request also gets clang-tidy, which is slow.
+# Purpose: Runs tools/check.py for every pull request and every push to
+#          develop and main: file headers, repository content, layers,
+#          formatting, the debug build without own warnings and the tests.
+#          A pull request also gets clang-tidy, which is slow.
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 #*****************************************************************************
@@ -12,7 +13,9 @@
 name: CI
 
 on:
+  # A pull request checks the other branches, so they need no run of their own.
   push:
+    branches: [develop, main]
   pull_request:
   workflow_dispatch:
 
@@ -38,9 +41,9 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -59,16 +62,23 @@ jobs:
         id: image
         run: echo "name=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT
 
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build-debug
           key: build-debug-${{ steps.image.outputs.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}-${{ github.sha }}-${{ github.event_name }}
           restore-keys: build-debug-${{ steps.image.outputs.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}-
 
-      - name: Check, build and test
-        if: github.event_name != 'pull_request'
-        run: python tools/check.py --build --strict
+      # One step for each part, so the run shows which part failed. A failed
+      # step skips the ones after it.
+      - name: Static checks
+        run: python tools/check.py --only static --strict
 
-      - name: Check, build, test and clang-tidy
+      - name: Build
+        run: python tools/check.py --only build --strict
+
+      - name: Tests
+        run: python tools/check.py --only tests --strict
+
+      - name: clang-tidy
         if: github.event_name == 'pull_request'
-        run: python tools/check.py --tidy --strict
+        run: python tools/check.py --only tidy --strict

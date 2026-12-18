@@ -164,9 +164,9 @@ python tools/check.py --fix      # apply clang-format
 ```
 
 They need Python 3.8 or newer and Git. The CI on GitHub runs the same checks
-on Windows with MSVC: `--build` for every push, `--tidy` for every pull
-request. It uses `--strict`, so a check whose tool is missing counts as
-failed there instead of being skipped.
+on Windows with MSVC: `--tidy` for every pull request and `--build` for every
+push to `develop` and `main`. It uses `--strict`, so a check whose tool is
+missing counts as failed there instead of being skipped.
 
 ## Releases
 

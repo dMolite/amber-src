@@ -5,7 +5,7 @@
  *
  * File:    check.py
  * Purpose: The checks to run before pushing. The CI on GitHub runs the same
- *          checks for every push (.github/workflows/ci.yml).
+ *          checks for every pull request (.github/workflows/ci.yml).
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -17,6 +17,9 @@ Usage (from the repository root):
   python tools/check.py --tidy     also run clang-tidy (slow, implies --build)
   python tools/check.py --fix      apply clang-format before checking
   python tools/check.py --strict   count a skipped check as failed, as the CI does
+  python tools/check.py --only build
+                                   run one part: static, build, tests or tidy;
+                                   the CI runs each part as a step of its own
 
 Needs Python 3.8 or newer and Git. A missing optional tool skips its check.
 On Windows the tools shipped with Visual Studio are found automatically.
@@ -289,19 +292,27 @@ def main():
     parser.add_argument("--tidy", action="store_true", help="run clang-tidy, implies --build")
     parser.add_argument("--fix", action="store_true", help="apply clang-format")
     parser.add_argument("--strict", action="store_true", help="count a skipped check as failed")
+    parser.add_argument("--only", choices=("static", "build", "tests", "tidy"),
+                        help="run only this part of the checks; tests and tidy need a finished build")
     arguments = parser.parse_args()
 
     files = repository_files()
-    checks = [("File headers", lambda: check_headers(files)),
-              ("Repository content", lambda: check_content(files)),
-              ("OpenGL in src/render", lambda: check_opengl(files)),
-              ("Layers", lambda: check_layers(files)),
-              ("Formatting", lambda: check_format(files, arguments.fix))]
-    if arguments.build or arguments.tidy:
-        checks.append(("Build", check_build))
-        checks.append(("Tests", check_tests))
-    if arguments.tidy:
-        checks.append(("clang-tidy", lambda: check_tidy(files)))
+    parts = {"static": [("File headers", lambda: check_headers(files)),
+                        ("Repository content", lambda: check_content(files)),
+                        ("OpenGL in src/render", lambda: check_opengl(files)),
+                        ("Layers", lambda: check_layers(files)),
+                        ("Formatting", lambda: check_format(files, arguments.fix))],
+             "build": [("Build", check_build)],
+             "tests": [("Tests", check_tests)],
+             "tidy": [("clang-tidy", lambda: check_tidy(files))]}
+    if arguments.only:
+        checks = parts[arguments.only]
+    else:
+        checks = parts["static"]
+        if arguments.build or arguments.tidy:
+            checks = checks + parts["build"] + parts["tests"]
+        if arguments.tidy:
+            checks = checks + parts["tidy"]
 
     results = []
     for title, check in checks:
