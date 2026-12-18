@@ -133,8 +133,14 @@ data with behavior and private members.
   merge commit, by whoever makes a release.
 - `develop` is the shared state of work and the default branch. Changes reach
   it only through pull requests.
-- Work happens on a branch of its own, made from `develop`, such as
-  `feature/<name>` or `fix/<name>`.
+- Work happens on a branch of its own, made from `develop`:
+  - `fix/<name>` for a bug fix, such as `fix/terrain-seams`,
+  - `feature/<name>` for everything else, such as `feature/skeleton-viewer`
+    or `feature/update-sdl`.
+
+  The name says in two to four English words what the branch does, in lower
+  case with hyphens. With an issue, its number comes first:
+  `fix/42-terrain-seams`.
 
 ## Pull requests
 
