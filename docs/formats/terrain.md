@@ -392,6 +392,14 @@ Interpretation: most objects whose name starts with `TrnObj` are flat, and many
 of them have the height 0 although the ground around them is higher. They are
 probably laid onto the terrain by the game.
 
+Not all of them are flat. Of the 10 levels, 60 such placements reach more than
+0.05 units from their lowest to their highest point, by up to 90 units. Most of
+them lie far below the ground (up to 268 units), the others lie on it and
+follow its slope. In `lab.grf` they include the large grounds of the lab, `TrnObj_LabBase20`
+and `TrnObj_LabBase22`, each about 512 by 512 units and 10 to 65 units below the
+surface. None of them looks like an object meant to stand on the terrain, so the
+name alone decides that an object is laid onto it.
+
 ## Third number
 
 The third number of the header, times zs, is the height from which the rule

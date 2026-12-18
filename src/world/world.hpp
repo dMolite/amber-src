@@ -175,6 +175,13 @@ private:
     std::size_t m_uConvention = 0;
 };
 
+// Lays the flat terrain objects of the level, the visible placements of models
+// whose name starts with TrnObj, onto the surface as one model, whatever their
+// own height and shape. Marks in vecDraped which placements they are. Nothing
+// if there are none or pProgress is canceled.
+std::optional<SLevelModel> BuildDrapedModel(const SLevel& level, const SMesh& surface, std::vector<bool>& vecDraped,
+                                            formats::CProgress* pProgress = nullptr);
+
 // What PrepareWorld reads and computes, without OpenGL, for the world renderer.
 struct SPreparedWorld
 {

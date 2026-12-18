@@ -32,9 +32,9 @@ constexpr float OVERVIEW_DISTANCE = 60.0F;
 // How high the camera starts at least above the ground below it.
 constexpr float GROUND_CLEARANCE = 10.0F;
 // Name part of the flat objects which, by our interpretation, belong onto the
-// terrain, and how thick one may be to count as flat.
+// terrain. The name alone decides: some of them are not flat but follow a slope
+// or lie far below the ground, such as the large grounds of the level lab.
 constexpr std::string_view TERRAIN_OBJECT_PREFIX = "trnobj";
-constexpr float FLAT_THICKNESS = 0.05F;
 
 using formats::ToLower;
 
@@ -71,9 +71,87 @@ std::vector<SVector3> BuildTerrainGrid(const formats::STerrain& terrain, float f
     return vecPoints;
 }
 
-// Lays the flat terrain objects of the level onto the surface, as one model.
-// Marks in vecDraped which placements they are. Nothing if there are none or
-// pProgress is canceled.
+// The area which a placed mesh covers seen from above, as a rectangle along the
+// axes; it orders overlapping flat objects.
+float AreaFromAbove(const SMesh& mesh, const SMatrix4& transform)
+{
+    float flLowX = std::numeric_limits<float>::max();
+    float flLowY = flLowX;
+    float flHighX = std::numeric_limits<float>::lowest();
+    float flHighY = flHighX;
+    for (const SMeshVertex& vertex : mesh.vecVertices)
+    {
+        const SVector3 corner = TransformPoint(transform, vertex.position);
+        flLowX = std::min(flLowX, corner.flX);
+        flLowY = std::min(flLowY, corner.flY);
+        flHighX = std::max(flHighX, corner.flX);
+        flHighY = std::max(flHighY, corner.flY);
+    }
+    return mesh.vecVertices.empty() ? 0.0F : (flHighX - flLowX) * (flHighY - flLowY);
+}
+
+// Where a flat object lies; by the first rotation convention, which the
+// surface does not follow when the convention is switched.
+SMatrix4 LaidTransform(const SLevelPlacement& placement)
+{
+    return PlacementMatrix(placement.position, placement.rotation, placement.flScale, ROTATION_CONVENTIONS.front());
+}
+
+// True for a placement which is laid onto the terrain.
+bool IsTerrainObject(const SLevel& level, const SLevelPlacement& placement)
+{
+    return !placement.bHidden && ToLower(level.vecModels[placement.uModel].strName).starts_with(TERRAIN_OBJECT_PREFIX);
+}
+
+// Decodes the sky, builds the terrain surface, lays the flat objects onto it
+// and makes the world. Nothing if pProgress is canceled.
+std::optional<SPreparedWorld> FinishPreparing(SPreparedWorld data, SLevel level, formats::CProgress* pProgress)
+{
+    if (level.uSkyTextureId && data.pTextures != nullptr)
+    {
+        formats::BeginPart(pProgress, "Decoding the sky", 0);
+        std::string strError;
+        data.sky = toolkit::DecodeLevelTexture(*data.pTextures, *level.uSkyTextureId, strError);
+        if (!data.sky)
+        {
+            LogWarning("Cannot decode the sky texture: {}", strError);
+        }
+    }
+    std::optional<SMesh> surface;
+    std::vector<bool> vecDraped;
+    if (level.terrain)
+    {
+        std::string strError;
+        if (std::optional<STerrainSurface> built = BuildTerrainSurface(*level.terrain, strError, pProgress))
+        {
+            data.draped = BuildDrapedModel(level, built->mesh, vecDraped, pProgress);
+            data.vecTerrainLines = std::move(built->vecLines);
+            surface = std::move(built->mesh);
+        }
+        else
+        {
+            LogWarning("No terrain surface: {}", strError);
+            // Without a surface the middle height of the placements puts the
+            // grid close to where most of them stand.
+            std::vector<float> vecZ;
+            vecZ.reserve(level.vecPlacements.size());
+            for (const SLevelPlacement& placement : level.vecPlacements)
+            {
+                vecZ.push_back(placement.position.flZ);
+            }
+            data.vecTerrainLines = BuildTerrainGrid(*level.terrain, vecZ.empty() ? 0.0F : Median(vecZ));
+        }
+    }
+    if (formats::IsCanceled(pProgress))
+    {
+        return std::nullopt;
+    }
+    data.upWorld = std::make_unique<CWorld>(std::move(level), std::move(surface), std::move(vecDraped));
+    return data;
+}
+
+} // namespace
+
 std::optional<SLevelModel> BuildDrapedModel(const SLevel& level, const SMesh& surface, std::vector<bool>& vecDraped,
                                             formats::CProgress* pProgress)
 {
@@ -87,24 +165,10 @@ std::optional<SLevelModel> BuildDrapedModel(const SLevel& level, const SMesh& su
     for (std::size_t i = 0; i < level.vecPlacements.size(); ++i)
     {
         const SLevelPlacement& placement = level.vecPlacements[i];
-        const SLevelModel& model = level.vecModels[placement.uModel];
-        if (placement.bHidden || !ToLower(model.strName).starts_with(TERRAIN_OBJECT_PREFIX))
+        if (IsTerrainObject(level, placement))
         {
-            continue;
-        }
-        const SMatrix4 transform =
-            PlacementMatrix(placement.position, placement.rotation, placement.flScale, ROTATION_CONVENTIONS.front());
-        SVector3 low = TransformPoint(transform, model.mesh.vecVertices.front().position);
-        SVector3 high = low;
-        for (const SMeshVertex& vertex : model.mesh.vecVertices)
-        {
-            const SVector3 point = TransformPoint(transform, vertex.position);
-            low = {std::min(low.flX, point.flX), std::min(low.flY, point.flY), std::min(low.flZ, point.flZ)};
-            high = {std::max(high.flX, point.flX), std::max(high.flY, point.flY), std::max(high.flZ, point.flZ)};
-        }
-        if (high.flZ - low.flZ < FLAT_THICKNESS)
-        {
-            vecObjects.push_back({i, transform, (high.flX - low.flX) * (high.flY - low.flY)});
+            const SMatrix4 transform = LaidTransform(placement);
+            vecObjects.push_back({i, transform, AreaFromAbove(level.vecModels[placement.uModel].mesh, transform)});
         }
     }
     // How the game orders overlapping ones is not known; here small ones lie on
@@ -165,55 +229,6 @@ std::optional<SLevelModel> BuildDrapedModel(const SLevel& level, const SMesh& su
     }
     return overlay;
 }
-
-// Decodes the sky, builds the terrain surface, lays the flat objects onto it
-// and makes the world. Nothing if pProgress is canceled.
-std::optional<SPreparedWorld> FinishPreparing(SPreparedWorld data, SLevel level, formats::CProgress* pProgress)
-{
-    if (level.uSkyTextureId && data.pTextures != nullptr)
-    {
-        formats::BeginPart(pProgress, "Decoding the sky", 0);
-        std::string strError;
-        data.sky = toolkit::DecodeLevelTexture(*data.pTextures, *level.uSkyTextureId, strError);
-        if (!data.sky)
-        {
-            LogWarning("Cannot decode the sky texture: {}", strError);
-        }
-    }
-    std::optional<SMesh> surface;
-    std::vector<bool> vecDraped;
-    if (level.terrain)
-    {
-        std::string strError;
-        if (std::optional<STerrainSurface> built = BuildTerrainSurface(*level.terrain, strError, pProgress))
-        {
-            data.draped = BuildDrapedModel(level, built->mesh, vecDraped, pProgress);
-            data.vecTerrainLines = std::move(built->vecLines);
-            surface = std::move(built->mesh);
-        }
-        else
-        {
-            LogWarning("No terrain surface: {}", strError);
-            // Without a surface the middle height of the placements puts the
-            // grid close to where most of them stand.
-            std::vector<float> vecZ;
-            vecZ.reserve(level.vecPlacements.size());
-            for (const SLevelPlacement& placement : level.vecPlacements)
-            {
-                vecZ.push_back(placement.position.flZ);
-            }
-            data.vecTerrainLines = BuildTerrainGrid(*level.terrain, vecZ.empty() ? 0.0F : Median(vecZ));
-        }
-    }
-    if (formats::IsCanceled(pProgress))
-    {
-        return std::nullopt;
-    }
-    data.upWorld = std::make_unique<CWorld>(std::move(level), std::move(surface), std::move(vecDraped));
-    return data;
-}
-
-} // namespace
 
 std::optional<SPreparedWorld> PrepareWorld(const std::string& strPath, formats::CProgress* pProgress)
 {
@@ -348,25 +363,11 @@ std::vector<std::size_t> CWorld::FindLaid(const SVector3& point) const
         }
         const SLevelPlacement& placement = m_level.vecPlacements[i];
         const SMesh& mesh = m_level.vecModels[placement.uModel].mesh;
-        const SMatrix4 transform =
-            PlacementMatrix(placement.position, placement.rotation, placement.flScale, ROTATION_CONVENTIONS.front());
-        if (!HitMesh(mesh, transform, down))
+        const SMatrix4 transform = LaidTransform(placement);
+        if (HitMesh(mesh, transform, down))
         {
-            continue;
+            vecFound.emplace_back(AreaFromAbove(mesh, transform), i);
         }
-        float flLowX = std::numeric_limits<float>::max();
-        float flLowY = flLowX;
-        float flHighX = std::numeric_limits<float>::lowest();
-        float flHighY = flHighX;
-        for (const SMeshVertex& vertex : mesh.vecVertices)
-        {
-            const SVector3 corner = TransformPoint(transform, vertex.position);
-            flLowX = std::min(flLowX, corner.flX);
-            flLowY = std::min(flLowY, corner.flY);
-            flHighX = std::max(flHighX, corner.flX);
-            flHighY = std::max(flHighY, corner.flY);
-        }
-        vecFound.emplace_back((flHighX - flLowX) * (flHighY - flLowY), i);
     }
     std::sort(vecFound.begin(), vecFound.end(), [](const auto& a, const auto& b)
               { return a.first != b.first ? a.first < b.first : a.second > b.second; });

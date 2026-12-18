@@ -3,8 +3,9 @@
  *
  * File:    world_test.cpp
  * Purpose: Tests of the world without OpenGL: what a ray meets of what is
- *          shown, the spheres and views of placements, the flat objects on
- *          the surface and where the camera starts.
+ *          shown, the spheres and views of placements, laying the flat
+ *          objects onto the surface, finding them there and where the camera
+ *          starts.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -13,6 +14,8 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -117,6 +120,50 @@ TEST_CASE("the flat objects on the surface are found where the ray meets it")
 
     CHECK(world.FindLaid({3.0F, 3.0F, 0.0F}).empty());
     CHECK(world.DescribeGround({0.5F, 0.5F, 0.0F}).find("lying there: TrnObjSquare") != std::string::npos);
+}
+
+TEST_CASE("terrain objects are laid onto the surface whatever their own height and slope")
+{
+    // As the large grounds of the level lab: far below the surface and not
+    // flat, here rising by 1 for every 2 along x.
+    amber::SLevel level;
+    amber::SLevelModel ground;
+    ground.strName = "TrnObj_Ground";
+    ground.mesh = MakeSquare(2.0F);
+    for (amber::SMeshVertex& vertex : ground.mesh.vecVertices)
+    {
+        vertex.position.flZ = vertex.position.flX * 0.5F;
+    }
+    ground.bHasMapping = true;
+    amber::SLevelModel rock = ground;
+    rock.strName = "Rock";
+    level.vecModels = {ground, rock};
+    level.vecPlacements = {
+        {0, {0.0F, 0.0F, -30.0F}, {}, 1.0F, false, 10, false},
+        {1, {5.0F, 0.0F, -30.0F}, {}, 1.0F, false, 11, false},
+        {0, {-5.0F, 0.0F, -30.0F}, {}, 1.0F, true, 12, false},
+    };
+
+    std::vector<bool> vecDraped;
+    const std::optional<amber::SLevelModel> draped = amber::BuildDrapedModel(level, MakeSquare(20.0F), vecDraped);
+    // Only the visible terrain object, not the other model or the hidden copy.
+    CHECK(vecDraped == std::vector<bool>{true, false, false});
+    REQUIRE(draped.has_value());
+    REQUIRE_FALSE(draped->mesh.vecVertices.empty());
+    // It lies just above the flat surface and covers its whole square of 4 by 4.
+    float flArea = 0.0F;
+    for (std::size_t i = 0; i + 2 < draped->mesh.vecVertices.size(); i += 3)
+    {
+        const amber::SVector3& a = draped->mesh.vecVertices[i].position;
+        const amber::SVector3& b = draped->mesh.vecVertices[i + 1].position;
+        const amber::SVector3& c = draped->mesh.vecVertices[i + 2].position;
+        flArea += std::abs((b.flX - a.flX) * (c.flY - a.flY) - (b.flY - a.flY) * (c.flX - a.flX)) / 2.0F;
+        for (const amber::SVector3& corner : {a, b, c})
+        {
+            CHECK(corner.flZ == doctest::Approx(amber::TERRAIN_OBJECT_LIFT));
+        }
+    }
+    CHECK(flArea == doctest::Approx(16.0F));
 }
 
 TEST_CASE("the camera starts at the named object or above the middle")
