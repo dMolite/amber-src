@@ -2,8 +2,9 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    menu.hpp
- * Purpose: The main menu of the explorer and the windows it opens directly
- *          (About). The menu only reports what was chosen; the explorer acts.
+ * Purpose: The main menu of the explorer. It opens the windows of the Help
+ *          menu itself (help_windows.hpp); for the rest it only reports what
+ *          was chosen, and the explorer acts.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -42,8 +43,5 @@ struct SMenuRequest
 };
 
 SMenuRequest DrawMainMenuBar(const SMenuState& state);
-
-// The About window, shown while it is open. DrawMainMenuBar opens it.
-void DrawAboutWindow();
 
 } // namespace amber::explorer

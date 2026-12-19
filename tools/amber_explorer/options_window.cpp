@@ -13,6 +13,7 @@
 #include "platform/sound_player.hpp"
 #include "ui/hardware_view.hpp"
 #include "ui/theme.hpp"
+#include "widgets.hpp"
 
 #include <SDL3/SDL_dialog.h>
 #include <SDL3/SDL_error.h>
@@ -121,18 +122,11 @@ bool COptionsWindow::Draw(CConfig& config, SDL_Window* pWindow)
 
     bool bChanged = TakeChosenFolder(config);
     const float flButtonsHeight = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
-    if (ImGui::BeginChild("categories", ImVec2(CATEGORY_WIDTH, -flButtonsHeight), ImGuiChildFlags_Borders))
+    auto uCategory = static_cast<std::size_t>(m_eCategory);
+    if (CategoryList<SCategoryName>("categories", CATEGORIES, uCategory, ImVec2(CATEGORY_WIDTH, -flButtonsHeight)))
     {
-        for (std::size_t i = 0; i < CATEGORIES.size(); ++i)
-        {
-            const auto eCategory = static_cast<ECategory>(i);
-            if (ImGui::Selectable(CATEGORIES[i].szName, m_eCategory == eCategory))
-            {
-                m_eCategory = eCategory;
-            }
-        }
+        m_eCategory = static_cast<ECategory>(uCategory);
     }
-    ImGui::EndChild();
     ImGui::SameLine();
     if (ImGui::BeginChild("category", ImVec2(0.0F, -flButtonsHeight), ImGuiChildFlags_Borders))
     {

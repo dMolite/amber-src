@@ -304,6 +304,7 @@ set(AMBER_EXPLORER_VERSION 0.0.1 CACHE INTERNAL "Version of the Amber Explorer")
 add_executable(amber_explorer
   tools/amber_explorer/entries_panel.cpp
   tools/amber_explorer/explorer.cpp
+  tools/amber_explorer/help_windows.cpp
   tools/amber_explorer/hex_panel.cpp
   tools/amber_explorer/layout.cpp
   tools/amber_explorer/log_panel.cpp
