@@ -1,4 +1,4 @@
-# Textures (`.pid`, `.spz`)
+# Textures (`.pid`, `.spz`, `.swp`)
 
 Derived by Isla Sorna Preservation from observing the files of an own copy of the game.\
 No third-party documentation of the game was used.\
@@ -6,6 +6,7 @@ All integers are unsigned little-endian, 32 bit unless noted otherwise.
 
 Each level has two texture files, `<level>-130.pid` and `<level>-130.spz`. The
 `.spz` file holds the compressed pixel data, the `.pid` file is its directory.
+A `<level>-130.swp` file holds the same pixel data unpacked, see below.
 LZSS and CRC32 are general, publicly documented methods.
 
 ## Compression of `.spz`
@@ -27,6 +28,19 @@ window position.
 
 The unpacked data has two areas: one from offset 0 (length given by the `.pid`
 header) and one from offset `0x600000`.
+
+## Unpacked pixel data (`.swp`)
+
+A `.swp` file is the unpacked data of the `.spz` of the same name, without the
+size value in front: its length is that size. The game writes the `.swp` of a
+level into its own folder when it starts the level, and deletes old ones again
+once they take too much room together; so only the levels played last have one.
+The disc holds `be-130.swp` and `lab-130.swp`, and the `.swp` files of four levels
+were found beside an installed game: `be`, `lab`, `TestScene` and `TestScnNght`.
+Each of the four is byte for byte the unpacked `.spz` of its level. Custom levels
+ship a `.swp` instead of a `.spz`.
+
+A reader takes the `.spz` and falls back to the `.swp` when there is none.
 
 ## `.pid` header (32 bytes)
 
@@ -662,6 +676,7 @@ constexpr unsigned Opacity(std::uint16_t uTexel) { return uTexel >> 12U; }
 On the 10 levels:
 
 - Every `.spz` unpacks to exactly the announced size and uses the whole input.
+- The four `.swp` files found equal the unpacked `.spz` of their levels.
 - No texel of an 8 bit texture lies outside its palette.
 - All 89013 records have this layout, all 60202 mipmap records encode their size
   in value 13.

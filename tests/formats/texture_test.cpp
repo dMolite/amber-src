@@ -12,6 +12,7 @@
 #include "formats/texture.hpp"
 #include "formats/texture_directory.hpp"
 #include "support/byte_builder.hpp"
+#include "support/texture_directory.hpp"
 
 #include <doctest/doctest.h>
 
@@ -25,28 +26,10 @@ using amber::tests::SetU32;
 namespace
 {
 
-constexpr std::size_t PALETTE = 32;
-constexpr std::size_t RECORD = PALETTE + 16 + 3 * 4;
+using amber::tests::MakeTextureDirectory;
 
-// One palette with three colors and one record.
-std::vector<std::uint8_t> MakeDirectory()
-{
-    std::vector<std::uint8_t> vecData;
-    for (const std::uint32_t uValue : {0x130U, 16U, std::uint32_t{RECORD}, 1U, 32U, 1U, 0x600000U, 8U})
-    {
-        AppendU32(vecData, uValue);
-    }
-    // size, number of colors, ID, colors, one unknown value
-    for (const std::uint32_t uValue : {28U, 3U, 0xABU, 0x0000FFU, 0x112233U, 0x445566U, 0U})
-    {
-        AppendU32(vecData, uValue);
-    }
-    for (const std::uint32_t uValue : {56U, 0U, 2U, 2U, 2U, 8U, 0x808080U, 0U, 0U, 0U, 0U, 0U, 77U, 0U})
-    {
-        AppendU32(vecData, uValue);
-    }
-    return vecData;
-}
+constexpr std::size_t PALETTE = amber::tests::DIRECTORY_PALETTE;
+constexpr std::size_t RECORD = amber::tests::DIRECTORY_RECORD;
 
 std::string ErrorOf(const std::vector<std::uint8_t>& vecData)
 {
@@ -56,7 +39,7 @@ std::string ErrorOf(const std::vector<std::uint8_t>& vecData)
 
 std::string ErrorWith(std::size_t uOffset, std::uint32_t uValue)
 {
-    auto vecData = MakeDirectory();
+    auto vecData = MakeTextureDirectory();
     SetU32(vecData, uOffset, uValue);
     return ErrorOf(vecData);
 }
@@ -64,7 +47,7 @@ std::string ErrorWith(std::size_t uOffset, std::uint32_t uValue)
 amber::formats::STextureDirectory Parsed()
 {
     std::string strError;
-    return *amber::formats::ParseTextureDirectory(MakeDirectory(), strError);
+    return *amber::formats::ParseTextureDirectory(MakeTextureDirectory(), strError);
 }
 
 std::uint32_t Checksum(std::string_view strText, std::uint32_t uStart = 0)

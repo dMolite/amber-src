@@ -15,6 +15,7 @@
 #include "support/byte_builder.hpp"
 #include "support/object_container.hpp"
 #include "support/temporary_folder.hpp"
+#include "support/texture_directory.hpp"
 #include "support/triangle_block.hpp"
 #include "toolkit/level.hpp"
 #include "toolkit/png.hpp"
@@ -265,6 +266,35 @@ TEST_CASE("the level beside a file and texture files chosen by their directory")
     std::string strError;
     CHECK_FALSE(toolkit::LoadTextureFilesFrom(folder / "lonely.pid", strError).has_value());
     CHECK(strError.find("lonely.spz") != std::string::npos);
+    CHECK(strError.find("lonely.swp") != std::string::npos);
+}
+
+TEST_CASE("texture pixels come unpacked from a .swp without a .spz")
+{
+    const amber::tests::CTemporaryFolder temporary("texture_swp");
+    const std::filesystem::path& folder = temporary.Get();
+    const std::vector<std::uint8_t> vecDirectory = amber::tests::MakeTextureDirectory();
+    amber::tests::WriteText(folder / "as-130.pid", std::string(vecDirectory.begin(), vecDirectory.end()));
+    amber::tests::WriteText(folder / "AS-130.SWP", "abcd");
+    amber::tests::WriteText(folder / "as.grf", "");
+
+    std::string strError;
+    const auto unpacked = toolkit::LoadTextureFiles(folder / "as.grf", strError);
+    REQUIRE_MESSAGE(unpacked.has_value(), strError);
+    CHECK(std::string(unpacked->vecPixels.begin(), unpacked->vecPixels.end()) == "abcd");
+    CHECK(unpacked->strPixelFile == "AS-130.SWP");
+    CHECK_FALSE(unpacked->bPacked);
+
+    // The .spz the game ships comes first: three literals and a match.
+    std::vector<std::uint8_t> vecPacked;
+    AppendU32(vecPacked, 6);
+    vecPacked.insert(vecPacked.end(), {0x07, 'x', 'y', 'z', 0xEE, 0xF0});
+    amber::tests::WriteText(folder / "as-130.spz", std::string(vecPacked.begin(), vecPacked.end()));
+    const auto packed = toolkit::LoadTextureFilesFrom(folder / "as-130.pid", strError);
+    REQUIRE_MESSAGE(packed.has_value(), strError);
+    CHECK(std::string(packed->vecPixels.begin(), packed->vecPixels.end()) == "xyzxyz");
+    CHECK(packed->strPixelFile == "as-130.spz");
+    CHECK(packed->bPacked);
 }
 
 TEST_CASE("texture PNG starts with the last row of the game")
