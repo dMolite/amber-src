@@ -84,6 +84,9 @@ public:
     // without a model to draw.
     void SelectPlacement(std::size_t uPlacement);
 
+    // Selects nothing; returns false if nothing was selected.
+    bool ClearSelection();
+
     EBoxView GetBoxView() const
     {
         return m_worldRenderer.GetBoxView();

@@ -213,11 +213,15 @@ void CEngine::Update()
     {
         SetOverlay(!m_bOverlay);
     }
-    // The first press of Menu closes the overlay or frees the mouse, the next
-    // one quits.
+    // A press of Menu clears the selection, else closes the overlay or frees
+    // the mouse; once none of these is left, it quits.
     if (m_input.WasPressed(EAction::MENU))
     {
-        if (m_bOverlay)
+        if (m_upWorld && m_upWorld->ClearSelection())
+        {
+            m_platform.GetWindow().SetTitle(m_upWorld->GetTitle());
+        }
+        else if (m_bOverlay)
         {
             SetOverlay(false);
         }
@@ -636,7 +640,7 @@ void CEngine::DrawOverlay()
             ImGui::TextUnformatted(m_upViewer->GetTitle().c_str());
         }
         ImGui::Separator();
-        ImGui::TextColored(ui::palette::TEXT_DISABLED, "F1 or Escape closes the overlay");
+        ImGui::TextColored(ui::palette::TEXT_DISABLED, "Escape clears the selection, F1 or Escape closes the overlay");
         ImGui::TextColored(ui::palette::TEXT_DISABLED, "Drag in the scene to turn, W A S D to move");
         if (m_upWorld)
         {
