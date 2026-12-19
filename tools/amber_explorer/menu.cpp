@@ -101,6 +101,10 @@ EHelpWindow DrawHelpMenu()
         {
             eWindow = EHelpWindow::CREDITS;
         }
+        if (ImGui::MenuItem("System Info"))
+        {
+            eWindow = EHelpWindow::SYSTEM_INFO;
+        }
         ImGui::Separator();
         if (ImGui::MenuItem("About"))
         {

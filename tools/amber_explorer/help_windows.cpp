@@ -12,6 +12,7 @@
 #include "core/version.hpp"
 
 #include "layout.hpp"
+#include "ui/hardware_view.hpp"
 #include "ui/theme.hpp"
 #include "widgets.hpp"
 
@@ -30,6 +31,7 @@ namespace
 
 constexpr const char* CONTROLS_POPUP = "Controls";
 constexpr const char* CREDITS_POPUP = "Credits";
+constexpr const char* SYSTEM_INFO_POPUP = "System Info";
 constexpr const char* ABOUT_POPUP = "About";
 
 // The Controls window opens just large enough for its longest group, with
@@ -287,6 +289,21 @@ void DrawCreditsWindow()
     EndHelpWindow();
 }
 
+// The graphics card and the computer, asked anew while the window is open.
+void DrawSystemInfoWindow(const CRenderContext& renderContext)
+{
+    if (!BeginHelpWindow(SYSTEM_INFO_POPUP))
+    {
+        return;
+    }
+    ImGui::TextColored(ui::palette::AMBER, "Graphics card and computer");
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "Please add this list to a report of a problem.");
+    ImGui::Spacing();
+    ui::DrawHardware(ui::DescribeHardware(renderContext));
+    ImGui::Spacing();
+    EndHelpWindow();
+}
+
 void DrawAboutWindow()
 {
     if (!BeginHelpWindow(ABOUT_POPUP))
@@ -321,16 +338,20 @@ void OpenHelpWindow(EHelpWindow eWindow)
         case EHelpWindow::CREDITS:
             ImGui::OpenPopup(CREDITS_POPUP);
             break;
+        case EHelpWindow::SYSTEM_INFO:
+            ImGui::OpenPopup(SYSTEM_INFO_POPUP);
+            break;
         case EHelpWindow::ABOUT:
             ImGui::OpenPopup(ABOUT_POPUP);
             break;
     }
 }
 
-void DrawHelpWindows()
+void DrawHelpWindows(const CRenderContext& renderContext)
 {
     DrawControlsWindow();
     DrawCreditsWindow();
+    DrawSystemInfoWindow(renderContext);
     DrawAboutWindow();
 }
 
