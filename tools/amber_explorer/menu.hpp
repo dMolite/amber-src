@@ -2,9 +2,9 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    menu.hpp
- * Purpose: The main menu of the explorer. It opens the windows of the Help
- *          menu itself (help_windows.hpp); for the rest it only reports what
- *          was chosen, and the explorer acts.
+ * Purpose: The main menu of the explorer. It opens the windows and the
+ *          project page of the Help menu itself (help_windows.hpp); for the
+ *          rest it only reports what was chosen, and the explorer acts.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/

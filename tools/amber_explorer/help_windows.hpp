@@ -32,6 +32,10 @@ enum class EHelpWindow
 // DrawHelpWindows draws it.
 void OpenHelpWindow(EHelpWindow eWindow);
 
+// Opens the page of the project on GitHub in the browser, where its new
+// versions are.
+void OpenProjectPage();
+
 // The window of the Help menu that is open, if any. System Info asks
 // renderContext about the graphics card.
 void DrawHelpWindows(const CRenderContext& renderContext);
