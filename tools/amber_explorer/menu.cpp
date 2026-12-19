@@ -106,6 +106,11 @@ EHelpWindow DrawHelpMenu()
             eWindow = EHelpWindow::SYSTEM_INFO;
         }
         ImGui::Separator();
+        if (ImGui::MenuItem("Project on GitHub"))
+        {
+            OpenProjectPage();
+        }
+        ImGui::SetItemTooltip("%s", AMBER_REPOSITORY_URL);
         if (ImGui::MenuItem("About"))
         {
             eWindow = EHelpWindow::ABOUT;

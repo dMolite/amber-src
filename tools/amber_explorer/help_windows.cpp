@@ -9,6 +9,7 @@
 
 #include "help_windows.hpp"
 
+#include "core/log.hpp"
 #include "core/version.hpp"
 
 #include "layout.hpp"
@@ -16,6 +17,8 @@
 #include "ui/theme.hpp"
 #include "widgets.hpp"
 
+#include <SDL3/SDL_error.h>
+#include <SDL3/SDL_misc.h>
 #include <imgui.h>
 
 #include <algorithm>
@@ -314,6 +317,7 @@ void DrawAboutWindow()
     ImGui::TextUnformatted("A dig site for the fossils of Site B.");
     ImGui::TextUnformatted("Part of Amber Render, licensed under GPL-3.0-or-later.");
     ImGui::TextUnformatted(AMBER_COPYRIGHT);
+    ImGui::TextLinkOpenURL(AMBER_REPOSITORY_URL);
     ImGui::Spacing();
     ImGui::TextColored(ui::palette::TEXT_MUTED, "Trespasser is a trademark of its respective owners.");
     ImGui::TextColored(ui::palette::TEXT_MUTED, "Amber Render is an independent fan project.");
@@ -344,6 +348,18 @@ void OpenHelpWindow(EHelpWindow eWindow)
         case EHelpWindow::ABOUT:
             ImGui::OpenPopup(ABOUT_POPUP);
             break;
+    }
+}
+
+void OpenProjectPage()
+{
+    if (SDL_OpenURL(AMBER_REPOSITORY_URL))
+    {
+        LogDebug("Opened {} in the browser", AMBER_REPOSITORY_URL);
+    }
+    else
+    {
+        LogWarning("Cannot open {}: {}", AMBER_REPOSITORY_URL, SDL_GetError());
     }
 }
 
