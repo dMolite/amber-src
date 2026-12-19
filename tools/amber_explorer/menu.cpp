@@ -2,17 +2,15 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    menu.cpp
- * Purpose: Main menu and About window of the explorer, see menu.hpp.
+ * Purpose: Main menu of the explorer, see menu.hpp.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
 #include "menu.hpp"
 
-#include "core/version.hpp"
-
+#include "help_windows.hpp"
 #include "toolkit/files.hpp"
-#include "ui/theme.hpp"
 
 #include <imgui.h>
 
@@ -21,8 +19,6 @@ namespace amber::explorer
 
 namespace
 {
-
-constexpr const char* ABOUT_POPUP = "About";
 
 // The name of the file, the whole path is shown as tooltip.
 void DrawRecentFiles(const SMenuState& state, SMenuRequest& request)
@@ -90,17 +86,38 @@ void DrawViewMenu(const SMenuState& state, SMenuRequest& request)
     ImGui::EndMenu();
 }
 
-// Opens the popup at the level of the main window, so that DrawAboutWindow
-// finds it.
-bool DrawHelpMenu()
+// The window chosen; DrawMainMenuBar opens it at the level of the main
+// window, so that DrawHelpWindows finds it.
+EHelpWindow DrawHelpMenu()
 {
-    bool bAbout = false;
+    EHelpWindow eWindow = EHelpWindow::NONE;
     if (ImGui::BeginMenu("Help"))
     {
-        bAbout = ImGui::MenuItem("About");
+        if (ImGui::MenuItem("Controls"))
+        {
+            eWindow = EHelpWindow::CONTROLS;
+        }
+        if (ImGui::MenuItem("Credits"))
+        {
+            eWindow = EHelpWindow::CREDITS;
+        }
+        if (ImGui::MenuItem("System Info"))
+        {
+            eWindow = EHelpWindow::SYSTEM_INFO;
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem("Project on GitHub"))
+        {
+            OpenProjectPage();
+        }
+        ImGui::SetItemTooltip("%s", AMBER_REPOSITORY_URL);
+        if (ImGui::MenuItem("About"))
+        {
+            eWindow = EHelpWindow::ABOUT;
+        }
         ImGui::EndMenu();
     }
-    return bAbout;
+    return eWindow;
 }
 
 } // namespace
@@ -113,46 +130,16 @@ SMenuRequest DrawMainMenuBar(const SMenuState& state)
     request.bClose = state.bFileOpen && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_W, ImGuiInputFlags_RouteGlobal);
     request.bQuit = ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Q, ImGuiInputFlags_RouteGlobal);
 
-    bool bAbout = false;
+    EHelpWindow eHelp = EHelpWindow::NONE;
     if (ImGui::BeginMainMenuBar())
     {
         DrawFileMenu(state, request);
         DrawViewMenu(state, request);
-        bAbout = DrawHelpMenu();
+        eHelp = DrawHelpMenu();
         ImGui::EndMainMenuBar();
     }
-    if (bAbout)
-    {
-        ImGui::OpenPopup(ABOUT_POPUP);
-    }
+    OpenHelpWindow(eHelp);
     return request;
-}
-
-void DrawAboutWindow()
-{
-    const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5F, 0.5F));
-    if (!ImGui::BeginPopupModal(ABOUT_POPUP, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
-    {
-        return;
-    }
-    ImGui::TextColored(ui::palette::AMBER, "Amber Explorer %s", GetVersionText());
-    ImGui::TextUnformatted("A dig site for the fossils of Site B.");
-    ImGui::TextUnformatted("Part of Amber Render, licensed under GPL-3.0-or-later.");
-    ImGui::TextUnformatted(AMBER_COPYRIGHT);
-    ImGui::Spacing();
-    ImGui::TextColored(ui::palette::TEXT_MUTED, "Trespasser is a trademark of its respective owners.");
-    ImGui::TextColored(ui::palette::TEXT_MUTED, "Amber Render is an independent fan project.");
-    ImGui::TextColored(ui::palette::TEXT_MUTED,
-                       "It is not affiliated with or endorsed by the owners of Trespasser or its original developers.");
-    ImGui::Spacing();
-    ImGui::TextColored(ui::palette::TEXT_DISABLED, "Dear ImGui %s (MIT)", ImGui::GetVersion());
-    ImGui::Separator();
-    if (ImGui::Button("Close", ImVec2(120.0F, 0.0F)) || ImGui::IsKeyPressed(ImGuiKey_Escape))
-    {
-        ImGui::CloseCurrentPopup();
-    }
-    ImGui::EndPopup();
 }
 
 } // namespace amber::explorer

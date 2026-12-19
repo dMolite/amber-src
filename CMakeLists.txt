@@ -83,6 +83,8 @@ endfunction()
 # version of the program, major.minor.patch; the product version also names
 # the commit, from git_version.h. The file version allows only numbers.
 set(AMBER_COPYRIGHT "© 2026 Isla Sorna Preservation")
+# Where the project and its releases live; the explorer links to it.
+set(AMBER_REPOSITORY_URL "https://github.com/dMolite/amber-src")
 
 function(amber_add_resources target product description icon_file version)
   if(NOT version MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -304,6 +306,7 @@ set(AMBER_EXPLORER_VERSION 0.0.1 CACHE INTERNAL "Version of the Amber Explorer")
 add_executable(amber_explorer
   tools/amber_explorer/entries_panel.cpp
   tools/amber_explorer/explorer.cpp
+  tools/amber_explorer/help_windows.cpp
   tools/amber_explorer/hex_panel.cpp
   tools/amber_explorer/layout.cpp
   tools/amber_explorer/log_panel.cpp
@@ -324,7 +327,8 @@ target_link_libraries(amber_explorer PRIVATE amber_engine imgui)
 amber_use_git_version(amber_explorer)
 target_compile_definitions(amber_explorer PRIVATE
   AMBER_VERSION="${AMBER_EXPLORER_VERSION}"
-  AMBER_COPYRIGHT="${AMBER_COPYRIGHT}")
+  AMBER_COPYRIGHT="${AMBER_COPYRIGHT}"
+  AMBER_REPOSITORY_URL="${AMBER_REPOSITORY_URL}")
 amber_set_warnings(amber_explorer)
 amber_hide_console(amber_explorer)
 amber_add_resources(amber_explorer "Amber Explorer"

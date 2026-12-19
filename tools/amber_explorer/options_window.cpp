@@ -11,8 +11,8 @@
 
 #include "core/log.hpp"
 #include "platform/sound_player.hpp"
-#include "ui/hardware_view.hpp"
 #include "ui/theme.hpp"
+#include "widgets.hpp"
 
 #include <SDL3/SDL_dialog.h>
 #include <SDL3/SDL_error.h>
@@ -44,12 +44,11 @@ struct SCategoryName
 };
 
 // In the order of the enumeration.
-constexpr std::array<SCategoryName, 5> CATEGORIES = {{
+constexpr std::array<SCategoryName, 4> CATEGORIES = {{
     {"General", "General"},
     {"Audio", "Audio"},
     {"Colors", "Colors"},
     {"Camera", "Camera"},
-    {"System", "Graphics card and computer"},
 }};
 
 constexpr const char* DEFAULT_OUTPUT = "System default";
@@ -83,9 +82,8 @@ void Explanation(const char* szText)
 
 } // namespace
 
-void COptionsWindow::Open(const CConfig& config, const CRenderContext& renderContext)
+void COptionsWindow::Open(const CConfig& config)
 {
-    m_pRenderContext = &renderContext;
     m_strOriginalDataPath = config.GetGameDataPath();
     m_originalExplorer = config.GetExplorer();
     CopyDataPath(m_strOriginalDataPath);
@@ -121,18 +119,11 @@ bool COptionsWindow::Draw(CConfig& config, SDL_Window* pWindow)
 
     bool bChanged = TakeChosenFolder(config);
     const float flButtonsHeight = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
-    if (ImGui::BeginChild("categories", ImVec2(CATEGORY_WIDTH, -flButtonsHeight), ImGuiChildFlags_Borders))
+    auto uCategory = static_cast<std::size_t>(m_eCategory);
+    if (CategoryList<SCategoryName>("categories", CATEGORIES, uCategory, ImVec2(CATEGORY_WIDTH, -flButtonsHeight)))
     {
-        for (std::size_t i = 0; i < CATEGORIES.size(); ++i)
-        {
-            const auto eCategory = static_cast<ECategory>(i);
-            if (ImGui::Selectable(CATEGORIES[i].szName, m_eCategory == eCategory))
-            {
-                m_eCategory = eCategory;
-            }
-        }
+        m_eCategory = static_cast<ECategory>(uCategory);
     }
-    ImGui::EndChild();
     ImGui::SameLine();
     if (ImGui::BeginChild("category", ImVec2(0.0F, -flButtonsHeight), ImGuiChildFlags_Borders))
     {
@@ -148,13 +139,11 @@ bool COptionsWindow::Draw(CConfig& config, SDL_Window* pWindow)
     ImGui::EndChild();
 
     ImGui::Spacing();
-    ImGui::BeginDisabled(m_eCategory == ECategory::SYSTEM);
     if (ImGui::Button("Defaults", ImVec2(BUTTON_WIDTH, 0.0F)))
     {
         bChanged |= ResetCategory(config);
     }
     ImGui::SetItemTooltip("Sets the settings of this category to their defaults.");
-    ImGui::EndDisabled();
     const ImGuiStyle& style = ImGui::GetStyle();
     ImGui::SameLine(std::max(0.0F, ImGui::GetContentRegionMax().x - (2.0F * BUTTON_WIDTH) - style.ItemSpacing.x));
     if (ImGui::Button("OK", ImVec2(BUTTON_WIDTH, 0.0F)))
@@ -189,13 +178,6 @@ bool COptionsWindow::DrawCategory(CConfig& config, SDL_Window* pWindow)
             return DrawColors(config);
         case ECategory::CAMERA:
             return DrawCamera(config);
-        case ECategory::SYSTEM:
-            if (m_pRenderContext != nullptr)
-            {
-                Explanation("Please add this list to a report of a problem.");
-                ui::DrawHardware(ui::DescribeHardware(*m_pRenderContext));
-            }
-            return false;
     }
     return false;
 }
@@ -381,8 +363,6 @@ bool COptionsWindow::ResetCategory(CConfig& config)
             settings.flFlySpeed = defaults.flFlySpeed;
             settings.flFieldOfView = defaults.flFieldOfView;
             break;
-        case ECategory::SYSTEM:
-            return false;
     }
     config.SetExplorer(settings);
     LogDebug("Options: defaults of {}", CATEGORIES[static_cast<std::size_t>(m_eCategory)].szName);

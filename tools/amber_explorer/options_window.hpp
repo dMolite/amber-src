@@ -11,7 +11,6 @@
 #pragma once
 
 #include "core/config.hpp"
-#include "render/render_context.hpp"
 
 #include <SDL3/SDL_video.h>
 
@@ -28,9 +27,8 @@ class COptionsWindow
 {
 public:
     // Opens the window in the next Draw. Cancel goes back to the settings
-    // config has now. renderContext, shown under System, must outlive the
-    // window.
-    void Open(const CConfig& config, const CRenderContext& renderContext);
+    // config has now.
+    void Open(const CConfig& config);
 
     // Draws the window while it is open. Changes config at once, saves it
     // with OK and restores it with Cancel. Returns true if a setting changed
@@ -44,8 +42,6 @@ private:
         AUDIO,
         COLORS,
         CAMERA,
-        // The hardware, nothing to set.
-        SYSTEM,
     };
 
     // Each returns true if a setting changed.
@@ -65,7 +61,6 @@ private:
     // The popup is open; it may also be closed by its close button.
     bool m_bShown = false;
     ECategory m_eCategory = ECategory::GENERAL;
-    const CRenderContext* m_pRenderContext = nullptr;
     // The settings when the window opened.
     std::string m_strOriginalDataPath;
     SExplorerSettings m_originalExplorer;
