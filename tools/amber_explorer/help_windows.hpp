@@ -1,0 +1,32 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    help_windows.hpp
+ * Purpose: The windows of the Help menu: Controls, Credits and About. Each is a
+ *          modal window in the middle of the explorer that Close or Escape
+ *          shuts.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#pragma once
+
+namespace amber::explorer
+{
+
+enum class EHelpWindow
+{
+    NONE,
+    CONTROLS,
+    CREDITS,
+    ABOUT,
+};
+
+// Opens the window. Called at the level of the main window, where
+// DrawHelpWindows draws it.
+void OpenHelpWindow(EHelpWindow eWindow);
+
+// The window of the Help menu that is open, if any.
+void DrawHelpWindows();
+
+} // namespace amber::explorer

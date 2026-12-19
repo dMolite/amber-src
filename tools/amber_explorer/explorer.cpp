@@ -13,6 +13,7 @@
 #include "core/stopwatch.hpp"
 #include "formats/audio.hpp"
 #include "formats/text.hpp"
+#include "help_windows.hpp"
 #include "menu.hpp"
 #include "render/imgui_renderer.hpp"
 #include "render/render_state.hpp"
@@ -350,7 +351,7 @@ void CExplorer::DrawFrame()
     DrawDockSpace(m_bResetLayout);
     m_bResetLayout = false;
     DrawPanels();
-    DrawAboutWindow();
+    DrawHelpWindows();
     if (m_options.Draw(m_config, m_platform.GetWindow().GetSdlWindow()))
     {
         ApplySettings();

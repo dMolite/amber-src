@@ -11,8 +11,33 @@
 
 #include <imgui.h>
 
+#include <cstddef>
+#include <span>
+
 namespace amber::explorer
 {
+
+// The bordered list of categories at the left of a window, as in Options. An
+// item names itself with its member szName. Returns true when another item
+// was chosen; uSelected then holds it.
+template <typename TItem>
+bool CategoryList(const char* szId, std::span<const TItem> items, std::size_t& uSelected, const ImVec2& size)
+{
+    bool bChanged = false;
+    if (ImGui::BeginChild(szId, size, ImGuiChildFlags_Borders))
+    {
+        for (std::size_t i = 0; i < items.size(); ++i)
+        {
+            if (ImGui::Selectable(items[i].szName, uSelected == i) && uSelected != i)
+            {
+                uSelected = i;
+                bChanged = true;
+            }
+        }
+    }
+    ImGui::EndChild();
+    return bChanged;
+}
 
 // A small button that switches bOn when clicked, for filters. While on it is
 // filled and its text has the given color, while off only grey text shows.
