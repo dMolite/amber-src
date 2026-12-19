@@ -78,7 +78,7 @@ constexpr std::array<SControl, 10> LEVEL_CONTROLS = {{
     {"H", "Show or hide the hidden objects"},
     {"T", "Show or hide the triggers"},
     {"F", "Fly to the selection"},
-    {"X", "Next box view: computed box, hull, off"},
+    {"X", "Next bounds: box, hull, off"},
 }};
 
 constexpr std::array<SControl, 1> ENTRIES_CONTROLS = {{

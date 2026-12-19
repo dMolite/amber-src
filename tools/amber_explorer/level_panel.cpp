@@ -13,6 +13,7 @@
 #include "core/stopwatch.hpp"
 #include "render/imgui_renderer.hpp"
 #include "toolkit/files.hpp"
+#include "ui/bounds_choice.hpp"
 #include "ui/theme.hpp"
 #include "ui/view_marker.hpp"
 #include "widgets.hpp"
@@ -411,20 +412,8 @@ void CLevelPanel::DrawToolbar()
     ImGui::SetItemTooltip("Light textures with a relief by it");
 
     ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
-    ImGui::TextColored(ui::palette::TEXT_MUTED, "Boxes");
-    ImGui::SameLine();
-    int iBoxes = static_cast<int>(settings.eBoxView);
-    ImGui::RadioButton("Off##boxes", &iBoxes, static_cast<int>(EBoxView::OFF));
-    ImGui::SetItemTooltip("No boxes (X steps through them)");
-    ImGui::SameLine();
-    ImGui::RadioButton("Computed", &iBoxes, static_cast<int>(EBoxView::COMPUTED));
-    ImGui::SetItemTooltip("The box around the vertices of every model (X)");
-    ImGui::SameLine();
-    ImGui::RadioButton("Game data", &iBoxes, static_cast<int>(EBoxView::HULL));
-    ImGui::SetItemTooltip("The body the extra points of every model form; crosses where it is no box (X)");
-    if (iBoxes != static_cast<int>(settings.eBoxView))
+    if (ui::DrawBoundsChoice(settings.eBoxView))
     {
-        settings.eBoxView = static_cast<EBoxView>(iBoxes);
         m_upWorldRenderer->SetBoxView(settings.eBoxView);
     }
 }
