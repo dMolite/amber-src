@@ -44,6 +44,22 @@ bool CategoryList(const char* szId, std::span<const TItem> items, std::size_t& u
 // Returns true when it was clicked.
 bool ToggleButton(const char* szLabel, bool& bOn, const ImVec4& color);
 
+// Groups of controls in a row, such as a toolbar. A group that would reach
+// past the right edge of the window starts a new line, so a narrow window
+// shows every control; a group is never split. Each group remembers its width
+// from the frame before.
+class CToolbarRow
+{
+public:
+    // Starts the next group; szId names it among the groups of the window.
+    void BeginGroup(const char* szId);
+    void EndGroup();
+
+private:
+    ImGuiID m_groupId = 0;
+    bool m_bFirst = true;
+};
+
 // Two linked rings as high as a line of text, for something that is shared.
 // It is an item, so a tooltip can follow.
 void LinkIcon(const ImVec4& color);

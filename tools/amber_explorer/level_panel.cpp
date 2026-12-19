@@ -13,6 +13,7 @@
 #include "core/stopwatch.hpp"
 #include "render/imgui_renderer.hpp"
 #include "toolkit/files.hpp"
+#include "ui/bounds_choice.hpp"
 #include "ui/theme.hpp"
 #include "ui/view_marker.hpp"
 #include "widgets.hpp"
@@ -339,6 +340,8 @@ void CLevelPanel::DrawToolbar()
 {
     const bool bTextures = m_pTextures != nullptr && m_pTextures->finder;
     SSettings& settings = *m_settings;
+    CToolbarRow row;
+    row.BeginGroup("style");
     int iStyle = static_cast<int>(m_upWorldRenderer->GetStyle());
     ImGui::BeginDisabled(!bTextures);
     ImGui::RadioButton("Textured", &iStyle, static_cast<int>(ERenderStyle::TEXTURED));
@@ -353,8 +356,9 @@ void CLevelPanel::DrawToolbar()
         m_upWorldRenderer->SetStyle(settings.eStyle);
         LogDebug("Level view: {}", settings.eStyle == ERenderStyle::FLAT ? "flat" : "textured");
     }
+    row.EndGroup();
 
-    ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
+    row.BeginGroup("objects");
     bool bShowHidden = settings.bShowHidden;
     if (ToggleButton("Hidden Objects", bShowHidden, ui::palette::TEXT))
     {
@@ -374,8 +378,9 @@ void CLevelPanel::DrawToolbar()
         LogDebug("Level view: sound symbols {}", settings.bShowSounds ? "shown" : "not shown");
     }
     ImGui::SetItemTooltip("A loudspeaker at each trigger that plays a sound; point at it for the names");
+    row.EndGroup();
 
-    ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
+    row.BeginGroup("terrain");
     ImGui::BeginDisabled(!m_upWorldRenderer->GetWorld().HasTerrain());
     ImGui::TextColored(ui::palette::TEXT_MUTED, "Terrain");
     ImGui::SameLine();
@@ -396,8 +401,9 @@ void CLevelPanel::DrawToolbar()
         settings.eTerrainView = static_cast<ETerrainView>(iTerrain);
         m_upWorldRenderer->SetTerrainView(settings.eTerrainView);
     }
+    row.EndGroup();
 
-    ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
+    row.BeginGroup("light");
     if (ToggleButton("Atmosphere", settings.bAtmosphere, ui::palette::TEXT))
     {
         m_upWorldRenderer->SetAtmosphere(settings.bAtmosphere);
@@ -409,24 +415,14 @@ void CLevelPanel::DrawToolbar()
         m_upWorldRenderer->SetRelief(settings.bRelief);
     }
     ImGui::SetItemTooltip("Light textures with a relief by it");
+    row.EndGroup();
 
-    ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
-    ImGui::TextColored(ui::palette::TEXT_MUTED, "Boxes");
-    ImGui::SameLine();
-    int iBoxes = static_cast<int>(settings.eBoxView);
-    ImGui::RadioButton("Off##boxes", &iBoxes, static_cast<int>(EBoxView::OFF));
-    ImGui::SetItemTooltip("No boxes (X steps through them)");
-    ImGui::SameLine();
-    ImGui::RadioButton("Computed", &iBoxes, static_cast<int>(EBoxView::COMPUTED));
-    ImGui::SetItemTooltip("The box around the vertices of every model (X)");
-    ImGui::SameLine();
-    ImGui::RadioButton("Game data", &iBoxes, static_cast<int>(EBoxView::HULL));
-    ImGui::SetItemTooltip("The body the extra points of every model form; crosses where it is no box (X)");
-    if (iBoxes != static_cast<int>(settings.eBoxView))
+    row.BeginGroup("bounds");
+    if (ui::DrawBoundsChoice(settings.eBoxView))
     {
-        settings.eBoxView = static_cast<EBoxView>(iBoxes);
         m_upWorldRenderer->SetBoxView(settings.eBoxView);
     }
+    row.EndGroup();
 }
 
 void CLevelPanel::ToggleHidden()
