@@ -67,6 +67,9 @@ public:
     // the placement. Returns false if the level has no such placement.
     bool SelectPlacement(std::size_t uPlacement);
 
+    // Selects nothing, neither in the table nor in the tree.
+    void ClearSelection();
+
     // True once after a placement was double-clicked in the view Level, which
     // asks to fly there.
     bool TakeFlyRequest()

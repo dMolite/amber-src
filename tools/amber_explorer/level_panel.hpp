@@ -30,6 +30,15 @@
 namespace amber::explorer
 {
 
+// A change of the selection made in the Level view.
+struct SViewSelection
+{
+    // The placement chosen, as a position in
+    // toolkit::SLevelStructure::vecPlacements; nothing when the selection was
+    // cleared.
+    std::optional<std::size_t> placement;
+};
+
 // Needs the OpenGL context from the first Draw that loads a level until Reset.
 class CLevelPanel
 {
@@ -59,9 +68,9 @@ public:
 
     // Draws the panel as window szName; pOpen is cleared by its close button.
     // Loads the level with loader the first time the panel is seen. Returns
-    // the placement clicked in the view, as a position in
-    // toolkit::SLevelStructure::vecPlacements.
-    std::optional<std::size_t> Draw(const char* szName, bool* pOpen, CLoader& loader);
+    // a change of the selection: a click in the view chooses what lies under
+    // the mouse, a click on nothing and Esc clear it.
+    std::optional<SViewSelection> Draw(const char* szName, bool* pOpen, CLoader& loader);
 
     // The colors of hidden objects, triggers and the selection, of the lines
     // between triggers and what they name and of the sound symbols; also for
@@ -90,8 +99,10 @@ private:
     void DrawHeader() const;
     // Style, helper objects, terrain, atmosphere and relief of the scene.
     void DrawToolbar();
-    // Returns the placement clicked, as Draw does.
-    std::optional<std::size_t> DrawView();
+    // Returns a change of the selection, as Draw does.
+    std::optional<SViewSelection> DrawView();
+    // Selects nothing in the scene; returns false if nothing was selected.
+    bool ClearSelection();
     // The placement under the mouse at the click in the view at min of size;
     // a position in toolkit::SLevelStructure::vecPlacements.
     std::optional<std::size_t> Pick(const ImVec2& min, const ImVec2& size);

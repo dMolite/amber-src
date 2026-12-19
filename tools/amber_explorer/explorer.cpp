@@ -491,11 +491,21 @@ void CExplorer::DrawPanels()
         {
             m_levelPanel.FlyToSelection();
         }
-        const auto clicked = m_levelPanel.Draw(panel::LEVEL, &m_panels.bLevel,
-                                               m_config.GetExplorer().bBackgroundLoading ? m_background : m_loader);
-        if (clicked && m_entriesPanel.SelectPlacement(*clicked))
+        const std::optional<SViewSelection> change = m_levelPanel.Draw(
+            panel::LEVEL, &m_panels.bLevel, m_config.GetExplorer().bBackgroundLoading ? m_background : m_loader);
+        if (change && change->placement && m_entriesPanel.SelectPlacement(*change->placement))
         {
             SelectEntryForProperties();
+        }
+        else if (change && !change->placement)
+        {
+            m_entriesPanel.ClearSelection();
+            // A texture or a sound shown in the Properties stays.
+            if (m_subject.eKind == SPropertiesSubject::EKind::ENTRY ||
+                m_subject.eKind == SPropertiesSubject::EKind::PLACEMENT)
+            {
+                m_subject = {};
+            }
         }
     }
     m_bLevelShown = m_panels.bLevel;
