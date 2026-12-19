@@ -34,19 +34,30 @@ namespace
 // The texture files are named after the level with this ending.
 constexpr std::string_view FILE_SUFFIX = "-130";
 
-// Reads <strBase>.pid and <strBase>.spz from folder.
+// Reads <strBase>.pid and the pixel data from folder: <strBase>.spz, packed as
+// the game ships it, or else <strBase>.swp, the same data unpacked, as the
+// game writes it beside itself and custom levels ship it.
 std::optional<STextureFiles> ReadTextureFiles(const std::filesystem::path& folder, const std::string& strBase,
                                               std::string& strError, formats::CProgress* pProgress)
 {
     const auto directoryPath = FindFileIgnoringCase(folder, strBase + ".pid");
-    const auto pixelPath = FindFileIgnoringCase(folder, strBase + ".spz");
+    std::string strPixelName = strBase + ".spz";
+    auto pixelPath = FindFileIgnoringCase(folder, strPixelName);
+    const bool bPacked = pixelPath.has_value();
+    if (!bPacked)
+    {
+        strPixelName = strBase + ".swp";
+        pixelPath = FindFileIgnoringCase(folder, strPixelName);
+    }
     if (!directoryPath || !pixelPath)
     {
-        strError = "'" + strBase + ".pid' and '" + strBase + ".spz' are not in '" + folder.string() + "'";
+        strError = "'" + strBase + ".pid' and '" + strBase + ".spz' or '" + strBase + ".swp' are not in '" +
+                   folder.string() + "'";
         return std::nullopt;
     }
     const auto directoryData = ReadWholeFile(*directoryPath, pProgress);
-    const auto pixelData = directoryData ? ReadWholeFile(*pixelPath, pProgress) : std::nullopt;
+    // Not const: the data of a .swp is moved on as it is.
+    auto pixelData = directoryData ? ReadWholeFile(*pixelPath, pProgress) : std::nullopt;
     if (formats::IsCanceled(pProgress))
     {
         strError = formats::CANCELED;
@@ -54,7 +65,7 @@ std::optional<STextureFiles> ReadTextureFiles(const std::filesystem::path& folde
     }
     if (!directoryData || !pixelData)
     {
-        strError = "cannot read '" + strBase + ".pid' or '" + strBase + ".spz'";
+        strError = "cannot read '" + strBase + ".pid' or '" + strPixelName + "'";
         return std::nullopt;
     }
 
@@ -64,17 +75,22 @@ std::optional<STextureFiles> ReadTextureFiles(const std::filesystem::path& folde
         strError = strBase + ".pid: " + strError;
         return std::nullopt;
     }
-    formats::BeginPart(pProgress, "Unpacking " + PathToUtf8(pixelPath->filename()), 0, formats::EProgressUnit::BYTES);
+    std::string strPixelFile = PathToUtf8(pixelPath->filename());
+    if (!bPacked)
+    {
+        return STextureFiles{std::move(*directory), std::move(*pixelData), std::move(strPixelFile), false};
+    }
+    formats::BeginPart(pProgress, "Unpacking " + strPixelFile, 0, formats::EProgressUnit::BYTES);
     auto pixels = formats::UnpackTextureData(*pixelData, strError, pProgress);
     if (!pixels)
     {
         if (!formats::IsCanceled(pProgress))
         {
-            strError = strBase + ".spz: " + strError;
+            strError = strPixelName + ": " + strError;
         }
         return std::nullopt;
     }
-    return STextureFiles{std::move(*directory), std::move(*pixels)};
+    return STextureFiles{std::move(*directory), std::move(*pixels), std::move(strPixelFile), true};
 }
 
 } // namespace

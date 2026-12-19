@@ -180,7 +180,7 @@ void CTexturesPanel::DrawHint(STexturesRequest& request) const
             break;
         case STexturesHint::EKind::NO_FILES:
             szText = "No texture files beside this file.";
-            szDetail = "They are named after the level: <level>-130.pid and <level>-130.spz.";
+            szDetail = "They are named after the level: <level>-130.pid and <level>-130.spz or .swp.";
             bOfferTextures = true;
             break;
         case STexturesHint::EKind::NOT_MATCHED:

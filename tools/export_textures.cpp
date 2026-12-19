@@ -3,7 +3,8 @@
  *
  * File:    export_textures.cpp
  * Purpose: Command line tool that writes the textures of a level as PNG files.
- *          The pixels come from the .pid and .spz files next to the level file.
+ *          The pixels come from the .pid and .spz (or .swp) files next to the
+ *          level file.
  *          Where a material names a texture, the file gets that name.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -29,7 +30,8 @@ static void PrintUsage()
     std::fprintf(stderr, "Usage: amber_export_textures <file.grf> [--write <directory> [--force]]\n"
                          "\n"
                          "  Reads the textures of a level from <level>-130.pid and <level>-130.spz in the\n"
-                         "  folder of the level file. Without --write it only counts them.\n"
+                         "  folder of the level file, or from the unpacked <level>-130.swp instead of the\n"
+                         "  .spz. Without --write it only counts them.\n"
                          "  With --write the directory is created and receives:\n"
                          "    <name>.png          a texture that a material of the level names, for example\n"
                          "                        Map\\as\\AAlberto01b8.bmp becomes AAlberto01b8.png\n"
@@ -55,7 +57,7 @@ static int Run(const tools::SArguments& arguments)
     // The texture files are found by themselves; handing one over is a mistake
     // that would only end in a confusing message about missing files.
     const std::string strExtension = formats::ToLower(std::filesystem::path(szLevelPath).extension().string());
-    if (strExtension == ".pid" || strExtension == ".spz")
+    if (strExtension == ".pid" || strExtension == ".spz" || strExtension == ".swp")
     {
         std::fprintf(stderr,
                      "'%s' is a texture file, not a level file. Give the .grf of the level, for example "

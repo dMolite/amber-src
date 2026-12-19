@@ -367,8 +367,8 @@ if(AMBER_BUILD_TOOLS)
   amber_set_warnings(amber_extract)
 
   # amber_export_textures <file.grf> [--write <directory> [--force]]
-  # Writes the textures of a level as PNG files, from the .pid and .spz files
-  # next to it. Textures that a material names get that name.
+  # Writes the textures of a level as PNG files, from the .pid and .spz (or
+  # .swp) files next to it. Textures that a material names get that name.
   add_executable(amber_export_textures EXCLUDE_FROM_ALL
     tools/export_textures.cpp)
   target_link_libraries(amber_export_textures PRIVATE amber_toolkit)

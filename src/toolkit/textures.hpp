@@ -36,18 +36,23 @@ struct STextureFiles
     formats::STextureDirectory directory;
     // Unpacked pixel data.
     std::vector<std::uint8_t> vecPixels;
+    // The name of the file the pixels came from, such as "be-130.spz".
+    std::string strPixelFile;
+    // True for a .spz, which was unpacked; false for a .swp.
+    bool bPacked = false;
 };
 
 // Reads <level>-130.pid and <level>-130.spz from the folder of the level file,
-// whatever the case of their names. Returns nothing and a reason in strError.
+// whatever the case of their names; without the .spz the unpacked
+// <level>-130.swp instead. Returns nothing and a reason in strError.
 // pProgress, if given, gets a part for each file read and for unpacking, and
 // the reason is formats::CANCELED if it is canceled; the same below.
 std::optional<STextureFiles> LoadTextureFiles(const std::filesystem::path& levelFile, std::string& strError,
                                               formats::CProgress* pProgress = nullptr);
 
-// Reads a texture directory (.pid) chosen by the user and the pixel data (.spz)
-// of the same name beside it, whatever the case. Returns nothing and a reason
-// in strError.
+// Reads a texture directory (.pid) chosen by the user and the pixel data (.spz,
+// or else .swp) of the same name beside it, whatever the case. Returns nothing
+// and a reason in strError.
 std::optional<STextureFiles> LoadTextureFilesFrom(const std::filesystem::path& directoryFile, std::string& strError,
                                                   formats::CProgress* pProgress = nullptr);
 

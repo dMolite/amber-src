@@ -1180,7 +1180,8 @@ void CExplorer::ApplyLevelParts(SLevelLoad& load)
     }
     else
     {
-        LogDebug("Texture files read, unpacked and matched in {:.1f} ms", load.dTextureMilliseconds);
+        LogDebug("Texture files read, {}matched in {:.1f} ms", m_textures->files.bPacked ? "unpacked and " : "",
+                 load.dTextureMilliseconds);
     }
     AttachTextures();
 }
@@ -1279,7 +1280,8 @@ void CExplorer::UseTextureFilesFrom(const std::string& strPath)
             DetachTextures();
             m_textures = std::move(load->textures);
             LogInfo("Texture files from '{}'", load->strPath);
-            LogDebug("Texture files read, unpacked and matched in {:.1f} ms", load->dMilliseconds);
+            LogDebug("Texture files read, {}matched in {:.1f} ms", m_textures->files.bPacked ? "unpacked and " : "",
+                     load->dMilliseconds);
             AttachTextures();
         });
 }
@@ -1372,7 +1374,8 @@ void CExplorer::AttachTextures()
             }
         }
     }
-    LogInfo("Textures: {} images, {} named", list.vecTextures.size(), list.uNamed);
+    LogInfo("Textures: {} images, {} named, from {}", list.vecTextures.size(), list.uNamed,
+            m_textures->files.strPixelFile);
     m_texturesPanel.SetTextures(m_textures.get(), hint);
     m_texturePanel.SetTextures(m_textures.get());
     m_propertiesPanel.SetTextures(m_textures.get());
