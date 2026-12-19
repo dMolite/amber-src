@@ -2,14 +2,19 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    help_windows.hpp
- * Purpose: The windows of the Help menu: Controls, Credits and About. Each is a
- *          modal window in the middle of the explorer that Close or Escape
- *          shuts.
+ * Purpose: The windows of the Help menu: Controls, Credits, System Info and
+ *          About. Each is a modal window in the middle of the explorer that
+ *          Close or Escape shuts.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
 #pragma once
+
+namespace amber
+{
+class CRenderContext;
+}
 
 namespace amber::explorer
 {
@@ -19,6 +24,7 @@ enum class EHelpWindow
     NONE,
     CONTROLS,
     CREDITS,
+    SYSTEM_INFO,
     ABOUT,
 };
 
@@ -26,7 +32,8 @@ enum class EHelpWindow
 // DrawHelpWindows draws it.
 void OpenHelpWindow(EHelpWindow eWindow);
 
-// The window of the Help menu that is open, if any.
-void DrawHelpWindows();
+// The window of the Help menu that is open, if any. System Info asks
+// renderContext about the graphics card.
+void DrawHelpWindows(const CRenderContext& renderContext);
 
 } // namespace amber::explorer

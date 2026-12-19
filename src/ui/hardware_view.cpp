@@ -72,11 +72,11 @@ std::vector<SHardwareLine> DescribeHardware(const CRenderContext& renderContext)
     };
 }
 
-void LogHardware(const std::vector<SHardwareLine>& vecLines)
+void LogHardware(const std::vector<SHardwareLine>& vecLines, ELogLevel eLevel)
 {
     for (const SHardwareLine& line : vecLines)
     {
-        LogInfo("{}: {}", line.strName, line.strValue);
+        LogWrite(eLevel, std::format("{}: {}", line.strName, line.strValue));
     }
 }
 

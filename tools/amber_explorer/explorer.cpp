@@ -259,7 +259,8 @@ bool CExplorer::Initialize()
     {
         return false;
     }
-    ui::LogHardware(ui::DescribeHardware(m_renderContext));
+    // Shown under Help > System Info; the log has it only with the details.
+    ui::LogHardware(ui::DescribeHardware(m_renderContext), ELogLevel::LEVEL_DEBUG);
 
     if (!m_imgui.Start(m_platform.GetWindow(), m_strLayoutFile.c_str(), true))
     {
@@ -351,7 +352,7 @@ void CExplorer::DrawFrame()
     DrawDockSpace(m_bResetLayout);
     m_bResetLayout = false;
     DrawPanels();
-    DrawHelpWindows();
+    DrawHelpWindows(m_renderContext);
     if (m_options.Draw(m_config, m_platform.GetWindow().GetSdlWindow()))
     {
         ApplySettings();
@@ -678,7 +679,7 @@ void CExplorer::HandleMenu(const SMenuRequest& request)
     }
     if (request.bOptions)
     {
-        m_options.Open(m_config, m_renderContext);
+        m_options.Open(m_config);
     }
     // Files are neither opened nor closed while one is loading.
     if (m_loader.IsBusy())
