@@ -377,7 +377,8 @@ void CLevelPanel::DrawToolbar()
     {
         LogDebug("Level view: sound symbols {}", settings.bShowSounds ? "shown" : "not shown");
     }
-    ImGui::SetItemTooltip("A loudspeaker at each trigger that plays a sound; point at it for the names");
+    ImGui::SetItemTooltip("A loudspeaker at each trigger that plays a sound; point at it for the names, click it "
+                          "to select the trigger");
     row.EndGroup();
 
     row.BeginGroup("terrain");
@@ -478,6 +479,18 @@ std::optional<std::size_t> CLevelPanel::Pick(const ImVec2& min, const ImVec2& si
     return m_upWorldRenderer->GetWorld().GetLevel().vecPlacements[*selected].uPlacement;
 }
 
+void CLevelPanel::SelectPointedSound()
+{
+    // Like a placement chosen elsewhere, so that a trigger that is not shown
+    // is named in the header too.
+    m_wanted = m_pointedSound;
+    ApplySelection();
+    if (m_pStructure != nullptr && *m_pointedSound < m_pStructure->vecPlacements.size())
+    {
+        LogInfo("Level view: clicked the loudspeaker of {}", NameStructurePlacement(*m_pointedSound, "a trigger"));
+    }
+}
+
 bool CLevelPanel::ClearSelection()
 {
     if (!m_upWorldRenderer->GetSelected() && !m_wanted)
@@ -533,7 +546,12 @@ std::optional<SViewSelection> CLevelPanel::DrawView()
         io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] < CLICK_DISTANCE * CLICK_DISTANCE)
     {
         // A click on nothing clears the selection, if there is one.
-        if (const std::optional<std::size_t> picked = Pick(min, size))
+        if (m_pointedSound)
+        {
+            SelectPointedSound();
+            clicked = SViewSelection{m_pointedSound};
+        }
+        else if (const std::optional<std::size_t> picked = Pick(min, size))
         {
             clicked = SViewSelection{picked};
         }
@@ -589,15 +607,18 @@ void CLevelPanel::DrawTriggerLinks(const ImVec2& min, const ImVec2& size) const
     }
 }
 
-void CLevelPanel::DrawSoundSymbols(const ImVec2& min, const ImVec2& size) const
+void CLevelPanel::DrawSoundSymbols(const ImVec2& min, const ImVec2& size)
 {
+    m_pointedSound.reset();
     if (m_pTriggers == nullptr || !m_settings || !m_settings->bShowSounds)
     {
         return;
     }
     ImDrawList& drawList = *ImGui::GetWindowDrawList();
     const ImVec2 mouse = ImGui::GetMousePos();
-    const bool bHovered = ImGui::IsWindowHovered();
+    // Also while the button of the view is held, so that a click finds the
+    // loudspeaker under the mouse.
+    const bool bHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
     const toolkit::SLevelTrigger* pPointed = nullptr;
     float flPointedDistance = 0.0F;
     for (const toolkit::SLevelTrigger& trigger : m_pTriggers->vecTriggers)
@@ -623,7 +644,12 @@ void CLevelPanel::DrawSoundSymbols(const ImVec2& min, const ImVec2& size) const
             flPointedDistance = circle->flDistance;
         }
     }
-    if (pPointed != nullptr && ImGui::BeginTooltip())
+    if (pPointed != nullptr)
+    {
+        m_pointedSound = pPointed->uPlacement;
+    }
+    // No names while the camera is turned.
+    if (pPointed != nullptr && !ImGui::IsAnyItemActive() && ImGui::BeginTooltip())
     {
         if (m_pStructure != nullptr)
         {
@@ -634,6 +660,7 @@ void CLevelPanel::DrawSoundSymbols(const ImVec2& min, const ImVec2& size) const
         {
             ImGui::Text("%s  %08X", sound.strName.c_str(), sound.uSoundId);
         }
+        ImGui::TextColored(ui::palette::TEXT_DISABLED, "Click selects the trigger");
         ImGui::EndTooltip();
     }
 }

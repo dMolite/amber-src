@@ -129,8 +129,11 @@ private:
     // the triggers that name the selection to it.
     void DrawTriggerLinks(const ImVec2& min, const ImVec2& size) const;
     // A loudspeaker at each trigger that plays a sound; the names of its
-    // sounds under the mouse.
-    void DrawSoundSymbols(const ImVec2& min, const ImVec2& size) const;
+    // sounds under the mouse. Notes the trigger under the mouse in
+    // m_pointedSound.
+    void DrawSoundSymbols(const ImVec2& min, const ImVec2& size);
+    // Selects the trigger of the loudspeaker m_pointedSound.
+    void SelectPointedSound();
 
     const formats::CContainer* m_pContainer = nullptr;
     std::string m_strPath;
@@ -143,6 +146,10 @@ private:
     ImVec4 m_linkColor = ui::palette::TRIGGER;
     ImVec4 m_soundColor = ui::palette::SOUND;
     ImTextureID m_soundPicture = 0;
+    // The trigger whose loudspeaker was under the mouse in the frame before,
+    // as a position in toolkit::SLevelStructure::vecPlacements; a click
+    // selects it instead of what lies behind it.
+    std::optional<std::size_t> m_pointedSound;
 
     // Nothing until the level is loaded.
     std::unique_ptr<CWorldRenderer> m_upWorldRenderer;
