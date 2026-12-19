@@ -340,6 +340,8 @@ void CLevelPanel::DrawToolbar()
 {
     const bool bTextures = m_pTextures != nullptr && m_pTextures->finder;
     SSettings& settings = *m_settings;
+    CToolbarRow row;
+    row.BeginGroup("style");
     int iStyle = static_cast<int>(m_upWorldRenderer->GetStyle());
     ImGui::BeginDisabled(!bTextures);
     ImGui::RadioButton("Textured", &iStyle, static_cast<int>(ERenderStyle::TEXTURED));
@@ -354,8 +356,9 @@ void CLevelPanel::DrawToolbar()
         m_upWorldRenderer->SetStyle(settings.eStyle);
         LogDebug("Level view: {}", settings.eStyle == ERenderStyle::FLAT ? "flat" : "textured");
     }
+    row.EndGroup();
 
-    ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
+    row.BeginGroup("objects");
     bool bShowHidden = settings.bShowHidden;
     if (ToggleButton("Hidden Objects", bShowHidden, ui::palette::TEXT))
     {
@@ -375,8 +378,9 @@ void CLevelPanel::DrawToolbar()
         LogDebug("Level view: sound symbols {}", settings.bShowSounds ? "shown" : "not shown");
     }
     ImGui::SetItemTooltip("A loudspeaker at each trigger that plays a sound; point at it for the names");
+    row.EndGroup();
 
-    ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
+    row.BeginGroup("terrain");
     ImGui::BeginDisabled(!m_upWorldRenderer->GetWorld().HasTerrain());
     ImGui::TextColored(ui::palette::TEXT_MUTED, "Terrain");
     ImGui::SameLine();
@@ -397,8 +401,9 @@ void CLevelPanel::DrawToolbar()
         settings.eTerrainView = static_cast<ETerrainView>(iTerrain);
         m_upWorldRenderer->SetTerrainView(settings.eTerrainView);
     }
+    row.EndGroup();
 
-    ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
+    row.BeginGroup("light");
     if (ToggleButton("Atmosphere", settings.bAtmosphere, ui::palette::TEXT))
     {
         m_upWorldRenderer->SetAtmosphere(settings.bAtmosphere);
@@ -410,12 +415,14 @@ void CLevelPanel::DrawToolbar()
         m_upWorldRenderer->SetRelief(settings.bRelief);
     }
     ImGui::SetItemTooltip("Light textures with a relief by it");
+    row.EndGroup();
 
-    ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
+    row.BeginGroup("bounds");
     if (ui::DrawBoundsChoice(settings.eBoxView))
     {
         m_upWorldRenderer->SetBoxView(settings.eBoxView);
     }
+    row.EndGroup();
 }
 
 void CLevelPanel::ToggleHidden()

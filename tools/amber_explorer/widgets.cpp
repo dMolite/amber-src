@@ -27,6 +27,33 @@ bool ToggleButton(const char* szLabel, bool& bOn, const ImVec4& color)
     return bClicked;
 }
 
+void CToolbarRow::BeginGroup(const char* szId)
+{
+    // In a scope of its own, so the stored width meets no other ID.
+    ImGui::PushID("toolbar row");
+    m_groupId = ImGui::GetID(szId);
+    ImGui::PopID();
+    if (!m_bFirst)
+    {
+        const float flGap = ImGui::GetFontSize() * 2.0F;
+        // Zero before the first frame, so the group then stays in the line.
+        const float flWidth = ImGui::GetStateStorage()->GetFloat(m_groupId, 0.0F);
+        const float flEnd = ImGui::GetItemRectMax().x + flGap + flWidth;
+        if (flEnd < ImGui::GetWindowPos().x + ImGui::GetContentRegionMax().x)
+        {
+            ImGui::SameLine(0.0F, flGap);
+        }
+    }
+    m_bFirst = false;
+    ImGui::BeginGroup();
+}
+
+void CToolbarRow::EndGroup()
+{
+    ImGui::EndGroup();
+    ImGui::GetStateStorage()->SetFloat(m_groupId, ImGui::GetItemRectSize().x);
+}
+
 void LinkIcon(const ImVec4& color)
 {
     const float flHeight = ImGui::GetTextLineHeight();
