@@ -53,7 +53,7 @@ struct SLevelModel
     bool bOccluder = false;
     // The extra points of the model, the corners of a body around it; see
     // docs/formats/geometry.md.
-    std::vector<SVector3> vecHull;
+    std::vector<SVector3> vecHull{};
 };
 
 struct SLevelPlacement

@@ -71,7 +71,7 @@ formats::SValueTable MakeTable()
 formats::SRegion MakeRegion()
 {
     formats::SRegion region;
-    for (const auto [uKey, uSet] : {std::pair{ANNE_KEY, 3U}, {DOOR_KEY, 8U}, {ROCK_KEY, 0U}, {GUN_KEY, 10U}})
+    for (const auto& [uKey, uSet] : {std::pair{ANNE_KEY, 3U}, {DOOR_KEY, 8U}, {ROCK_KEY, 0U}, {GUN_KEY, 10U}})
     {
         region.vecPlacements.push_back({0x80000010, uKey, {}, {}, 1.0F, uSet});
     }

@@ -37,19 +37,19 @@ struct SEntryField
     std::string strLabel;
     std::string strValue;
     // Block ID of the entry the field refers to, if it is in the container.
-    std::optional<std::uint32_t> target;
+    std::optional<std::uint32_t> target{};
     // Set for a color (red, green, blue, 0 to 255 each), which the explorer
     // shows as a swatch beside the value.
-    std::optional<std::array<std::uint8_t, 3>> color;
+    std::optional<std::array<std::uint8_t, 3>> color{};
     // Set for the texture of a material slot that is found in the texture files
     // of the level: its texture ID.
-    std::optional<std::uint32_t> texture;
+    std::optional<std::uint32_t> texture{};
     // Set for the number of items of a list: the position of its table in
     // SEntryDetails::vecTables, which the explorer opens below the field.
-    std::optional<std::size_t> table;
+    std::optional<std::size_t> table{};
     // Set for a subtitle line of a sound: its position, so that the explorer can
     // mark the line while the sound plays.
-    std::optional<std::size_t> subtitleLine;
+    std::optional<std::size_t> subtitleLine{};
 };
 
 struct SEntrySection

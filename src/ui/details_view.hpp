@@ -25,13 +25,13 @@ namespace amber::ui
 struct SDetailsLink
 {
     // Block ID of an entry.
-    std::optional<std::uint32_t> entry;
+    std::optional<std::uint32_t> entry{};
     // Texture ID of a texture.
-    std::optional<std::uint32_t> texture;
+    std::optional<std::uint32_t> texture{};
     // Position of a placement in the level structure.
-    std::optional<std::size_t> placement;
+    std::optional<std::size_t> placement{};
     // ID of a sound in the sound archive.
-    std::optional<std::uint32_t> sound;
+    std::optional<std::uint32_t> sound{};
 };
 
 // Which links the viewer can follow; the others are plain text.

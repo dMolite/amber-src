@@ -73,6 +73,9 @@ ctest --test-dir build --output-on-failure
 - C++20. Code, comments and commit messages are written in English.
 - Format with the provided `.clang-format`; `.clang-tidy` checks naming.
 - Comment public interfaces and explain *why*, not *what*.
+- A member of a struct that initializations may leave out gets a default,
+  `{}` if nothing else fits. GCC warns about left-out members without one;
+  MSVC does not, so only the Linux build of the CI reports them.
 
 Every source file starts with this header:
 
