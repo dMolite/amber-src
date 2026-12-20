@@ -209,19 +209,26 @@ def check_format(files, fix):
     return (FAILED if problems else PASSED), problems
 
 
+def configure(cmake, env):
+    """Configures BUILD_DIR as a debug build, unless it is configured already.
+    Returns the code and output of CMake."""
+    if os.path.isfile(os.path.join(ROOT, BUILD_DIR, "CMakeCache.txt")):
+        return 0, ""
+    command = [cmake, "-S", ".", "-B", BUILD_DIR, "-DCMAKE_BUILD_TYPE=Debug"]
+    if shutil.which("ninja", path=env.get("PATH")):
+        command += ["-G", "Ninja"]
+    return run(command, env)
+
+
 def check_build():
     env = build_environment()
     cmake = shutil.which("cmake", path=env.get("PATH"))
     if not cmake:
         return SKIPPED, ["cmake not found"]
 
-    if not os.path.isfile(os.path.join(ROOT, BUILD_DIR, "CMakeCache.txt")):
-        command = [cmake, "-S", ".", "-B", BUILD_DIR, "-DCMAKE_BUILD_TYPE=Debug"]
-        if shutil.which("ninja", path=env.get("PATH")):
-            command += ["-G", "Ninja"]
-        code, output = run(command, env)
-        if code != 0:
-            return FAILED, output.strip().splitlines()[-20:]
+    code, output = configure(cmake, env)
+    if code != 0:
+        return FAILED, output.strip().splitlines()[-20:]
 
     # Recompile our own sources, otherwise an incremental build hides warnings.
     # The dependencies stay built.
@@ -263,10 +270,21 @@ def check_tidy(files):
     tool = find_tool("clang-tidy")
     if not tool:
         return SKIPPED, ["clang-tidy not found"]
-    if not os.path.isfile(os.path.join(ROOT, BUILD_DIR, "compile_commands.json")):
+
+    # clang-tidy needs only the compile commands and the headers of the
+    # dependencies, which configuring already provides; no build is needed.
+    env = build_environment()
+    commands = os.path.join(ROOT, BUILD_DIR, "compile_commands.json")
+    if not os.path.isfile(commands):
+        cmake = shutil.which("cmake", path=env.get("PATH"))
+        if not cmake:
+            return SKIPPED, ["cmake not found"]
+        code, output = configure(cmake, env)
+        if code != 0:
+            return FAILED, output.strip().splitlines()[-20:]
+    if not os.path.isfile(commands):
         return SKIPPED, ["no compile_commands.json in " + BUILD_DIR]
 
-    env = build_environment()
     findings = []
     for name in files:
         # The test macros of doctest produce findings we cannot act on.
@@ -293,7 +311,7 @@ def main():
     parser.add_argument("--fix", action="store_true", help="apply clang-format")
     parser.add_argument("--strict", action="store_true", help="count a skipped check as failed")
     parser.add_argument("--only", choices=("static", "build", "tests", "tidy"),
-                        help="run only this part of the checks; tests and tidy need a finished build")
+                        help="run only this part of the checks; tests need a finished build")
     arguments = parser.parse_args()
 
     files = repository_files()
