@@ -107,6 +107,17 @@ void CWorldViewer::SelectPlacement(std::size_t uPlacement)
     LogInfo("Selected {}", m_strSelected);
 }
 
+bool CWorldViewer::ClearSelection()
+{
+    if (!m_selectedPlacement && !m_worldRenderer.GetSelected())
+    {
+        return false;
+    }
+    SelectDrawn(std::nullopt);
+    LogDebug("Selection cleared");
+    return true;
+}
+
 void CWorldViewer::DescribeSelection()
 {
     m_strSelected.clear();

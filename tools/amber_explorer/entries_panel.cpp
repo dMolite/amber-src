@@ -285,6 +285,13 @@ bool CEntriesPanel::SelectById(std::uint32_t uId)
     return true;
 }
 
+void CEntriesPanel::ClearSelection()
+{
+    m_selected.reset();
+    m_selectedNode.reset();
+    m_selectedPlacement.reset();
+}
+
 bool CEntriesPanel::SelectPlacement(std::size_t uPlacement)
 {
     if (!m_tree)

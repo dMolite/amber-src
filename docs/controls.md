@@ -6,8 +6,9 @@ now.
 
 ## General
 
-Click into the window to look around with the mouse. `Esc` frees the mouse,
-pressing it again quits. A gamepad can be used as well.
+Click into the window to look around with the mouse. `Esc` clears the
+selection, else closes the debug overlay or frees the mouse; once none of
+these is left, it quits. A gamepad can be used as well.
 
 ## World viewer
 
@@ -30,7 +31,7 @@ Started with `--world`.
 | bounds: off, box, hull            | `X`             | none               |
 | name the object in the middle     | `I`             | none               |
 | change the rotation order         | `←` `→`         | D-pad left, right  |
-| free the mouse, quit              | `Esc`           | Start              |
+| clear selection, free mouse, quit | `Esc`           | Start              |
 
 The result of `I` is shown in the window title and written to the log.
 

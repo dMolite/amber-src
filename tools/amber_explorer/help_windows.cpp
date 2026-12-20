@@ -68,8 +68,10 @@ constexpr std::array<SControl, 5> GLOBAL_CONTROLS = {{
     {"Esc", "Cancel the loading, close a window"},
 }};
 
-constexpr std::array<SControl, 10> LEVEL_CONTROLS = {{
-    {"Click", "Select a placement"},
+constexpr std::array<SControl, 12> LEVEL_CONTROLS = {{
+    {"Click", "Select a placement, or clear the selection on nothing"},
+    {"Click a loudspeaker", "Select the trigger that plays the sound"},
+    {"Esc", "Clear the selection"},
     {"Drag", "Turn the camera, with the left or right button"},
     {"W A S D", "Fly forward, left, back and right"},
     {"Q  E", "Fly down and up"},
