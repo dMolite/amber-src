@@ -101,6 +101,10 @@ public:
     ~CTileTarget()
     {
         CSampler::Release(0);
+        // Releasing the vertex array while the program is in use makes the
+        // driver build the shader again for the empty state, so the program
+        // goes first.
+        CShaderProgram::Release();
         CVertexArray::Release();
         gl::BindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(m_iPrevious));
         gl::Viewport(m_viewport[0], m_viewport[1], m_viewport[2], m_viewport[3]);
