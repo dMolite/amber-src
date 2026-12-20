@@ -93,3 +93,14 @@ It was also checked in two ways within the level files:
 - Four views of the level `be` were compared with screenshots of the original
   game. Of 24 readings (the orders X Y Z, X Z Y and Y X Z with all signs), only
   the one above agrees with all of them.
+
+## Open questions
+
+- Whether the size and position of a placed model match the original game
+  exactly. The rotation is confirmed above. Position and scale are only confirmed
+  indirectly: the [scene files](scene.md) store the same values, and their group
+  boxes contain the models placed with the formula above in most cases. The size
+  of a placed model has not yet been measured in the original game.
+- One known disagreement: in `jr` and `sum`, clumps of vegetation (`VClump…`)
+  stick out of the boxes of their scene groups by 0.11 to 0.15 times their scale,
+  see [scene.md](scene.md).
