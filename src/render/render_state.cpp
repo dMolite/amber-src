@@ -41,6 +41,10 @@ void ApplyRenderState(const SRenderState& state)
     {
         gl::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
+    else if (state.eBlend == EBlend::LAYERS)
+    {
+        gl::BlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    }
     gl::PolygonMode(GL_FRONT_AND_BACK, state.bWireframe ? GL_LINE : GL_FILL);
     Switch(GL_POLYGON_OFFSET_FILL, state.bDepthOffset);
     gl::PolygonOffset(state.flOffsetSlope, state.flOffsetSteps);

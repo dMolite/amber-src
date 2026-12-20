@@ -22,6 +22,7 @@
 #include "world/level.hpp"
 #include "world/mesh_data.hpp"
 #include "world/picking.hpp"
+#include "world/terrain_object.hpp"
 #include "world/terrain_surface.hpp"
 
 #include <cstddef>
@@ -34,9 +35,8 @@
 namespace amber
 {
 
-// Height of the flat terrain objects above the surface. What covers what is
-// decided by the order of drawing, not by this.
-constexpr float TERRAIN_OBJECT_LIFT = 0.01F;
+// Height above the surface at which a selected flat terrain object is shown.
+constexpr float TERRAIN_OBJECT_LIFT = 0.02F;
 
 // What of the world is shown, so that only that is found.
 struct SShownParts
@@ -175,12 +175,22 @@ private:
     std::size_t m_uConvention = 0;
 };
 
-// Lays the flat terrain objects of the level, the visible placements of models
-// whose name starts with TrnObj, onto the surface as one model, whatever their
-// own height and shape. Marks in vecDraped which placements they are. Nothing
-// if there are none or pProgress is canceled.
-std::optional<SLevelModel> BuildDrapedModel(const SLevel& level, const SMesh& surface, std::vector<bool>& vecDraped,
-                                            formats::CProgress* pProgress = nullptr);
+// The flat terrain objects of a level, to be drawn from above onto the
+// terrain.
+struct STerrainObjects
+{
+    // All of them in world coordinates, object after object. Its material slots
+    // are those of all the models used, one after another.
+    SLevelModel model;
+    // In the order of drawing: later ones cover earlier ones.
+    std::vector<STerrainObject> vecObjects;
+};
+
+// The visible placements of the class CTerrainObj, as one model
+// in world coordinates. Their heights do not matter: they are drawn from above
+// onto the terrain, whatever their own height and shape. Nothing if there are
+// none or pProgress is canceled.
+std::optional<STerrainObjects> BuildTerrainObjects(const SLevel& level, formats::CProgress* pProgress = nullptr);
 
 // What PrepareWorld reads and computes, without OpenGL, for the world renderer.
 struct SPreparedWorld
@@ -196,9 +206,9 @@ struct SPreparedWorld
     // nullptr.
     const toolkit::SLevelTextures* pTextures = nullptr;
     std::optional<formats::SImage> sky;
-    // The flat terrain objects laid onto the surface, as one model drawn over
-    // it.
-    std::optional<SLevelModel> draped;
+    // The flat terrain objects, which are drawn onto the surface. Nothing
+    // without a surface.
+    std::optional<STerrainObjects> terrainObjects;
     // The edges of the terrain cells, two points per line: on the surface, or
     // without one flat at the middle height of the placements.
     std::vector<SVector3> vecTerrainLines;

@@ -3,7 +3,7 @@
  *
  * File:    scene.frag
  * Purpose: Colors a mesh: texture or color, flat or smooth light, relief from
- *          the normals of the texture, fog and opacity.
+ *          the normals of the texture, the ground tiles, fog and opacity.
  *          The version line is put in front by CShaderProgram.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -24,6 +24,16 @@ uniform bool uBlended;
 uniform float uOpacity;
 layout(binding = 0) uniform sampler2D uTexture;
 layout(binding = 1) uniform sampler2D uNormals;
+// The ground tiles cover the color, see terrain_tiles.hpp: the square of the
+// terrain, the entries of the index along its side, and the border and inner
+// part of a tile as shares of its width.
+uniform bool uGround;
+uniform vec2 uGroundCorner;
+uniform float uGroundWidth;
+uniform float uGroundIndexSize;
+uniform vec2 uGroundTile;
+layout(binding = 2) uniform sampler2DArray uGroundTiles;
+layout(binding = 3) uniform usampler2D uGroundIndex;
 out vec4 fragmentColor;
 // Brightness from a texel of the relief. surface is the normal of the surface
 // without relief, on the side that is seen.
@@ -53,9 +63,35 @@ float ReliefLight(vec3 surface)
     vec3 normal = normalize(alongU) * relief.x + normalize(alongV) * relief.y + surface * relief.z;
     return max(dot(normalize(normal), light), 0.0);
 }
+// What the ground tiles show at the place, a share of the square of the
+// terrain, with its colors multiplied by its opacity; nothing outside the
+// tiles. alongX and alongY are the changes of place across the screen.
+vec4 GroundPaint(vec2 place, vec2 alongX, vec2 alongY)
+{
+    if (any(lessThan(place, vec2(0.0))) || any(greaterThanEqual(place, vec2(1.0))))
+    {
+        return vec4(0.0);
+    }
+    uvec2 entry = texelFetch(uGroundIndex, ivec2(place * uGroundIndexSize), 0).xy;
+    if (entry.x == 0u)
+    {
+        return vec4(0.0);
+    }
+    float tiles = float(1u << entry.y);
+    vec2 coordinate = uGroundTile.x + fract(place * tiles) * uGroundTile.y;
+    float scale = tiles * uGroundTile.y;
+    return textureGrad(uGroundTiles, vec3(coordinate, float(entry.x - 1u)), alongX * scale, alongY * scale);
+}
 void main()
 {
     vec3 color = uColor;
+    if (uGround)
+    {
+        // The changes across the screen come first, from all pixels alike.
+        vec2 place = (vPosition.xy - uGroundCorner) / uGroundWidth;
+        vec4 paint = GroundPaint(place, dFdx(place), dFdy(place));
+        color = paint.rgb + color * (1.0 - paint.a);
+    }
     float opacity = uOpacity;
     if (uTextured)
     {

@@ -28,6 +28,9 @@ namespace
 {
 
 constexpr std::size_t BYTES_PER_TEXEL = 4;
+// Samples along the direction in which a texture seen at a flat angle shrinks
+// most; more cost time and show little more.
+constexpr GLint MAX_ANISOTROPY = 8;
 
 GLint MagnificationFilter(ETextureFilter eFilter)
 {
@@ -129,6 +132,71 @@ void CTexture::CreateTarget(int iWidth, int iHeight, const char* szName)
     m_name = CGlName<&DeleteGlTexture>(uTexture);
     m_uWidth = static_cast<std::uint32_t>(iWidth);
     m_uHeight = static_cast<std::uint32_t>(iHeight);
+}
+
+void CTexture::CreateLayers(int iSize, int iLayers, const char* szName)
+{
+    Reset();
+    const auto iLevels = static_cast<GLsizei>(std::bit_width(static_cast<std::uint32_t>(iSize)));
+    GLuint uTexture = 0;
+    gl::CreateTextures(GL_TEXTURE_2D_ARRAY, 1, &uTexture);
+    gl::TextureStorage3D(uTexture, iLevels, GL_RGBA8, iSize, iSize, iLayers);
+    gl::TextureParameteri(uTexture, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    gl::TextureParameteri(uTexture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    gl::TextureParameteri(uTexture, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    gl::TextureParameteri(uTexture, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    // Every driver of OpenGL 4.5 offers it, as an extension at least.
+    GLint iAnisotropy = 1;
+    gl::GetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &iAnisotropy);
+    gl::TextureParameteri(uTexture, GL_TEXTURE_MAX_ANISOTROPY, std::clamp(iAnisotropy, 1, MAX_ANISOTROPY));
+    gl::Label(GL_TEXTURE, uTexture, szName);
+    m_name = CGlName<&DeleteGlTexture>(uTexture);
+    m_uWidth = static_cast<std::uint32_t>(iSize);
+    m_uHeight = static_cast<std::uint32_t>(iSize);
+}
+
+void CTexture::CreateLayerView(const CTexture& layers, int iLayer, const char* szName)
+{
+    Reset();
+    const auto uLevels = static_cast<GLuint>(std::bit_width(layers.m_uWidth));
+    // A view needs a name that no texture used yet.
+    GLuint uTexture = 0;
+    gl::GenTextures(1, &uTexture);
+    gl::TextureView(uTexture, GL_TEXTURE_2D, layers.GetId(), GL_RGBA8, 0, uLevels, static_cast<GLuint>(iLayer), 1);
+    gl::Label(GL_TEXTURE, uTexture, szName);
+    m_name = CGlName<&DeleteGlTexture>(uTexture);
+    m_uWidth = layers.m_uWidth;
+    m_uHeight = layers.m_uHeight;
+}
+
+void CTexture::CreateNumberPairs(std::uint32_t uWidth, std::uint32_t uHeight, std::span<const std::uint16_t> values,
+                                 const char* szName)
+{
+    Reset();
+    const auto iWidth = static_cast<GLsizei>(uWidth);
+    const auto iHeight = static_cast<GLsizei>(uHeight);
+    GLuint uTexture = 0;
+    gl::CreateTextures(GL_TEXTURE_2D, 1, &uTexture);
+    gl::TextureStorage2D(uTexture, 1, GL_RG16UI, iWidth, iHeight);
+    gl::TextureSubImage2D(uTexture, 0, 0, 0, iWidth, iHeight, GL_RG_INTEGER, GL_UNSIGNED_SHORT, values.data());
+    // Numbers cannot be blended.
+    gl::TextureParameteri(uTexture, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    gl::TextureParameteri(uTexture, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    gl::Label(GL_TEXTURE, uTexture, szName);
+    m_name = CGlName<&DeleteGlTexture>(uTexture);
+    m_uWidth = uWidth;
+    m_uHeight = uHeight;
+}
+
+void CTexture::UpdateNumberPairs(std::span<const std::uint16_t> values) const
+{
+    gl::TextureSubImage2D(m_name.Get(), 0, 0, 0, static_cast<GLsizei>(m_uWidth), static_cast<GLsizei>(m_uHeight),
+                          GL_RG_INTEGER, GL_UNSIGNED_SHORT, values.data());
+}
+
+void CTexture::UpdateMipmaps() const
+{
+    gl::GenerateTextureMipmap(m_name.Get());
 }
 
 void CTexture::Reset()
