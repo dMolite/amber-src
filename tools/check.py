@@ -30,6 +30,7 @@ import os
 import re
 import shutil
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 from toolchain import ROOT, build_environment, find_tool, run, use_safe_output
 
@@ -268,6 +269,15 @@ def check_tests():
     return PASSED, []
 
 
+def tidy_file(tool, env, name):
+    """Runs clang-tidy on one source file and returns its findings."""
+    code, output = run([tool, "-p", BUILD_DIR, "--quiet", name], env)
+    found = [line.strip() for line in output.splitlines() if re.search(r":\d+:\d+: (warning|error):", line)]
+    if code != 0 and not found:
+        found = ["%s: clang-tidy failed with code %d" % (name, code)]
+    return found
+
+
 def check_tidy(files):
     tool = find_tool("clang-tidy")
     if not tool:
@@ -289,17 +299,16 @@ def check_tidy(files):
     if not os.path.isfile(commands):
         return SKIPPED, ["no compile_commands.json in " + BUILD_DIR]
 
+    # The test macros of doctest produce findings we cannot act on.
+    names = [name for name in files if name.startswith(("src/", "tools/")) and name.endswith(".cpp")]
+    # Every file is a clang-tidy process of its own, so one thread for each
+    # core keeps all cores busy. map returns the results in the order of the
+    # files, so the output is the same as one file after the other.
     findings = []
-    for name in files:
-        # The test macros of doctest produce findings we cannot act on.
-        if not (name.startswith(("src/", "tools/")) and name.endswith(".cpp")):
-            continue
-        print("  clang-tidy %s" % name, flush=True)
-        code, output = run([tool, "-p", BUILD_DIR, "--quiet", name], env)
-        found = [line.strip() for line in output.splitlines() if re.search(r":\d+:\d+: (warning|error):", line)]
-        if code != 0 and not found:
-            found = ["%s: clang-tidy failed with code %d" % (name, code)]
-        findings += found
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
+        for name, found in zip(names, pool.map(lambda name: tidy_file(tool, env, name), names)):
+            print("  clang-tidy %s" % name, flush=True)
+            findings += found
     # Headers are reported once for every source file that includes them.
     findings = list(dict.fromkeys(findings))
     return (FAILED if findings else PASSED), findings
