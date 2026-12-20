@@ -11,16 +11,14 @@ color.
 
 With N slots the block has `24 * (N + 1)` bytes.
 
-| Size    | Meaning                          |
-|---------|----------------------------------|
-| 1       | N: number of slots               |
-| N       | first texture of every slot      |
-| N       | second texture of every slot     |
-| N       | third texture of every slot      |
-| N       | red of every slot                |
-| N       | green of every slot              |
-| N       | blue of every slot               |
-| 5       | always 0                         |
+| Size    | Meaning                               |
+|---------|---------------------------------------|
+| 1       | N: number of slots                    |
+| N       | first texture of every slot           |
+| N       | second texture of every slot          |
+| N       | third texture of every slot           |
+| 3 * N   | color of every slot: red, green, blue |
+| 5       | always 0                              |
 
 The sizes are given in values of 4 bytes.
 
@@ -132,13 +130,61 @@ Interpretation: these masks mark no texel as transparent. Whether the mask files
 held something else, for example partial opacity, cannot be read from the level
 files.
 
+Three of the five, the road and both kinds of gravel, belong to flat terrain
+objects (names starting with `TrnObj`, see [terrain.md](terrain.md)): six
+placements in `as` and two in `ij`, at the height 0, with all their faces facing
+straight up. Such objects are laid onto the terrain. For terrain objects a mask
+normally does cut out texels: 221 of the 224 combinations of color map and mask
+on terrain objects (counted per level) have transparent texels, and these three are the only ones
+without. The names of the gravel objects, `trnobjc_gravelbleed00` and `01`, and of
+their mask, `tjngltrans07o8`, suggest a soft transition into the ground around.
+The other two belong to parts of three-dimensional models, by their names a
+spring (`it`) and the base of a lifter (`jr`), with upright faces.
+
+The textures of the road and the gravel have no black texel. So a scheme in which
+black stands for transparent, as with additive blending, would not cut them
+either. Nothing in the material block selects a way of blending.
+
+Black also does not seem to have been lost when the mask was merged. The palettes
+of the road and the gravel have colors close to black (`0x020100`, `0x020101`)
+which no texel of the road and of the first gravel uses, although a black texel
+of an earlier image would have been given such a color. The road texture shows
+grass painted at its left and right edges, and the faces of the road use the
+texture across its whole width.
+
+The texture of the lifter base is pure black in 30 % of its texels. This black
+lies outside the outlines of its faces: of the texels inside them 0.3 % are
+black, of those outside 53 %. So the faces are cut to the shape of the part, and
+its black background is never shown.
+
 ## Color
 
-The three channel values of a slot are between 0 and 255.
+The color of a slot is a group of three values, red, green and blue, each between
+0 and 255. The groups of all slots follow each other, unlike the textures, which
+are stored list by list.
 
-- Slots with textures have `128, 128, 128`, with 3 exceptions in 29099 slots.
+- All 29099 slots with textures have `128, 128, 128`.
 - Slots without a texture have other colors, most often `178, 178, 178`, also
   for example `102, 178, 102` or `255, 0, 0`.
+
+### Groups, not lists
+
+With one slot both readings are the same. Of the 4175 materials with two or more
+slots, all but one have the same color in every slot, so both readings give the
+same result for them too. The one material that tells them apart is that of
+`Sphone00-00` in `jr`, with 42 slots, of which only slot 39 (counted from 0) has no texture. Its
+126 color values are `128` except for the values 117 to 119 (counted from 0),
+which are `178`.
+
+| Reading                     | Slot 39 (no texture) | Slots 33 to 35 (textures) |
+|-----------------------------|----------------------|---------------------------|
+| one group per slot          | `178, 178, 178`      | `128, 128, 128`           |
+| one list per channel        | `128, 128, 128`      | `128, 128, 178`           |
+
+Read as groups, the only slot without a texture has the usual color of such
+slots, and every slot with a texture is neutral. Read as lists, the three
+`178` land as blue in three slots with textures, and these were the only
+exceptions to `128, 128, 128`. So the colors are stored as groups.
 
 The order is red, green, blue. The evidence is one exact match: in the level `ij`
 a fog trigger has the properties `R`, `G`, `B` = 157, 202, 251 (see
@@ -151,10 +197,15 @@ first.
 
 ## Structures
 
-The structure illustrates the layout; it is not a type of the engine. All values
+The structures illustrate the layout; they are not types of the engine. All values
 are little-endian and follow each other without padding.
 
 ```cpp
+struct SSlotColor
+{
+    std::uint32_t uRed, uGreen, uBlue; // 0 to 255
+};
+
 // N is the first value of the block.
 template <std::size_t N>
 struct SMaterialBlock
@@ -163,9 +214,7 @@ struct SMaterialBlock
     std::uint32_t uFirstTexture[N]; // name keys: color map
     std::uint32_t uSecondTexture[N];// opacity map
     std::uint32_t uThirdTexture[N]; // bump map
-    std::uint32_t uRed[N];          // 0 to 255
-    std::uint32_t uGreen[N];
-    std::uint32_t uBlue[N];
+    SSlotColor    color[N];
     std::uint32_t uZero[5];
 };
 static_assert(sizeof(SMaterialBlock<1>) == 48);
@@ -180,7 +229,9 @@ are 0.
 
 ## Open questions
 
-- What the masks of the 5 combinations without a transparent texel contained.
+- What the masks of the 5 combinations without a transparent texel contained,
+  and whether the original game blends the road and gravel terrain objects softly
+  into the ground. This can be seen in the game at the placements named above.
 - How the mask was chosen when materials name different ones, and which one was
   used in the cases where this cannot be compared.
 - Why 2 second names give different transparent areas for different color maps.
