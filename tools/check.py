@@ -36,6 +36,8 @@ from toolchain import ROOT, build_environment, find_tool, run, use_safe_output
 BUILD_DIR = "build-debug"
 # The programs of a normal build and the targets built only on request.
 BUILD_TARGETS = ["amber_render", "amber_explorer", "amber_tools", "amber_tests"]
+# Writes the generated headers that clang-tidy needs, without compiling.
+GENERATED_TARGET = "amber_generated"
 # Folders with our own sources.
 SOURCE_FOLDERS = ("src", "tests", "tools")
 
@@ -271,17 +273,19 @@ def check_tidy(files):
     if not tool:
         return SKIPPED, ["clang-tidy not found"]
 
-    # clang-tidy needs only the compile commands and the headers of the
-    # dependencies, which configuring already provides; no build is needed.
+    # clang-tidy needs the compile commands, the headers of the dependencies,
+    # which configuring provides, and our generated headers, but no build.
     env = build_environment()
+    cmake = shutil.which("cmake", path=env.get("PATH"))
+    if not cmake:
+        return SKIPPED, ["cmake not found"]
+    code, output = configure(cmake, env)
+    if code != 0:
+        return FAILED, output.strip().splitlines()[-20:]
+    code, output = run([cmake, "--build", BUILD_DIR, "--config", "Debug", "--target", GENERATED_TARGET], env)
+    if code != 0:
+        return FAILED, output.strip().splitlines()[-20:]
     commands = os.path.join(ROOT, BUILD_DIR, "compile_commands.json")
-    if not os.path.isfile(commands):
-        cmake = shutil.which("cmake", path=env.get("PATH"))
-        if not cmake:
-            return SKIPPED, ["cmake not found"]
-        code, output = configure(cmake, env)
-        if code != 0:
-            return FAILED, output.strip().splitlines()[-20:]
     if not os.path.isfile(commands):
         return SKIPPED, ["no compile_commands.json in " + BUILD_DIR]
 
