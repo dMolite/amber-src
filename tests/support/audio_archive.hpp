@@ -33,9 +33,9 @@ struct SBlockSpec
     std::uint32_t uStoredSize = 8;
     std::uint32_t uUnpackedSize = 8;
     // Each line: duration and text.
-    std::vector<std::pair<std::uint32_t, std::string>> vecLines;
+    std::vector<std::pair<std::uint32_t, std::string>> vecLines{};
     // The stored sound data; filler bytes of uStoredSize if empty.
-    std::vector<std::uint8_t> vecSoundData;
+    std::vector<std::uint8_t> vecSoundData{};
 };
 
 inline std::vector<std::uint8_t> MakeBlock(const SBlockSpec& spec)

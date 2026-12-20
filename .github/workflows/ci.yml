@@ -3,9 +3,11 @@
 #
 # File:    ci.yml
 # Purpose: Runs tools/check.py for every pull request and every push to
-#          develop and main: file headers, repository content, layers,
-#          formatting, the debug build without own warnings and the tests.
-#          A pull request also gets clang-tidy, which is slow.
+#          develop and main. The first job runs the static checks (file
+#          headers, repository content, layers, formatting) and, for a pull
+#          request, clang-tidy. Only when it passes, the second job builds
+#          without own warnings and runs the tests, on Windows with MSVC and
+#          on Linux with GCC alike.
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 #*****************************************************************************
@@ -34,12 +36,18 @@ env:
   CLANG_FORMAT_VERSION: "22.1.3"
   CLANG_TIDY_VERSION: "22.1.8"
 
+# The rulesets require the checks by the names of the jobs.
 jobs:
-  check:
-    name: ${{ github.event_name == 'pull_request' && 'Check with clang-tidy' || 'Check' }} (Windows, MSVC)
+  # The static checks and clang-tidy do not depend on the system, so they run
+  # once, on Windows, where clang-tidy reads the compile commands of MSVC.
+  tidy:
+    name: Static checks and clang-tidy (Windows, MSVC)
     # A fixed image, so a new image does not change the compiler unnoticed.
     runs-on: windows-2025
-    timeout-minutes: 90
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -55,6 +63,63 @@ jobs:
           clang-format --version
           clang-tidy --version
 
+      - name: Static checks
+        run: python tools/check.py --only static --strict
+
+      # clang-tidy only configures the build folder, which downloads the
+      # libraries. The folder is kept between runs, so they are not
+      # downloaded again. A new image or other libraries start a new folder.
+      - name: Name the image
+        if: github.event_name == 'pull_request'
+        id: image
+        run: echo "name=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name == 'pull_request'
+        with:
+          path: build-debug
+          key: build-debug-${{ github.job }}-${{ steps.image.outputs.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}-${{ github.sha }}
+          restore-keys: build-debug-${{ github.job }}-${{ steps.image.outputs.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}-
+
+      - name: clang-tidy
+        if: github.event_name == 'pull_request'
+        run: python tools/check.py --only tidy --strict
+
+  build:
+    name: Build and test (${{ matrix.system }}, ${{ matrix.compiler }})
+    needs: tidy
+    strategy:
+      # A failure on one system does not cancel the other.
+      fail-fast: false
+      matrix:
+        include:
+          - system: Windows
+            compiler: MSVC
+            image: windows-2025
+          - system: Linux
+            compiler: GCC
+            image: ubuntu-24.04
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # SDL is built from source and only offers the windows, sound and input
+      # devices whose headers it finds.
+      - name: Install the Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libasound2-dev libpulse-dev libdbus-1-dev libudev-dev
+          g++ --version
+
       # The build folder is kept between runs, so the libraries are not
       # downloaded and built again. check.py compiles our own sources anew
       # every time. A new image or other libraries start a new folder.
@@ -65,20 +130,12 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build-debug
-          key: build-debug-${{ steps.image.outputs.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}-${{ github.sha }}-${{ github.event_name }}
-          restore-keys: build-debug-${{ steps.image.outputs.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}-
+          key: build-debug-${{ github.job }}-${{ steps.image.outputs.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}-${{ github.sha }}-${{ github.event_name }}
+          restore-keys: build-debug-${{ github.job }}-${{ steps.image.outputs.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}-
 
-      # One step for each part, so the run shows which part failed. A failed
-      # step skips the ones after it.
-      - name: Static checks
-        run: python tools/check.py --only static --strict
-
+      # One step for each part, so the run shows which part failed.
       - name: Build
         run: python tools/check.py --only build --strict
 
       - name: Tests
         run: python tools/check.py --only tests --strict
-
-      - name: clang-tidy
-        if: github.event_name == 'pull_request'
-        run: python tools/check.py --only tidy --strict

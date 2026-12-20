@@ -267,7 +267,11 @@ add_custom_command(
   DEPENDS ${AMBER_SHADERS} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedShaders.cmake"
   COMMENT "Embedding the shaders"
   VERBATIM)
-target_sources(amber_engine PRIVATE "${AMBER_GENERATED_DIR}/shader_sources.hpp")
+# Writes the generated headers without compiling anything. clang-tidy needs
+# them, but no build (tools/check.py builds this target before it).
+add_custom_target(amber_generated DEPENDS "${AMBER_GENERATED_DIR}/shader_sources.hpp")
+add_dependencies(amber_generated amber_git_version)
+add_dependencies(amber_engine amber_generated)
 target_include_directories(amber_engine PRIVATE "${AMBER_GENERATED_DIR}")
 
 # The engine. Its version is raised for every release of the engine, apart

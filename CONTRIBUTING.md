@@ -47,8 +47,9 @@ cmake --build build --config Release --target amber_tests
 cmake --build build --config Release --target amber_tools
 ```
 
-Supported platforms are Windows and Linux. Windows with MSVC is tested; Linux is
-not tested yet. macOS is not supported, as it lacks OpenGL 4.6.
+Supported platforms are Windows and Linux. The CI builds and tests on Windows
+with MSVC and on Linux (Ubuntu) with GCC; the programs themselves are only run
+on Windows so far. macOS is not supported, as it lacks OpenGL 4.6.
 
 ## Tests
 
@@ -72,6 +73,9 @@ ctest --test-dir build --output-on-failure
 - C++20. Code, comments and commit messages are written in English.
 - Format with the provided `.clang-format`; `.clang-tidy` checks naming.
 - Comment public interfaces and explain *why*, not *what*.
+- A member of a struct that initializations may leave out gets a default,
+  `{}` if nothing else fits. GCC warns about left-out members without one;
+  MSVC does not, so only the Linux build of the CI reports them.
 
 Every source file starts with this header:
 
@@ -170,9 +174,11 @@ python tools/check.py --fix      # apply clang-format
 ```
 
 They need Python 3.8 or newer and Git. The CI on GitHub runs the same checks
-on Windows with MSVC: `--tidy` for every pull request and `--build` for every
-push to `develop` and `main`. It uses `--strict`, so a check whose tool is
-missing counts as failed there instead of being skipped.
+for every pull request and every push to `develop` and `main`. First come the
+static checks and, for a pull request, clang-tidy, on Windows with MSVC. When
+they pass, the build and the tests follow on Windows with MSVC and on Linux
+with GCC. The CI uses `--strict`, so a check whose tool is missing counts as
+failed there instead of being skipped.
 
 ## Releases
 
