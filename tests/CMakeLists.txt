@@ -10,6 +10,8 @@
 
 add_executable(amber_tests EXCLUDE_FROM_ALL
   core/config_test.cpp
+  core/console_line_test.cpp
+  core/console_test.cpp
   core/frame_statistics_test.cpp
   core/frame_timer_test.cpp
   core/log_archive_test.cpp

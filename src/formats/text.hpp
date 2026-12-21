@@ -11,9 +11,12 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <type_traits>
 
 namespace amber::formats
 {
@@ -65,6 +68,36 @@ inline bool ContainsIgnoringCase(std::string_view strText, std::string_view strN
     return std::search(strText.begin(), strText.end(), strNeedle.begin(), strNeedle.end(),
                        [](char cA, char cB) { return ToLower(cA) == ToLower(cB); }) != strText.end() ||
            strNeedle.empty();
+}
+
+// Reads strText as a whole as a number of the type T, with a point for the
+// decimals. iBase counts for integers only. Returns false for anything else and
+// then leaves value as it is.
+template <typename T> bool ParseNumber(std::string_view strText, T& value, int iBase = 10)
+{
+    if (strText.empty())
+    {
+        return false;
+    }
+    // from_chars takes the end, so the text needs no terminating zero.
+    const char* pBegin = &strText.front();
+    const char* pEnd = pBegin + strText.size();
+    T parsed{};
+    std::from_chars_result result{};
+    if constexpr (std::is_floating_point_v<T>)
+    {
+        result = std::from_chars(pBegin, pEnd, parsed);
+    }
+    else
+    {
+        result = std::from_chars(pBegin, pEnd, parsed, iBase);
+    }
+    if (result.ec != std::errc() || result.ptr != pEnd)
+    {
+        return false;
+    }
+    value = parsed;
+    return true;
 }
 
 // The texts of the game files use the Windows code page 1252, which differs
