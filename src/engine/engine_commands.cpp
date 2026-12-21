@@ -218,7 +218,7 @@ void CEngine::ListLevels() const
     const std::string& strFolder = m_config.GetGameDataPath();
     if (strFolder.empty())
     {
-        LogWarning("The game folder is not set, see game.data_path in amber.toml");
+        LogWarning("The game folder is not set, see game.data_path in cfg/amber.toml");
         return;
     }
     const std::vector<std::string> vecNames = toolkit::ListLevelNames(toolkit::PathFromUtf8(strFolder));

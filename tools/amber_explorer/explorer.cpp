@@ -207,10 +207,10 @@ void ReadLevelParts(SLevelLoad& load, const formats::CContainer& level, formats:
 
 } // namespace
 
-CExplorer::CExplorer(CConfig& config, std::string strBaseDirectory, CLogHistory& logHistory)
-    : m_config(config), m_strBaseDirectory(std::move(strBaseDirectory)),
-      m_strLayoutFile(m_strBaseDirectory + "amber_explorer.ini"),
-      m_strSoundCacheFile(m_strBaseDirectory + "soundcache.ae"), m_logPanel(logHistory)
+CExplorer::CExplorer(CApplication& application)
+    : m_config(application.GetConfig()), m_strBaseDirectory(application.GetBaseDirectory()),
+      m_strLayoutFile(application.GetConfigDirectory() + "amber_explorer.ini"),
+      m_strSoundCacheFile(m_strBaseDirectory + "soundcache.ae"), m_logPanel(*application.GetLogHistory())
 {
 }
 

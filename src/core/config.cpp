@@ -172,10 +172,16 @@ void ReadColor(const toml::table& table, std::string_view strKey, std::uint32_t&
 
 } // namespace
 
+const char* GetConfigFileName(EProgram eProgram)
+{
+    return eProgram == EProgram::EXPLORER ? "amber_explorer.toml" : "amber.toml";
+}
+
 std::string CConfig::ToText() const
 {
-    const SExplorerSettings& explorer = m_explorer;
-    return std::format(R"(# Amber Render settings, see amber.example.toml for what they mean.
+    const bool bExplorer = m_eProgram == EProgram::EXPLORER;
+    std::string strText = std::format(
+        R"(# {} settings, see {} for what they mean.
 
 [game]
 data_path = {}
@@ -185,7 +191,13 @@ width = {}
 height = {}
 fullscreen = {}
 vsync = {}
-
+)",
+        bExplorer ? "Amber Explorer" : "Amber Render", bExplorer ? "amber_explorer.example.toml" : "amber.example.toml",
+        TomlString(m_strGameDataPath), m_iWindowWidth, m_iWindowHeight, BoolText(m_bFullscreen), BoolText(m_bVSync));
+    if (bExplorer)
+    {
+        const SExplorerSettings& explorer = m_explorer;
+        strText += std::format(R"(
 [explorer]
 debug_messages = {}
 background_loading = {}
@@ -201,50 +213,57 @@ invert_mouse_y = {}
 fly_speed = {}
 field_of_view = {}
 )",
-                       TomlString(m_strGameDataPath), m_iWindowWidth, m_iWindowHeight, BoolText(m_bFullscreen),
-                       BoolText(m_bVSync), BoolText(explorer.bDebugMessages), BoolText(explorer.bBackgroundLoading),
-                       TomlString(explorer.strAudioDevice), explorer.flVolume, ColorText(explorer.uHiddenColor),
-                       ColorText(explorer.uTriggerColor), ColorText(explorer.uSelectionColor),
-                       ColorText(explorer.uTriggerLinkColor), ColorText(explorer.uSoundColor),
-                       explorer.camera.flMouseFactor, BoolText(explorer.camera.bInvertMouseY),
-                       explorer.camera.flFlySpeed, explorer.camera.flFieldOfView);
-}
-
-bool CConfig::Write(const std::string& strText) const
-{
-    if (!SDL_SaveFile(m_strPath.c_str(), strText.data(), strText.size()))
-    {
-        LogError("Cannot write config '{}': {}", m_strPath, SDL_GetError());
-        return false;
+                               BoolText(explorer.bDebugMessages), BoolText(explorer.bBackgroundLoading),
+                               TomlString(explorer.strAudioDevice), explorer.flVolume, ColorText(explorer.uHiddenColor),
+                               ColorText(explorer.uTriggerColor), ColorText(explorer.uSelectionColor),
+                               ColorText(explorer.uTriggerLinkColor), ColorText(explorer.uSoundColor),
+                               explorer.camera.flMouseFactor, BoolText(explorer.camera.bInvertMouseY),
+                               explorer.camera.flFlySpeed, explorer.camera.flFieldOfView);
     }
-    return true;
+    return strText;
 }
 
 bool CConfig::Save() const
 {
-    if (!Write(ToText()))
+    const std::string strText = ToText();
+    if (!SDL_SaveFile(m_strPath.c_str(), strText.data(), strText.size()))
     {
+        LogError("Cannot write config '{}': {}", m_strPath, SDL_GetError());
         return false;
     }
     LogInfo("Saved config '{}'", m_strPath);
     return true;
 }
 
-bool CConfig::Load(const std::string& strPath)
+bool CConfig::Load(const std::string& strPath, const std::string& strOtherPath)
 {
     m_strPath = strPath;
-    if (!SDL_GetPathInfo(strPath.c_str(), nullptr))
+    if (SDL_GetPathInfo(strPath.c_str(), nullptr))
     {
-        const std::string strText = ToText();
-        if (!SDL_SaveFile(strPath.c_str(), strText.data(), strText.size()))
+        if (!Read(strPath, false))
         {
-            LogError("Cannot create config '{}': {}", strPath, SDL_GetError());
             return false;
         }
-        LogInfo("Created default config '{}'", strPath);
+        LogInfo("Loaded config '{}'", strPath);
         return true;
     }
 
+    if (!strOtherPath.empty() && SDL_GetPathInfo(strOtherPath.c_str(), nullptr) && Read(strOtherPath, true))
+    {
+        LogInfo("Game folder taken over from '{}'", strOtherPath);
+    }
+    const std::string strText = ToText();
+    if (!SDL_SaveFile(strPath.c_str(), strText.data(), strText.size()))
+    {
+        LogError("Cannot create config '{}': {}", strPath, SDL_GetError());
+        return false;
+    }
+    LogInfo("Created config '{}'", strPath);
+    return true;
+}
+
+bool CConfig::Read(const std::string& strPath, bool bGameFolderOnly)
+{
     size_t uSize = 0;
     void* pData = SDL_LoadFile(strPath.c_str(), &uSize);
     if (pData == nullptr)
@@ -261,11 +280,19 @@ bool CConfig::Load(const std::string& strPath)
         const toml::table table = toml::parse(strContent, strPath);
 
         ReadString(table, "game.data_path", m_strGameDataPath);
+        if (bGameFolderOnly)
+        {
+            return true;
+        }
         ReadSize(table, "window.width", MIN_WINDOW_WIDTH, m_iWindowWidth);
         ReadSize(table, "window.height", MIN_WINDOW_HEIGHT, m_iWindowHeight);
         ReadBool(table, "window.fullscreen", m_bFullscreen);
         ReadBool(table, "window.vsync", m_bVSync);
 
+        if (m_eProgram != EProgram::EXPLORER)
+        {
+            return true;
+        }
         SExplorerSettings& explorer = m_explorer;
         ReadBool(table, "explorer.debug_messages", explorer.bDebugMessages);
         ReadBool(table, "explorer.background_loading", explorer.bBackgroundLoading);
@@ -290,8 +317,6 @@ bool CConfig::Load(const std::string& strPath)
                  error.source().begin.column, error.description());
         return false;
     }
-
-    LogInfo("Loaded config '{}'", strPath);
     return true;
 }
 

@@ -2,9 +2,9 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    config.hpp
- * Purpose: User settings stored as TOML, those of the engine and of the
- *          explorer. Hides the TOML library from the rest of the engine. New
- *          settings are added when a feature needs them.
+ * Purpose: User settings stored as TOML, with a file for each program. Hides
+ *          the TOML library from the rest of the engine. New settings are added
+ *          when a feature needs them.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -17,6 +17,16 @@
 
 namespace amber
 {
+
+// The programs with settings of their own.
+enum class EProgram
+{
+    ENGINE,
+    EXPLORER
+};
+
+// The name of its file, "amber.toml" or "amber_explorer.toml".
+const char* GetConfigFileName(EProgram eProgram);
 
 // How the user wants to steer the camera of a level.
 struct SCameraSettings
@@ -69,16 +79,23 @@ struct SExplorerSettings
 class CConfig
 {
 public:
-    // Reads the file at strPath (UTF-8). A missing file is created with the
-    // default settings. Returns false if the file could not be read, parsed or
-    // created; the object then keeps the defaults. Single invalid values are
-    // reported and replaced by their default without failing the load.
-    // Remembers strPath for Save either way.
-    bool Load(const std::string& strPath);
+    // Both programs have the settings of the game folder and the window, only
+    // the explorer those of [explorer].
+    explicit CConfig(EProgram eProgram = EProgram::ENGINE) : m_eProgram(eProgram)
+    {
+    }
 
-    // Writes all settings to the file of Load, without comments;
-    // amber.example.toml explains them. Comments of one's own are lost. Returns false and logs
-    // the reason if it cannot be written.
+    // Reads the file at strPath (UTF-8). A missing file is created with the
+    // default settings and the game folder from the file of the other program
+    // at strOtherPath, if there is one. Returns false if the file could not be
+    // read, parsed or created; the first two leave the defaults. Single invalid
+    // values are reported and replaced by their default without failing the
+    // load. Remembers strPath for Save either way.
+    bool Load(const std::string& strPath, const std::string& strOtherPath = {});
+
+    // Writes all settings to the file of Load, without comments; the example
+    // file of the program explains them. Comments of one's own are lost.
+    // Returns false and logs the reason if it cannot be written.
     bool Save() const;
 
     // Folder of the player's original game installation, empty if not set.
@@ -125,8 +142,11 @@ public:
 private:
     // The whole file with comments and the current values.
     std::string ToText() const;
-    bool Write(const std::string& strText) const;
+    // Takes over the settings of a file. Returns false and logs the reason if
+    // it cannot be read.
+    bool Read(const std::string& strPath, bool bGameFolderOnly);
 
+    EProgram m_eProgram;
     std::string m_strPath;
     std::string m_strGameDataPath;
     int m_iWindowWidth = 1280;

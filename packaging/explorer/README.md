@@ -91,16 +91,16 @@ dialogs start there, and change the audio output, colors and camera.
 
 ## Files beside the program
 
-| File                   | Content                                                           |
-|------------------------|-------------------------------------------------------------------|
-| `amber.toml`           | The settings, made at the first start and changed by Options      |
-| `amber.example.toml`   | Explains every setting of `amber.toml`                            |
-| `amber_explorer.ini`   | The arrangement of the panels and the recently opened files       |
-| `amber_explorer.log`   | The log of the last run                                           |
-| `logs/`                | The logs of the 20 runs before, named by date and time            |
-| `soundcache.ae`        | The names of the sounds, collected from the levels you opened     |
+| File                              | Content                                                       |
+|-----------------------------------|---------------------------------------------------------------|
+| `cfg/amber_explorer.toml`         | The settings, made at the first start and changed by Options  |
+| `cfg/amber_explorer.example.toml` | Explains every setting of `amber_explorer.toml`               |
+| `cfg/amber_explorer.ini`          | The arrangement of the panels and the recently opened files   |
+| `amber_explorer.log`              | The log of the last run                                       |
+| `logs/`                           | The logs of the 20 runs before, named by date and time        |
+| `soundcache.ae`                   | The names of the sounds, collected from the levels you opened |
 
-Delete `amber_explorer.ini` to start again with the default layout.
+Delete `cfg/amber_explorer.ini` to start again with the default layout.
 
 ## Reporting problems
 
