@@ -66,23 +66,19 @@ std::vector<SVector3> BuildTerrainGrid(const formats::STerrain& terrain, float f
     return vecPoints;
 }
 
-// The area which a placed mesh covers seen from above, as a rectangle along the
-// axes; it orders overlapping flat objects.
-float AreaFromAbove(const SMesh& mesh, const SMatrix4& transform)
+// The area which the box of a placed mesh covers seen from above; it orders
+// overlapping flat objects.
+float AreaFromAbove(const SBox& box)
 {
-    float flLowX = std::numeric_limits<float>::max();
-    float flLowY = flLowX;
-    float flHighX = std::numeric_limits<float>::lowest();
-    float flHighY = flHighX;
-    for (const SMeshVertex& vertex : mesh.vecVertices)
-    {
-        const SVector3 corner = TransformPoint(transform, vertex.position);
-        flLowX = std::min(flLowX, corner.flX);
-        flLowY = std::min(flLowY, corner.flY);
-        flHighX = std::max(flHighX, corner.flX);
-        flHighY = std::max(flHighY, corner.flY);
-    }
-    return mesh.vecVertices.empty() ? 0.0F : (flHighX - flLowX) * (flHighY - flLowY);
+    return (box.maximum.flX - box.minimum.flX) * (box.maximum.flY - box.minimum.flY);
+}
+
+// True if the box, seen from above, shares a point with the square of the
+// terrain.
+bool TouchesTerrain(const SBox& box, const formats::STerrain& terrain)
+{
+    return box.maximum.flX >= terrain.flMinX && box.minimum.flX <= terrain.flMinX + terrain.flWidth &&
+           box.maximum.flY >= terrain.flMinY && box.minimum.flY <= terrain.flMinY + terrain.flWidth;
 }
 
 // Where a flat object lies; by the first rotation convention, which the
@@ -166,14 +162,28 @@ std::optional<STerrainObjects> BuildTerrainObjects(const SLevel& level, formats:
         float flArea;
     };
     std::vector<SFlatObject> vecFlat;
+    std::size_t uOutside = 0;
     for (std::size_t i = 0; i < level.vecPlacements.size(); ++i)
     {
         const SLevelPlacement& placement = level.vecPlacements[i];
-        if (IsTerrainObject(placement))
+        if (!IsTerrainObject(placement))
         {
-            const SMatrix4 transform = LaidTransform(placement);
-            vecFlat.push_back({i, transform, AreaFromAbove(level.vecModels[placement.uModel].mesh, transform)});
+            continue;
         }
+        const SMatrix4 transform = LaidTransform(placement);
+        const SBox box = ComputeBox(level.vecModels[placement.uModel].mesh.vecVertices, transform);
+        // Beside the terrain there is nothing to lie on; such ones stay models
+        // where they are, so that they can be looked at.
+        if (level.terrain && !TouchesTerrain(box, *level.terrain))
+        {
+            ++uOutside;
+            continue;
+        }
+        vecFlat.push_back({i, transform, AreaFromAbove(box)});
+    }
+    if (uOutside > 0)
+    {
+        LogDebug("Terrain objects: {} lie beside the terrain and stay models", uOutside);
     }
     // How the game orders overlapping ones is not known; here small ones lie on
     // top of large ones.
@@ -369,7 +379,7 @@ std::vector<std::size_t> CWorld::FindLaid(const SVector3& point) const
         const SMatrix4 transform = LaidTransform(placement);
         if (HitMesh(mesh, transform, down))
         {
-            vecFound.emplace_back(AreaFromAbove(mesh, transform), i);
+            vecFound.emplace_back(AreaFromAbove(ComputeBox(mesh.vecVertices, transform)), i);
         }
     }
     std::sort(vecFound.begin(), vecFound.end(), [](const auto& a, const auto& b)

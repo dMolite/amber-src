@@ -137,6 +137,21 @@ SBox ComputeBox(std::span<const SMeshVertex> vertices)
     return box;
 }
 
+SBox ComputeBox(std::span<const SMeshVertex> vertices, const SMatrix4& transform)
+{
+    if (vertices.empty())
+    {
+        return {{0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 0.0F}};
+    }
+    const SVector3 first = TransformPoint(transform, vertices.front().position);
+    SBox box = {first, first};
+    for (const SMeshVertex& vertex : vertices)
+    {
+        box = GrowBox(box, TransformPoint(transform, vertex.position));
+    }
+    return box;
+}
+
 bool BoxesOverlap(const SBox& a, const SBox& b, float flMargin)
 {
     const auto Near = [flMargin](float flMinimumA, float flMaximumA, float flMinimumB, float flMaximumB)

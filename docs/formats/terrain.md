@@ -407,6 +407,15 @@ and `TrnObj_LabBase22`, each about 512 by 512 units and 10 to 65 units below the
 surface. None of them looks like an object meant to stand on the terrain, so the
 class alone decides that an object is laid onto it.
 
+Some lie beside the terrain square altogether: 40 to 71 placements per level, at
+height 0 except a few up to 646 in `it.grf`. Among them are the 40 blood marks of
+block `454D9C65` (see [scene.md](scene.md)), and on most levels copies of
+`TrnObj_Veg`, `TrnObj_Ingentown` and the tableaus `TrnObj_PVtableau` and
+`TrnObj_JRTableau`. Interpretation, not checked further: objects kept in
+store, which the game may place while running. With nothing to lie on, the viewer draws them as models where
+they are. Up to 27 per level reach over the edge of the square; only their part
+on the terrain is drawn.
+
 ## Third number
 
 The third number of the header, times zs, is the height from which the rule

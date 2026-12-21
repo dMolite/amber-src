@@ -175,6 +175,23 @@ TEST_CASE("terrain objects are collected in world coordinates, large ones first"
     CHECK(second.box.maximum.flX == doctest::Approx(4.0F));
 }
 
+TEST_CASE("terrain objects beside the terrain stay models")
+{
+    amber::SLevel level = MakeLevel();
+    level.terrain.emplace();
+    level.terrain->flMinX = 0.5F;
+    level.terrain->flMinY = -10.0F;
+    level.terrain->flWidth = 20.0F;
+    // The square of side 2 at x 0 reaches into the terrain; moved to x -5 it
+    // ends 4.5 before it.
+    level.vecPlacements.push_back({0, {-5.0F, 0.0F, 0.0F}, {}, 1.0F, false, 13, false, true});
+
+    const std::optional<amber::STerrainObjects> objects = amber::BuildTerrainObjects(level);
+    REQUIRE(objects.has_value());
+    REQUIRE(objects->vecObjects.size() == 1);
+    CHECK(objects->vecObjects[0].uPlacement == 0);
+}
+
 TEST_CASE("a level without terrain objects has none to collect")
 {
     amber::SLevel level = MakeLevel();
