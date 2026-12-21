@@ -134,9 +134,9 @@ public:
                    const SVector2& corner, float flWidth);
 
     // Draws the ground tiles that are missing for an eye flAboveGround over the
-    // ground, a few at a time. Call before Draw; leaves the bound target as it
-    // is. Returns the tiles drawn.
-    std::size_t UpdateGround(const SVector3& eye, float flAboveGround);
+    // ground, a few at a time, or with bAll all of them. Call before Draw;
+    // leaves the bound target as it is. Returns the tiles drawn.
+    std::size_t UpdateGround(const SVector3& eye, float flAboveGround, bool bAll);
 
     // Gives every part of a model the color, for example after the user chose
     // another one. Parts with a texture show it in the flat style only.

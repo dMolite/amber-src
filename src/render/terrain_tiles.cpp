@@ -216,13 +216,15 @@ void CTerrainTiles::Build(const SMesh& mesh, const std::vector<SSurface>& vecSur
             TILE_PIXELS, TILE_PIXELS, m_vecObjects.size(), vecKept.size(), time.GetMilliseconds());
 }
 
-std::size_t CTerrainTiles::Update(const SVector3& eye, float flAboveGround, std::span<const CTexture> textures,
-                                  const std::vector<bool>& vecBlended, const CSampler& clampSampler)
+std::size_t CTerrainTiles::Update(const SVector3& eye, float flAboveGround, bool bAll,
+                                  std::span<const CTexture> textures, const std::vector<bool>& vecBlended,
+                                  const CSampler& clampSampler)
 {
     if (IsEmpty())
     {
         return 0;
     }
+    const CStopwatch time;
     std::vector<std::pair<float, std::uint32_t>> vecChosen = ChooseTiles(eye, flAboveGround);
     std::vector<std::uint32_t> vecWanted;
     vecWanted.reserve(vecChosen.size());
@@ -240,7 +242,7 @@ std::size_t CTerrainTiles::Update(const SVector3& eye, float flAboveGround, std:
     std::vector<std::pair<std::uint32_t, int>> vecDrawn;
     for (const auto& chosen : vecChosen)
     {
-        if (vecDrawn.size() == TILES_PER_UPDATE)
+        if (!bAll && vecDrawn.size() == TILES_PER_UPDATE)
         {
             break;
         }
@@ -259,6 +261,11 @@ std::size_t CTerrainTiles::Update(const SVector3& eye, float flAboveGround, std:
     if (bChanged)
     {
         UpdateIndex();
+    }
+    if (bAll)
+    {
+        LogDebug("Terrain tiles: {} of {} drawn at once in {:.0f} ms", vecDrawn.size(), m_vecWanted.size(),
+                 time.GetMilliseconds());
     }
     return vecDrawn.size();
 }

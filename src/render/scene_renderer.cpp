@@ -228,9 +228,9 @@ void CSceneRenderer::SetGround(const SMesh& mesh, const std::vector<SSurface>& v
                         m_clampSampler);
 }
 
-std::size_t CSceneRenderer::UpdateGround(const SVector3& eye, float flAboveGround)
+std::size_t CSceneRenderer::UpdateGround(const SVector3& eye, float flAboveGround, bool bAll)
 {
-    return m_groundTiles.Update(eye, flAboveGround, m_vecTextures, m_vecBlendedTextures, m_clampSampler);
+    return m_groundTiles.Update(eye, flAboveGround, bAll, m_vecTextures, m_vecBlendedTextures, m_clampSampler);
 }
 
 void CSceneRenderer::SetColor(std::size_t uModel, const SVector3& color)

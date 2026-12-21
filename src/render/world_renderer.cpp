@@ -87,6 +87,7 @@ bool CWorldRenderer::BeginUpload(SPreparedWorld data)
         LogError("'{}' has no placements", data.strPath);
         return false;
     }
+    m_bGroundPending = true;
     // A renderer from the scene before keeps its shaders.
     if (!m_upRenderer->IsCreated() && !m_upRenderer->Create())
     {
@@ -351,6 +352,7 @@ void CWorldRenderer::SetConvention(std::size_t uConvention)
 
 void CWorldRenderer::SetTerrainView(ETerrainView eView)
 {
+    m_bGroundPending = m_bGroundPending || (m_eTerrainView == ETerrainView::OFF && eView != ETerrainView::OFF);
     m_eTerrainView = eView;
     ApplyTerrainView();
 }
@@ -371,7 +373,8 @@ SDrawCounts CWorldRenderer::Render(const SFlyCamera& camera, int iWidth, int iHe
         // the ground.
         const CMeshHeights* pGround = m_upWorld->GetGround();
         const std::optional<float> ground = pGround != nullptr ? pGround->Find(eye.flX, eye.flY) : std::nullopt;
-        m_upRenderer->UpdateGround(eye, eye.flZ - ground.value_or(0.0F));
+        m_upRenderer->UpdateGround(eye, eye.flZ - ground.value_or(0.0F), m_bGroundPending);
+        m_bGroundPending = false;
     }
     ClearPicture(iWidth, iHeight, PLAIN_BACKGROUND);
     if (iWidth <= 0 || iHeight <= 0)

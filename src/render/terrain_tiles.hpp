@@ -84,9 +84,10 @@ public:
                const std::vector<bool>& vecBlended, const CSampler& clampSampler);
 
     // Chooses the tiles for an eye flAboveGround over the ground, draws a few
-    // of those still missing, the nearest first, and points the index to the
-    // best ones there are. The textures as for Build. Returns the tiles drawn.
-    std::size_t Update(const SVector3& eye, float flAboveGround, std::span<const CTexture> textures,
+    // of those still missing, the nearest first, or with bAll all of them, and
+    // points the index to the best ones there are. The textures as for Build.
+    // Returns the tiles drawn.
+    std::size_t Update(const SVector3& eye, float flAboveGround, bool bAll, std::span<const CTexture> textures,
                        const std::vector<bool>& vecBlended, const CSampler& clampSampler);
 
     // Makes the tiles readable at uTilesUnit and their index at uIndexUnit.
