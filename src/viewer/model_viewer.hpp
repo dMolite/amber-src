@@ -11,6 +11,7 @@
 #pragma once
 
 #include "render/scene_renderer.hpp"
+#include "render/view_settings.hpp"
 #include "world/camera.hpp"
 #include "world/level.hpp"
 
@@ -27,6 +28,13 @@ class CInput;
 class CModelViewer
 {
 public:
+    // Both must outlive the viewer. Of the first the style and the relief count
+    // here, of the second the mouse; keys change them.
+    CModelViewer(SViewSettings& viewSettings, const SCameraSettings& cameraSettings)
+        : m_viewSettings(viewSettings), m_cameraSettings(cameraSettings)
+    {
+    }
+
     // Reads all models of a .grf file (UTF-8 path) and the textures beside it.
     // If strObject is not empty, the object with this name, or else the first one
     // whose name contains it, is shown first (ignoring case). Returns false and
@@ -34,8 +42,8 @@ public:
     bool Load(const std::string& strPath, const std::string& strObject);
 
     // One simulation step. Mouse movement rotates while the mouse is captured,
-    // otherwise the model turns by itself. Returns true if the title changed.
-    bool Update(const CInput& input, bool bMouseCaptured, float flMouseX, float flMouseY);
+    // otherwise the model turns by itself.
+    void Update(const CInput& input, bool bMouseCaptured, float flMouseX, float flMouseY);
 
     // Returns what was drawn.
     SDrawCounts Render(int iWidth, int iHeight, double dAlpha) const;
@@ -45,6 +53,11 @@ public:
 
 private:
     void Select(std::size_t uModel);
+    // Flat without texture files, whatever the settings ask for.
+    ERenderStyle GetStyle() const;
+
+    SViewSettings& m_viewSettings;
+    const SCameraSettings& m_cameraSettings;
 
     CSceneRenderer m_renderer;
     // Nothing if the level has no texture files.
@@ -54,11 +67,9 @@ private:
     SBounds m_bounds{};
     // Slots of the shown model whose texture could not be shown.
     std::size_t m_uMissingTextures = 0;
-    ERenderStyle m_eStyle = ERenderStyle::TEXTURED;
 
     COrbitCamera m_camera;
     bool m_bWireframe = false;
-    bool m_bRelief = true;
 };
 
 } // namespace amber

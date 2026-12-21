@@ -29,13 +29,6 @@ namespace
 constexpr int MIN_WINDOW_WIDTH = 640;
 constexpr int MIN_WINDOW_HEIGHT = 480;
 constexpr int MAX_WINDOW_SIZE = 16384;
-
-constexpr float MIN_FIELD_OF_VIEW = SExplorerSettings::MIN_FIELD_OF_VIEW;
-constexpr float MAX_FIELD_OF_VIEW = SExplorerSettings::MAX_FIELD_OF_VIEW;
-constexpr float MIN_MOUSE_FACTOR = SExplorerSettings::MIN_MOUSE_FACTOR;
-constexpr float MAX_MOUSE_FACTOR = SExplorerSettings::MAX_MOUSE_FACTOR;
-constexpr float MIN_FLY_SPEED = SExplorerSettings::MIN_FLY_SPEED;
-constexpr float MAX_FLY_SPEED = SExplorerSettings::MAX_FLY_SPEED;
 constexpr std::uint32_t MAX_COLOR = 0xFFFFFF;
 
 // A TOML string of the text. Literal strings ('...') keep Windows backslashes
@@ -212,8 +205,9 @@ field_of_view = {}
                        BoolText(m_bVSync), BoolText(explorer.bDebugMessages), BoolText(explorer.bBackgroundLoading),
                        TomlString(explorer.strAudioDevice), explorer.flVolume, ColorText(explorer.uHiddenColor),
                        ColorText(explorer.uTriggerColor), ColorText(explorer.uSelectionColor),
-                       ColorText(explorer.uTriggerLinkColor), ColorText(explorer.uSoundColor), explorer.flMouseFactor,
-                       BoolText(explorer.bInvertMouseY), explorer.flFlySpeed, explorer.flFieldOfView);
+                       ColorText(explorer.uTriggerLinkColor), ColorText(explorer.uSoundColor),
+                       explorer.camera.flMouseFactor, BoolText(explorer.camera.bInvertMouseY),
+                       explorer.camera.flFlySpeed, explorer.camera.flFieldOfView);
 }
 
 bool CConfig::Write(const std::string& strText) const
@@ -282,10 +276,13 @@ bool CConfig::Load(const std::string& strPath)
         ReadColor(table, "explorer.selection_color", explorer.uSelectionColor);
         ReadColor(table, "explorer.trigger_link_color", explorer.uTriggerLinkColor);
         ReadColor(table, "explorer.sound_color", explorer.uSoundColor);
-        ReadFloat(table, "explorer.mouse_factor", MIN_MOUSE_FACTOR, MAX_MOUSE_FACTOR, explorer.flMouseFactor);
-        ReadBool(table, "explorer.invert_mouse_y", explorer.bInvertMouseY);
-        ReadFloat(table, "explorer.fly_speed", MIN_FLY_SPEED, MAX_FLY_SPEED, explorer.flFlySpeed);
-        ReadFloat(table, "explorer.field_of_view", MIN_FIELD_OF_VIEW, MAX_FIELD_OF_VIEW, explorer.flFieldOfView);
+        ReadFloat(table, "explorer.mouse_factor", SCameraSettings::MIN_MOUSE_FACTOR, SCameraSettings::MAX_MOUSE_FACTOR,
+                  explorer.camera.flMouseFactor);
+        ReadBool(table, "explorer.invert_mouse_y", explorer.camera.bInvertMouseY);
+        ReadFloat(table, "explorer.fly_speed", SCameraSettings::MIN_FLY_SPEED, SCameraSettings::MAX_FLY_SPEED,
+                  explorer.camera.flFlySpeed);
+        ReadFloat(table, "explorer.field_of_view", SCameraSettings::MIN_FIELD_OF_VIEW,
+                  SCameraSettings::MAX_FIELD_OF_VIEW, explorer.camera.flFieldOfView);
     }
     catch (const toml::parse_error& error)
     {

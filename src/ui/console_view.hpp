@@ -71,9 +71,11 @@ private:
     static constexpr std::size_t INPUT_SIZE = 256;
 
     void DrawInput();
+    // Without them the arrow keys go through the earlier lines.
+    bool AreHintsShown() const;
     // A box that is only as wide as its text, over everything else. The corner
-    // is its upper left one.
-    void DrawHints(const ImVec2& corner) const;
+    // is its upper left one. A click chooses a suggestion.
+    void DrawHints(const ImVec2& corner);
     void Submit();
 
     // While the line is active, Dear ImGui hands it over once per frame.
@@ -82,10 +84,15 @@ private:
     // Tab: completes the word before the cursor as far as all suggestions
     // agree, then goes through them.
     void Complete(ImGuiInputTextCallbackData& data, bool bForward);
+    // Marks the next or previous suggestion and puts it into the line.
+    void MarkNext(ImGuiInputTextCallbackData& data, bool bForward);
+    // Puts a suggestion into the line, ready for what follows it.
+    void Accept(ImGuiInputTextCallbackData& data, std::size_t uSuggestion) const;
     // Puts the line typed before or after the shown one into the input.
     void ShowTypedLine(ImGuiInputTextCallbackData& data, bool bEarlier);
     // strLine is the text before the cursor.
     void UpdateHints(std::string_view strLine);
+    void SetHints(std::string_view strLine);
 
     CConsole& m_console;
     CConsoleLog m_log;
@@ -110,9 +117,18 @@ private:
     std::string m_strUnfinished;
 
     SConsoleHints m_hints;
-    // The text the hints belong to, and the suggestion Tab has put into it.
+    // The text the hints belong to, and the suggestion that Tab or an arrow key
+    // has put into it.
     std::string m_strHinted;
     std::optional<std::size_t> m_marked;
+    // An earlier line is shown and not edited yet. It gets no suggestions, so
+    // that the arrow keys go on to the next one.
+    bool m_bTypedLineShown = false;
+    // The suggestion in the first row of the box.
+    std::size_t m_uFirstHint = 0;
+    // Clicked with the mouse. The line takes it over once it has the keyboard
+    // again.
+    std::optional<std::size_t> m_clicked;
 };
 
 } // namespace ui

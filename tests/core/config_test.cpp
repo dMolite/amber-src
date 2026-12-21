@@ -192,10 +192,10 @@ TEST_CASE("the settings of the explorer are read")
     CHECK(explorer.uTriggerColor == 0xABCDEFU);
     // Not in the file: the default.
     CHECK(explorer.uSelectionColor == amber::SExplorerSettings{}.uSelectionColor);
-    CHECK(explorer.flMouseFactor == doctest::Approx(2.0F));
-    CHECK(explorer.bInvertMouseY);
-    CHECK(explorer.flFlySpeed == doctest::Approx(40.5F));
-    CHECK(explorer.flFieldOfView == doctest::Approx(90.0F));
+    CHECK(explorer.camera.flMouseFactor == doctest::Approx(2.0F));
+    CHECK(explorer.camera.bInvertMouseY);
+    CHECK(explorer.camera.flFlySpeed == doctest::Approx(40.5F));
+    CHECK(explorer.camera.flFieldOfView == doctest::Approx(90.0F));
 }
 
 TEST_CASE("invalid settings of the explorer fall back to the default")
@@ -223,7 +223,7 @@ TEST_CASE("saved settings load again unchanged")
     explorer.flVolume = 0.25F;
     explorer.uTriggerLinkColor = 0x00FF7F;
     explorer.uSoundColor = 0x123456;
-    explorer.flFieldOfView = 75.5F;
+    explorer.camera.flFieldOfView = 75.5F;
     config.SetExplorer(explorer);
     REQUIRE(config.Save());
 

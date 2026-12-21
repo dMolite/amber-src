@@ -22,10 +22,23 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace amber::toolkit
 {
+
+// The ending of level files.
+inline constexpr std::string_view LEVEL_EXTENSION = ".grf";
+
+// The level file that strName (UTF-8) means: the file at this path, else the one
+// in the game data folder with this name, whatever its case and also without
+// its ending. Returns nothing if there is none.
+std::optional<std::filesystem::path> FindLevelFile(std::string_view strName, const std::filesystem::path& dataFolder);
+
+// The names of the level files in the folder without their ending, in lower
+// case and in order.
+std::vector<std::string> ListLevelNames(const std::filesystem::path& dataFolder);
 
 // The container data of a level file, unpacked if the file is packed with
 // SZDD. pbPacked, if given, tells whether it was. Returns nothing and a reason

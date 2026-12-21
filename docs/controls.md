@@ -36,20 +36,57 @@ quotation marks.
 
 In debug builds `developer` starts with 1, else with 0.
 
-While a line is typed, the names that fit are shown below it.
+These commands open levels and move through them:
 
-| Key                   | Effect                                                |
-|-----------------------|-------------------------------------------------------|
-| `Tab`                 | completes the word, then goes through the suggestions |
-| `Shift` + `Tab`       | goes through the suggestions backwards                |
-| `↑` `↓`               | earlier lines of this session                         |
-| `Page Up` `Page Down` | scrolls the log, as does the mouse wheel              |
-| left mouse button     | selects text of the log                               |
-| `Ctrl` + `C`          | copies the selected text                              |
+| Line                              | Effect                                                  |
+|-----------------------------------|---------------------------------------------------------|
+| `maps`                            | lists the levels in the game folder                     |
+| `map <name>`                      | opens a level by its name, such as `as`, or its path    |
+| `noclip`                          | switches between flying and walking                     |
+| `getpos`                          | shows where the camera is, as a line for `setpos`       |
+| `setpos <x> <y> <z> [yaw] [pitch]`| puts the camera there, with angles in degrees           |
+| `select <name>`                   | selects a placement by its name or a part of it         |
+| `goto [name]`                     | flies to a placement, without a name to the selected one|
+| `stats`                           | shows the frame rate and the times of the last second   |
+| `hardware`                        | shows the graphics card and the computer                |
+
+If several placements fit the name, typing the line again goes to the next one.
+
+These variables change the view. They hold for all levels until the program
+ends:
+
+| Variable         | Values                    | Effect                                     |
+|------------------|---------------------------|--------------------------------------------|
+| `r_style`        | `flat`, `textured`        | how objects are drawn                      |
+| `r_terrain`      | `off`, `surface`, `grid`  | the terrain                                |
+| `r_bounds`       | `off`, `box`, `hull`      | bounds of the objects                      |
+| `r_relief`       | `0`, `1`                  | relief of the textures                     |
+| `r_fog`          | `0`, `1`                  | fog                                        |
+| `r_sky`          | `0`, `1`                  | clouds                                     |
+| `r_hidden`       | `0`, `1`                  | objects the game does not draw             |
+| `r_triggers`     | `0`, `1`                  | volumes of the triggers                    |
+| `r_vsync`        | `0`, `1`                  | waits for the screen for each picture      |
+| `cl_fov`         | 20 to 120                 | vertical field of view in degrees          |
+| `cl_speed`       | 1 to 500                  | flying speed in meters per second          |
+| `cl_sensitivity` | 0.1 to 10                 | speed of the mouse, times the usual one    |
+| `cl_invertmouse` | `0`, `1`                  | moving the mouse up looks down             |
+
+While a line is typed, the names that fit are shown below it. Without any,
+the arrow keys bring back earlier lines; an empty line has none.
+
+| Key                   | Effect                                                 |
+|-----------------------|--------------------------------------------------------|
+| `Tab`                 | completes the word, then goes through the suggestions  |
+| `Shift` + `Tab`       | goes through the suggestions backwards                 |
+| `↑` `↓`               | choose a suggestion, else earlier lines of the session |
+| click on a suggestion | puts it into the line                                  |
+| `Page Up` `Page Down` | scrolls the log, as does the mouse wheel               |
+| left mouse button     | selects text of the log                                |
+| `Ctrl` + `C`          | copies the selected text                               |
 
 ## World viewer
 
-Started with `--world`.
+Started with `--world` or with `map` in the console.
 
 | Action                            | Keyboard        | Gamepad            |
 |-----------------------------------|-----------------|--------------------|
@@ -60,7 +97,7 @@ Started with `--world`.
 | fly down                          | left `Ctrl`     | right face button  |
 | fly faster, run when walking      | left `Shift`    | left shoulder      |
 | terrain: off, surface, grid       | `G`             | press left stick   |
-| sky and fog                       | `F`             | press right stick  |
+| fog and sky together              | `F`             | press right stick  |
 | textures                          | `T`             | upper face button  |
 | relief                            | `B`             | D-pad up           |
 | objects the game does not draw    | `H`             | Back               |

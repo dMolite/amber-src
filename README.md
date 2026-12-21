@@ -60,7 +60,7 @@ amber_render [--view|--world <level.grf> [object]]
 
 | Arguments                      | What it shows                           |
 |--------------------------------|-----------------------------------------|
-| none                           | an empty window                         |
+| none                           | an empty window, for the console        |
 | `--view <level.grf> [object]`  | the models of a level, one at a time    |
 | `--world <level.grf> [object]` | a whole level, flying or walking        |
 
@@ -87,6 +87,9 @@ data_path = 'C:\Games\Trespasser'
 ```powershell
 .\build\amber_render.exe --world be.grf
 ```
+
+Without arguments, `F2` opens the console: `maps` lists the levels in the game
+folder and `map be` opens one of them.
 
 The textures are read from the files beside the level file. The log is written to
 `amber.log` next to the program; the logs of the 20 runs before are kept in

@@ -13,14 +13,15 @@
 #include "engine/engine.hpp"
 #include "platform/application.hpp"
 #include "toolkit/files.hpp"
+#include "toolkit/level.hpp"
 
-#include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
 #include <cstddef>
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 namespace amber
@@ -29,19 +30,16 @@ namespace amber
 // Messages the developer console keeps; the log file holds all.
 static constexpr std::size_t LOG_HISTORY_SIZE = 2000;
 
-// A file or folder that does not exist as given is looked up in the game data
-// folder.
-static std::string FindGameFile(const std::string& strPath, const std::string& strGameDataPath)
+// The level file named strName, see toolkit::FindLevelFile. A name that is not
+// found is returned as it is, for the message.
+static std::string FindLevel(const std::string& strName, const std::string& strGameDataPath)
 {
-    if (!SDL_GetPathInfo(strPath.c_str(), nullptr) && !strGameDataPath.empty())
-    {
-        return strGameDataPath + "/" + strPath;
-    }
-    return strPath;
+    const auto file = toolkit::FindLevelFile(strName, toolkit::PathFromUtf8(strGameDataPath));
+    return file ? toolkit::PathToUtf8(*file) : strName;
 }
 
 // The level files to measure: each argument is a level file or a folder, whose
-// .grf files all count; without arguments the game data folder.
+// level files all count; without arguments the game data folder.
 static std::vector<std::string> FindMeasureLevels(int iArgumentCount, char** pArguments,
                                                   const std::string& strGameDataPath)
 {
@@ -53,19 +51,20 @@ static std::vector<std::string> FindMeasureLevels(int iArgumentCount, char** pAr
     std::vector<std::string> vecLevels;
     for (const std::string& strName : vecNames)
     {
-        const std::string strPath = FindGameFile(strName, strGameDataPath);
-        SDL_PathInfo info{};
-        if (SDL_GetPathInfo(strPath.c_str(), &info) && info.type == SDL_PATHTYPE_DIRECTORY)
+        std::error_code error;
+        std::filesystem::path folder = toolkit::PathFromUtf8(strName);
+        if (!std::filesystem::exists(folder, error))
         {
-            for (const std::filesystem::path& level :
-                 toolkit::FindFilesWithExtension(toolkit::PathFromUtf8(strPath), ".grf"))
-            {
-                vecLevels.push_back(toolkit::PathToUtf8(level));
-            }
+            folder = toolkit::PathFromUtf8(strGameDataPath) / folder;
         }
-        else
+        if (!std::filesystem::is_directory(folder, error))
         {
-            vecLevels.push_back(strPath);
+            vecLevels.push_back(FindLevel(strName, strGameDataPath));
+            continue;
+        }
+        for (const std::filesystem::path& level : toolkit::FindFilesWithExtension(folder, toolkit::LEVEL_EXTENSION))
+        {
+            vecLevels.push_back(toolkit::PathToUtf8(level));
         }
     }
     return vecLevels;
@@ -95,7 +94,7 @@ static SViewOptions ParseViewOptions(int iArgumentCount, char** pArguments, cons
     }
 
     options.bWorld = strMode == "--world";
-    options.strFile = FindGameFile(pArguments[2], strGameDataPath);
+    options.strFile = FindLevel(pArguments[2], strGameDataPath);
     if (iArgumentCount == 4)
     {
         options.strObject = pArguments[3];

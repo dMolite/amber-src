@@ -10,7 +10,7 @@
 
 #pragma once
 
-#include "render/world_renderer.hpp"
+#include "render/view_settings.hpp"
 
 namespace amber::ui
 {

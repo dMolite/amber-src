@@ -230,8 +230,8 @@ void CModelPanel::MoveCamera()
     const ImGuiIO& io = ImGui::GetIO();
     if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0F))
     {
-        const float flStep = MOUSE_SENSITIVITY * m_flMouseFactor;
-        m_camera.Turn(-io.MouseDelta.x * flStep, (m_bInvertY ? -io.MouseDelta.y : io.MouseDelta.y) * flStep);
+        const SMouseTurn turn = GetMouseTurn(m_cameraSettings, io.MouseDelta.x, io.MouseDelta.y, MOUSE_SENSITIVITY);
+        m_camera.Turn(turn.flYaw, -turn.flPitch);
     }
     if (ImGui::IsItemHovered() && io.MouseWheel != 0.0F)
     {

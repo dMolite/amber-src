@@ -112,6 +112,15 @@ public:
         Frames(3);
     }
 
+    // Clicks the suggestion in a row of the box below the console.
+    void ClickRow(int iRow)
+    {
+        const ImVec2 point = RowPoint(iRow);
+        Drag(point, point);
+        // The line gets the keyboard back.
+        Frames(3);
+    }
+
     // What the line holds, by sending it.
     std::string SendLine()
     {
@@ -124,6 +133,12 @@ public:
     void AddMessage(std::string strText)
     {
         m_history.Add({0, amber::ELogLevel::LEVEL_INFO, std::move(strText)});
+    }
+
+    static ImVec2 RowPoint(int iRow)
+    {
+        const float flTop = ImGui::GetIO().DisplaySize.y * 0.5F + ImGui::GetStyle().WindowPadding.y;
+        return {40.0F, flTop + (static_cast<float>(iRow) + 0.5F) * ImGui::GetFontSize()};
     }
 
     std::string m_strClipboard;
@@ -234,7 +249,7 @@ TEST_CASE("the arrow keys bring back earlier lines and the one being typed")
         fixture.Type(szLine);
         fixture.PressEnter();
     }
-    fixture.Type("ec");
+    fixture.Type("12");
     fixture.Press(ImGuiKey_UpArrow);
     fixture.Press(ImGuiKey_UpArrow);
     // Stops at the oldest; the repeated line is kept once.
@@ -302,6 +317,89 @@ TEST_CASE("Tab completes a name and goes through the suggestions")
     fixture.Type("raptor");
     fixture.Press(ImGuiKey_Tab);
     CHECK(fixture.SendLine() == "raptor");
+}
+
+TEST_CASE("the arrow keys go through the suggestions while there are any")
+{
+    CConsoleFixture fixture;
+    fixture.m_console.AddCommand(
+        "map <name>", "Opens a level", [](amber::ConsoleArguments) {},
+        [] { return std::vector<std::string>{"as", "be", "big tree", "lab"}; });
+    fixture.m_view.Open();
+    fixture.Frames(SLIDE_FRAMES);
+    const auto TypeAndPress = [&fixture](const char* szText, ImGuiKey eKey, int iCount)
+    {
+        fixture.Type(szText);
+        for (int i = 0; i < iCount; ++i)
+        {
+            fixture.Press(eKey);
+        }
+        return fixture.SendLine();
+    };
+    CHECK(TypeAndPress("map ", ImGuiKey_DownArrow, 1) == "map as");
+    CHECK(TypeAndPress("map ", ImGuiKey_DownArrow, 3) == "map \"big tree\"");
+    CHECK(TypeAndPress("map ", ImGuiKey_DownArrow, 5) == "map as");
+    CHECK(TypeAndPress("map ", ImGuiKey_UpArrow, 1) == "map lab");
+    CHECK(TypeAndPress("map b", ImGuiKey_UpArrow, 2) == "map be");
+
+    // An earlier line gets no suggestions, so the keys go on to the next one.
+    CHECK(TypeAndPress("", ImGuiKey_UpArrow, 2) == "map lab");
+    // Editing it brings them back.
+    fixture.Press(ImGuiKey_UpArrow);
+    fixture.Press(ImGuiKey_Backspace);
+    fixture.Press(ImGuiKey_DownArrow);
+    CHECK(fixture.SendLine() == "map lab");
+    // Tab still completes it.
+    fixture.Type("ma");
+    CHECK(fixture.SendLine() == "ma");
+    fixture.Press(ImGuiKey_UpArrow);
+    fixture.Press(ImGuiKey_Tab);
+    CHECK(fixture.SendLine() == "map ");
+
+    // The only suggestion stands in the line already.
+    fixture.Type("map as");
+    fixture.Press(ImGuiKey_UpArrow);
+    CHECK(fixture.SendLine() == "map ");
+}
+
+TEST_CASE("suggestions can be clicked with the mouse")
+{
+    CConsoleFixture fixture;
+    fixture.m_console.AddCommand(
+        "goto <name>", "Flies there", [](amber::ConsoleArguments) {},
+        []
+        {
+            std::vector<std::string> vecNames;
+            for (char c = 'a'; c <= 't'; ++c)
+            {
+                vecNames.emplace_back(3, c);
+            }
+            return vecNames;
+        });
+    fixture.m_view.Open();
+    fixture.Frames(SLIDE_FRAMES);
+
+    // A name of a command is ready for its argument, which can be clicked too.
+    fixture.Type("got");
+    fixture.ClickRow(0);
+    fixture.ClickRow(2);
+    fixture.Type("x");
+    CHECK(fixture.SendLine() == "goto ccc x");
+
+    // The row below them only counts. The line keeps the keyboard.
+    fixture.Type("goto ");
+    fixture.ClickRow(8);
+    fixture.Type("z");
+    CHECK(fixture.SendLine() == "goto z");
+
+    // The marked one is in view, here in the last row.
+    fixture.Type("goto ");
+    for (int i = 0; i < 10; ++i)
+    {
+        fixture.Press(ImGuiKey_DownArrow);
+    }
+    fixture.ClickRow(6);
+    CHECK(fixture.SendLine() == "goto iii ");
 }
 
 TEST_CASE("Tab completes in the middle of a line and never beyond its end")

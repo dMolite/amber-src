@@ -72,6 +72,18 @@ SOrbitView COrbitCamera::GetView(const SBounds& bounds, float flAspect, float fl
     return view;
 }
 
+SMouseTurn GetMouseTurn(const SCameraSettings& settings, float flX, float flY, float flRadiansPerPixel)
+{
+    const float flStep = flRadiansPerPixel * settings.flMouseFactor;
+    return {.flYaw = -flX * flStep, .flPitch = (settings.bInvertMouseY ? flY : -flY) * flStep};
+}
+
+void SFlyCamera::Apply(const SCameraSettings& settings)
+{
+    flMoveSpeed = settings.flFlySpeed;
+    flVerticalFov = settings.flFieldOfView * RADIANS_PER_DEGREE;
+}
+
 void SFlyCamera::Turn(float flYawStep, float flPitchStep)
 {
     flYaw += flYawStep;

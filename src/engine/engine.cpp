@@ -10,7 +10,6 @@
 
 #include "engine/engine.hpp"
 
-#include "core/config.hpp"
 #include "core/log.hpp"
 #include "core/log_archive.hpp"
 #include "core/measure_run.hpp"
@@ -120,6 +119,10 @@ int CEngine::Run()
         }
 
         LogStatistics(dFrameSeconds);
+        if (!m_strLevelToOpen.empty() && --m_iPicturesBeforeOpening <= 0)
+        {
+            OpenLevel(std::exchange(m_strLevelToOpen, {}), "");
+        }
     }
 
     // Also when the run was stopped early, with the levels done so far.
@@ -162,22 +165,29 @@ bool CEngine::Initialize()
     }
     else if (!m_viewOptions.strFile.empty() && m_viewOptions.bWorld)
     {
-        m_upWorld = std::make_unique<CWorldViewer>();
-        if (!m_upWorld->Load(m_viewOptions.strFile, m_viewOptions.strObject))
-        {
-            return false;
-        }
-        m_platform.GetWindow().SetTitle(m_upWorld->GetTitle());
+        return OpenLevel(m_viewOptions.strFile, m_viewOptions.strObject);
     }
     else if (!m_viewOptions.strFile.empty())
     {
-        m_upViewer = std::make_unique<CModelViewer>();
-        if (!m_upViewer->Load(m_viewOptions.strFile, m_viewOptions.strObject))
-        {
-            return false;
-        }
-        m_platform.GetWindow().SetTitle(m_upViewer->GetTitle());
+        m_upViewer = std::make_unique<CModelViewer>(m_viewSettings, m_cameraSettings);
+        return m_upViewer->Load(m_viewOptions.strFile, m_viewOptions.strObject);
     }
+    return true;
+}
+
+bool CEngine::OpenLevel(const std::string& strFile, const std::string& strObject)
+{
+    // The old one goes first, so that two never fill the memory at once.
+    m_upViewer.reset();
+    m_upWorld.reset();
+    m_shownSelection.reset();
+    m_bFoundValid = false;
+    auto upWorld = std::make_unique<CWorldViewer>(m_viewSettings, m_cameraSettings);
+    if (!upWorld->Load(strFile, strObject))
+    {
+        return false;
+    }
+    m_upWorld = std::move(upWorld);
     return true;
 }
 
@@ -244,7 +254,7 @@ void CEngine::Update()
         }
         else if (m_upWorld && m_upWorld->ClearSelection())
         {
-            m_platform.GetWindow().SetTitle(m_upWorld->GetTitle());
+            // Done with this press.
         }
         else if (m_bOverlay)
         {
@@ -294,13 +304,13 @@ void CEngine::Update()
     }
     const bool bLook = m_platform.GetWindow().IsMouseCaptured() || (m_bDragging && m_flDragDistance >= CLICK_DISTANCE);
 
-    if (m_upViewer && m_upViewer->Update(m_input, bLook, flMouseX, flMouseY))
+    if (m_upViewer)
     {
-        m_platform.GetWindow().SetTitle(m_upViewer->GetTitle());
+        m_upViewer->Update(m_input, bLook, flMouseX, flMouseY);
     }
-    if (m_upWorld && m_upWorld->Update(m_input, bLook, flMouseX, flMouseY))
+    if (m_upWorld)
     {
-        m_platform.GetWindow().SetTitle(m_upWorld->GetTitle());
+        m_upWorld->Update(m_input, bLook, flMouseX, flMouseY);
     }
 }
 
@@ -321,6 +331,7 @@ void CEngine::Render(double dAlpha)
         m_drawCounts = RenderViewers(iWidth, iHeight, dAlpha);
     }
     m_worldGpuTimer.End();
+    UpdateTitle();
     if (m_bOverlay || m_consoleView.IsVisible())
     {
         m_imgui.BeginFrame();
@@ -335,6 +346,28 @@ void CEngine::Render(double dAlpha)
         m_overlayGpuTimer.Begin();
         m_imgui.EndFrame();
         m_overlayGpuTimer.End();
+    }
+}
+
+void CEngine::UpdateTitle()
+{
+    std::string strTitle = "Amber Render";
+    if (m_upMeasure)
+    {
+        strTitle += " - measuring " + m_upMeasure->Describe();
+    }
+    else if (m_upWorld)
+    {
+        strTitle = m_upWorld->GetTitle();
+    }
+    else if (m_upViewer)
+    {
+        strTitle = m_upViewer->GetTitle();
+    }
+    if (strTitle != m_strTitle)
+    {
+        m_platform.GetWindow().SetTitle(strTitle);
+        m_strTitle = std::move(strTitle);
     }
 }
 
@@ -388,13 +421,10 @@ bool CEngine::StepMeasuring(double dFrameSeconds, const SWorkTimes& work)
 
     while (const std::optional<std::string> level = m_upMeasure->TakeLevelToLoad())
     {
-        // The old level goes first, so that two never fill the memory at once.
-        m_upWorld.reset();
-        auto upWorld = std::make_unique<CWorldViewer>();
-        if (upWorld->Load(*level, ""))
+        if (OpenLevel(*level, ""))
         {
-            m_upWorld = std::move(upWorld);
-            m_upWorld->ShowTerrainSurface();
+            // As the game shows it.
+            m_viewSettings.eTerrainView = m_upWorld->HasSurface() ? ETerrainView::SURFACE : ETerrainView::OFF;
             m_flMeasureStartYaw = m_upWorld->GetCameraYaw();
             break;
         }
@@ -413,12 +443,6 @@ bool CEngine::StepMeasuring(double dFrameSeconds, const SWorkTimes& work)
     if (m_upWorld)
     {
         m_upWorld->SetCameraYaw(m_flMeasureStartYaw + m_upMeasure->GetTurnAngle());
-    }
-    std::string strTitle = "Amber Render - measuring " + m_upMeasure->Describe();
-    if (strTitle != m_strMeasureTitle)
-    {
-        m_platform.GetWindow().SetTitle(strTitle);
-        m_strMeasureTitle = std::move(strTitle);
     }
     return true;
 }
@@ -482,24 +506,6 @@ bool CEngine::IsForGame(const SDL_Event& event) const
         default:
             return true;
     }
-}
-
-void CEngine::AddConsoleCommands()
-{
-    m_console.AddCommand("quit", "Ends the program", [this](ConsoleArguments) { m_bRunning = false; });
-    m_console.AddCommand("version", "Shows the version of the program",
-                         [this](ConsoleArguments) { LogInfo("Amber Render {}", m_strVersion); });
-    m_console.AddCommand("clear", "Empties the console, but not the log file",
-                         [this](ConsoleArguments) { m_consoleView.GetLog().Clear(); });
-    m_console.AddSwitch("developer", "Shows debug messages in the console and writes them into the log file",
-                        {.defaultValue = m_consoleView.GetLog().AreDebugMessagesShown(),
-                         .get = [this] { return m_consoleView.GetLog().AreDebugMessagesShown(); },
-                         .set =
-                             [this](bool bShow)
-                         {
-                             m_consoleView.GetLog().ShowDebugMessages(bShow);
-                             SetDebugLogging(bShow);
-                         }});
 }
 
 void CEngine::SetConsole(bool bOpen)
@@ -729,7 +735,7 @@ void CEngine::DrawOverlay()
             ImGui::TextColored(ui::palette::TEXT_DISABLED, "Click or I selects, Placements searches");
             ImGui::TextColored(ui::palette::TEXT_DISABLED, "H shows hidden objects, K triggers, X bounds");
             ImGui::Separator();
-            DrawBoxChoice();
+            ui::DrawBoundsChoice(m_viewSettings.eBoxView);
         }
         if (ImGui::CollapsingHeader("Hardware"))
         {
@@ -745,14 +751,22 @@ void CEngine::DrawOverlay()
     DrawSelection();
 }
 
-void CEngine::DrawBoxChoice()
+std::array<CEngine::STimeRow, 5> CEngine::GetTimeRows() const
 {
-    EBoxView eView = m_upWorld->GetBoxView();
-    if (ui::DrawBoundsChoice(eView))
-    {
-        m_upWorld->SetBoxView(eView);
-        m_platform.GetWindow().SetTitle(m_upWorld->GetTitle());
-    }
+    return {{
+        {"Frame", "From the start of one frame to the next, waiting for V-Sync included", m_shownFrameTimes},
+        {"Update", "Events and steps of the game: our own work, without OpenGL", m_shownUpdateTimes},
+        {"Render", "Drawing up to Present; may hold waiting for the driver when its queue is full", m_shownRenderTimes},
+        {"GPU world", "The graphics card drawing the level or model and copying it into the window",
+         m_shownWorldGpuTimes},
+        {"GPU overlay", "The graphics card drawing this overlay and the console", m_shownOverlayGpuTimes},
+    }};
+}
+
+std::string CEngine::DescribeDrawCounts() const
+{
+    return std::format("{} draw calls, {} meshes in {} copies, {} triangles", m_drawCounts.uDrawCalls,
+                       m_drawCounts.uMeshes, m_drawCounts.uCopies, m_drawCounts.uTriangles);
 }
 
 void CEngine::LogStatistics(double dFrameSeconds)
@@ -810,28 +824,20 @@ void CEngine::DrawFrameTimes()
     ImGui::TableSetupColumn("99 %");
     ImGui::TableSetupColumn("Max");
     ImGui::TableHeadersRow();
-    const auto drawRow = [](const char* pszName, const char* pszTooltip, const SFrameTimes& times)
+    for (const STimeRow& row : GetTimeRows())
     {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
-        ImGui::TextUnformatted(pszName);
-        ImGui::SetItemTooltip("%s", pszTooltip);
-        for (const double dValue : {times.dAverage, times.dHigh, times.dMax})
+        ImGui::TextUnformatted(row.szName);
+        ImGui::SetItemTooltip("%s", row.szTooltip);
+        for (const double dValue : {row.times.dAverage, row.times.dHigh, row.times.dMax})
         {
             ImGui::TableNextColumn();
             ImGui::Text("%.2f", dValue);
         }
-    };
-    drawRow("Frame", "From the start of one frame to the next, waiting for V-Sync included", m_shownFrameTimes);
-    drawRow("Update", "Events and steps of the game: our own work, without OpenGL", m_shownUpdateTimes);
-    drawRow("Render", "Drawing up to Present; may hold waiting for the driver when its queue is full",
-            m_shownRenderTimes);
-    drawRow("GPU world", "The graphics card drawing the level or model and copying it into the window",
-            m_shownWorldGpuTimes);
-    drawRow("GPU overlay", "The graphics card drawing this overlay", m_shownOverlayGpuTimes);
+    }
     ImGui::EndTable();
-    ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu draw calls, %zu meshes in %zu copies, %zu triangles",
-                       m_drawCounts.uDrawCalls, m_drawCounts.uMeshes, m_drawCounts.uCopies, m_drawCounts.uTriangles);
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "%s", DescribeDrawCounts().c_str());
 }
 
 } // namespace amber

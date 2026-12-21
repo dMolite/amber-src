@@ -12,13 +12,51 @@
 
 #include "formats/object.hpp"
 #include "formats/szdd.hpp"
+#include "formats/text.hpp"
 #include "toolkit/files.hpp"
 
+#include <system_error>
 #include <unordered_set>
 #include <utility>
 
 namespace amber::toolkit
 {
+
+std::optional<std::filesystem::path> FindLevelFile(std::string_view strName, const std::filesystem::path& dataFolder)
+{
+    std::filesystem::path given = PathFromUtf8(strName);
+    std::error_code error;
+    if (std::filesystem::is_regular_file(given, error))
+    {
+        return given;
+    }
+    // An absolute path stays as it is.
+    const std::filesystem::path folder = dataFolder / given.parent_path();
+    const std::string strFile = PathToUtf8(given.filename());
+    if (strFile.empty() || folder.empty())
+    {
+        return std::nullopt;
+    }
+    for (const std::string& strTried : {strFile, strFile + std::string(LEVEL_EXTENSION)})
+    {
+        const auto found = FindFileIgnoringCase(folder, strTried);
+        if (found && std::filesystem::is_regular_file(*found, error))
+        {
+            return found;
+        }
+    }
+    return std::nullopt;
+}
+
+std::vector<std::string> ListLevelNames(const std::filesystem::path& dataFolder)
+{
+    std::vector<std::string> vecNames;
+    for (const std::filesystem::path& file : FindFilesWithExtension(dataFolder, LEVEL_EXTENSION))
+    {
+        vecNames.push_back(formats::ToLower(PathToUtf8(file.stem())));
+    }
+    return vecNames;
+}
 
 std::optional<std::vector<std::uint8_t>> ReadLevelData(const std::filesystem::path& path, std::string& strError,
                                                        bool* pbPacked, formats::CProgress* pProgress)

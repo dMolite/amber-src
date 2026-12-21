@@ -97,11 +97,6 @@ bool CWorldRenderer::BeginUpload(SPreparedWorld data)
     m_uBoxLines = m_upRenderer->AddLineSet();
     m_upTextures = std::move(data.upTextures);
     m_pTextures = data.pTextures;
-    // Without textures the models are shown flat shaded.
-    if (m_pTextures == nullptr || !m_pTextures->finder)
-    {
-        m_eStyle = ERenderStyle::FLAT;
-    }
     m_upWorld = std::move(data.upWorld);
     m_pending = std::move(data);
     m_textureCache.emplace(*m_upRenderer, m_pTextures);
@@ -307,16 +302,37 @@ void CWorldRenderer::FinishUpload()
     LogDebug("World: sky, terrain and placements handed over in {:.1f} ms", finishTime.GetMilliseconds());
 }
 
-void CWorldRenderer::SetShowHidden(bool bShow)
+bool CWorldRenderer::SetSettings(const SViewSettings& settings)
 {
-    m_bShowHidden = bShow;
-    UpdateInstances();
-}
-
-void CWorldRenderer::SetShowTriggers(bool bShow)
-{
-    m_bShowTriggers = bShow;
-    UpdateInstances();
+    SViewSettings possible = settings;
+    if (m_pTextures == nullptr || !m_pTextures->finder)
+    {
+        possible.eStyle = ERenderStyle::FLAT;
+    }
+    if (!m_upWorld->HasTerrain())
+    {
+        possible.eTerrainView = ETerrainView::OFF;
+    }
+    else if (possible.eTerrainView == ETerrainView::SURFACE && !m_upWorld->HasSurface())
+    {
+        possible.eTerrainView = ETerrainView::GRID;
+    }
+    if (possible == m_settings)
+    {
+        return false;
+    }
+    const SViewSettings before = std::exchange(m_settings, possible);
+    if (before.eTerrainView != m_settings.eTerrainView)
+    {
+        m_bGroundPending = m_bGroundPending || before.eTerrainView == ETerrainView::OFF;
+        ApplyTerrainView();
+    }
+    else if (before.bHidden != m_settings.bHidden || before.bTriggers != m_settings.bTriggers ||
+             before.eBoxView != m_settings.eBoxView)
+    {
+        UpdateInstances();
+    }
+    return true;
 }
 
 void CWorldRenderer::SetColors(const SWorldColors& colors)
@@ -350,24 +366,11 @@ void CWorldRenderer::SetConvention(std::size_t uConvention)
     UpdateInstances();
 }
 
-void CWorldRenderer::SetTerrainView(ETerrainView eView)
-{
-    m_bGroundPending = m_bGroundPending || (m_eTerrainView == ETerrainView::OFF && eView != ETerrainView::OFF);
-    m_eTerrainView = eView;
-    ApplyTerrainView();
-}
-
-void CWorldRenderer::SetBoxView(EBoxView eView)
-{
-    m_eBoxView = eView;
-    UpdateInstances();
-}
-
 SDrawCounts CWorldRenderer::Render(const SFlyCamera& camera, int iWidth, int iHeight, float flTime) const
 {
     SDrawCounts counts;
     const SVector3& eye = camera.position;
-    if (m_eTerrainView != ETerrainView::OFF && m_eStyle == ERenderStyle::TEXTURED)
+    if (m_settings.eTerrainView != ETerrainView::OFF && m_settings.eStyle == ERenderStyle::TEXTURED)
     {
         // Outside the surface the height of the eye counts as its height above
         // the ground.
@@ -390,15 +393,15 @@ SDrawCounts CWorldRenderer::Render(const SFlyCamera& camera, int iWidth, int iHe
     // A fixed sun.
     const SVector3 light = Normalize({0.4F, 0.3F, 0.85F});
     const SMatrix4 viewProjection = Multiply(projection, view);
-    counts += m_upRenderer->Draw(viewProjection, light, m_eStyle, false, fog, m_bRelief);
-    if (m_eTerrainView == ETerrainView::GRID)
+    counts += m_upRenderer->Draw(viewProjection, light, m_settings.eStyle, false, fog, m_settings.bRelief);
+    if (m_settings.eTerrainView == ETerrainView::GRID)
     {
         counts += m_upRenderer->DrawLines(m_uTerrainLines, viewProjection, TERRAIN_GRID_COLOR);
     }
-    if (m_eBoxView != EBoxView::OFF)
+    if (m_settings.eBoxView != EBoxView::OFF)
     {
         counts += m_upRenderer->DrawLines(m_uBoxLines, viewProjection,
-                                          m_eBoxView == EBoxView::HULL ? HULL_COLOR : COMPUTED_BOX_COLOR);
+                                          m_settings.eBoxView == EBoxView::HULL ? HULL_COLOR : COMPUTED_BOX_COLOR);
     }
     return counts;
 }
@@ -433,8 +436,8 @@ void CWorldRenderer::UpdateSelection()
                                                 {m_colors.selection, NO_TEXTURE, SELECTION_OPACITY});
         return m_upRenderer->AddModel(copy, vecSurfaces, true);
     };
-    const bool bLaid =
-        m_eTerrainView != ETerrainView::OFF && m_upWorld->IsDraped(uPlacement) && m_upWorld->GetGround() != nullptr;
+    const bool bLaid = m_settings.eTerrainView != ETerrainView::OFF && m_upWorld->IsDraped(uPlacement) &&
+                       m_upWorld->GetGround() != nullptr;
     if (bLaid)
     {
         // Laid onto the surface like the flat object, a little above it.
@@ -463,19 +466,18 @@ void CWorldRenderer::UpdateSelection()
 SFog CWorldRenderer::DrawBackground(const SFlyCamera& camera, float flAspect, float flTime, SDrawCounts& counts) const
 {
     SFog fog;
+    const SLevel& level = m_upWorld->GetLevel();
+    const SLevelFog* pFog = level.fog && m_settings.bFog ? &*level.fog : nullptr;
+    const SLevelSky* pSky = level.sky && m_settings.bSky ? &*level.sky : nullptr;
     // The flat shaded view shows the shapes only.
-    if (!m_bAtmosphere || m_eStyle == ERenderStyle::FLAT)
+    if ((pFog == nullptr && pSky == nullptr) || m_settings.eStyle == ERenderStyle::FLAT)
     {
         return fog;
     }
     const SVector3& eye = camera.position;
-    if (m_upWorld->GetLevel().fog)
+    if (pFog != nullptr)
     {
-        fog = {m_upWorld->GetLevel().fog->color, m_upWorld->GetLevel().fog->flHalf * FOG_DISTANCE_PER_HALF, eye};
-    }
-    if (!m_upWorld->GetLevel().fog && !m_upWorld->GetLevel().sky)
-    {
-        return fog;
+        fog = {pFog->color, pFog->flHalf * FOG_DISTANCE_PER_HALF, eye};
     }
 
     const SVector3 forward = camera.GetForward();
@@ -486,18 +488,18 @@ SFog CWorldRenderer::DrawBackground(const SFlyCamera& camera, float flAspect, fl
     sky.forward = forward;
     sky.right = right * (flHalfHeight * flAspect);
     sky.up = Cross(right, forward) * flHalfHeight;
-    sky.horizonColor = m_upWorld->GetLevel().fog ? m_upWorld->GetLevel().fog->color : PLAIN_BACKGROUND;
-    if (m_upWorld->GetLevel().sky && m_upWorld->GetLevel().sky->flScale > 0.0F)
+    // With the fog off the clouds keep its haze.
+    sky.horizonColor = level.fog ? level.fog->color : PLAIN_BACKGROUND;
+    if (pSky != nullptr && pSky->flScale > 0.0F)
     {
-        const SLevelSky& values = *m_upWorld->GetLevel().sky;
         sky.uTexture = m_uSkyTexture;
-        sky.flHeight = values.flHeight;
-        sky.flRepeat = SKY_REPEAT_PER_SCALE / values.flScale;
+        sky.flHeight = pSky->flHeight;
+        sky.flRepeat = SKY_REPEAT_PER_SCALE / pSky->flScale;
         const float flDrift = flTime * SKY_DRIFT_PER_WIND;
-        sky.offset = {eye.flX + values.wind.flX * flDrift, eye.flY + values.wind.flY * flDrift};
+        sky.offset = {eye.flX + pSky->wind.flX * flDrift, eye.flY + pSky->wind.flY * flDrift};
         // Read as shares of the way from straight up down to the horizon.
-        sky.flHazeFull = (1.0F - values.flFogFar) * SKY_HAZE_PER_FOG;
-        sky.flHazeEnd = (1.0F - values.flFogNear) * SKY_HAZE_PER_FOG;
+        sky.flHazeFull = (1.0F - pSky->flFogFar) * SKY_HAZE_PER_FOG;
+        sky.flHazeEnd = (1.0F - pSky->flFogNear) * SKY_HAZE_PER_FOG;
     }
     counts += m_upRenderer->DrawSky(sky);
     return fog;
@@ -516,7 +518,7 @@ void CWorldRenderer::ApplyTerrainView()
 {
     if (m_terrainLook)
     {
-        const bool bShown = m_eTerrainView != ETerrainView::OFF;
+        const bool bShown = m_settings.eTerrainView != ETerrainView::OFF;
         for (const std::size_t uModel : m_terrainLook->vecModels)
         {
             m_upRenderer->SetInstances(uModel, bShown ? std::vector<SMatrix4>{IDENTITY} : std::vector<SMatrix4>{});
@@ -587,7 +589,7 @@ void CWorldRenderer::UpdateInstances()
         const SMatrix4 transform = m_upWorld->GetPlacementTransform(uPlacement);
         // A flat object laid onto the surface keeps its box where it is placed.
         AppendBox(placement.uModel, transform, vecBoxLines);
-        if (m_eTerrainView != ETerrainView::OFF && m_upWorld->IsDraped(uPlacement))
+        if (m_settings.eTerrainView != ETerrainView::OFF && m_upWorld->IsDraped(uPlacement))
         {
             ++m_uShownPlacements;
             continue;
@@ -616,7 +618,7 @@ void CWorldRenderer::UpdateInstances()
 
 void CWorldRenderer::AppendBox(std::size_t uModel, const SMatrix4& transform, std::vector<SVector3>& vecLines) const
 {
-    switch (m_eBoxView)
+    switch (m_settings.eBoxView)
     {
         case EBoxView::OFF:
             break;

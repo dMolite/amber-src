@@ -1,0 +1,243 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    engine_commands.cpp
+ * Purpose: What the developer console can change and do in the engine: the
+ *          variables of the view and the camera and the commands for levels.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#include "engine/engine.hpp"
+
+#include "core/log.hpp"
+#include "formats/text.hpp"
+#include "math/vector.hpp"
+#include "toolkit/files.hpp"
+#include "toolkit/level.hpp"
+#include "ui/hardware_view.hpp"
+#include "viewer/model_viewer.hpp"
+#include "viewer/world_viewer.hpp"
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace amber
+{
+
+namespace
+{
+
+// See CEngine::m_strLevelToOpen; the console scrolls one picture late.
+constexpr int PICTURES_BEFORE_OPENING = 3;
+
+// The numbers typed, 0 for those left out; nothing if one of them is none.
+std::optional<std::array<float, 5>> ReadNumbers(ConsoleArguments arguments)
+{
+    std::array<float, 5> numbers{};
+    for (std::size_t i = 0; i < arguments.size(); ++i)
+    {
+        if (!formats::ParseNumber(arguments[i], numbers.at(i)) || !std::isfinite(numbers.at(i)))
+        {
+            LogWarning("'{}' is no number", arguments[i]);
+            return std::nullopt;
+        }
+    }
+    return numbers;
+}
+
+// As typed again for setpos; angles in degrees, the yaw from -180 to 180.
+void ShowPosition(const SFlyCamera& camera)
+{
+    const float flYaw = std::remainder(camera.flYaw / RADIANS_PER_DEGREE, 360.0F);
+    LogInfo("setpos {:.2f} {:.2f} {:.2f} {:.1f} {:.1f}", camera.position.flX, camera.position.flY, camera.position.flZ,
+            flYaw, camera.flPitch / RADIANS_PER_DEGREE);
+}
+
+void SetPosition(CWorldViewer& world, ConsoleArguments arguments)
+{
+    const auto numbers = ReadNumbers(arguments);
+    if (!numbers)
+    {
+        return;
+    }
+    const auto [flX, flY, flZ, flYaw, flPitch] = *numbers;
+    const SFlyCamera& camera = world.GetCamera();
+    // Angles left out stay as they are.
+    world.PlaceCamera({flX, flY, flZ}, arguments.size() > 3 ? flYaw * RADIANS_PER_DEGREE : camera.flYaw,
+                      arguments.size() > 4 ? flPitch * RADIANS_PER_DEGREE : camera.flPitch);
+    ShowPosition(world.GetCamera());
+}
+
+// Selects the next placement of this name; false if there is none.
+bool SelectByName(CWorldViewer& world, const std::string& strName)
+{
+    const auto match = FindPlacementRow(world.GetPlacementRows(), strName, world.GetSelectedPlacement());
+    if (!match)
+    {
+        LogWarning("No placement is named '{}'", strName);
+        return false;
+    }
+    world.SelectPlacement(match->uPlacement);
+    if (match->uCount > 1)
+    {
+        LogInfo("  {} of {}, the same line again selects the next one", match->uNumber, match->uCount);
+    }
+    return true;
+}
+
+} // namespace
+
+void CEngine::AddConsoleCommands()
+{
+    AddProgramCommands();
+    AddViewVariables();
+    AddLevelCommands();
+}
+
+void CEngine::AddProgramCommands()
+{
+    m_console.AddCommand("quit", "Ends the program", [this](ConsoleArguments) { m_bRunning = false; });
+    m_console.AddCommand("version", "Shows the version of the program",
+                         [this](ConsoleArguments) { LogInfo("Amber Render {}", m_strVersion); });
+    m_console.AddCommand("clear", "Empties the console, but not the log file",
+                         [this](ConsoleArguments) { m_consoleView.GetLog().Clear(); });
+    m_console.AddCommand("stats", "Shows the frame rate and the times of the last second",
+                         [this](ConsoleArguments) { ShowStatistics(); });
+    m_console.AddCommand("hardware", "Shows the graphics card and the computer",
+                         [this](ConsoleArguments) { ui::LogHardware(ui::DescribeHardware(m_renderContext)); });
+    m_console.AddSwitch("developer", "Shows debug messages in the console and writes them into the log file",
+                        {.defaultValue = m_consoleView.GetLog().AreDebugMessagesShown(),
+                         .get = [this] { return m_consoleView.GetLog().AreDebugMessagesShown(); },
+                         .set =
+                             [this](bool bShow)
+                         {
+                             m_consoleView.GetLog().ShowDebugMessages(bShow);
+                             SetDebugLogging(bShow);
+                         }});
+}
+
+void CEngine::AddViewVariables()
+{
+    m_console.AddChoice("r_style", "How objects are drawn: in one color or with their textures", m_viewSettings.eStyle,
+                        {"flat", "textured"});
+    m_console.AddChoice("r_terrain", "Shows the terrain, with the edges of its cells as a grid",
+                        m_viewSettings.eTerrainView, {"off", "surface", "grid"});
+    m_console.AddChoice("r_bounds", "Shows the box around every object, or the hull from the game data",
+                        m_viewSettings.eBoxView, {"off", "box", "hull"});
+    m_console.AddSwitch("r_relief", "Lights textures with a relief by it", m_viewSettings.bRelief);
+    m_console.AddSwitch("r_fog", "Shows the fog of the level", m_viewSettings.bFog);
+    m_console.AddSwitch("r_sky", "Shows the clouds of the level", m_viewSettings.bSky);
+    m_console.AddSwitch("r_hidden", "Shows objects the game does not draw", m_viewSettings.bHidden);
+    m_console.AddSwitch("r_triggers", "Shows the volumes of the triggers", m_viewSettings.bTriggers);
+    m_console.AddSwitch("r_vsync", "Waits for the screen for each picture, against tearing",
+                        {.defaultValue = CConfig().IsVSyncEnabled(),
+                         .get = [this] { return m_renderContext.IsVSync(); },
+                         .set = [this](bool bOn) { m_renderContext.SetVSync(bOn); }});
+
+    m_console.AddNumber("cl_fov", "Vertical field of view in levels, in degrees", m_cameraSettings.flFieldOfView,
+                        SCameraSettings::MIN_FIELD_OF_VIEW, SCameraSettings::MAX_FIELD_OF_VIEW);
+    m_console.AddNumber("cl_speed", "Speed of the flying camera in meters per second", m_cameraSettings.flFlySpeed,
+                        SCameraSettings::MIN_FLY_SPEED, SCameraSettings::MAX_FLY_SPEED);
+    m_console.AddNumber("cl_sensitivity", "Speed of the mouse, times the usual one", m_cameraSettings.flMouseFactor,
+                        SCameraSettings::MIN_MOUSE_FACTOR, SCameraSettings::MAX_MOUSE_FACTOR);
+    m_console.AddSwitch("cl_invertmouse", "Moving the mouse up looks down", m_cameraSettings.bInvertMouseY);
+}
+
+void CEngine::AddLevelCommand(std::string strUsage, std::string strHelp,
+                              std::function<void(CWorldViewer&, ConsoleArguments)> run, CConsole::Suggest suggest)
+{
+    m_console.AddCommand(
+        std::move(strUsage), std::move(strHelp),
+        [this, run = std::move(run)](ConsoleArguments arguments)
+        {
+            if (m_upWorld)
+            {
+                run(*m_upWorld, arguments);
+            }
+            else
+            {
+                LogWarning("No level is open, map <name> opens one");
+            }
+        },
+        std::move(suggest));
+}
+
+void CEngine::AddLevelCommands()
+{
+    m_console.AddCommand(
+        "map <name>", "Opens a level by its name in the game folder or by its path",
+        [this](ConsoleArguments arguments)
+        {
+            const auto file = toolkit::FindLevelFile(arguments[0], toolkit::PathFromUtf8(m_config.GetGameDataPath()));
+            if (!file)
+            {
+                LogWarning("There is no level '{}', maps lists them", arguments[0]);
+                return;
+            }
+            m_strLevelToOpen = toolkit::PathToUtf8(*file);
+            m_iPicturesBeforeOpening = PICTURES_BEFORE_OPENING;
+            LogInfo("Loading '{}' ...", m_strLevelToOpen);
+        },
+        [this] { return toolkit::ListLevelNames(toolkit::PathFromUtf8(m_config.GetGameDataPath())); });
+    m_console.AddCommand("maps", "Lists the levels in the game folder", [this](ConsoleArguments) { ListLevels(); });
+
+    const CConsole::Suggest suggestPlacements = [this]
+    { return m_upWorld ? m_upWorld->GetPlacementNames() : std::vector<std::string>(); };
+    AddLevelCommand("noclip", "Switches between flying and walking",
+                    [](CWorldViewer& world, ConsoleArguments) { world.ToggleWalking(); });
+    AddLevelCommand("getpos", "Shows where the camera is, as a line for setpos",
+                    [](CWorldViewer& world, ConsoleArguments) { ShowPosition(world.GetCamera()); });
+    AddLevelCommand("setpos <x> <y> <z> [yaw] [pitch]", "Puts the camera there, with angles in degrees", SetPosition);
+    AddLevelCommand(
+        "select <name>", "Selects a placement by its name or a part of it",
+        [](CWorldViewer& world, ConsoleArguments arguments) { SelectByName(world, arguments[0]); }, suggestPlacements);
+    AddLevelCommand(
+        "goto [name]", "Flies to a placement, or without a name to the selected one",
+        [](CWorldViewer& world, ConsoleArguments arguments)
+        {
+            if (arguments.empty() && !world.GetSelectedPlacement())
+            {
+                LogWarning("Nothing is selected");
+            }
+            else if (arguments.empty() || SelectByName(world, arguments[0]))
+            {
+                world.FlyToSelection();
+            }
+        },
+        suggestPlacements);
+}
+
+void CEngine::ListLevels() const
+{
+    const std::string& strFolder = m_config.GetGameDataPath();
+    if (strFolder.empty())
+    {
+        LogWarning("The game folder is not set, see game.data_path in amber.toml");
+        return;
+    }
+    const std::vector<std::string> vecNames = toolkit::ListLevelNames(toolkit::PathFromUtf8(strFolder));
+    for (const std::string& strName : vecNames)
+    {
+        LogInfo("  {}", strName);
+    }
+    LogInfo("{} levels in '{}'", vecNames.size(), strFolder);
+}
+
+void CEngine::ShowStatistics() const
+{
+    LogInfo("{:.0f} frames/s, V-Sync {}", m_dShownFramesPerSecond, m_renderContext.IsVSync() ? "on" : "off");
+    LogInfo("{:<12}{:>9}{:>9}{:>9}", "ms", "average", "99 %", "maximum");
+    for (const STimeRow& row : GetTimeRows())
+    {
+        LogInfo("{:<12}{:>9.2f}{:>9.2f}{:>9.2f}", row.szName, row.times.dAverage, row.times.dHigh, row.times.dMax);
+    }
+    LogInfo("{}", DescribeDrawCounts());
+}
+
+} // namespace amber

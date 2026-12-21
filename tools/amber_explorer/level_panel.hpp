@@ -84,10 +84,10 @@ public:
         m_soundPicture = picture;
     }
 
-    // flMouseFactor times the usual turn per pixel, bInvertY turns the
-    // mouse up to look down; meters per second and the vertical field of
-    // view in radians of the camera.
-    void SetCameraSettings(float flMouseFactor, bool bInvertY, float flFlySpeed, float flVerticalFov);
+    void SetCameraSettings(const SCameraSettings& settings)
+    {
+        m_cameraSettings = settings;
+    }
 
     // Frees the OpenGL objects; call before the context goes away.
     void Reset();
@@ -116,11 +116,10 @@ private:
     std::string NameStructurePlacement(std::size_t uPlacement, const std::string& strModel) const;
     // Highlights m_wanted in the scene.
     void ApplySelection();
-    // Gives a new scene the settings the toolbar chose for the scene before.
-    void ApplySettings();
     // Turns the camera while the view is dragged and flies with the keys while
     // the mouse is over the view.
     void MoveCamera();
+    // Draws the scene as the toolbar asks for it.
     void RenderScene() const;
     // A ring around the selection in the view at min of size, or an arrow to
     // it while it is out of view.
@@ -172,10 +171,7 @@ private:
     bool m_bWantedNotDrawn = false;
 
     SFlyCamera m_camera;
-    float m_flMouseFactor = 1.0F;
-    bool m_bInvertY = false;
-    float m_flFlySpeed = SFlyCamera::MOVE_SPEED;
-    float m_flVerticalFov = SFlyCamera::VERTICAL_FOV;
+    SCameraSettings m_cameraSettings;
     CCameraFlight m_flight;
     // FlyToSelection was called before the scene was loaded.
     bool m_bFlyPending = false;
@@ -186,18 +182,8 @@ private:
     float m_flTime = 0.0F;
 
     // What the toolbar chose; kept for the scene of the next level.
-    struct SSettings
-    {
-        ERenderStyle eStyle = ERenderStyle::TEXTURED;
-        bool bShowHidden = false;
-        bool bShowTriggers = false;
-        ETerrainView eTerrainView = ETerrainView::SURFACE;
-        bool bAtmosphere = true;
-        bool bRelief = true;
-        bool bShowSounds = true;
-        EBoxView eBoxView = EBoxView::OFF;
-    };
-    std::optional<SSettings> m_settings;
+    SViewSettings m_viewSettings{.eTerrainView = ETerrainView::SURFACE};
+    bool m_bShowSounds = true;
 };
 
 } // namespace amber::explorer

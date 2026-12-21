@@ -13,6 +13,7 @@
 #include "ui/theme.hpp"
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <format>
@@ -23,6 +24,7 @@ namespace amber::ui
 namespace
 {
 
+constexpr const char* WINDOW_NAME = "##console";
 // The part of the picture the open console covers, without the suggestions.
 constexpr float HEIGHT = 0.5F;
 constexpr float BACKGROUND_ALPHA = 0.92F;
@@ -82,8 +84,7 @@ void CConsoleView::Open()
     m_bFocusChanged = true;
     m_log.ShowNewest();
     // The values shown may have changed since.
-    m_hints = m_console.GetHints(m_strHinted);
-    m_marked.reset();
+    SetHints(m_strHinted);
 }
 
 void CConsoleView::Close()
@@ -126,7 +127,7 @@ void CConsoleView::Draw()
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0F);
     constexpr ImGuiWindowFlags WINDOW_FLAGS = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                               ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse;
-    if (ImGui::Begin("##console", nullptr, WINDOW_FLAGS))
+    if (ImGui::Begin(WINDOW_NAME, nullptr, WINDOW_FLAGS))
     {
         m_log.Draw(flConsole - 2.0F * style.WindowPadding.y - ImGui::GetFrameHeight() - style.ItemSpacing.y);
         DrawInput();
@@ -135,7 +136,7 @@ void CConsoleView::Draw()
         const float flBottom = flTop + flConsole;
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(0.0F, flBottom - flLine), ImVec2(io.DisplaySize.x, flBottom),
                                                   ImGui::GetColorU32(palette::BRASS));
-        if (m_bOpen)
+        if (m_bOpen && AreHintsShown())
         {
             // Below the typed text.
             DrawHints(ImVec2(flTextLeft - style.WindowPadding.x, flBottom));
@@ -147,22 +148,28 @@ void CConsoleView::Draw()
     ImGui::PopFont();
 }
 
-void CConsoleView::DrawHints(const ImVec2& corner) const
+bool CConsoleView::AreHintsShown() const
 {
-    // The marked one stays in view.
     const std::vector<std::string>& vecSuggestions = m_hints.vecSuggestions;
-    const std::size_t uFirst = m_marked && *m_marked >= MAX_SUGGESTIONS ? *m_marked + 1 - MAX_SUGGESTIONS : 0;
-    const std::size_t uEnd = std::min(uFirst + MAX_SUGGESTIONS, vecSuggestions.size());
+    if (m_bTypedLineShown || vecSuggestions.empty())
+    {
+        return false;
+    }
+    // Nothing is left to choose once the only one stands in the line.
+    const std::string_view strWord = std::string_view(m_strHinted).substr(m_hints.uWordStart);
+    const auto uQuotes = static_cast<std::size_t>(std::ranges::count(strWord, '"'));
+    return vecSuggestions.size() > 1 || strWord.size() - uQuotes < vecSuggestions.front().size();
+}
 
-    std::vector<std::string> vecLines(vecSuggestions.begin() + static_cast<std::ptrdiff_t>(uFirst),
+void CConsoleView::DrawHints(const ImVec2& corner)
+{
+    const std::vector<std::string>& vecSuggestions = m_hints.vecSuggestions;
+    const std::size_t uEnd = std::min(m_uFirstHint + MAX_SUGGESTIONS, vecSuggestions.size());
+    std::vector<std::string> vecLines(vecSuggestions.begin() + static_cast<std::ptrdiff_t>(m_uFirstHint),
                                       vecSuggestions.begin() + static_cast<std::ptrdiff_t>(uEnd));
     if (vecSuggestions.size() > MAX_SUGGESTIONS)
     {
-        vecLines.push_back(std::format("{} to {} of {}", uFirst + 1, uEnd, vecSuggestions.size()));
-    }
-    if (vecLines.empty())
-    {
-        return;
+        vecLines.push_back(std::format("{} to {} of {}", m_uFirstHint + 1, uEnd, vecSuggestions.size()));
     }
 
     float flWidth = 0.0F;
@@ -173,27 +180,51 @@ void CConsoleView::DrawHints(const ImVec2& corner) const
     const ImVec2 padding = ImGui::GetStyle().WindowPadding;
     const float flLineHeight = ImGui::GetTextLineHeight();
     // A longer text ends at the edge of the picture.
-    const ImVec2 end(std::min(corner.x + flWidth + 2.0F * padding.x, ImGui::GetIO().DisplaySize.x),
-                     corner.y + static_cast<float>(vecLines.size()) * flLineHeight + 2.0F * padding.y);
-    ImDrawList* pDrawList = ImGui::GetForegroundDrawList();
-    pDrawList->AddRectFilled(corner, end, ImGui::GetColorU32(palette::WOOD_DARK));
-    pDrawList->AddRect(corner, end, ImGui::GetColorU32(palette::BRASS));
-    pDrawList->PushClipRect(corner, end);
-    ImVec2 text(corner.x + padding.x, corner.y + padding.y);
-    for (std::size_t i = 0; i < vecLines.size(); ++i)
+    const ImVec2 size(std::min(flWidth + 2.0F * padding.x, ImGui::GetIO().DisplaySize.x - corner.x),
+                      static_cast<float>(vecLines.size()) * flLineHeight + 2.0F * padding.y);
+    ImGui::SetNextWindowPos(corner);
+    ImGui::SetNextWindowSize(size);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, palette::WOOD_DARK);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0F);
+    constexpr ImGuiWindowFlags WINDOW_FLAGS = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse |
+                                              ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
+    if (ImGui::Begin("##suggestions", nullptr, WINDOW_FLAGS))
     {
-        const bool bMarked = m_marked == uFirst + i;
-        if (bMarked)
+        ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+        const bool bHovered = ImGui::IsWindowHovered();
+        ImDrawList* pDrawList = ImGui::GetWindowDrawList();
+        ImVec2 text(corner.x + padding.x, corner.y + padding.y);
+        for (std::size_t i = 0; i < vecLines.size(); ++i)
         {
-            pDrawList->AddRectFilled(ImVec2(corner.x + 1.0F, text.y), ImVec2(end.x - 1.0F, text.y + flLineHeight),
-                                     ImGui::GetColorU32(ImGuiCol_TextSelectedBg));
+            const std::size_t uSuggestion = m_uFirstHint + i;
+            const bool bCount = i == MAX_SUGGESTIONS;
+            const bool bMarked = m_marked == uSuggestion;
+            const ImVec2 rowStart(corner.x + 1.0F, text.y);
+            const ImVec2 rowEnd(corner.x + size.x - 1.0F, text.y + flLineHeight);
+            const bool bRowHovered = bHovered && !bCount && ImGui::IsMouseHoveringRect(rowStart, rowEnd);
+            if (bMarked || bRowHovered)
+            {
+                pDrawList->AddRectFilled(
+                    rowStart, rowEnd, ImGui::GetColorU32(bMarked ? ImGuiCol_TextSelectedBg : ImGuiCol_HeaderHovered));
+            }
+            const ImVec4& color = bMarked ? palette::AMBER : (bCount ? palette::TEXT_DISABLED : palette::TEXT_BRIGHT);
+            pDrawList->AddText(text, ImGui::GetColorU32(color), vecLines[i].c_str());
+            if (bRowHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+            {
+                m_clicked = uSuggestion;
+            }
+            text.y += flLineHeight;
         }
-        const bool bCount = i == MAX_SUGGESTIONS;
-        const ImVec4& color = bMarked ? palette::AMBER : (bCount ? palette::TEXT_DISABLED : palette::TEXT_BRIGHT);
-        pDrawList->AddText(text, ImGui::GetColorU32(color), vecLines[i].c_str());
-        text.y += flLineHeight;
+        if (ImGui::IsWindowFocused() && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+        {
+            // The click took the keyboard from the line.
+            ImGui::SetWindowFocus(WINDOW_NAME);
+        }
     }
-    pDrawList->PopClipRect();
+    ImGui::End();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
 }
 
 void CConsoleView::DrawInput()
@@ -290,13 +321,27 @@ void CConsoleView::EditInput(ImGuiInputTextCallbackData& data)
         // Only one of the two can be meant when copying.
         m_log.ClearSelection();
     }
-    if (data.EventFlag == ImGuiInputTextFlags_CallbackHistory)
+    if (m_clicked)
     {
-        ShowTypedLine(data, data.EventKey == ImGuiKey_UpArrow);
+        Accept(data, *m_clicked);
+        m_clicked.reset();
+    }
+    else if (data.EventFlag == ImGuiInputTextFlags_CallbackHistory)
+    {
+        const bool bUp = data.EventKey == ImGuiKey_UpArrow;
+        // What is typed in the same frame counts too.
+        UpdateHints(TextBeforeCursor(data));
+        if (AreHintsShown())
+        {
+            MarkNext(data, !bUp);
+        }
+        else
+        {
+            ShowTypedLine(data, bUp);
+        }
     }
     else if (data.EventFlag == ImGuiInputTextFlags_CallbackCompletion || m_bCompleteBackward)
     {
-        // What is typed in the same frame counts too.
         UpdateHints(TextBeforeCursor(data));
         Complete(data, !m_bCompleteBackward);
     }
@@ -311,32 +356,46 @@ void CConsoleView::Complete(ImGuiInputTextCallbackData& data, bool bForward)
     {
         return;
     }
-    const std::size_t uCount = vecSuggestions.size();
-    const std::size_t uStart = m_hints.uWordStart;
-    const auto uCursor = static_cast<std::size_t>(data.CursorPos);
+    // From here on an earlier line is edited like any other.
+    m_bTypedLineShown = false;
     if (!m_marked)
     {
-        if (uCount == 1)
+        if (vecSuggestions.size() == 1)
         {
-            Replace(data, uStart, uCursor, QuoteConsoleWord(vecSuggestions.front()) + " ");
+            Accept(data, 0);
             return;
         }
         const std::string strCommon = vecSuggestions.front().substr(0, m_hints.uCommon);
+        const auto uCursor = static_cast<std::size_t>(data.CursorPos);
         // A part of a text with spaces would need an open quote.
-        if (strCommon.size() > uCursor - uStart && QuoteConsoleWord(strCommon) == strCommon)
+        if (strCommon.size() > uCursor - m_hints.uWordStart && QuoteConsoleWord(strCommon) == strCommon)
         {
-            Replace(data, uStart, uCursor, strCommon);
+            Replace(data, m_hints.uWordStart, uCursor, strCommon);
             return;
         }
-        m_marked = bForward ? 0 : uCount - 1;
     }
-    else
-    {
-        m_marked = (*m_marked + (bForward ? 1 : uCount - 1)) % uCount;
-    }
-    Replace(data, uStart, uCursor, QuoteConsoleWord(vecSuggestions[*m_marked]));
+    MarkNext(data, bForward);
+}
+
+void CConsoleView::MarkNext(ImGuiInputTextCallbackData& data, bool bForward)
+{
+    const std::size_t uCount = m_hints.vecSuggestions.size();
+    const std::size_t uBefore = m_marked.value_or(bForward ? uCount - 1 : 0);
+    const std::size_t uMarked = (uBefore + (bForward ? 1 : uCount - 1)) % uCount;
+    m_marked = uMarked;
+    // It stays in view.
+    const std::size_t uLowestFirst = uMarked + 1 - std::min(uMarked + 1, MAX_SUGGESTIONS);
+    m_uFirstHint = std::clamp(m_uFirstHint, uLowestFirst, uMarked);
+    Replace(data, m_hints.uWordStart, static_cast<std::size_t>(data.CursorPos),
+            QuoteConsoleWord(m_hints.vecSuggestions[uMarked]));
     // The suggestions stay those for what was typed.
     m_strHinted = TextBeforeCursor(data);
+}
+
+void CConsoleView::Accept(ImGuiInputTextCallbackData& data, std::size_t uSuggestion) const
+{
+    Replace(data, m_hints.uWordStart, static_cast<std::size_t>(data.CursorPos),
+            QuoteConsoleWord(m_hints.vecSuggestions[uSuggestion]) + " ");
 }
 
 void CConsoleView::ShowTypedLine(ImGuiInputTextCallbackData& data, bool bEarlier)
@@ -352,16 +411,26 @@ void CConsoleView::ShowTypedLine(ImGuiInputTextCallbackData& data, bool bEarlier
     m_uTypedShown = bEarlier ? m_uTypedShown - 1 : m_uTypedShown + 1;
     Replace(data, 0, TextOf(data).size(),
             m_uTypedShown == m_vecTyped.size() ? m_strUnfinished : m_vecTyped[m_uTypedShown]);
+    SetHints(TextBeforeCursor(data));
+    m_bTypedLineShown = m_uTypedShown < m_vecTyped.size();
 }
 
 void CConsoleView::UpdateHints(std::string_view strLine)
 {
     if (strLine != m_strHinted)
     {
-        m_strHinted = strLine;
-        m_hints = m_console.GetHints(strLine);
-        m_marked.reset();
+        SetHints(strLine);
+        m_bTypedLineShown = false;
     }
+}
+
+void CConsoleView::SetHints(std::string_view strLine)
+{
+    m_strHinted = strLine;
+    m_hints = m_console.GetHints(m_strHinted);
+    m_marked.reset();
+    m_clicked.reset();
+    m_uFirstHint = 0;
 }
 
 } // namespace amber::ui

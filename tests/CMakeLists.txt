@@ -42,6 +42,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   math/placement_test.cpp
   platform/system_info_test.cpp
   render/gl_name_test.cpp
+  render/view_settings_test.cpp
   toolkit/entry_details_test.cpp
   toolkit/entry_list_test.cpp
   toolkit/file_names_test.cpp
@@ -61,6 +62,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   toolkit/sound_names_test.cpp
   toolkit/texture_list_test.cpp
   ui/console_view_test.cpp
+  viewer/world_viewer_test.cpp
   world/camera_test.cpp
   world/level_test.cpp
   world/mesh_data_test.cpp
