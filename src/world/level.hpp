@@ -72,6 +72,9 @@ struct SLevelPlacement
     std::size_t uPlacement;
     // True for triggers, which are hidden too.
     bool bTrigger = false;
+    // True for the class CTerrainObj: flat objects which, by our
+    // interpretation, are laid onto the terrain.
+    bool bTerrainObject = false;
 };
 
 // Fog as a start trigger of the level sets it.

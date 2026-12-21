@@ -46,9 +46,9 @@ amber::SLevel MakeLevel()
     model.bHasMapping = false;
     level.vecModels.push_back(model);
     level.vecPlacements = {
-        {0, {0.0F, 0.0F, 0.0F}, {}, 1.0F, false, 10, false},
-        {0, {5.0F, 0.0F, 0.0F}, {}, 1.0F, true, 11, false},
-        {0, {10.0F, 0.0F, 0.0F}, {}, 2.0F, true, 12, true},
+        {0, {0.0F, 0.0F, 0.0F}, {}, 1.0F, false, 10, false, true},
+        {0, {5.0F, 0.0F, 0.0F}, {}, 1.0F, true, 11, false, true},
+        {0, {10.0F, 0.0F, 0.0F}, {}, 2.0F, true, 12, true, false},
     };
     return level;
 }
@@ -122,7 +122,7 @@ TEST_CASE("the flat objects on the surface are found where the ray meets it")
     CHECK(world.DescribeGround({0.5F, 0.5F, 0.0F}).find("lying there: TrnObjSquare") != std::string::npos);
 }
 
-TEST_CASE("terrain objects are laid onto the surface whatever their own height and slope")
+TEST_CASE("terrain objects are collected in world coordinates, large ones first")
 {
     // As the large grounds of the level lab: far below the surface and not
     // flat, here rising by 1 for every 2 along x.
@@ -135,35 +135,71 @@ TEST_CASE("terrain objects are laid onto the surface whatever their own height a
         vertex.position.flZ = vertex.position.flX * 0.5F;
     }
     ground.bHasMapping = true;
+    ground.vecSlots = {{{1.0F, 0.0F, 0.0F}, std::nullopt, false, false}};
     amber::SLevelModel rock = ground;
-    rock.strName = "Rock";
-    level.vecModels = {ground, rock};
+    // The class decides, not the name.
+    rock.strName = "TrnObj_Rock";
+    amber::SLevelModel patch = ground;
+    patch.strName = "Patch";
+    patch.mesh = MakeSquare(1.0F);
+    level.vecModels = {ground, rock, patch};
     level.vecPlacements = {
-        {0, {0.0F, 0.0F, -30.0F}, {}, 1.0F, false, 10, false},
-        {1, {5.0F, 0.0F, -30.0F}, {}, 1.0F, false, 11, false},
-        {0, {-5.0F, 0.0F, -30.0F}, {}, 1.0F, true, 12, false},
+        {2, {3.0F, 0.0F, 0.0F}, {}, 1.0F, false, 9, false, true},
+        {0, {0.0F, 0.0F, -30.0F}, {}, 1.0F, false, 10, false, true},
+        {1, {5.0F, 0.0F, -30.0F}, {}, 1.0F, false, 11, false, false},
+        {0, {-5.0F, 0.0F, -30.0F}, {}, 1.0F, true, 12, false, true},
     };
 
-    std::vector<bool> vecDraped;
-    const std::optional<amber::SLevelModel> draped = amber::BuildDrapedModel(level, MakeSquare(20.0F), vecDraped);
-    // Only the visible terrain object, not the other model or the hidden copy.
-    CHECK(vecDraped == std::vector<bool>{true, false, false});
-    REQUIRE(draped.has_value());
-    REQUIRE_FALSE(draped->mesh.vecVertices.empty());
-    // It lies just above the flat surface and covers its whole square of 4 by 4.
-    float flArea = 0.0F;
-    for (std::size_t i = 0; i + 2 < draped->mesh.vecVertices.size(); i += 3)
+    const std::optional<amber::STerrainObjects> objects = amber::BuildTerrainObjects(level);
+    REQUIRE(objects.has_value());
+    // Only the visible terrain objects, not the other class or the hidden copy;
+    // the large ground first, so that the small patch covers it.
+    REQUIRE(objects->vecObjects.size() == 2);
+    const amber::STerrainObject& first = objects->vecObjects[0];
+    const amber::STerrainObject& second = objects->vecObjects[1];
+    CHECK(first.uPlacement == 1);
+    CHECK(second.uPlacement == 0);
+    CHECK(first.uFirstPart == 0);
+    CHECK(first.uPartCount == 1);
+    CHECK(second.uFirstPart == 1);
+    CHECK(second.uPartCount == 1);
+    // Each model brings its slots once.
+    CHECK(objects->model.vecSlots.size() == 2);
+    CHECK(objects->model.mesh.vecParts[1].uMaterialSlot == 1);
+    CHECK(objects->model.mesh.vecVertices.size() == 12);
+    // Placed as in the level, with their own heights.
+    CHECK(first.box.minimum.flX == doctest::Approx(-2.0F));
+    CHECK(first.box.maximum.flX == doctest::Approx(2.0F));
+    CHECK(first.box.minimum.flZ == doctest::Approx(-31.0F));
+    CHECK(second.box.minimum.flX == doctest::Approx(2.0F));
+    CHECK(second.box.maximum.flX == doctest::Approx(4.0F));
+}
+
+TEST_CASE("terrain objects beside the terrain stay models")
+{
+    amber::SLevel level = MakeLevel();
+    level.terrain.emplace();
+    level.terrain->flMinX = 0.5F;
+    level.terrain->flMinY = -10.0F;
+    level.terrain->flWidth = 20.0F;
+    // The square of side 2 at x 0 reaches into the terrain; moved to x -5 it
+    // ends 4.5 before it.
+    level.vecPlacements.push_back({0, {-5.0F, 0.0F, 0.0F}, {}, 1.0F, false, 13, false, true});
+
+    const std::optional<amber::STerrainObjects> objects = amber::BuildTerrainObjects(level);
+    REQUIRE(objects.has_value());
+    REQUIRE(objects->vecObjects.size() == 1);
+    CHECK(objects->vecObjects[0].uPlacement == 0);
+}
+
+TEST_CASE("a level without terrain objects has none to collect")
+{
+    amber::SLevel level = MakeLevel();
+    for (amber::SLevelPlacement& placement : level.vecPlacements)
     {
-        const amber::SVector3& a = draped->mesh.vecVertices[i].position;
-        const amber::SVector3& b = draped->mesh.vecVertices[i + 1].position;
-        const amber::SVector3& c = draped->mesh.vecVertices[i + 2].position;
-        flArea += std::abs((b.flX - a.flX) * (c.flY - a.flY) - (b.flY - a.flY) * (c.flX - a.flX)) / 2.0F;
-        for (const amber::SVector3& corner : {a, b, c})
-        {
-            CHECK(corner.flZ == doctest::Approx(amber::TERRAIN_OBJECT_LIFT));
-        }
+        placement.bTerrainObject = false;
     }
-    CHECK(flArea == doctest::Approx(16.0F));
+    CHECK_FALSE(amber::BuildTerrainObjects(level).has_value());
 }
 
 TEST_CASE("the camera starts at the named object or above the middle")

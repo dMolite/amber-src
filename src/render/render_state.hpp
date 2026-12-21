@@ -23,6 +23,10 @@ enum class EBlend
     NONE,
     // Mixed by the opacity of the new color.
     ALPHA,
+    // Mixed the same way, and the opacities add up like layers of paint, so
+    // that the picture can later be laid over another one. Its colors are then
+    // multiplied by its opacity.
+    LAYERS,
 };
 
 // The defaults draw filled, without depth and without blending.

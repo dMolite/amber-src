@@ -337,6 +337,9 @@ private:
     EBoxView m_eBoxView = EBoxView::OFF;
     // Nothing if there is no surface.
     std::optional<STerrainLook> m_terrainLook;
+    // The next picture draws all ground tiles it needs at once, so that the
+    // first one after loading or after the terrain is shown again is sharp.
+    mutable bool m_bGroundPending = true;
     std::size_t m_uSkyTexture = NO_TEXTURE;
 };
 

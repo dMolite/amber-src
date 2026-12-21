@@ -14,31 +14,20 @@
 #include "math/matrix.hpp"
 #include "render/buffer.hpp"
 #include "render/shader_program.hpp"
+#include "render/surface.hpp"
+#include "render/terrain_tiles.hpp"
 #include "render/texture.hpp"
 #include "render/vertex_array.hpp"
 #include "world/mesh_data.hpp"
 
 #include <cstddef>
+#include <span>
 #include <vector>
 
 namespace amber
 {
 
 struct SRenderState;
-
-constexpr std::size_t NO_TEXTURE = static_cast<std::size_t>(-1);
-
-// Look of one part of a mesh in the textured view.
-struct SSurface
-{
-    // Used if there is no texture, channels 0 to 1.
-    SVector3 color;
-    // Number returned by AddTexture, or NO_TEXTURE.
-    std::size_t uTexture = NO_TEXTURE;
-    // Below 1 the surface lets what lies behind it shine through. Only for
-    // surfaces without a texture.
-    float flOpacity = 1.0F;
-};
 
 // Things fade into the fog color with their distance from the eye.
 struct SFog
@@ -134,6 +123,20 @@ public:
     // look alike are joined to be drawn at once, where no overlapping parts change
     // their order; between the copies of an overlay the order may change.
     std::size_t AddModel(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces, bool bOverlay = false);
+
+    // Draws the flat terrain objects from above into the ground tiles, which
+    // cover the surfaces with bGround. mesh holds all objects in world
+    // coordinates, vecSurfaces has one entry per part, objects lists their parts
+    // in the order of drawing. The tiles cover the square of the terrain with
+    // the lower left corner and the width. The textures of the surfaces have to
+    // be added before.
+    void SetGround(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces, std::span<const STerrainObject> objects,
+                   const SVector2& corner, float flWidth);
+
+    // Draws the ground tiles that are missing for an eye flAboveGround over the
+    // ground, a few at a time, or with bAll all of them. Call before Draw;
+    // leaves the bound target as it is. Returns the tiles drawn.
+    std::size_t UpdateGround(const SVector3& eye, float flAboveGround, bool bAll);
 
     // Gives every part of a model the color, for example after the user chose
     // another one. Parts with a texture show it in the flat style only.
@@ -243,6 +246,12 @@ private:
     int m_iReliefLocation = -1;
     int m_iBlendedLocation = -1;
     int m_iOpacityLocation = -1;
+    int m_iGroundLocation = -1;
+    int m_iGroundCornerLocation = -1;
+    int m_iGroundWidthLocation = -1;
+    int m_iGroundIndexSizeLocation = -1;
+    int m_iGroundTileLocation = -1;
+    CTerrainTiles m_groundTiles;
 
     CShaderProgram m_skyProgram;
     // The sky needs no vertex data, but OpenGL wants a vertex array.

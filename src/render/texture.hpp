@@ -63,6 +63,30 @@ public:
     // and clamped at its edges, as the picture of a framebuffer.
     void CreateTarget(int iWidth, int iHeight, const char* szName);
 
+    // Replaces the texture by an array of iLayers empty square pictures of
+    // iSize pixels with all mipmap levels, to draw into one by one. Smooth,
+    // sharp also where it is seen at a flat angle, and clamped at its edges.
+    void CreateLayers(int iSize, int iLayers, const char* szName);
+
+    // Replaces the texture by a view of the layer iLayer of layers, which
+    // CreateLayers made: it shares its texels, so that the mipmap levels of
+    // this layer alone can be computed. layers has to outlive it.
+    void CreateLayerView(const CTexture& layers, int iLayer, const char* szName);
+
+    // Replaces the texture by one of two unsigned 16 bit numbers per texel,
+    // uWidth x uHeight texels, rows from bottom to top. Shaders read it
+    // exactly, with texelFetch.
+    void CreateNumberPairs(std::uint32_t uWidth, std::uint32_t uHeight, std::span<const std::uint16_t> values,
+                           const char* szName);
+
+    // Replaces all numbers of a texture made by CreateNumberPairs; values has
+    // the size it was made with.
+    void UpdateNumberPairs(std::span<const std::uint16_t> values) const;
+
+    // Computes the mipmap levels again from the first one, after drawing into
+    // it.
+    void UpdateMipmaps() const;
+
     void Reset();
 
     // 0 while empty.

@@ -87,6 +87,7 @@ bool CWorldRenderer::BeginUpload(SPreparedWorld data)
         LogError("'{}' has no placements", data.strPath);
         return false;
     }
+    m_bGroundPending = true;
     // A renderer from the scene before keeps its shaders.
     if (!m_upRenderer->IsCreated() && !m_upRenderer->Create())
     {
@@ -160,9 +161,9 @@ bool CWorldRenderer::BeginUpload(SPreparedWorld data)
         {
             AddSlots(model.vecSlots);
         }
-        if (m_pending && m_pending->draped)
+        if (m_pending && m_pending->terrainObjects)
         {
-            AddSlots(m_pending->draped->vecSlots);
+            AddSlots(m_pending->terrainObjects->model.vecSlots);
         }
     }
     m_uUploadsDone = 0;
@@ -351,6 +352,7 @@ void CWorldRenderer::SetConvention(std::size_t uConvention)
 
 void CWorldRenderer::SetTerrainView(ETerrainView eView)
 {
+    m_bGroundPending = m_bGroundPending || (m_eTerrainView == ETerrainView::OFF && eView != ETerrainView::OFF);
     m_eTerrainView = eView;
     ApplyTerrainView();
 }
@@ -364,13 +366,22 @@ void CWorldRenderer::SetBoxView(EBoxView eView)
 SDrawCounts CWorldRenderer::Render(const SFlyCamera& camera, int iWidth, int iHeight, float flTime) const
 {
     SDrawCounts counts;
+    const SVector3& eye = camera.position;
+    if (m_eTerrainView != ETerrainView::OFF && m_eStyle == ERenderStyle::TEXTURED)
+    {
+        // Outside the surface the height of the eye counts as its height above
+        // the ground.
+        const CMeshHeights* pGround = m_upWorld->GetGround();
+        const std::optional<float> ground = pGround != nullptr ? pGround->Find(eye.flX, eye.flY) : std::nullopt;
+        m_upRenderer->UpdateGround(eye, eye.flZ - ground.value_or(0.0F), m_bGroundPending);
+        m_bGroundPending = false;
+    }
     ClearPicture(iWidth, iHeight, PLAIN_BACKGROUND);
     if (iWidth <= 0 || iHeight <= 0)
     {
         return counts;
     }
 
-    const SVector3& eye = camera.position;
     const SMatrix4 view = LookAt(eye, eye + camera.GetForward(), {0.0F, 0.0F, 1.0F});
     const float flAspect = static_cast<float>(iWidth) / static_cast<float>(iHeight);
     const SMatrix4 projection = Perspective(camera.flVerticalFov, flAspect, NEAR_PLANE, FAR_PLANE);
@@ -432,7 +443,7 @@ void CWorldRenderer::UpdateSelection()
         {
             const SMatrix4 transform = PlacementMatrix(placement.position, placement.rotation, placement.flScale,
                                                        ROTATION_CONVENTIONS.front());
-            const std::vector<SDrapedInstance> vecInstance = {{transform, TERRAIN_OBJECT_LIFT * 2.0F}};
+            const std::vector<SDrapedInstance> vecInstance = {{transform, TERRAIN_OBJECT_LIFT}};
             it = m_laidSelectionModels.emplace(uPlacement, Add(DrapeMesh(mesh, vecInstance, *m_upWorld->GetGround())))
                      .first;
         }
@@ -531,19 +542,18 @@ void CWorldRenderer::UploadTerrain()
     if (const SMesh* pSurface = m_upWorld->GetSurface())
     {
         STerrainLook look;
-        look.vecModels.push_back(m_upRenderer->AddModel(*pSurface, {{TERRAIN_COLOR, NO_TEXTURE}}));
+        look.vecModels.push_back(m_upRenderer->AddModel(*pSurface, {{.color = TERRAIN_COLOR, .bGround = true}}));
         std::size_t uLaid = 0;
-        if (data.draped && m_textureCache)
+        if (data.terrainObjects && m_textureCache)
         {
-            look.vecModels.push_back(
-                m_upRenderer->AddModel(data.draped->mesh, MakeSurfaces(*data.draped, *m_textureCache), true));
+            const STerrainObjects& objects = *data.terrainObjects;
+            const formats::STerrain& terrain = *m_upWorld->GetLevel().terrain;
+            m_upRenderer->SetGround(objects.model.mesh, MakeSurfaces(objects.model, *m_textureCache),
+                                    objects.vecObjects, {terrain.flMinX, terrain.flMinY}, terrain.flWidth);
+            uLaid = objects.vecObjects.size();
         }
-        for (std::size_t i = 0; i < m_upWorld->GetLevel().vecPlacements.size(); ++i)
-        {
-            uLaid += m_upWorld->IsDraped(i) ? 1 : 0;
-        }
-        look.vecLines = std::move(data.vecTerrainLines);
-        LogInfo("Terrain surface: {} triangles, {} flat objects laid onto it", pSurface->vecVertices.size() / 3, uLaid);
+        LogInfo("Terrain surface: {} triangles, {} flat objects drawn onto it", pSurface->vecVertices.size() / 3,
+                uLaid);
         m_terrainLook = std::move(look);
         return;
     }

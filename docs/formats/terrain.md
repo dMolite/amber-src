@@ -388,9 +388,16 @@ are not independent evidence for them.
 
 ## Flat terrain objects
 
-Interpretation: most objects whose name starts with `TrnObj` are flat, and many
-of them have the height 0 although the ground around them is higher. They are
-probably laid onto the terrain by the game.
+Interpretation: the placements of the class `CTerrainObj` (see
+[valuetable.md](valuetable.md)) are flat objects, and many of them have the
+height 0 although the ground around them is higher. They are probably laid onto
+the terrain by the game.
+
+The class and the name almost always agree: on the 10 levels all 25975
+placements of the class are named `TrnObj...`, except `Trn0bj_ledgetran07-00` in
+`as2.grf` (with a zero). The only placement named `TrnObj...` without the class
+is `trnobj_gorgerim04-00` in `ij.grf`, whose property set has no `Class`. We go
+by the class.
 
 Not all of them are flat. Of the 10 levels, 60 such placements reach more than
 0.05 units from their lowest to their highest point, by up to 90 units. Most of
@@ -398,7 +405,16 @@ them lie far below the ground (up to 268 units), the others lie on it and
 follow its slope. In `lab.grf` they include the large grounds of the lab, `TrnObj_LabBase20`
 and `TrnObj_LabBase22`, each about 512 by 512 units and 10 to 65 units below the
 surface. None of them looks like an object meant to stand on the terrain, so the
-name alone decides that an object is laid onto it.
+class alone decides that an object is laid onto it.
+
+Some lie beside the terrain square altogether: 40 to 71 placements per level, at
+height 0 except a few up to 646 in `it.grf`. Among them are the 40 blood marks of
+block `454D9C65` (see [scene.md](scene.md)), and on most levels copies of
+`TrnObj_Veg`, `TrnObj_Ingentown` and the tableaus `TrnObj_PVtableau` and
+`TrnObj_JRTableau`. Interpretation, not checked further: objects kept in
+store, which the game may place while running. With nothing to lie on, the viewer draws them as models where
+they are. Up to 27 per level reach over the edge of the square; only their part
+on the terrain is drawn.
 
 ## Third number
 

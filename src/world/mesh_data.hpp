@@ -79,6 +79,9 @@ struct SBox
 // The box around all vertices; at the origin without any.
 SBox ComputeBox(std::span<const SMeshVertex> vertices);
 
+// The box around all vertices moved by transform; at the origin without any.
+SBox ComputeBox(std::span<const SMeshVertex> vertices, const SMatrix4& transform);
+
 // True if the boxes share a point or come closer than flMargin.
 bool BoxesOverlap(const SBox& a, const SBox& b, float flMargin);
 

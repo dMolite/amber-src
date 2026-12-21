@@ -35,6 +35,10 @@ constexpr SVector3 AMBER = {0.95F, 0.68F, 0.28F};
 constexpr std::uint32_t VERTEX_BINDING = 0;
 constexpr std::uint32_t INSTANCE_BINDING = 1;
 constexpr std::uint32_t FIRST_MATRIX_LOCATION = 3;
+// Units of the ground tiles and their index; 0 and 1 hold the texture and its
+// relief.
+constexpr std::uint32_t GROUND_TILES_UNIT = 2;
+constexpr std::uint32_t GROUND_INDEX_UNIT = 3;
 
 // Brings overlays in front of what they lie on, by a few steps of the depth
 // buffer and so at every distance.
@@ -139,7 +143,7 @@ bool CSceneRenderer::Create()
 {
     if (!m_program.Create("scene", shaders::SCENE_VERT, shaders::SCENE_FRAG) ||
         !m_skyProgram.Create("scene sky", shaders::SKY_VERT, shaders::SKY_FRAG) ||
-        !m_lineProgram.Create("scene lines", shaders::LINES_VERT, shaders::LINES_FRAG))
+        !m_lineProgram.Create("scene lines", shaders::LINES_VERT, shaders::LINES_FRAG) || !m_groundTiles.Create())
     {
         m_program.Reset();
         m_skyProgram.Reset();
@@ -161,6 +165,11 @@ bool CSceneRenderer::Create()
     m_iReliefLocation = m_program.GetLocation("uRelief");
     m_iBlendedLocation = m_program.GetLocation("uBlended");
     m_iOpacityLocation = m_program.GetLocation("uOpacity");
+    m_iGroundLocation = m_program.GetLocation("uGround");
+    m_iGroundCornerLocation = m_program.GetLocation("uGroundCorner");
+    m_iGroundWidthLocation = m_program.GetLocation("uGroundWidth");
+    m_iGroundIndexSizeLocation = m_program.GetLocation("uGroundIndexSize");
+    m_iGroundTileLocation = m_program.GetLocation("uGroundTile");
 
     m_skyLocations.iForward = m_skyProgram.GetLocation("uForward");
     m_skyLocations.iRight = m_skyProgram.GetLocation("uRight");
@@ -193,6 +202,7 @@ void CSceneRenderer::Clear()
     m_batch = SModel{};
     m_bBatchBuilt = false;
     m_vecLineSets.clear();
+    m_groundTiles.Clear();
     m_vecTextures.clear();
     m_vecNormalTextures.clear();
     m_vecBlendedTextures.clear();
@@ -209,6 +219,18 @@ std::size_t CSceneRenderer::AddTexture(const formats::SImage& image)
     }
     m_vecBlendedTextures.push_back(image.bBlended);
     return m_vecTextures.size() - 1;
+}
+
+void CSceneRenderer::SetGround(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces,
+                               std::span<const STerrainObject> objects, const SVector2& corner, float flWidth)
+{
+    m_groundTiles.Build(mesh, vecSurfaces, objects, corner, flWidth, m_vecTextures, m_vecBlendedTextures,
+                        m_clampSampler);
+}
+
+std::size_t CSceneRenderer::UpdateGround(const SVector3& eye, float flAboveGround, bool bAll)
+{
+    return m_groundTiles.Update(eye, flAboveGround, bAll, m_vecTextures, m_vecBlendedTextures, m_clampSampler);
 }
 
 void CSceneRenderer::SetColor(std::size_t uModel, const SVector3& color)
@@ -324,6 +346,7 @@ struct CSceneRenderer::SBound
     std::optional<std::size_t> uNormalTexture;
     // The clamping sampler on both units, or none.
     std::optional<bool> bClamped;
+    std::optional<bool> bGround;
 };
 
 SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3& lightDirection, ERenderStyle eStyle,
@@ -342,6 +365,15 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
     m_program.Set(m_iFogColorLocation, fog.color);
     m_program.Set(m_iFogHalfLocation, fog.flHalfDistance);
     m_program.Set(m_iEyeLocation, fog.eye);
+    if (!m_groundTiles.IsEmpty())
+    {
+        const SGroundLayout& layout = m_groundTiles.GetLayout();
+        m_program.Set(m_iGroundCornerLocation, layout.corner);
+        m_program.Set(m_iGroundWidthLocation, layout.flWidth);
+        m_program.Set(m_iGroundIndexSizeLocation, layout.flIndexSize);
+        m_program.Set(m_iGroundTileLocation, SVector2{layout.flBorder, layout.flInner});
+        m_groundTiles.Bind(GROUND_TILES_UNIT, GROUND_INDEX_UNIT);
+    }
 
     for (const SModel& model : m_vecModels)
     {
@@ -413,7 +445,7 @@ void CSceneRenderer::BuildBatch() const
         std::vector<SMeshVertex> vecVertices;
     };
     std::vector<SGroup> vecGroups;
-    std::map<std::tuple<std::size_t, bool, float, float, float>, std::size_t> groupOf;
+    std::map<std::tuple<std::size_t, bool, bool, float, float, float>, std::size_t> groupOf;
     std::size_t uParts = 0;
     for (const SPartRef& ref : m_vecSortedParts)
     {
@@ -430,8 +462,8 @@ void CSceneRenderer::BuildBatch() const
         }
         // With a texture only the texture matters, without one only the color.
         const SVector3 color = bTextured ? SVector3{} : surface.color;
-        const auto key =
-            std::tuple(bTextured ? surface.uTexture : NO_TEXTURE, ref.bClamped, color.flX, color.flY, color.flZ);
+        const auto key = std::tuple(bTextured ? surface.uTexture : NO_TEXTURE, ref.bClamped, surface.bGround, color.flX,
+                                    color.flY, color.flZ);
         const auto [it, bNew] = groupOf.try_emplace(key, vecGroups.size());
         if (bNew)
         {
@@ -520,6 +552,7 @@ SDrawCounts CSceneRenderer::DrawPart(const SModel& model, std::size_t uPart, con
     SetChanged(m_program, m_iTexturedLocation, bTextured, bound.bTextured);
     SetChanged(m_program, m_iBlendedLocation, bBlended, bound.bBlended);
     SetChanged(m_program, m_iOpacityLocation, bTextured ? 1.0F : surface.flOpacity, bound.flOpacity);
+    SetChanged(m_program, m_iGroundLocation, !bFlat && surface.bGround && !m_groundTiles.IsEmpty(), bound.bGround);
     if (bTextured && bound.uTexture != surface.uTexture)
     {
         m_vecTextures[surface.uTexture].Bind(0);
