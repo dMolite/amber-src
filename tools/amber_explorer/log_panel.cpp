@@ -33,22 +33,6 @@ std::size_t LevelIndex(ELogLevel eLevel)
     return static_cast<std::size_t>(eLevel);
 }
 
-const ImVec4& LevelColor(ELogLevel eLevel)
-{
-    switch (eLevel)
-    {
-        case ELogLevel::LEVEL_DEBUG:
-            return ui::palette::TEXT_DISABLED;
-        case ELogLevel::LEVEL_WARNING:
-            return ui::palette::AMBER;
-        case ELogLevel::LEVEL_ERROR:
-            return ui::palette::RUST_LIGHT;
-        case ELogLevel::LEVEL_INFO:
-            break;
-    }
-    return ui::palette::TEXT;
-}
-
 // Seconds since the start, like "12.345".
 std::string FormatTime(std::int64_t iMilliseconds)
 {
@@ -59,7 +43,7 @@ std::string FormatTime(std::int64_t iMilliseconds)
 
 void CLogPanel::Update()
 {
-    m_bNewMessages |= m_history.Update();
+    m_bNewMessages |= m_history.Update() > 0;
 }
 
 bool CLogPanel::IsShown(ELogLevel eLevel) const
@@ -92,7 +76,7 @@ void CLogPanel::DrawToolbar()
         // The part after ### keeps the ID when the count changes.
         const std::string strLabel =
             std::format("{} {}###{}", LogLevelName(eLevel), counts[LevelIndex(eLevel)], LogLevelName(eLevel));
-        ToggleButton(strLabel.c_str(), bShown, LevelColor(eLevel));
+        ToggleButton(strLabel.c_str(), bShown, ui::LogLevelColor(eLevel));
         ImGui::SetItemTooltip(bShown ? "Click to hide these messages" : "Click to show these messages");
         ImGui::SameLine();
     }
@@ -152,7 +136,7 @@ void CLogPanel::DrawMessages()
         for (int iRow = clipper.DisplayStart; iRow < clipper.DisplayEnd; ++iRow)
         {
             const SLogMessage& message = messages[static_cast<std::size_t>(shown[static_cast<std::size_t>(iRow)])];
-            const ImVec4& color = LevelColor(message.eLevel);
+            const ImVec4& color = ui::LogLevelColor(message.eLevel);
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::TextColored(ui::palette::TEXT_MUTED, "%s", FormatTime(message.iMilliseconds).c_str());

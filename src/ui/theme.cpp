@@ -163,6 +163,22 @@ void SetShapes(ImGuiStyle& style)
 
 } // namespace
 
+const ImVec4& LogLevelColor(ELogLevel eLevel)
+{
+    switch (eLevel)
+    {
+        case ELogLevel::LEVEL_DEBUG:
+            return palette::TEXT_DISABLED;
+        case ELogLevel::LEVEL_WARNING:
+            return palette::AMBER;
+        case ELogLevel::LEVEL_ERROR:
+            return palette::RUST_LIGHT;
+        case ELogLevel::LEVEL_INFO:
+            break;
+    }
+    return palette::TEXT;
+}
+
 void ApplyTheme(float flScale)
 {
     ImGuiStyle& style = ImGui::GetStyle();

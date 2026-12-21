@@ -11,6 +11,8 @@
 
 #pragma once
 
+#include "core/log.hpp"
+
 #include <imgui.h>
 
 namespace amber::ui
@@ -55,6 +57,9 @@ constexpr ImVec4 TEXT_MUTED = FromRgb(0xB3A58A);
 constexpr ImVec4 TEXT_DISABLED = FromRgb(0x7C705C);
 
 } // namespace palette
+
+// The color of a log message in the log panel and the console.
+const ImVec4& LogLevelColor(ELogLevel eLevel);
 
 // Sets the colors and shapes of the current ImGui context. flScale is the
 // content scale of the display (1 at 100 %).

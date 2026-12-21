@@ -36,14 +36,14 @@ TEST_CASE("added messages are visible only after Update")
     history.Add({5, ELogLevel::LEVEL_WARNING, "careful"});
     CHECK(history.Get().empty());
 
-    CHECK(history.Update());
+    CHECK(history.Update() == 1);
     REQUIRE(history.Get().size() == 1);
     CHECK(history.Get()[0].iMilliseconds == 5);
     CHECK(history.Get()[0].eLevel == ELogLevel::LEVEL_WARNING);
     CHECK(history.Get()[0].strText == "careful");
 
     // Nothing new.
-    CHECK_FALSE(history.Update());
+    CHECK(history.Update() == 0);
     CHECK(history.Get().size() == 1);
 }
 
@@ -76,7 +76,7 @@ TEST_CASE("Clear forgets the shown and the waiting messages")
 
     history.Clear();
     CHECK(history.Get().empty());
-    CHECK_FALSE(history.Update());
+    CHECK(history.Update() == 0);
     CHECK(history.Get().empty());
 }
 

@@ -48,6 +48,10 @@ public:
     // Feed every SDL event.
     void ProcessEvent(const SDL_Event& event) const;
 
+    // Call before frames are built again after a pause in which events were not
+    // fed: what was held then may have been released since.
+    void ForgetInput() const;
+
     // Between the two the frame of Dear ImGui is built; EndFrame draws it
     // over what the window holds.
     void BeginFrame() const;

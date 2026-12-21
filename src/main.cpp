@@ -17,6 +17,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include <cstddef>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -24,6 +25,9 @@
 
 namespace amber
 {
+
+// Messages the developer console keeps; the log file holds all.
+static constexpr std::size_t LOG_HISTORY_SIZE = 2000;
 
 // A file or folder that does not exist as given is looked up in the game data
 // folder.
@@ -101,13 +105,13 @@ static SViewOptions ParseViewOptions(int iArgumentCount, char** pArguments, cons
 
 static int RunApplication(int iArgumentCount, char** pArguments)
 {
-    CApplication application({"Amber Render", GetVersionText(), "amber.log", 0});
+    CApplication application({"Amber Render", GetVersionText(), "amber.log", LOG_HISTORY_SIZE});
     const CConfig& config = application.GetConfig();
 
     // The engine must be gone before the application stops logging.
     int iResult = 0;
     {
-        CEngine engine(config, GetVersionText(),
+        CEngine engine(config, *application.GetLogHistory(), GetVersionText(),
                        ParseViewOptions(iArgumentCount, pArguments, config.GetGameDataPath()));
         iResult = engine.Run();
     }

@@ -227,6 +227,16 @@ TEST_CASE("losing the focus releases everything")
     CHECK(input.WasReleased(amber::EAction::PRIMARY));
 }
 
+TEST_CASE("F2 and the key left of the 1 belong to the console")
+{
+    CHECK(amber::CInput::IsConsoleKeyDown(KeyEvent(SDL_SCANCODE_F2, true)));
+    CHECK(amber::CInput::IsConsoleKeyDown(KeyEvent(SDL_SCANCODE_GRAVE, true)));
+    CHECK(amber::CInput::IsConsoleKeyDown(KeyEvent(SDL_SCANCODE_GRAVE, true, true)));
+    CHECK_FALSE(amber::CInput::IsConsoleKeyDown(KeyEvent(SDL_SCANCODE_GRAVE, false)));
+    CHECK_FALSE(amber::CInput::IsConsoleKeyDown(KeyEvent(SDL_SCANCODE_F1, true)));
+    CHECK_FALSE(amber::CInput::IsConsoleKeyDown(MouseButtonEvent(SDL_BUTTON_LEFT, true)));
+}
+
 TEST_CASE("movement keys give the axes, diagonals have the length 1")
 {
     amber::CInput input;

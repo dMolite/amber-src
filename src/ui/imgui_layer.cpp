@@ -88,6 +88,17 @@ void CImGuiLayer::ProcessEvent(const SDL_Event& event) const
     }
 }
 
+void CImGuiLayer::ForgetInput() const
+{
+    if (m_bStarted)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        io.ClearEventsQueue();
+        io.ClearInputKeys();
+        io.ClearInputMouse();
+    }
+}
+
 void CImGuiLayer::BeginFrame() const
 {
     BeginImGuiRendererFrame();

@@ -238,7 +238,7 @@ void CConsole::RunPending()
 
 void CConsole::Run(const std::string& strLine)
 {
-    m_output(ELogLevel::LEVEL_INFO, "] " + strLine);
+    m_output(ELogLevel::LEVEL_INFO, std::string(PROMPT) + strLine);
     const std::optional<std::vector<std::string>> words = SplitConsoleLine(strLine);
     if (!words)
     {

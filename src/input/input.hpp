@@ -58,12 +58,21 @@ public:
     CInput(const CInput&) = delete;
     CInput& operator=(const CInput&) = delete;
 
+    // The key that opens and closes the developer console: F2 or the one left of
+    // the 1. It is no action, because it has to work while the console has the
+    // keyboard. True for its repeats as well.
+    static bool IsConsoleKeyDown(const SDL_Event& event);
+
     // Feed every SDL event. Gamepads are opened and closed from here.
     void HandleEvent(const SDL_Event& event);
 
     // Call after each simulation step: a press or release is reported to
     // exactly one step, and is kept while a frame runs no step at all.
     void ConsumePresses();
+
+    // Lets go of everything held, for when the releases may not arrive here or
+    // something else takes the input.
+    void ReleaseAll();
 
     // Closes the gamepads. Must happen before SDL_Quit.
     void Shutdown();
@@ -89,7 +98,6 @@ private:
     // that the gamepad is still holding.
     void SetSource(EAction eAction, std::uint8_t uSource, bool bDown);
     void ReleaseSource(std::uint8_t uSource);
-    void ReleaseAll();
     void OpenGamepad(SDL_JoystickID uId);
     void CloseGamepad(SDL_JoystickID uId);
 

@@ -230,6 +230,7 @@ add_library(amber_engine STATIC
   src/render/vertex_array.cpp
   src/render/world_renderer.cpp
   src/ui/bounds_choice.cpp
+  src/ui/console_view.cpp
   src/ui/details_view.cpp
   src/ui/hardware_view.cpp
   src/ui/imgui_layer.cpp

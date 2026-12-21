@@ -61,9 +61,11 @@ constexpr float PLACEMENTS_WIDTH = 24.0F;
 
 } // namespace
 
-CEngine::CEngine(const CConfig& config, std::string strVersion, SViewOptions viewOptions)
-    : m_config(config), m_strVersion(std::move(strVersion)), m_viewOptions(std::move(viewOptions))
+CEngine::CEngine(const CConfig& config, CLogHistory& logHistory, std::string strVersion, SViewOptions viewOptions)
+    : m_config(config), m_strVersion(std::move(strVersion)), m_viewOptions(std::move(viewOptions)),
+      m_consoleView(m_console, logHistory)
 {
+    AddConsoleCommands();
 }
 
 // The members go by their order, see engine.hpp.
@@ -86,6 +88,7 @@ int CEngine::Run()
         m_frameTimer.AddFrameTime(dFrameSeconds);
 
         ProcessEvents();
+        m_console.RunPending();
 
         while (m_bRunning && m_frameTimer.ConsumeTick())
         {
@@ -140,7 +143,11 @@ bool CEngine::Initialize()
     if (!m_imgui.Start(m_platform.GetWindow(), nullptr, false))
     {
         m_imgui.Stop();
-        LogWarning("The debug overlay is not available");
+        LogWarning("The debug overlay and the console are not available");
+    }
+    else
+    {
+        m_consoleView.SetFont(ui::LoadMonospaceFont().pFont);
     }
 
     if (m_viewOptions.bMeasure)
@@ -183,9 +190,22 @@ void CEngine::ProcessEvents()
         {
             m_bRunning = false;
         }
+        if (CInput::IsConsoleKeyDown(event))
+        {
+            if (!event.key.repeat)
+            {
+                SetConsole(!m_consoleView.IsOpen());
+            }
+            continue;
+        }
+        if (m_consoleView.IsOpen() && event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_ESCAPE)
+        {
+            SetConsole(false);
+            continue;
+        }
         // Only while it is drawn: Dear ImGui keeps the events until its next
         // frame.
-        if (m_bOverlay)
+        if (IsUiOpen())
         {
             m_imgui.ProcessEvent(event);
         }
@@ -213,11 +233,16 @@ void CEngine::Update()
     {
         SetOverlay(!m_bOverlay);
     }
-    // A press of Menu clears the selection, else closes the overlay or frees
-    // the mouse; once none of these is left, it quits.
+    // A press of Menu closes the console, else clears the selection, closes the
+    // overlay or frees the mouse; once none of these is left, it quits. With the
+    // console open only a gamepad gets here.
     if (m_input.WasPressed(EAction::MENU))
     {
-        if (m_upWorld && m_upWorld->ClearSelection())
+        if (m_consoleView.IsOpen())
+        {
+            SetConsole(false);
+        }
+        else if (m_upWorld && m_upWorld->ClearSelection())
         {
             m_platform.GetWindow().SetTitle(m_upWorld->GetTitle());
         }
@@ -234,7 +259,7 @@ void CEngine::Update()
             m_bRunning = false;
         }
     }
-    else if (m_input.WasPressed(EAction::PRIMARY) && !m_platform.GetWindow().IsMouseCaptured() && !m_bOverlay)
+    else if (m_input.WasPressed(EAction::PRIMARY) && !m_platform.GetWindow().IsMouseCaptured() && !IsUiOpen())
     {
         m_platform.GetWindow().SetMouseCaptured(true);
     }
@@ -296,10 +321,17 @@ void CEngine::Render(double dAlpha)
         m_drawCounts = RenderViewers(iWidth, iHeight, dAlpha);
     }
     m_worldGpuTimer.End();
-    if (m_bOverlay)
+    if (m_bOverlay || m_consoleView.IsVisible())
     {
         m_imgui.BeginFrame();
-        DrawOverlay();
+        if (m_bOverlay)
+        {
+            DrawOverlay();
+        }
+        if (m_consoleView.IsVisible())
+        {
+            m_consoleView.Draw();
+        }
         m_overlayGpuTimer.Begin();
         m_imgui.EndFrame();
         m_overlayGpuTimer.End();
@@ -435,7 +467,7 @@ void CEngine::WriteMeasureTable() const
 
 bool CEngine::IsForGame(const SDL_Event& event) const
 {
-    if (!m_bOverlay)
+    if (!IsUiOpen())
     {
         return true;
     }
@@ -444,16 +476,65 @@ bool CEngine::IsForGame(const SDL_Event& event) const
     {
         // Releases always pass, so that nothing stays held.
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
-            return !io.WantCaptureMouse;
+            return m_bOverlay && !io.WantCaptureMouse;
         case SDL_EVENT_KEY_DOWN:
-            return !io.WantCaptureKeyboard;
+            return !m_consoleView.IsOpen() && !io.WantCaptureKeyboard;
         default:
             return true;
     }
 }
 
+void CEngine::AddConsoleCommands()
+{
+    m_console.AddCommand("quit", "Ends the program", [this](ConsoleArguments) { m_bRunning = false; });
+    m_console.AddCommand("version", "Shows the version of the program",
+                         [this](ConsoleArguments) { LogInfo("Amber Render {}", m_strVersion); });
+    m_console.AddCommand("clear", "Empties the console, but not the log file",
+                         [this](ConsoleArguments) { m_consoleView.Clear(); });
+    m_console.AddSwitch("developer", "Shows debug messages in the console and writes them into the log file",
+                        {.defaultValue = m_consoleView.AreDebugMessagesShown(),
+                         .get = [this] { return m_consoleView.AreDebugMessagesShown(); },
+                         .set =
+                             [this](bool bShow)
+                         {
+                             m_consoleView.ShowDebugMessages(bShow);
+                             SetDebugLogging(bShow);
+                         }});
+}
+
+void CEngine::SetConsole(bool bOpen)
+{
+    if (!m_imgui.IsStarted() || m_upMeasure)
+    {
+        return;
+    }
+    CWindow& window = m_platform.GetWindow();
+    if (!bOpen)
+    {
+        m_consoleView.Close();
+        if (m_bCaptureAfterConsole)
+        {
+            window.SetMouseCaptured(true);
+        }
+        return;
+    }
+    if (!IsUiOpen())
+    {
+        m_imgui.ForgetInput();
+    }
+    m_bCaptureAfterConsole = window.IsMouseCaptured();
+    window.SetMouseCaptured(false);
+    m_input.ReleaseAll();
+    m_bDragging = false;
+    m_consoleView.Open();
+}
+
 void CEngine::SetOverlay(bool bOpen)
 {
+    if (bOpen && !IsUiOpen())
+    {
+        m_imgui.ForgetInput();
+    }
     m_bOverlay = bOpen;
     m_bDragging = false;
     if (bOpen)
@@ -642,6 +723,7 @@ void CEngine::DrawOverlay()
         ImGui::Separator();
         ImGui::TextColored(ui::palette::TEXT_DISABLED, "Escape clears the selection, F1 or Escape closes the overlay");
         ImGui::TextColored(ui::palette::TEXT_DISABLED, "Drag in the scene to turn, W A S D to move");
+        ImGui::TextColored(ui::palette::TEXT_DISABLED, "F2 opens the console");
         if (m_upWorld)
         {
             ImGui::TextColored(ui::palette::TEXT_DISABLED, "Click or I selects, Placements searches");

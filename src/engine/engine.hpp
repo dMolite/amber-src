@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include "core/console.hpp"
 #include "core/frame_statistics.hpp"
 #include "core/frame_timer.hpp"
 #include "input/input.hpp"
@@ -18,6 +19,7 @@
 #include "render/gpu_timer.hpp"
 #include "render/render_context.hpp"
 #include "render/scene_renderer.hpp"
+#include "ui/console_view.hpp"
 #include "ui/details_view.hpp"
 #include "ui/imgui_layer.hpp"
 
@@ -32,6 +34,7 @@ namespace amber
 {
 
 class CConfig;
+class CLogHistory;
 class CMeasureRun;
 struct SWorkTimes;
 class CModelViewer;
@@ -52,8 +55,9 @@ struct SViewOptions
 class CEngine
 {
 public:
-    // config must outlive the engine. strVersion is shown in the overlay.
-    CEngine(const CConfig& config, std::string strVersion, SViewOptions viewOptions = {});
+    // config and logHistory, which the developer console shows, must outlive the
+    // engine. strVersion is shown in the overlay.
+    CEngine(const CConfig& config, CLogHistory& logHistory, std::string strVersion, SViewOptions viewOptions = {});
     ~CEngine();
 
     CEngine(const CEngine&) = delete;
@@ -86,9 +90,19 @@ private:
     // The frame rate, the times of the frames and what the last one drew in the
     // overlay, with the switch for V-Sync.
     void DrawFrameTimes();
-    // False for an event the open overlay takes for itself, so that typing or
-    // clicking in its windows does not move the camera.
+    // False for an event the open overlay or console takes for itself, so that
+    // typing or clicking in their windows does not move the camera.
     bool IsForGame(const SDL_Event& event) const;
+    // Whether the overlay or the console is open and gets the events.
+    bool IsUiOpen() const
+    {
+        return m_bOverlay || m_consoleView.IsOpen();
+    }
+    // The commands and variables of the console that belong to the engine.
+    void AddConsoleCommands();
+    // Opens or closes the developer console, which takes the keyboard and frees
+    // the mouse while it is open. Stays closed while measuring.
+    void SetConsole(bool bOpen);
     // Opens or closes the debug overlay; while it is open the mouse is free.
     void SetOverlay(bool bOpen);
     void DrawOverlay();
@@ -129,6 +143,10 @@ private:
     // The debug overlay of Dear ImGui, switched with F1.
     ui::CImGuiLayer m_imgui;
     bool m_bOverlay = false;
+    CConsole m_console;
+    ui::CConsoleView m_consoleView;
+    // The mouse was captured when the console opened.
+    bool m_bCaptureAfterConsole = false;
     // While the overlay is open, dragging in the scene turns the camera; a
     // press that hardly moves selects instead.
     bool m_bDragging = false;

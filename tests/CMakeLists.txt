@@ -60,6 +60,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   toolkit/sound_list_test.cpp
   toolkit/sound_names_test.cpp
   toolkit/texture_list_test.cpp
+  ui/console_view_test.cpp
   world/camera_test.cpp
   world/level_test.cpp
   world/mesh_data_test.cpp

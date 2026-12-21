@@ -10,6 +10,32 @@ Click into the window to look around with the mouse. `Esc` clears the
 selection, else closes the debug overlay or frees the mouse; once none of
 these is left, it quits. A gamepad can be used as well.
 
+## Console
+
+`F2` or the key left of the `1` opens and closes the developer console, `Esc`
+closes it. While it is open, the keyboard belongs to it and the mouse is free;
+the world goes on. It shows the log and runs the line typed below it: the name
+of a command or variable, followed by its values. A text with spaces needs
+quotation marks.
+
+| Line                | Effect                                                |
+|---------------------|-------------------------------------------------------|
+| `help [name]`       | explains the console, a command or a variable         |
+| `cmdlist`           | lists all commands                                    |
+| `cvarlist`          | lists all variables with their values                 |
+| `find <text>`       | lists those with the text in their name or help       |
+| `<variable>`        | shows the value, the default and what is allowed      |
+| `<variable> <value>`| changes the value                                     |
+| `toggle <variable>` | switches to the next value                            |
+| `reset <variable>`  | sets the default                                      |
+| `echo [text...]`    | shows the text                                        |
+| `clear`             | empties the console, but not the log file             |
+| `version`           | shows the version                                     |
+| `quit`              | ends the program                                      |
+| `developer 0\|1`    | hides or shows debug messages                         |
+
+In debug builds `developer` starts with 1, else with 0.
+
 ## World viewer
 
 Started with `--world`.

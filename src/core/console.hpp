@@ -52,6 +52,9 @@ public:
     using Output = std::function<void(ELogLevel, std::string_view)>;
     using Action = std::function<void(ConsoleArguments)>;
 
+    // Stands before a line that was typed when it is shown again.
+    static constexpr std::string_view PROMPT = "] ";
+
     // Adds the commands that only need the console itself, such as help. The
     // answers go to output, one call per line.
     explicit CConsole(Output output = LogWrite);
