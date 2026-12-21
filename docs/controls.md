@@ -36,6 +36,17 @@ quotation marks.
 
 In debug builds `developer` starts with 1, else with 0.
 
+While a line is typed, the names that fit are shown below it.
+
+| Key                   | Effect                                                |
+|-----------------------|-------------------------------------------------------|
+| `Tab`                 | completes the word, then goes through the suggestions |
+| `Shift` + `Tab`       | goes through the suggestions backwards                |
+| `↑` `↓`               | earlier lines of this session                         |
+| `Page Up` `Page Down` | scrolls the log, as does the mouse wheel              |
+| left mouse button     | selects text of the log                               |
+| `Ctrl` + `C`          | copies the selected text                              |
+
 ## World viewer
 
 Started with `--world`.

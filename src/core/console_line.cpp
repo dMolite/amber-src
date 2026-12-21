@@ -9,10 +9,21 @@
 
 #include "core/console_line.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace amber
 {
+
+namespace
+{
+
+bool IsSeparator(char cCharacter)
+{
+    return cCharacter == ' ' || cCharacter == '\t';
+}
+
+} // namespace
 
 std::optional<std::vector<std::string>> SplitConsoleLine(std::string_view strLine)
 {
@@ -28,7 +39,7 @@ std::optional<std::vector<std::string>> SplitConsoleLine(std::string_view strLin
             // Also for "", which has no characters.
             bInWord = true;
         }
-        else if (!bQuoted && (cCharacter == ' ' || cCharacter == '\t'))
+        else if (!bQuoted && IsSeparator(cCharacter))
         {
             if (bInWord)
             {
@@ -51,6 +62,34 @@ std::optional<std::vector<std::string>> SplitConsoleLine(std::string_view strLin
         vecWords.push_back(std::move(strWord));
     }
     return vecWords;
+}
+
+std::size_t LastConsoleWord(std::string_view strLine)
+{
+    std::size_t uStart = 0;
+    bool bQuoted = false;
+    for (std::size_t i = 0; i < strLine.size(); ++i)
+    {
+        if (strLine[i] == '"')
+        {
+            bQuoted = !bQuoted;
+        }
+        else if (!bQuoted && IsSeparator(strLine[i]))
+        {
+            uStart = i + 1;
+        }
+    }
+    return uStart;
+}
+
+std::string QuoteConsoleWord(std::string_view strWord)
+{
+    std::string strQuoted(strWord);
+    if (strWord.empty() || std::ranges::any_of(strWord, IsSeparator))
+    {
+        strQuoted = '"' + strQuoted + '"';
+    }
+    return strQuoted;
 }
 
 } // namespace amber

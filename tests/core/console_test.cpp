@@ -22,6 +22,7 @@
 using amber::CConsole;
 using amber::ConsoleArguments;
 using amber::ELogLevel;
+using amber::SConsoleHints;
 
 namespace
 {
@@ -320,4 +321,49 @@ TEST_CASE_FIXTURE(SFixture, "help explains the console, commands and variables")
     CHECK(Run("help toggle") ==
           std::vector{Info("toggle <variable>"), Info("  Switches a variable to its next value")});
     CHECK(Run("help r_fog") == Run("r_fog"));
+}
+
+TEST_CASE_FIXTURE(SFixture, "names are suggested once something is typed")
+{
+    CHECK(console.GetHints("").vecSuggestions.empty());
+    CHECK(console.GetHints("x").vecSuggestions.empty());
+
+    const SConsoleHints hints = console.GetHints("  R_");
+    CHECK(hints.uWordStart == 2);
+    CHECK(hints.uCommon == 2);
+    CHECK(hints.vecSuggestions == std::vector<std::string>{"r_fog", "r_terrain"});
+
+    // Commands and variables together, by name.
+    CHECK(console.GetHints("c").vecSuggestions == std::vector<std::string>{"cl_speed", "cmdlist", "cvarlist"});
+    CHECK(console.GetHints("ec").uCommon == 4);
+}
+
+TEST_CASE_FIXTURE(SFixture, "the values of a variable are not suggested")
+{
+    CHECK(console.GetHints("r_terrain ").vecSuggestions.empty());
+    CHECK(console.GetHints("r_terrain g").vecSuggestions.empty());
+    CHECK(console.GetHints("cl_speed ").vecSuggestions.empty());
+    CHECK(console.GetHints("r_frog ").vecSuggestions.empty());
+}
+
+TEST_CASE_FIXTURE(SFixture, "a command suggests its first argument")
+{
+    console.AddCommand(
+        "map <name> [object]", "Opens a level", [](ConsoleArguments) {},
+        [] { return std::vector<std::string>{"big tree", "big \xC3\xBC", "Big \xC3\xA4", "lab"}; });
+    CHECK(console.GetHints("map ").vecSuggestions.size() == 4);
+    CHECK(console.GetHints("map \"big").vecSuggestions.size() == 3);
+    CHECK(console.GetHints("map \"big t").vecSuggestions.size() == 1);
+    // The two letters begin with the same byte, which alone is no character.
+    console.AddCommand(
+        "umlaut <letter>", "Has two", [](ConsoleArguments) {},
+        [] { return std::vector<std::string>{"a\xC3\xBC", "a\xC3\xA4"}; });
+    CHECK(console.GetHints("umlaut ").uCommon == 1);
+    CHECK(console.GetHints("umlaut ").uWordStart == 7);
+    CHECK(console.GetHints("map lab ").vecSuggestions.empty());
+
+    CHECK(console.GetHints("toggle ").vecSuggestions == std::vector<std::string>{"r_fog", "r_terrain"});
+    CHECK(console.GetHints("reset ").vecSuggestions.size() == 4);
+    CHECK(console.GetHints("help e").vecSuggestions == std::vector<std::string>{"echo"});
+    CHECK(console.GetHints("echo ").vecSuggestions.empty());
 }

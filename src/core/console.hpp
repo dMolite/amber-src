@@ -3,7 +3,8 @@
  *
  * File:    console.hpp
  * Purpose: The developer console without its window: variables that show and
- *          change settings, commands, and the lines waiting to be run.
+ *          change settings, commands, the lines waiting to be run, and what
+ *          can complete a line.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -37,6 +38,18 @@ template <typename TValue> struct SConsoleSetting
     std::function<void(TValue)> set;
 };
 
+// Helps with a line while it is typed.
+struct SConsoleHints
+{
+    // Where the last word begins, which the suggestions can replace.
+    std::size_t uWordStart = 0;
+    // How many characters all suggestions begin with alike, without regard to
+    // case.
+    std::size_t uCommon = 0;
+    // Names and other words, not the values of variables.
+    std::vector<std::string> vecSuggestions;
+};
+
 // A line holds one command or variable. The name of a variable alone shows its
 // value, with a value behind it sets it. The case of names does not matter.
 // Use it on one thread only.
@@ -51,6 +64,7 @@ class CConsole
 public:
     using Output = std::function<void(ELogLevel, std::string_view)>;
     using Action = std::function<void(ConsoleArguments)>;
+    using Suggest = std::function<std::vector<std::string>()>;
 
     // Stands before a line that was typed when it is shown again.
     static constexpr std::string_view PROMPT = "] ";
@@ -69,8 +83,8 @@ public:
     // <> has to be typed, [] may be left out, and "..." at the end of the last
     // one, as in "echo [text...]", allows any number of words. run is only
     // called with as many words as that allows and writes its answer into the
-    // log.
-    void AddCommand(std::string strUsage, std::string strHelp, Action run);
+    // log. suggest returns all that makes sense as the first word.
+    void AddCommand(std::string strUsage, std::string strHelp, Action run, Suggest suggest = {});
 
     // Shown as 0 or 1; on, off, true and false can be typed as well.
     void AddSwitch(std::string strName, std::string strHelp, bool& bSetting)
@@ -118,6 +132,10 @@ public:
     // for the next call.
     void RunPending();
 
+    // What can follow or complete strLine, the text before the cursor. There
+    // are no suggestions before the first character is typed.
+    SConsoleHints GetHints(std::string_view strLine) const;
+
 private:
     // Every kind of variable, seen as text.
     struct SVariable
@@ -140,6 +158,7 @@ private:
         std::string strUsage;
         std::string strHelp;
         Action run;
+        Suggest suggest;
     };
     // Finds and orders names without regard to case.
     struct SNameOrder
@@ -173,6 +192,10 @@ private:
     void Toggle(const std::string& strName) const;
     void Reset(const std::string& strName) const;
     void ReportUnknownVariable(const std::string& strName) const;
+    // By name; with bFixedValues only those that toggle can switch.
+    std::vector<std::string> SuggestVariables(bool bFixedValues) const;
+    // The commands and variables by name.
+    std::vector<std::string> SuggestNames() const;
 
     Output m_output;
     std::map<std::string, SVariable, SNameOrder> m_variables;

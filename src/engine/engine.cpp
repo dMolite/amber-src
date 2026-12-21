@@ -490,14 +490,14 @@ void CEngine::AddConsoleCommands()
     m_console.AddCommand("version", "Shows the version of the program",
                          [this](ConsoleArguments) { LogInfo("Amber Render {}", m_strVersion); });
     m_console.AddCommand("clear", "Empties the console, but not the log file",
-                         [this](ConsoleArguments) { m_consoleView.Clear(); });
+                         [this](ConsoleArguments) { m_consoleView.GetLog().Clear(); });
     m_console.AddSwitch("developer", "Shows debug messages in the console and writes them into the log file",
-                        {.defaultValue = m_consoleView.AreDebugMessagesShown(),
-                         .get = [this] { return m_consoleView.AreDebugMessagesShown(); },
+                        {.defaultValue = m_consoleView.GetLog().AreDebugMessagesShown(),
+                         .get = [this] { return m_consoleView.GetLog().AreDebugMessagesShown(); },
                          .set =
                              [this](bool bShow)
                          {
-                             m_consoleView.ShowDebugMessages(bShow);
+                             m_consoleView.GetLog().ShowDebugMessages(bShow);
                              SetDebugLogging(bShow);
                          }});
 }

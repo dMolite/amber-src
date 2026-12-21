@@ -74,6 +74,32 @@ std::size_t CountCharacter(std::string_view strText, char cCharacter)
     return static_cast<std::size_t>(std::ranges::count(strText, cCharacter));
 }
 
+// How many characters all suggestions begin with alike.
+std::size_t CountCommon(const std::vector<std::string>& vecSuggestions)
+{
+    if (vecSuggestions.empty())
+    {
+        return 0;
+    }
+    const std::string& strFirst = vecSuggestions.front();
+    std::size_t uCommon = strFirst.size();
+    for (const std::string& strSuggestion : vecSuggestions)
+    {
+        uCommon = std::min(uCommon, strSuggestion.size());
+        while (!formats::EqualsIgnoringCase(std::string_view(strFirst).substr(0, uCommon),
+                                            std::string_view(strSuggestion).substr(0, uCommon)))
+        {
+            --uCommon;
+        }
+    }
+    // Never half a character of UTF-8.
+    while (uCommon < strFirst.size() && formats::IsInsideCharacter(strFirst[uCommon]))
+    {
+        --uCommon;
+    }
+    return uCommon;
+}
+
 } // namespace
 
 bool CConsole::SNameOrder::operator()(std::string_view strA, std::string_view strB) const
@@ -88,8 +114,9 @@ CConsole::CConsole(Output output) : m_output(std::move(output))
 
 void CConsole::AddOwnCommands()
 {
-    AddCommand("help [name]", "Explains the console, a command or a variable",
-               [this](ConsoleArguments arguments) { ShowHelp(arguments); });
+    AddCommand(
+        "help [name]", "Explains the console, a command or a variable",
+        [this](ConsoleArguments arguments) { ShowHelp(arguments); }, [this] { return SuggestNames(); });
     AddCommand("cmdlist", "Lists all commands", [this](ConsoleArguments)
                { m_output(ELogLevel::LEVEL_INFO, std::format("{} commands", ListCommands({}))); });
     AddCommand("cvarlist", "Lists all variables with their values", [this](ConsoleArguments)
@@ -98,10 +125,12 @@ void CConsole::AddOwnCommands()
                [this](ConsoleArguments arguments) { Find(arguments[0]); });
     AddCommand("echo [text...]", "Shows a text",
                [this](ConsoleArguments arguments) { m_output(ELogLevel::LEVEL_INFO, Join(arguments, " ")); });
-    AddCommand("toggle <variable>", "Switches a variable to its next value",
-               [this](ConsoleArguments arguments) { Toggle(arguments[0]); });
-    AddCommand("reset <variable>", "Sets a variable to its default",
-               [this](ConsoleArguments arguments) { Reset(arguments[0]); });
+    AddCommand(
+        "toggle <variable>", "Switches a variable to its next value",
+        [this](ConsoleArguments arguments) { Toggle(arguments[0]); }, [this] { return SuggestVariables(true); });
+    AddCommand(
+        "reset <variable>", "Sets a variable to its default",
+        [this](ConsoleArguments arguments) { Reset(arguments[0]); }, [this] { return SuggestVariables(false); });
 }
 
 bool CConsole::IsFree(const std::string& strName) const
@@ -114,7 +143,7 @@ bool CConsole::IsFree(const std::string& strName) const
     return true;
 }
 
-void CConsole::AddCommand(std::string strUsage, std::string strHelp, Action run)
+void CConsole::AddCommand(std::string strUsage, std::string strHelp, Action run, Suggest suggest)
 {
     std::string strName = strUsage.substr(0, strUsage.find(' '));
     if (!IsFree(strName))
@@ -126,7 +155,8 @@ void CConsole::AddCommand(std::string strUsage, std::string strHelp, Action run)
                      .uMaxArguments = CountCharacter(strUsage, '<') + CountCharacter(strUsage, '['),
                      .strUsage = {},
                      .strHelp = std::move(strHelp),
-                     .run = std::move(run)};
+                     .run = std::move(run),
+                     .suggest = std::move(suggest)};
     if (strUsage.find("...") != std::string::npos)
     {
         command.uMaxArguments = std::numeric_limits<std::size_t>::max();
@@ -234,6 +264,60 @@ void CConsole::RunPending()
     {
         Run(strLine);
     }
+}
+
+SConsoleHints CConsole::GetHints(std::string_view strLine) const
+{
+    SConsoleHints hints;
+    hints.uWordStart = LastConsoleWord(strLine);
+    std::string strWord(strLine.substr(hints.uWordStart));
+    std::erase(strWord, '"');
+    // Every quote before the last word is closed.
+    const std::vector<std::string> vecBefore =
+        SplitConsoleLine(strLine.substr(0, hints.uWordStart)).value_or(std::vector<std::string>());
+    if (vecBefore.empty())
+    {
+        if (!strWord.empty())
+        {
+            hints.vecSuggestions = SuggestNames();
+        }
+    }
+    else if (const auto command = m_commands.find(vecBefore.front()); command != m_commands.end())
+    {
+        if (vecBefore.size() == 1 && command->second.suggest)
+        {
+            hints.vecSuggestions = command->second.suggest();
+        }
+    }
+    std::erase_if(
+        hints.vecSuggestions, [&strWord](const std::string& strSuggestion)
+        { return !formats::EqualsIgnoringCase(std::string_view(strSuggestion).substr(0, strWord.size()), strWord); });
+    hints.uCommon = CountCommon(hints.vecSuggestions);
+    return hints;
+}
+
+std::vector<std::string> CConsole::SuggestVariables(bool bFixedValues) const
+{
+    std::vector<std::string> vecSuggestions;
+    for (const auto& [strName, variable] : m_variables)
+    {
+        if (!bFixedValues || !variable.vecChoices.empty())
+        {
+            vecSuggestions.push_back(strName);
+        }
+    }
+    return vecSuggestions;
+}
+
+std::vector<std::string> CConsole::SuggestNames() const
+{
+    std::vector<std::string> vecSuggestions = SuggestVariables(false);
+    for (const auto& [strName, command] : m_commands)
+    {
+        vecSuggestions.push_back(strName);
+    }
+    std::ranges::sort(vecSuggestions, SNameOrder());
+    return vecSuggestions;
 }
 
 void CConsole::Run(const std::string& strLine)

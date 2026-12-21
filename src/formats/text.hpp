@@ -37,6 +37,13 @@ inline std::string ToLower(std::string_view strText)
     return strResult;
 }
 
+// Whether a byte of UTF-8 text continues a character, so that the text must not
+// be split before it.
+inline bool IsInsideCharacter(char cCharacter)
+{
+    return (static_cast<unsigned char>(cCharacter) & 0xC0U) == 0x80U;
+}
+
 // Compares like ToLower, without building new texts.
 inline bool EqualsIgnoringCase(std::string_view strA, std::string_view strB)
 {

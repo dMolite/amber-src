@@ -18,6 +18,7 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace
@@ -36,6 +37,13 @@ public:
         io.DeltaTime = 1.0F / 60.0F;
         // Takes the place of a renderer that uploads the glyphs.
         io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+        // The clipboard of the system stays as it is.
+        ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
+        platform.Platform_ClipboardUserData = &m_strClipboard;
+        platform.Platform_GetClipboardTextFn = [](ImGuiContext*) -> const char*
+        { return static_cast<std::string*>(ImGui::GetPlatformIO().Platform_ClipboardUserData)->c_str(); };
+        platform.Platform_SetClipboardTextFn = [](ImGuiContext*, const char* szText)
+        { *static_cast<std::string*>(ImGui::GetPlatformIO().Platform_ClipboardUserData) = szText; };
     }
     ~CConsoleFixture()
     {
@@ -71,14 +79,54 @@ public:
         Frames(2);
     }
 
+    // modifier may be one of ImGuiMod_ to hold with the key.
+    void Press(ImGuiKey eKey, ImGuiKey eModifier = ImGuiKey_None)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        for (const bool bDown : {true, false})
+        {
+            if (eModifier != ImGuiKey_None)
+            {
+                io.AddKeyEvent(eModifier, bDown);
+            }
+            io.AddKeyEvent(eKey, bDown);
+            Frames(3);
+        }
+    }
+
     void PressEnter()
     {
-        ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
-        Frames(1);
-        ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
+        Press(ImGuiKey_Enter);
+    }
+
+    // The mouse goes from one point to the other with the button held.
+    void Drag(ImVec2 from, ImVec2 to)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(from.x, from.y);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        Frames(2);
+        io.AddMousePosEvent(to.x, to.y);
+        Frames(2);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
         Frames(3);
     }
 
+    // What the line holds, by sending it.
+    std::string SendLine()
+    {
+        m_vecOutput.clear();
+        PressEnter();
+        m_console.RunPending();
+        return m_vecOutput.empty() ? std::string("nothing sent") : m_vecOutput.front().substr(2);
+    }
+
+    void AddMessage(std::string strText)
+    {
+        m_history.Add({0, amber::ELogLevel::LEVEL_INFO, std::move(strText)});
+    }
+
+    std::string m_strClipboard;
     amber::CLogHistory m_history{100};
     std::vector<std::string> m_vecOutput;
     amber::CConsole m_console{[this](amber::ELogLevel, std::string_view strText)
@@ -163,15 +211,198 @@ TEST_CASE("the console window shows messages of any length and none after Clear"
     fixture.Frames(SLIDE_FRAMES);
     CHECK(fixture.m_history.Get().size() == 4);
 
-    CHECK(fixture.m_view.AreDebugMessagesShown() == amber::DEBUG_BUILD);
+    CHECK(fixture.m_view.GetLog().AreDebugMessagesShown() == amber::DEBUG_BUILD);
     for (const bool bShow : {false, true})
     {
-        fixture.m_view.ShowDebugMessages(bShow);
-        CHECK(fixture.m_view.AreDebugMessagesShown() == bShow);
+        fixture.m_view.GetLog().ShowDebugMessages(bShow);
+        CHECK(fixture.m_view.GetLog().AreDebugMessagesShown() == bShow);
         fixture.Frames(2);
     }
 
-    fixture.m_view.Clear();
+    fixture.m_view.GetLog().Clear();
     fixture.Frames(2);
     CHECK(fixture.m_history.Get().empty());
+}
+
+TEST_CASE("the arrow keys bring back earlier lines and the one being typed")
+{
+    CConsoleFixture fixture;
+    fixture.m_view.Open();
+    fixture.Frames(SLIDE_FRAMES);
+    for (const char* szLine : {"echo 1", "echo 2", "echo 2"})
+    {
+        fixture.Type(szLine);
+        fixture.PressEnter();
+    }
+    fixture.Type("ec");
+    fixture.Press(ImGuiKey_UpArrow);
+    fixture.Press(ImGuiKey_UpArrow);
+    // Stops at the oldest; the repeated line is kept once.
+    fixture.Press(ImGuiKey_UpArrow);
+    fixture.m_console.RunPending();
+    CHECK(fixture.SendLine() == "echo 1");
+
+    fixture.Type("ho");
+    fixture.Press(ImGuiKey_UpArrow);
+    fixture.Press(ImGuiKey_UpArrow);
+    fixture.Press(ImGuiKey_DownArrow);
+    fixture.Press(ImGuiKey_DownArrow);
+    fixture.Press(ImGuiKey_DownArrow);
+    fixture.Type("!");
+    CHECK(fixture.SendLine() == "ho!");
+}
+
+TEST_CASE("Tab completes a name and goes through the suggestions")
+{
+    CConsoleFixture fixture;
+    bool bFog = true;
+    bool bForest = true;
+    bool bSky = true;
+    fixture.m_console.AddSwitch("r_fog", "Fog", bFog);
+    fixture.m_console.AddSwitch("r_forest", "Forest", bForest);
+    fixture.m_console.AddSwitch("r_sky", "Sky", bSky);
+    fixture.m_view.Open();
+    fixture.Frames(SLIDE_FRAMES);
+
+    // Only one is possible: complete, and ready for the value.
+    fixture.Type("R_S");
+    fixture.Press(ImGuiKey_Tab);
+    fixture.Type("0");
+    CHECK(fixture.SendLine() == "r_sky 0");
+    CHECK_FALSE(bSky);
+
+    // As far as both agree, then one after the other and around.
+    fixture.Type("r_f");
+    fixture.Press(ImGuiKey_Tab);
+    CHECK(fixture.SendLine() == "r_fo");
+    const auto PressTabs = [&fixture](int iCount)
+    {
+        fixture.Type("r_fo");
+        for (int i = 0; i < iCount; ++i)
+        {
+            fixture.Press(ImGuiKey_Tab);
+        }
+        return fixture.SendLine();
+    };
+    CHECK(PressTabs(1) == "r_fog");
+    CHECK(PressTabs(2) == "r_forest");
+    CHECK(PressTabs(3) == "r_fog");
+
+    fixture.Type("r_fo");
+    fixture.Press(ImGuiKey_Tab, ImGuiMod_Shift);
+    CHECK(fixture.SendLine() == "r_forest");
+
+    // The names a command takes, too.
+    fixture.Type("toggle r_fo");
+    fixture.Press(ImGuiKey_Tab);
+    fixture.Press(ImGuiKey_Tab);
+    CHECK(fixture.SendLine() == "toggle r_forest");
+
+    // Nothing fits.
+    fixture.Type("raptor");
+    fixture.Press(ImGuiKey_Tab);
+    CHECK(fixture.SendLine() == "raptor");
+}
+
+TEST_CASE("Tab completes in the middle of a line and never beyond its end")
+{
+    CConsoleFixture fixture;
+    fixture.m_view.Open();
+    fixture.Frames(SLIDE_FRAMES);
+    fixture.Type("ec one");
+    for (int i = 0; i < 4; ++i)
+    {
+        fixture.Press(ImGuiKey_LeftArrow);
+    }
+    fixture.Press(ImGuiKey_Tab);
+    CHECK(fixture.SendLine() == "echo  one");
+
+    const std::string strLong = "help " + std::string(248, ' ') + "e";
+    fixture.Type(strLong.c_str());
+    fixture.Press(ImGuiKey_Tab);
+    CHECK(fixture.SendLine() == strLong);
+}
+
+TEST_CASE("text of the log can be selected and copied")
+{
+    CConsoleFixture fixture;
+    const std::string strLong = std::string(150, 'a') + "   " + std::string(150, 'b');
+    fixture.AddMessage("first");
+    fixture.AddMessage(strLong);
+    fixture.AddMessage("gr\xC3\xBC\xC3\x9F"
+                       "e");
+    fixture.m_view.Open();
+    fixture.Frames(SLIDE_FRAMES);
+    fixture.Type("typed");
+
+    // Everything, with the long message in one line.
+    fixture.Drag(ImVec2(9.0F, 9.0F), ImVec2(700.0F, 280.0F));
+    CHECK(fixture.m_view.GetLog().GetSelectedText() == "first\n" + strLong +
+                                                           "\ngr\xC3\xBC\xC3\x9F"
+                                                           "e");
+    fixture.Press(ImGuiKey_C, ImGuiMod_Ctrl);
+    CHECK(fixture.m_strClipboard == fixture.m_view.GetLog().GetSelectedText());
+    // Upwards it is the same.
+    fixture.Drag(ImVec2(700.0F, 200.0F), ImVec2(9.0F, 9.0F));
+    CHECK(fixture.m_view.GetLog().GetSelectedText().size() == 5 + 1 + strLong.size() + 1 + 7);
+
+    // The line goes on where it was.
+    fixture.Type("!");
+    CHECK(fixture.m_view.GetLog().HasSelection());
+
+    // Text selected in the line is meant instead.
+    fixture.Press(ImGuiKey_A, ImGuiMod_Ctrl);
+    CHECK_FALSE(fixture.m_view.GetLog().HasSelection());
+    fixture.Press(ImGuiKey_C, ImGuiMod_Ctrl);
+    CHECK(fixture.m_strClipboard == "typed!");
+    CHECK(fixture.SendLine() == "typed!");
+
+    // A click alone selects nothing.
+    fixture.Drag(ImVec2(20.0F, 12.0F), ImVec2(20.0F, 12.0F));
+    CHECK_FALSE(fixture.m_view.GetLog().HasSelection());
+
+    // The rows are gone.
+    fixture.Drag(ImVec2(9.0F, 9.0F), ImVec2(700.0F, 280.0F));
+    CHECK(fixture.m_view.GetLog().HasSelection());
+    fixture.m_view.GetLog().Clear();
+    fixture.Frames(2);
+    CHECK_FALSE(fixture.m_view.GetLog().HasSelection());
+    CHECK(fixture.m_view.GetLog().GetSelectedText().empty());
+}
+
+TEST_CASE("Page Up and Page Down scroll the log")
+{
+    CConsoleFixture fixture;
+    for (int i = 0; i < 100; ++i)
+    {
+        fixture.AddMessage("message " + std::to_string(i));
+    }
+    fixture.m_view.Open();
+    fixture.Frames(SLIDE_FRAMES);
+    // The message in the first row.
+    const auto FirstShown = [&fixture]
+    {
+        fixture.Drag(ImVec2(9.0F, 14.0F), ImVec2(700.0F, 14.0F));
+        const std::string strText = fixture.m_view.GetLog().GetSelectedText();
+        return std::stoi(strText.substr(strText.find(' ')));
+    };
+    const int iEnd = FirstShown();
+    CHECK(iEnd > 50);
+    fixture.Press(ImGuiKey_PageUp);
+    const int iPageUp = FirstShown();
+    CHECK(iPageUp < iEnd - 10);
+    // Not moved by a new message.
+    fixture.AddMessage("message 100");
+    fixture.Frames(2);
+    CHECK(FirstShown() == iPageUp);
+    for (int i = 0; i < 20; ++i)
+    {
+        fixture.Press(ImGuiKey_PageUp);
+    }
+    CHECK(FirstShown() == 0);
+    for (int i = 0; i < 20; ++i)
+    {
+        fixture.Press(ImGuiKey_PageDown);
+    }
+    CHECK(FirstShown() == iEnd + 1);
 }

@@ -12,6 +12,8 @@
 #include <doctest/doctest.h>
 
 #include <cstdint>
+#include <string>
+#include <string_view>
 
 TEST_CASE("ToLower changes only ASCII letters")
 {
@@ -95,4 +97,15 @@ TEST_CASE("Windows1252ToUtf8 converts the code page of the game files")
     CHECK(Windows1252ToUtf8("It\x92s \x96 gr\xFCn") == "It\xE2\x80\x99s \xE2\x80\x93 gr\xC3\xBCn");
     // Unused in the code page: the byte becomes the code point of the same value.
     CHECK(Windows1252ToUtf8("\x81") == "\xC2\x81");
+}
+
+TEST_CASE("IsInsideCharacter finds the bytes a character goes on with")
+{
+    const std::string_view strText = "a\xC3\xBC\xE2\x82\xAC";
+    std::string strFound;
+    for (const char cCharacter : strText)
+    {
+        strFound += amber::formats::IsInsideCharacter(cCharacter) ? '+' : '.';
+    }
+    CHECK(strFound == "..+.++");
 }

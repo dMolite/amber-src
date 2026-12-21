@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+using amber::LastConsoleWord;
+using amber::QuoteConsoleWord;
 using amber::SplitConsoleLine;
 using Words = std::vector<std::string>;
 
@@ -41,4 +43,21 @@ TEST_CASE("a quotation mark that is not closed is refused")
 TEST_CASE("semicolons and slashes are ordinary characters")
 {
     CHECK(SplitConsoleLine("echo a;b // c") == Words{"echo", "a;b", "//", "c"});
+}
+
+TEST_CASE("the last word of a console line is found with its quotation mark")
+{
+    CHECK(LastConsoleWord("") == 0);
+    CHECK(LastConsoleWord("r_f") == 0);
+    CHECK(LastConsoleWord("r_fog ") == 6);
+    CHECK(LastConsoleWord("select \"Trig St") == 7);
+    CHECK(LastConsoleWord("select \"Trig Start\" no") == 20);
+}
+
+TEST_CASE("a word is quoted only if it would be split")
+{
+    CHECK(QuoteConsoleWord("Trig") == "Trig");
+    CHECK(QuoteConsoleWord("Trig Start") == "\"Trig Start\"");
+    CHECK(QuoteConsoleWord("") == "\"\"");
+    CHECK(SplitConsoleLine(QuoteConsoleWord("Trig\tStart")) == Words{"Trig\tStart"});
 }
