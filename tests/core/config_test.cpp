@@ -41,6 +41,7 @@ void CheckDefaults(const amber::CConfig& config)
     CHECK(config.GetWindowHeight() == 720);
     CHECK_FALSE(config.IsFullscreen());
     CHECK(config.IsVSyncEnabled());
+    CHECK(config.GetViewer() == amber::SViewerSettings{});
     CHECK(config.GetExplorer() == amber::SExplorerSettings{});
 }
 
@@ -82,6 +83,7 @@ TEST_CASE("a missing file is created with the default settings")
     const std::string strText = ReadText(path);
     CHECK(strText.find("[game]") != std::string::npos);
     CHECK(strText.find("[window]") != std::string::npos);
+    CHECK(strText.find("[viewer]") != std::string::npos);
     CHECK(strText.find("[explorer]") == std::string::npos);
     // The explanations are in the example file only.
     CHECK(strText.find("data_path = ''") != std::string::npos);
@@ -174,6 +176,33 @@ TEST_CASE("a file in a folder which does not exist cannot be created")
     CheckDefaults(config);
 }
 
+TEST_CASE("the settings of the viewer are read")
+{
+    const CTemporaryFolder folder("config_viewer");
+    const std::string strText = "[viewer]\ndebug_messages = true\nmouse_factor = 2\ninvert_mouse_y = true\n"
+                                "fly_speed = 40.5\nfield_of_view = 90\n";
+    amber::CConfig config;
+    CHECK(LoadText(folder, strText, config));
+    const amber::SViewerSettings& viewer = config.GetViewer();
+    CHECK(viewer.bDebugMessages);
+    CHECK(viewer.camera.flMouseFactor == doctest::Approx(2.0F));
+    CHECK(viewer.camera.bInvertMouseY);
+    CHECK(viewer.camera.flFlySpeed == doctest::Approx(40.5F));
+    CHECK(viewer.camera.flFieldOfView == doctest::Approx(90.0F));
+
+    // They do not count for the explorer.
+    amber::CConfig explorer(amber::EProgram::EXPLORER);
+    CHECK(LoadText(folder, strText, explorer));
+    CheckDefaults(explorer);
+
+    amber::CConfig invalid;
+    CHECK(LoadText(folder,
+                   "[viewer]\ndebug_messages = 1\nmouse_factor = 0\ninvert_mouse_y = 'no'\nfly_speed = 501\n"
+                   "field_of_view = 'wide'\n",
+                   invalid));
+    CheckDefaults(invalid);
+}
+
 TEST_CASE("the settings of the explorer are read")
 {
     const CTemporaryFolder folder("config_explorer");
@@ -214,7 +243,28 @@ TEST_CASE("invalid settings of the explorer fall back to the default")
     CHECK(config.GetExplorer() == amber::SExplorerSettings{});
 }
 
-TEST_CASE("saved settings load again unchanged")
+TEST_CASE("saved settings of the viewer load again unchanged")
+{
+    const CTemporaryFolder folder("config_save_viewer");
+    amber::CConfig config;
+    REQUIRE(LoadText(folder, "[game]\ndata_path = 'D:\\Game'\n[window]\nwidth = 1920\n", config));
+    const amber::SViewerSettings viewer{
+        .bDebugMessages = true,
+        .camera = {.flMouseFactor = 0.7F, .bInvertMouseY = true, .flFlySpeed = 33.3F, .flFieldOfView = 75.5F}};
+    config.SetViewer(viewer);
+    config.SetVSync(false);
+    REQUIRE(config.Save());
+
+    amber::CConfig again;
+    REQUIRE(again.Load(PathToUtf8(folder.Get() / "amber.toml")));
+    CHECK(again.GetViewer() == viewer);
+    CHECK_FALSE(again.IsVSyncEnabled());
+    // What the viewer does not change stays.
+    CHECK(again.GetGameDataPath() == "D:\\Game");
+    CHECK(again.GetWindowWidth() == 1920);
+}
+
+TEST_CASE("saved settings of the explorer load again unchanged")
 {
     const CTemporaryFolder folder("config_save");
     const std::filesystem::path path = folder.Get() / "amber_explorer.toml";
@@ -298,7 +348,7 @@ TEST_CASE("the example files explain every setting with its default")
         amber::CConfig created(eProgram);
         REQUIRE(created.Load(PathToUtf8(path)));
         const std::string strWritten = ReadText(path);
-        CHECK(SettingNames(strWritten).size() == (eProgram == amber::EProgram::EXPLORER ? 18 : 5));
+        CHECK(SettingNames(strWritten).size() == (eProgram == amber::EProgram::EXPLORER ? 18 : 10));
         CHECK(SettingNames(ReadText(example)) == SettingNames(strWritten));
         CHECK(strWritten.find(strExample) != std::string::npos);
     }

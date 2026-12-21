@@ -170,6 +170,29 @@ void ReadColor(const toml::table& table, std::string_view strKey, std::uint32_t&
     }
 }
 
+// The settings of the camera, which stand in the section strSection of either
+// program.
+void ReadCamera(const toml::table& table, const std::string& strSection, SCameraSettings& camera)
+{
+    ReadFloat(table, strSection + ".mouse_factor", SCameraSettings::MIN_MOUSE_FACTOR, SCameraSettings::MAX_MOUSE_FACTOR,
+              camera.flMouseFactor);
+    ReadBool(table, strSection + ".invert_mouse_y", camera.bInvertMouseY);
+    ReadFloat(table, strSection + ".fly_speed", SCameraSettings::MIN_FLY_SPEED, SCameraSettings::MAX_FLY_SPEED,
+              camera.flFlySpeed);
+    ReadFloat(table, strSection + ".field_of_view", SCameraSettings::MIN_FIELD_OF_VIEW,
+              SCameraSettings::MAX_FIELD_OF_VIEW, camera.flFieldOfView);
+}
+
+std::string CameraText(const SCameraSettings& camera)
+{
+    return std::format(R"(mouse_factor = {}
+invert_mouse_y = {}
+fly_speed = {}
+field_of_view = {}
+)",
+                       camera.flMouseFactor, BoolText(camera.bInvertMouseY), camera.flFlySpeed, camera.flFieldOfView);
+}
+
 } // namespace
 
 const char* GetConfigFileName(EProgram eProgram)
@@ -208,19 +231,19 @@ trigger_color = {}
 selection_color = {}
 trigger_link_color = {}
 sound_color = {}
-mouse_factor = {}
-invert_mouse_y = {}
-fly_speed = {}
-field_of_view = {}
 )",
                                BoolText(explorer.bDebugMessages), BoolText(explorer.bBackgroundLoading),
                                TomlString(explorer.strAudioDevice), explorer.flVolume, ColorText(explorer.uHiddenColor),
                                ColorText(explorer.uTriggerColor), ColorText(explorer.uSelectionColor),
-                               ColorText(explorer.uTriggerLinkColor), ColorText(explorer.uSoundColor),
-                               explorer.camera.flMouseFactor, BoolText(explorer.camera.bInvertMouseY),
-                               explorer.camera.flFlySpeed, explorer.camera.flFieldOfView);
+                               ColorText(explorer.uTriggerLinkColor), ColorText(explorer.uSoundColor));
+        return strText + CameraText(explorer.camera);
     }
-    return strText;
+    strText += std::format(R"(
+[viewer]
+debug_messages = {}
+)",
+                           BoolText(m_viewer.bDebugMessages));
+    return strText + CameraText(m_viewer.camera);
 }
 
 bool CConfig::Save() const
@@ -289,8 +312,10 @@ bool CConfig::Read(const std::string& strPath, bool bGameFolderOnly)
         ReadBool(table, "window.fullscreen", m_bFullscreen);
         ReadBool(table, "window.vsync", m_bVSync);
 
-        if (m_eProgram != EProgram::EXPLORER)
+        if (m_eProgram == EProgram::ENGINE)
         {
+            ReadBool(table, "viewer.debug_messages", m_viewer.bDebugMessages);
+            ReadCamera(table, "viewer", m_viewer.camera);
             return true;
         }
         SExplorerSettings& explorer = m_explorer;
@@ -303,13 +328,7 @@ bool CConfig::Read(const std::string& strPath, bool bGameFolderOnly)
         ReadColor(table, "explorer.selection_color", explorer.uSelectionColor);
         ReadColor(table, "explorer.trigger_link_color", explorer.uTriggerLinkColor);
         ReadColor(table, "explorer.sound_color", explorer.uSoundColor);
-        ReadFloat(table, "explorer.mouse_factor", SCameraSettings::MIN_MOUSE_FACTOR, SCameraSettings::MAX_MOUSE_FACTOR,
-                  explorer.camera.flMouseFactor);
-        ReadBool(table, "explorer.invert_mouse_y", explorer.camera.bInvertMouseY);
-        ReadFloat(table, "explorer.fly_speed", SCameraSettings::MIN_FLY_SPEED, SCameraSettings::MAX_FLY_SPEED,
-                  explorer.camera.flFlySpeed);
-        ReadFloat(table, "explorer.field_of_view", SCameraSettings::MIN_FIELD_OF_VIEW,
-                  SCameraSettings::MAX_FIELD_OF_VIEW, explorer.camera.flFieldOfView);
+        ReadCamera(table, "explorer", explorer.camera);
     }
     catch (const toml::parse_error& error)
     {

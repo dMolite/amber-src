@@ -114,12 +114,9 @@ void CEngine::AddProgramCommands()
     m_console.AddSwitch("developer", "Shows debug messages in the console and writes them into the log file",
                         {.defaultValue = m_consoleView.GetLog().AreDebugMessagesShown(),
                          .get = [this] { return m_consoleView.GetLog().AreDebugMessagesShown(); },
-                         .set =
-                             [this](bool bShow)
-                         {
-                             m_consoleView.GetLog().ShowDebugMessages(bShow);
-                             SetDebugLogging(bShow);
-                         }});
+                         .set = [this](bool bShow) { ShowDebugMessages(bShow); }});
+    m_console.AddCommand("saveconfig", "Keeps developer, r_vsync and all cl_ variables for the next start",
+                         [this](ConsoleArguments) { SaveSettings(); });
 }
 
 void CEngine::AddViewVariables()
@@ -211,6 +208,38 @@ void CEngine::AddLevelCommands()
             }
         },
         suggestPlacements);
+}
+
+void CEngine::ApplySettings()
+{
+    const SViewerSettings& settings = m_config.GetViewer();
+    m_cameraSettings = settings.camera;
+    // Debug builds show them anyway.
+    if (settings.bDebugMessages)
+    {
+        ShowDebugMessages(true);
+    }
+}
+
+void CEngine::SaveSettings()
+{
+    SViewerSettings settings = m_config.GetViewer();
+    settings.camera = m_cameraSettings;
+    // A debug build starts with debug messages whatever the file says, so
+    // that it leaves the setting as it is.
+    if constexpr (!DEBUG_BUILD)
+    {
+        settings.bDebugMessages = m_consoleView.GetLog().AreDebugMessagesShown();
+    }
+    m_config.SetViewer(settings);
+    m_config.SetVSync(m_renderContext.IsVSync());
+    m_config.Save();
+}
+
+void CEngine::ShowDebugMessages(bool bShow)
+{
+    m_consoleView.GetLog().ShowDebugMessages(bShow);
+    SetDebugLogging(bShow);
 }
 
 void CEngine::ListLevels() const

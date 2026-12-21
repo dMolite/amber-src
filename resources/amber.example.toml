@@ -1,7 +1,9 @@
 # Amber Render settings, explained
 #
 # This file shows every setting of amber.toml with its default and what it
-# means. Amber Render does not read it; change amber.toml itself.
+# means. Amber Render does not read it; change amber.toml itself. The command
+# saveconfig of the console writes [viewer] and vsync there; it keeps no
+# comments of your own.
 
 [game]
 # Folder of your original game installation. Use single quotes, so that
@@ -15,5 +17,22 @@ data_path = ''
 width = 1280
 height = 720
 fullscreen = false
-# Waits for the screen for each picture, against tearing.
+# Waits for the screen for each picture, against tearing. In the console
+# r_vsync.
 vsync = true
+
+[viewer]
+# Debug messages in the console and the log file, also in release builds.
+# Debug builds always start with them. In the console developer.
+debug_messages = false
+# Turning with the mouse, times the usual speed, from 0.1 to 10. In the console
+# cl_sensitivity.
+mouse_factor = 1
+# Moving the mouse up looks down. In the console cl_invertmouse.
+invert_mouse_y = false
+# Meters per second of the flying camera, from 1 to 500. In the console
+# cl_speed.
+fly_speed = 15
+# Vertical field of view in levels in degrees, from 20 to 120. In the console
+# cl_fov.
+field_of_view = 57.3

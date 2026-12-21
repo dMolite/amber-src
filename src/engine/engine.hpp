@@ -57,9 +57,9 @@ struct SViewOptions
 class CEngine
 {
 public:
-    // config and logHistory, which the developer console shows, must outlive the
-    // engine. strVersion is shown in the overlay.
-    CEngine(const CConfig& config, CLogHistory& logHistory, std::string strVersion, SViewOptions viewOptions = {});
+    // config, which the console can change and save, and logHistory, which it
+    // shows, must outlive the engine. strVersion is shown in the overlay.
+    CEngine(CConfig& config, CLogHistory& logHistory, std::string strVersion, SViewOptions viewOptions = {});
     ~CEngine();
 
     CEngine(const CEngine&) = delete;
@@ -124,6 +124,13 @@ private:
     // Adds a command that works on the level shown and refuses without one.
     void AddLevelCommand(std::string strUsage, std::string strHelp,
                          std::function<void(CWorldViewer&, ConsoleArguments)> run, CConsole::Suggest suggest = {});
+    // Takes over what [viewer] in the config says. Only after the variables are
+    // added, whose defaults are the values they have then.
+    void ApplySettings();
+    // Writes the settings that are kept into the config and its file.
+    void SaveSettings();
+    // In the console and in the log file.
+    void ShowDebugMessages(bool bShow);
     void ListLevels() const;
     void ShowStatistics() const;
     // Opens or closes the developer console, which takes the keyboard and frees
@@ -145,7 +152,7 @@ private:
 
     // The members are destroyed in reverse order, so whatever needs SDL, the
     // window or the OpenGL context comes after them and goes first.
-    const CConfig& m_config;
+    CConfig& m_config;
     // SDL and the window; first, so that it goes last.
     CPlatform m_platform;
     // After the platform, so that it goes before the window.

@@ -60,11 +60,12 @@ constexpr float PLACEMENTS_WIDTH = 24.0F;
 
 } // namespace
 
-CEngine::CEngine(const CConfig& config, CLogHistory& logHistory, std::string strVersion, SViewOptions viewOptions)
+CEngine::CEngine(CConfig& config, CLogHistory& logHistory, std::string strVersion, SViewOptions viewOptions)
     : m_config(config), m_strVersion(std::move(strVersion)), m_viewOptions(std::move(viewOptions)),
       m_consoleView(m_console, logHistory)
 {
     AddConsoleCommands();
+    ApplySettings();
 }
 
 // The members go by their order, see engine.hpp.

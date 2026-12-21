@@ -105,7 +105,7 @@ static SViewOptions ParseViewOptions(int iArgumentCount, char** pArguments, cons
 static int RunApplication(int iArgumentCount, char** pArguments)
 {
     CApplication application({"Amber Render", GetVersionText(), "amber.log", EProgram::ENGINE, LOG_HISTORY_SIZE});
-    const CConfig& config = application.GetConfig();
+    CConfig& config = application.GetConfig();
 
     // The engine must be gone before the application stops logging.
     int iResult = 0;

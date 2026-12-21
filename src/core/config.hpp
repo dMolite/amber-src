@@ -50,6 +50,17 @@ struct SCameraSettings
     bool operator==(const SCameraSettings&) const = default;
 };
 
+// The settings of the viewer in the engine, in the section [viewer]. The
+// developer console changes them.
+struct SViewerSettings
+{
+    // Debug messages are logged in every build, not only in debug builds.
+    bool bDebugMessages = false;
+    SCameraSettings camera;
+
+    bool operator==(const SViewerSettings&) const = default;
+};
+
 // The settings of the explorer, in the section [explorer]. Colors are
 // 0xRRGGBB and written as "#RRGGBB".
 struct SExplorerSettings
@@ -80,7 +91,7 @@ class CConfig
 {
 public:
     // Both programs have the settings of the game folder and the window, only
-    // the explorer those of [explorer].
+    // the engine those of [viewer] and only the explorer those of [explorer].
     explicit CConfig(EProgram eProgram = EProgram::ENGINE) : m_eProgram(eProgram)
     {
     }
@@ -107,6 +118,16 @@ public:
     void SetGameDataPath(std::string strPath)
     {
         m_strGameDataPath = std::move(strPath);
+    }
+
+    const SViewerSettings& GetViewer() const
+    {
+        return m_viewer;
+    }
+
+    void SetViewer(const SViewerSettings& settings)
+    {
+        m_viewer = settings;
     }
 
     const SExplorerSettings& GetExplorer() const
@@ -139,8 +160,13 @@ public:
         return m_bVSync;
     }
 
+    void SetVSync(bool bVSync)
+    {
+        m_bVSync = bVSync;
+    }
+
 private:
-    // The whole file with comments and the current values.
+    // The whole file with the current values.
     std::string ToText() const;
     // Takes over the settings of a file. Returns false and logs the reason if
     // it cannot be read.
@@ -153,6 +179,7 @@ private:
     int m_iWindowHeight = 720;
     bool m_bFullscreen = false;
     bool m_bVSync = true;
+    SViewerSettings m_viewer;
     SExplorerSettings m_explorer;
 };
 

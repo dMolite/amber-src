@@ -33,8 +33,10 @@ quotation marks.
 | `version`           | shows the version                                     |
 | `quit`              | ends the program                                      |
 | `developer 0\|1`    | hides or shows debug messages                         |
+| `saveconfig`        | keeps some variables for the next start, see below    |
 
-In debug builds `developer` starts with 1, else with 0.
+In debug builds `developer` always starts with 1, else with 0 or what was
+saved.
 
 These commands open levels and move through them:
 
@@ -53,7 +55,8 @@ These commands open levels and move through them:
 If several placements fit the name, typing the line again goes to the next one.
 
 These variables change the view. They hold for all levels until the program
-ends:
+ends. `saveconfig` keeps `r_vsync`, the `cl_` variables and `developer` in
+`cfg/amber.toml`; the others always start with the normal picture:
 
 | Variable         | Values                    | Effect                                     |
 |------------------|---------------------------|--------------------------------------------|
