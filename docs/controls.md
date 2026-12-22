@@ -14,11 +14,15 @@ these is left, it quits. A gamepad can be used as well.
 
 `F1` shows and hides a bar at the top. While it is there the mouse is free:
 dragging in the scene turns the camera, and a click selects the object below the
-mouse. Each button of the bar opens or closes a window:
+mouse.
+
+`Render` opens a menu with the settings of the view and their keys. It stays
+open while they are changed; a click beside it or `Esc` closes it. What the
+level does not have is grey there. The other buttons each open or close a
+window:
 
 | Button        | Window                                                      |
 |---------------|-------------------------------------------------------------|
-| `Render`      | what is shown of the level                                  |
 | `Performance` | the frame rate, the times of the frames and V-Sync          |
 | `Placements`  | searches the objects of the level by name or class          |
 | `Selected`    | the object selected, opens by itself with a new selection   |
@@ -145,7 +149,7 @@ whose texture is missing in the files.
 vertices, along the axes of the model, in yellow. "Hull" is the body the extra
 points of the model form in the game data, see [geometry.md](formats/geometry.md),
 in red: its edges if they are the corners of a box, else a small cross at every
-point. The window "Render" of the debug bar chooses the bounds too.
+point. The menu "Render" of the debug bar chooses the bounds too.
 
 Walking needs a level with terrain and starts on the ground below the camera. It
 is an early version, see [player.md](player.md).

@@ -302,21 +302,16 @@ void CWorldRenderer::FinishUpload()
     LogDebug("World: sky, terrain and placements handed over in {:.1f} ms", finishTime.GetMilliseconds());
 }
 
+SViewAbilities CWorldRenderer::GetAbilities() const
+{
+    return {.bTextures = m_pTextures != nullptr && m_pTextures->finder,
+            .bTerrain = m_upWorld->HasTerrain(),
+            .bSurface = m_upWorld->HasSurface()};
+}
+
 bool CWorldRenderer::SetSettings(const SViewSettings& settings)
 {
-    SViewSettings possible = settings;
-    if (m_pTextures == nullptr || !m_pTextures->finder)
-    {
-        possible.eStyle = ERenderStyle::FLAT;
-    }
-    if (!m_upWorld->HasTerrain())
-    {
-        possible.eTerrainView = ETerrainView::OFF;
-    }
-    else if (possible.eTerrainView == ETerrainView::SURFACE && !m_upWorld->HasSurface())
-    {
-        possible.eTerrainView = ETerrainView::GRID;
-    }
+    const SViewSettings possible = LimitView(settings, GetAbilities());
     if (possible == m_settings)
     {
         return false;

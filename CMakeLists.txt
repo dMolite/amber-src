@@ -229,7 +229,6 @@ add_library(amber_engine STATIC
   src/render/texture.cpp
   src/render/vertex_array.cpp
   src/render/world_renderer.cpp
-  src/ui/bounds_choice.cpp
   src/ui/console_log.cpp
   src/ui/console_view.cpp
   src/ui/details_view.cpp
@@ -237,6 +236,7 @@ add_library(amber_engine STATIC
   src/ui/imgui_layer.cpp
   src/ui/theme.cpp
   src/ui/toggle_button.cpp
+  src/ui/view_choices.cpp
   src/ui/view_marker.cpp
   src/viewer/model_viewer.cpp
   src/viewer/world_viewer.cpp

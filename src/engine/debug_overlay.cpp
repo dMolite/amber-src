@@ -14,10 +14,10 @@
 #include "render/render_context.hpp"
 #include "render/view_settings.hpp"
 #include "toolkit/level_triggers.hpp"
-#include "ui/bounds_choice.hpp"
 #include "ui/hardware_view.hpp"
 #include "ui/theme.hpp"
 #include "ui/toggle_button.hpp"
+#include "ui/view_choices.hpp"
 #include "ui/view_marker.hpp"
 #include "viewer/model_viewer.hpp"
 #include "viewer/world_viewer.hpp"
@@ -42,6 +42,8 @@ constexpr float SELECTION_WIDTH = 28.0F;
 constexpr float PLACEMENTS_WIDTH = 24.0F;
 constexpr float LIST_HEIGHT = 0.5F;
 constexpr float FRAME_RATE_ALPHA = 0.6F;
+// Where the options of a choice begin in the menu, times the size of the font.
+constexpr float MENU_NAME_WIDTH = 4.5F;
 
 struct SKey
 {
@@ -53,7 +55,7 @@ struct SKey
 constexpr std::array<SKey, 6> COMMON_KEYS{{
     {"F1", "shows and hides the bar and its windows"},
     {"F2", "opens and closes the console, as does the key left of the 1"},
-    {"Esc", "clears the selection, then hides the bar"},
+    {"Esc", "closes the menu, clears the selection, then hides the bar"},
     {"Drag", "turns the camera or the model"},
     {"T", "textures"},
     {"B", "relief"},
@@ -93,6 +95,71 @@ ImVec2 GetFrameRatePadding()
 {
     const float flFontSize = ImGui::GetFontSize();
     return {flFontSize * 0.5F, flFontSize * 0.2F};
+}
+
+// The key of the line of the menu that was just begun, at its right.
+void DrawMenuKey(const char* szKey)
+{
+    ImGui::TableNextColumn();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "%s", szKey);
+}
+
+// Starts a line of the menu with the name of a choice, whose options follow.
+void BeginMenuChoice(const char* szName)
+{
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "%s", szName);
+    ImGui::SameLine(ImGui::GetFontSize() * MENU_NAME_WIDTH);
+}
+
+// The keys beside the settings are those of docs/controls.md.
+void DrawViewMenu(SViewSettings& settings, const SViewAbilities& abilities, bool bModels)
+{
+    struct SSwitch
+    {
+        const char* szName;
+        bool* pOn;
+        const char* szKey;
+        const char* szTooltip;
+        bool bForModels = false;
+    };
+    const std::array<SSwitch, 5> switches{{
+        {"Relief", &settings.bRelief, "B", "Lights textures with a relief by it", true},
+        {"Fog", &settings.bFog, "F", "The fog of the level; F switches fog and sky together"},
+        {"Sky", &settings.bSky, "F", "The clouds of the level; F switches fog and sky together"},
+        {"Hidden objects", &settings.bHidden, "H", "Objects the game does not draw, in a helper color"},
+        {"Triggers", &settings.bTriggers, "K", "The volumes of the triggers"},
+    }};
+    if (!ImGui::BeginTable("view", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings))
+    {
+        return;
+    }
+    BeginMenuChoice("Style");
+    ui::DrawStyleChoice(settings, abilities);
+    DrawMenuKey("T");
+    BeginMenuChoice("Terrain");
+    ui::DrawTerrainChoice(settings, abilities);
+    DrawMenuKey("G");
+    BeginMenuChoice("Bounds");
+    // A single model has only the settings that are its own too.
+    ImGui::BeginDisabled(bModels);
+    ui::DrawBoundsChoice(settings);
+    ImGui::EndDisabled();
+    DrawMenuKey("X");
+    for (const SSwitch& entry : switches)
+    {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::BeginDisabled(bModels && !entry.bForModels);
+        ImGui::Checkbox(entry.szName, entry.pOn);
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("%s", entry.szTooltip);
+        DrawMenuKey(entry.szKey);
+    }
+    ImGui::EndTable();
 }
 
 // Where a window has nothing to show.
@@ -193,15 +260,11 @@ void CDebugOverlay::Reset()
 void CDebugOverlay::Draw(CWorldViewer* pWorld, const CModelViewer* pViewer)
 {
     FollowSelection(pWorld);
-    DrawBar();
+    DrawBar(pWorld, pViewer);
     DrawFrameRate();
     if (pWorld != nullptr)
     {
         DrawSelectionMarker(*pWorld);
-    }
-    if (m_bRender)
-    {
-        DrawRender(pWorld, pViewer);
     }
     if (m_bPerformance)
     {
@@ -225,7 +288,13 @@ void CDebugOverlay::Draw(CWorldViewer* pWorld, const CModelViewer* pViewer)
     }
 }
 
-void CDebugOverlay::DrawBar()
+bool CDebugOverlay::CloseMenu()
+{
+    m_bCloseMenu = m_bMenuOpen;
+    return m_bMenuOpen;
+}
+
+void CDebugOverlay::DrawBar(const CWorldViewer* pWorld, const CModelViewer* pViewer)
 {
     struct SButton
     {
@@ -233,8 +302,7 @@ void CDebugOverlay::DrawBar()
         bool* pOpen;
         const char* szTooltip;
     };
-    const std::array<SButton, 6> buttons{{
-        {"Render", &m_bRender, "What is shown of the level"},
+    const std::array<SButton, 5> buttons{{
         {"Performance", &m_bPerformance, "The frame rate and the times of the frames"},
         {"Placements", &m_bPlacements, "Searches the objects of the level"},
         {"Selected", &m_bSelection, "The object selected in the level"},
@@ -248,11 +316,12 @@ void CDebugOverlay::DrawBar()
     {
         // The console slides out from behind it.
         ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+        DrawRenderMenu(pWorld, pViewer);
         for (const SButton& button : buttons)
         {
+            ImGui::SameLine();
             ui::ToggleButton(button.szName, *button.pOpen, ui::palette::AMBER);
             ImGui::SetItemTooltip("%s", button.szTooltip);
-            ImGui::SameLine();
         }
         if (ImGui::IsWindowFocused() && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
         {
@@ -261,6 +330,38 @@ void CDebugOverlay::DrawBar()
         }
     }
     ImGui::End();
+}
+
+void CDebugOverlay::DrawRenderMenu(const CWorldViewer* pWorld, const CModelViewer* pViewer)
+{
+    constexpr const char* MENU = "render_menu";
+    if (m_bCloseMenu)
+    {
+        ImGui::ClosePopupsExceptModals();
+        m_bCloseMenu = false;
+    }
+    if (ui::MenuButton("Render", ImGui::IsPopupOpen(MENU), ui::palette::AMBER))
+    {
+        ImGui::OpenPopup(MENU);
+    }
+    ImGui::SetItemTooltip("How the level is shown");
+    ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, m_flBarHeight));
+    m_bMenuOpen = ImGui::BeginPopup(MENU);
+    if (!m_bMenuOpen)
+    {
+        return;
+    }
+    SViewAbilities abilities;
+    if (pWorld != nullptr)
+    {
+        abilities = pWorld->GetAbilities();
+    }
+    else if (pViewer != nullptr)
+    {
+        abilities = pViewer->GetAbilities();
+    }
+    DrawViewMenu(m_viewSettings, abilities, pViewer != nullptr);
+    ImGui::EndPopup();
 }
 
 void CDebugOverlay::DrawFrameRate() const
@@ -311,29 +412,6 @@ void CDebugOverlay::PlaceNextWindow(float flX, float flY) const
     const ImVec2 position(std::lerp(flMargin, picture.x - flMargin, flX),
                           std::lerp(m_flBarHeight + flFrameRate + flMargin, picture.y - flMargin, flY));
     ImGui::SetNextWindowPos(position, ImGuiCond_FirstUseEver, ImVec2(flX, flY));
-}
-
-void CDebugOverlay::DrawRender(const CWorldViewer* pWorld, const CModelViewer* pViewer)
-{
-    PlaceNextWindow(0.5F, 0.0F);
-    if (ImGui::Begin("Render", &m_bRender, ImGuiWindowFlags_AlwaysAutoResize))
-    {
-        if (pWorld != nullptr)
-        {
-            ImGui::TextUnformatted(pWorld->GetTitle().c_str());
-            ImGui::Separator();
-            ui::DrawBoundsChoice(m_viewSettings.eBoxView);
-        }
-        else if (pViewer != nullptr)
-        {
-            ImGui::TextUnformatted(pViewer->GetTitle().c_str());
-        }
-        else
-        {
-            DrawNoLevel();
-        }
-    }
-    ImGui::End();
 }
 
 void CDebugOverlay::DrawPerformance()

@@ -51,6 +51,9 @@ public:
     // Name and position of the shown model, for the window title.
     std::string GetTitle() const;
 
+    // The models stand alone, without the terrain of their level.
+    SViewAbilities GetAbilities() const;
+
 private:
     void Select(std::size_t uModel);
     // Flat without texture files, whatever the settings ask for.

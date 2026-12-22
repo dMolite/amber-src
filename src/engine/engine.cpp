@@ -239,16 +239,16 @@ void CEngine::Update()
     {
         SetOverlay(!m_bOverlay);
     }
-    // A press of Menu closes the console, else clears the selection, closes the
-    // overlay or frees the mouse; once none of these is left, it quits. With the
-    // console open only a gamepad gets here.
+    // A press of Menu closes the console or the menu of the bar, else clears the
+    // selection, closes the overlay or frees the mouse; once none of these is
+    // left, it quits. With the console open only a gamepad gets here.
     if (m_input.WasPressed(EAction::MENU))
     {
         if (m_consoleView.IsOpen())
         {
             SetConsole(false);
         }
-        else if (m_upWorld && m_upWorld->ClearSelection())
+        else if ((m_bOverlay && m_debugOverlay.CloseMenu()) || (m_upWorld && m_upWorld->ClearSelection()))
         {
             // Done with this press.
         }
@@ -543,6 +543,7 @@ void CEngine::SetOverlay(bool bOpen)
         m_imgui.ForgetInput();
     }
     m_bOverlay = bOpen;
+    m_debugOverlay.CloseMenu();
     m_bDragging = false;
     if (bOpen)
     {

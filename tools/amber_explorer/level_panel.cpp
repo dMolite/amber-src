@@ -13,9 +13,9 @@
 #include "core/stopwatch.hpp"
 #include "render/imgui_renderer.hpp"
 #include "toolkit/files.hpp"
-#include "ui/bounds_choice.hpp"
 #include "ui/theme.hpp"
 #include "ui/toggle_button.hpp"
+#include "ui/view_choices.hpp"
 #include "ui/view_marker.hpp"
 #include "widgets.hpp"
 
@@ -311,23 +311,12 @@ void CLevelPanel::DrawHeader() const
 
 void CLevelPanel::DrawToolbar()
 {
-    const bool bTextures = m_pTextures != nullptr && m_pTextures->finder;
     SViewSettings& settings = m_viewSettings;
-    // What this level can show of them.
-    const SViewSettings& shown = m_upWorldRenderer->GetSettings();
+    const SViewAbilities abilities = m_upWorldRenderer->GetAbilities();
     CToolbarRow row;
     row.BeginGroup("style");
-    int iStyle = static_cast<int>(shown.eStyle);
-    ImGui::BeginDisabled(!bTextures);
-    ImGui::RadioButton("Textured", &iStyle, static_cast<int>(ERenderStyle::TEXTURED));
-    ImGui::SetItemTooltip(bTextures ? "Textures and colors of the materials" : "The level has no textures");
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    ImGui::RadioButton("Flat", &iStyle, static_cast<int>(ERenderStyle::FLAT));
-    ImGui::SetItemTooltip("One color, every triangle evenly lit");
-    if (iStyle != static_cast<int>(shown.eStyle))
+    if (ui::DrawStyleChoice(settings, abilities))
     {
-        settings.eStyle = static_cast<ERenderStyle>(iStyle);
         LogDebug("Level view: {}", settings.eStyle == ERenderStyle::FLAT ? "flat" : "textured");
     }
     row.EndGroup();
@@ -356,25 +345,9 @@ void CLevelPanel::DrawToolbar()
     row.EndGroup();
 
     row.BeginGroup("terrain");
-    ImGui::BeginDisabled(!m_upWorldRenderer->GetWorld().HasTerrain());
     ImGui::TextColored(ui::palette::TEXT_MUTED, "Terrain");
     ImGui::SameLine();
-    int iTerrain = static_cast<int>(shown.eTerrainView);
-    ImGui::RadioButton("Off", &iTerrain, static_cast<int>(ETerrainView::OFF));
-    ImGui::SameLine();
-    ImGui::BeginDisabled(!m_upWorldRenderer->GetWorld().HasSurface());
-    ImGui::RadioButton("Surface", &iTerrain, static_cast<int>(ETerrainView::SURFACE));
-    ImGui::SetItemTooltip(m_upWorldRenderer->GetWorld().HasSurface() ? "The ground with the flat objects laid onto it"
-                                                                     : "No surface could be built from the terrain");
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    ImGui::RadioButton("Grid", &iTerrain, static_cast<int>(ETerrainView::GRID));
-    ImGui::SetItemTooltip("The edges of the terrain cells");
-    ImGui::EndDisabled();
-    if (iTerrain != static_cast<int>(shown.eTerrainView))
-    {
-        settings.eTerrainView = static_cast<ETerrainView>(iTerrain);
-    }
+    ui::DrawTerrainChoice(settings, abilities);
     row.EndGroup();
 
     row.BeginGroup("light");
@@ -390,7 +363,9 @@ void CLevelPanel::DrawToolbar()
     row.EndGroup();
 
     row.BeginGroup("bounds");
-    ui::DrawBoundsChoice(settings.eBoxView);
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "Bounds");
+    ImGui::SameLine();
+    ui::DrawBoundsChoice(settings);
     row.EndGroup();
 }
 

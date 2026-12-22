@@ -95,6 +95,7 @@ void SetColors(ImGuiStyle& style)
     pColors[ImGuiCol_HeaderActive] = FromRgb(0xE0A84A, 0.42F);
 
     pColors[ImGuiCol_CheckMark] = AMBER;
+    pColors[ImGuiCol_CheckboxSelectedBg] = WOOD_LIGHT;
     pColors[ImGuiCol_SliderGrab] = BRASS_GOLD;
     pColors[ImGuiCol_SliderGrabActive] = AMBER;
 

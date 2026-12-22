@@ -107,10 +107,12 @@ public:
     // flTime counts seconds and moves the clouds. Returns what was drawn.
     SDrawCounts Render(const SFlyCamera& camera, int iWidth, int iHeight, float flTime) const;
 
-    // Shows a level as settings ask. What the level cannot show is replaced:
-    // without texture files it is drawn flat, without a surface the terrain is
-    // a grid or, with no terrain at all, off. Returns true if that changed
-    // anything; cheap if not, so it can be called for every picture.
+    // What the level can show of the settings.
+    SViewAbilities GetAbilities() const;
+
+    // Shows a level as settings ask, as far as it can, see LimitView. Returns
+    // true if that changed anything; cheap if not, so it can be called for
+    // every picture.
     // Only once everything is uploaded.
     bool SetSettings(const SViewSettings& settings);
 

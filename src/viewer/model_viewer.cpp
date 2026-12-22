@@ -73,7 +73,12 @@ bool CModelViewer::Load(const std::string& strPath, const std::string& strObject
 
 ERenderStyle CModelViewer::GetStyle() const
 {
-    return m_upTextures && m_upTextures->finder ? m_viewSettings.eStyle : ERenderStyle::FLAT;
+    return LimitView(m_viewSettings, GetAbilities()).eStyle;
+}
+
+SViewAbilities CModelViewer::GetAbilities() const
+{
+    return {.bTextures = m_upTextures && m_upTextures->finder, .bTerrain = false, .bSurface = false};
 }
 
 void CModelViewer::Update(const CInput& input, bool bMouseCaptured, float flMouseX, float flMouseY)

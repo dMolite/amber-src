@@ -114,6 +114,11 @@ public:
     // Settings of the view, for the window title.
     std::string GetTitle() const;
 
+    SViewAbilities GetAbilities() const
+    {
+        return m_worldRenderer.GetAbilities();
+    }
+
     // Selects what lies at a point of the view, with flX from -1 at the left
     // to 1 at the right and flY from -1 at the bottom to 1 at the top;
     // flAspect is the width of the view by its height.

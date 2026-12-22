@@ -34,3 +34,16 @@ TEST_CASE("fog and sky go off together if one of them is on")
     CHECK(settings.bFog);
     CHECK(settings.bSky);
 }
+
+TEST_CASE("what a level cannot show is replaced")
+{
+    using amber::ETerrainView;
+    amber::SViewSettings settings;
+    settings.eTerrainView = ETerrainView::SURFACE;
+    CHECK(amber::LimitView(settings, {}) == settings);
+    CHECK(amber::LimitView(settings, {.bTextures = false}).eStyle == amber::ERenderStyle::FLAT);
+    CHECK(amber::LimitView(settings, {.bSurface = false}).eTerrainView == ETerrainView::GRID);
+    CHECK(amber::LimitView(settings, {.bTerrain = false, .bSurface = false}).eTerrainView == ETerrainView::OFF);
+    settings.eTerrainView = ETerrainView::OFF;
+    CHECK(amber::LimitView(settings, {.bSurface = false}).eTerrainView == ETerrainView::OFF);
+}

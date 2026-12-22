@@ -76,6 +76,10 @@ public:
     // this is for a closed overlay.
     void DrawFrameRate() const;
 
+    // Closes the menu of the bar before the next frame is drawn. Returns false
+    // if it was not open.
+    bool CloseMenu();
+
     // Opens the window of the selection. A new selection opens it by itself,
     // this also does for the one it had before.
     void ShowSelection()
@@ -86,7 +90,9 @@ public:
 private:
     static constexpr std::size_t SEARCH_SIZE = 128;
 
-    void DrawBar();
+    void DrawBar(const CWorldViewer* pWorld, const CModelViewer* pViewer);
+    // The button Render with its menu: how the level or the model is shown.
+    void DrawRenderMenu(const CWorldViewer* pWorld, const CModelViewer* pViewer);
     // Opens or closes the window of the selection when that has changed.
     void FollowSelection(const CWorldViewer* pWorld);
     // Where the next window stands the first time: at this part of the picture
@@ -95,7 +101,6 @@ private:
     void PlaceNextWindow(float flX, float flY) const;
 
     // The windows.
-    void DrawRender(const CWorldViewer* pWorld, const CModelViewer* pViewer);
     // The frame rate, the times of the frames and what the last one drew, with
     // the switch for V-Sync.
     void DrawPerformance();
@@ -113,8 +118,9 @@ private:
     const SFrameReport& m_report;
     std::string m_strVersion;
     float m_flBarHeight = 0.0F;
+    bool m_bMenuOpen = false;
+    bool m_bCloseMenu = false;
     // The windows that are open.
-    bool m_bRender = false;
     bool m_bPerformance = false;
     bool m_bPlacements = false;
     bool m_bSelection = false;

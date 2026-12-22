@@ -90,4 +90,31 @@ struct SViewSettings
     }
 };
 
+// What a level can show; a level without textures or terrain lacks them.
+struct SViewAbilities
+{
+    bool bTextures = true;
+    bool bTerrain = true;
+    bool bSurface = true;
+};
+
+// The settings with what the level cannot show replaced: without textures it is
+// flat, without a surface the terrain is a grid or, with no terrain at all, off.
+constexpr SViewSettings LimitView(SViewSettings settings, const SViewAbilities& abilities)
+{
+    if (!abilities.bTextures)
+    {
+        settings.eStyle = ERenderStyle::FLAT;
+    }
+    if (!abilities.bTerrain)
+    {
+        settings.eTerrainView = ETerrainView::OFF;
+    }
+    else if (settings.eTerrainView == ETerrainView::SURFACE && !abilities.bSurface)
+    {
+        settings.eTerrainView = ETerrainView::GRID;
+    }
+    return settings;
+}
+
 } // namespace amber

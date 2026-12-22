@@ -13,6 +13,7 @@
 #include "render/render_context.hpp"
 #include "render/view_settings.hpp"
 #include "support/imgui_frames.hpp"
+#include "ui/toggle_button.hpp"
 
 #include <doctest/doctest.h>
 #include <imgui.h>
@@ -24,7 +25,8 @@
 namespace
 {
 
-constexpr std::array<const char*, 6> BUTTONS{"Render", "Performance", "Placements", "Selected", "Hardware", "Help"};
+// Behind the button of the menu.
+constexpr std::array<const char*, 5> WINDOWS{"Performance", "Placements", "Selected", "Hardware", "Help"};
 
 class COverlayFixture
 {
@@ -51,18 +53,32 @@ public:
         // The buttons stand in a row, as wide as their text.
         const ImGuiStyle& style = ImGui::GetStyle();
         ImVec2 point = style.WindowPadding;
-        for (const char* szButton : BUTTONS)
+        const auto getWidth = [&style](const char* szButton)
+        { return ImGui::CalcTextSize(szButton).x + (2.0F * style.FramePadding.x); };
+        const float flMenu = getWidth("Render") + (ImGui::GetFontSize() * amber::ui::MENU_ARROW_SIZE);
+        if (strButton == "Render")
         {
-            const float flWidth = ImGui::CalcTextSize(szButton).x + (2.0F * style.FramePadding.x);
-            if (strButton == szButton)
+            point.x += flMenu * 0.5F;
+        }
+        else
+        {
+            point.x += flMenu + style.ItemSpacing.x;
+            for (const char* szButton : WINDOWS)
             {
-                point.x += flWidth * 0.5F;
-                break;
+                if (strButton == szButton)
+                {
+                    point.x += getWidth(szButton) * 0.5F;
+                    break;
+                }
+                point.x += getWidth(szButton) + style.ItemSpacing.x;
             }
-            point.x += flWidth + style.ItemSpacing.x;
         }
         point.y += ImGui::GetFontSize() * 0.5F;
+        ClickAt(point);
+    }
 
+    void ClickAt(const ImVec2& point)
+    {
         ImGuiIO& io = ImGui::GetIO();
         io.AddMousePosEvent(point.x, point.y);
         Frames(2);
@@ -77,6 +93,13 @@ public:
     {
         const ImGuiWindow* pWindow = ImGui::FindWindowByName(szWindow);
         return pWindow != nullptr && pWindow->WasActive;
+    }
+
+    // The window of the open menu, nullptr while it is closed.
+    static const ImGuiWindow* GetMenu()
+    {
+        const ImVector<ImGuiPopupData>& popups = ImGui::GetCurrentContext()->OpenPopupStack;
+        return popups.empty() ? nullptr : popups.front().Window;
     }
 
     amber::tests::CImGuiFrames m_frames{ImVec2(1280.0F, 720.0F)};
@@ -94,7 +117,7 @@ TEST_CASE("the debug overlay starts with the bar alone")
     COverlayFixture fixture;
     fixture.Frames(3);
     CHECK(fixture.IsShown("##bar"));
-    for (const char* szWindow : BUTTONS)
+    for (const char* szWindow : WINDOWS)
     {
         CAPTURE(szWindow);
         CHECK_FALSE(fixture.IsShown(szWindow));
@@ -107,7 +130,7 @@ TEST_CASE("the buttons of the bar open and close their windows")
 {
     COverlayFixture fixture;
     fixture.Frames(3);
-    for (const char* szWindow : BUTTONS)
+    for (const char* szWindow : WINDOWS)
     {
         CAPTURE(szWindow);
         fixture.Click(szWindow);
@@ -118,6 +141,59 @@ TEST_CASE("the buttons of the bar open and close their windows")
         // The bar does not keep the keyboard, which an open console wants.
         CHECK(ImGui::GetCurrentContext()->NavWindow == nullptr);
     }
+}
+
+TEST_CASE("the menu stays open while its settings are changed")
+{
+    COverlayFixture fixture;
+    fixture.Frames(3);
+    fixture.Click("Render");
+    const ImGuiWindow* pMenu = fixture.GetMenu();
+    REQUIRE(pMenu != nullptr);
+    CHECK(pMenu->Pos.y >= ImGui::FindWindowByName("##bar")->Size.y);
+
+    // The last line, the triggers.
+    const ImVec2 triggers(pMenu->Pos.x + pMenu->WindowPadding.x + ImGui::GetFontSize(),
+                          pMenu->Pos.y + pMenu->Size.y - pMenu->WindowPadding.y - (ImGui::GetFrameHeight() * 0.5F));
+    fixture.ClickAt(triggers);
+    CHECK(fixture.m_viewSettings.bTriggers);
+    fixture.ClickAt(triggers);
+    CHECK(fixture.m_viewSettings == amber::SViewSettings{});
+    REQUIRE(fixture.GetMenu() == pMenu);
+
+    // A click beside it is not for the level, only the next one is.
+    ImGui::GetIO().AddMousePosEvent(900.0F, 600.0F);
+    fixture.Frames(2);
+    CHECK(ImGui::GetIO().WantCaptureMouse);
+    fixture.ClickAt(ImVec2(900.0F, 600.0F));
+    CHECK(fixture.GetMenu() == nullptr);
+    CHECK_FALSE(ImGui::GetIO().WantCaptureMouse);
+    CHECK(ImGui::GetCurrentContext()->NavWindow == nullptr);
+}
+
+TEST_CASE("the menu closes with its button and by the engine")
+{
+    COverlayFixture fixture;
+    fixture.Frames(3);
+    CHECK_FALSE(fixture.m_overlay.CloseMenu());
+    fixture.Click("Render");
+    REQUIRE(fixture.GetMenu() != nullptr);
+    fixture.Click("Render");
+    CHECK(fixture.GetMenu() == nullptr);
+
+    fixture.Click("Render");
+    CHECK(fixture.m_overlay.CloseMenu());
+    fixture.Frames(2);
+    CHECK(fixture.GetMenu() == nullptr);
+    CHECK_FALSE(fixture.m_overlay.CloseMenu());
+    CHECK(ImGui::GetCurrentContext()->NavWindow == nullptr);
+
+    // It does not come back with the overlay.
+    fixture.Click("Render");
+    CHECK(fixture.m_overlay.CloseMenu());
+    fixture.Frames(3, false);
+    fixture.Frames(3);
+    CHECK(fixture.GetMenu() == nullptr);
 }
 
 TEST_CASE("the debug overlay comes back with the windows it had")
