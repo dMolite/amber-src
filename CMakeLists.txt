@@ -286,6 +286,7 @@ set(AMBER_RENDER_VERSION 0.0.1 CACHE INTERNAL "Version of Amber Render")
 add_executable(amber_render
   src/main.cpp
   src/core/version.cpp
+  src/engine/debug_overlay.cpp
   src/engine/engine.cpp
   src/engine/engine_commands.cpp)
 target_link_libraries(amber_render PRIVATE amber_engine)

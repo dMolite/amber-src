@@ -14,6 +14,7 @@
 #include "core/console.hpp"
 #include "core/frame_statistics.hpp"
 #include "core/frame_timer.hpp"
+#include "engine/debug_overlay.hpp"
 #include "input/input.hpp"
 #include "platform/platform.hpp"
 #include "render/framebuffer.hpp"
@@ -22,14 +23,10 @@
 #include "render/scene_renderer.hpp"
 #include "render/view_settings.hpp"
 #include "ui/console_view.hpp"
-#include "ui/details_view.hpp"
 #include "ui/imgui_layer.hpp"
 
-#include <array>
-#include <cstddef>
 #include <functional>
 #include <memory>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -70,8 +67,6 @@ public:
     int Run();
 
 private:
-    static constexpr std::size_t SEARCH_SIZE = 128;
-
     // Frees the level or model shown and opens the level at strFile (UTF-8);
     // the camera starts at strObject, see CWorldViewer::Load. Without a level
     // it returns false, and the reason is in the log.
@@ -95,18 +90,6 @@ private:
     // Once a second sums up the times of the frames since then, for the log
     // and the overlay.
     void LogStatistics(double dFrameSeconds);
-    // The times of the last whole second, for the overlay and the console.
-    struct STimeRow
-    {
-        const char* szName;
-        const char* szTooltip;
-        SFrameTimes times;
-    };
-    std::array<STimeRow, 5> GetTimeRows() const;
-    std::string DescribeDrawCounts() const;
-    // The frame rate, the times of the frames and what the last one drew in the
-    // overlay, with the switch for V-Sync.
-    void DrawFrameTimes();
     // False for an event the open overlay or console takes for itself, so that
     // typing or clicking in their windows does not move the camera.
     bool IsForGame(const SDL_Event& event) const;
@@ -138,15 +121,6 @@ private:
     void SetConsole(bool bOpen);
     // Opens or closes the debug overlay; while it is open the mouse is free.
     void SetOverlay(bool bOpen);
-    void DrawOverlay();
-    // The window with the placement selected in the level.
-    void DrawSelection();
-    // The window that searches the placements by name or class; choosing one
-    // selects it and flies there.
-    void DrawPlacements();
-    // A ring around the selection, or an arrow to it while it is out of view,
-    // and the lines between triggers and what they name.
-    void DrawSelectionMarker() const;
     // Selects what lies under the mouse in the level.
     void SelectAtMouse() const;
 
@@ -180,8 +154,12 @@ private:
     CGpuTimer m_worldGpuTimer{"world"};
     CGpuTimer m_overlayGpuTimer{"overlay"};
     bool m_bRunning = false;
-    // The debug overlay of Dear ImGui, switched with F1.
+    // Of the last whole second and the last frame, for the overlay and the
+    // console.
+    SFrameReport m_report;
     ui::CImGuiLayer m_imgui;
+    // Switched with F1.
+    CDebugOverlay m_debugOverlay;
     bool m_bOverlay = false;
     CConsole m_console;
     ui::CConsoleView m_consoleView;
@@ -191,18 +169,6 @@ private:
     // press that hardly moves selects instead.
     bool m_bDragging = false;
     float m_flDragDistance = 0.0F;
-    ui::CDetailsView m_detailsView;
-    std::optional<std::size_t> m_shownSelection;
-    // The search text of the Placements window and the rows it finds,
-    // positions in CWorldViewer::GetPlacementRows.
-    std::array<char, SEARCH_SIZE> m_szSearch{};
-    std::string m_strFoundFor;
-    // Only triggers are listed; m_bFoundTriggersOnly is the setting of the
-    // rows found.
-    bool m_bTriggersOnly = false;
-    bool m_bFoundTriggersOnly = false;
-    std::vector<std::size_t> m_vecFound;
-    bool m_bFoundValid = false;
 
     double m_dStatisticsSeconds = 0.0;
     int m_iFrameCount = 0;
@@ -214,15 +180,6 @@ private:
     CFrameStatistics m_renderTimes;
     CFrameStatistics m_worldGpuTimes;
     CFrameStatistics m_overlayGpuTimes;
-    // What the overlay shows: the sums of the last whole second.
-    double m_dShownFramesPerSecond = 0.0;
-    SFrameTimes m_shownFrameTimes;
-    SFrameTimes m_shownUpdateTimes;
-    SFrameTimes m_shownRenderTimes;
-    SFrameTimes m_shownWorldGpuTimes;
-    SFrameTimes m_shownOverlayGpuTimes;
-    // What the viewers drew in the last frame.
-    SDrawCounts m_drawCounts;
     std::string m_strTitle;
     // Only while measuring; the yaw the camera of the level started with.
     std::unique_ptr<CMeasureRun> m_upMeasure;

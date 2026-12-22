@@ -13,15 +13,11 @@
 #include "core/log.hpp"
 #include "core/log_archive.hpp"
 #include "core/measure_run.hpp"
-#include "formats/text.hpp"
 #include "platform/paths.hpp"
 #include "render/render_state.hpp"
 #include "toolkit/files.hpp"
-#include "toolkit/level_triggers.hpp"
-#include "ui/bounds_choice.hpp"
 #include "ui/hardware_view.hpp"
 #include "ui/theme.hpp"
-#include "ui/view_marker.hpp"
 #include "viewer/model_viewer.hpp"
 #include "viewer/world_viewer.hpp"
 
@@ -31,8 +27,10 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <ctime>
 #include <format>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -50,19 +48,12 @@ constexpr Uint32 MINIMIZED_DELAY_MS = 10;
 // A press with the overlay open that moves the mouse less than this many
 // pixels is a click, which selects, not a drag.
 constexpr float CLICK_DISTANCE = 4.0F;
-// Width of the Selected window in lines of text.
-constexpr float SELECTION_WIDTH = 28.0F;
-// Where the Placements window starts, in parts of the height of the window,
-// and how wide it is in lines of text.
-constexpr float PLACEMENTS_TOP = 0.3F;
-constexpr float PLACEMENTS_HEIGHT = 0.6F;
-constexpr float PLACEMENTS_WIDTH = 24.0F;
 
 } // namespace
 
 CEngine::CEngine(CConfig& config, CLogHistory& logHistory, std::string strVersion, SViewOptions viewOptions)
     : m_config(config), m_strVersion(std::move(strVersion)), m_viewOptions(std::move(viewOptions)),
-      m_consoleView(m_console, logHistory)
+      m_debugOverlay(m_renderContext, m_viewSettings, m_report, m_strVersion), m_consoleView(m_console, logHistory)
 {
     AddConsoleCommands();
     ApplySettings();
@@ -181,8 +172,7 @@ bool CEngine::OpenLevel(const std::string& strFile, const std::string& strObject
     // The old one goes first, so that two never fill the memory at once.
     m_upViewer.reset();
     m_upWorld.reset();
-    m_shownSelection.reset();
-    m_bFoundValid = false;
+    m_debugOverlay.Reset();
     auto upWorld = std::make_unique<CWorldViewer>(m_viewSettings, m_cameraSettings);
     if (!upWorld->Load(strFile, strObject))
     {
@@ -322,14 +312,14 @@ void CEngine::Render(double dAlpha)
     int iHeight = 0;
     m_platform.GetWindow().GetPixelSize(iWidth, iHeight);
     m_worldGpuTimer.Begin();
-    m_drawCounts = {};
+    m_report.drawCounts = {};
     if (!m_upViewer && !m_upWorld)
     {
         ClearPicture(iWidth, iHeight, {0.95F, 0.62F, 0.15F}); // amber
     }
     else
     {
-        m_drawCounts = RenderViewers(iWidth, iHeight, dAlpha);
+        m_report.drawCounts = RenderViewers(iWidth, iHeight, dAlpha);
     }
     m_worldGpuTimer.End();
     UpdateTitle();
@@ -338,7 +328,7 @@ void CEngine::Render(double dAlpha)
         m_imgui.BeginFrame();
         if (m_bOverlay)
         {
-            DrawOverlay();
+            m_debugOverlay.Draw(m_upWorld.get(), m_upViewer.get());
         }
         if (m_consoleView.IsVisible())
         {
@@ -410,7 +400,7 @@ SDrawCounts CEngine::RenderViewers(int iWidth, int iHeight, double dAlpha)
 bool CEngine::StepMeasuring(double dFrameSeconds, const SWorkTimes& work)
 {
     const std::size_t uRows = m_upMeasure->GetRows().size();
-    m_upMeasure->AddFrame(dFrameSeconds, work, m_drawCounts.uDrawCalls, m_drawCounts.uTriangles);
+    m_upMeasure->AddFrame(dFrameSeconds, work, m_report.drawCounts.uDrawCalls, m_report.drawCounts.uTriangles);
     if (m_upMeasure->GetRows().size() > uRows)
     {
         const SMeasureRow& row = m_upMeasure->GetRows().back();
@@ -572,204 +562,6 @@ void CEngine::SelectAtMouse() const
     m_upWorld->SelectAt((flMouseX / flWidth * 2.0F) - 1.0F, 1.0F - (flMouseY / flHeight * 2.0F), flWidth / flHeight);
 }
 
-void CEngine::DrawSelection()
-{
-    if (!m_upWorld || !m_upWorld->GetSelectedPlacement())
-    {
-        m_shownSelection.reset();
-        return;
-    }
-    if (m_shownSelection != m_upWorld->GetSelectedPlacement())
-    {
-        m_shownSelection = m_upWorld->GetSelectedPlacement();
-        m_detailsView.Reset();
-    }
-    const ImGuiIO& io = ImGui::GetIO();
-    const float flMargin = ImGui::GetFontSize();
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - flMargin, flMargin), ImGuiCond_FirstUseEver, ImVec2(1.0F, 0.0F));
-    ImGui::SetNextWindowSize(ImVec2(flMargin * SELECTION_WIDTH, io.DisplaySize.y * 0.6F), ImGuiCond_FirstUseEver);
-    if (ImGui::Begin("Selected"))
-    {
-        ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::AMBER);
-        ImGui::TextWrapped("%s", m_upWorld->GetSelectedLine().c_str());
-        ImGui::PopStyleColor();
-        if (ImGui::SmallButton("Fly There"))
-        {
-            m_upWorld->FlyToSelection();
-        }
-        if (const toolkit::SEntryDetails* pDetails = m_upWorld->GetSelectedDetails(); pDetails != nullptr)
-        {
-            // Of the links the engine follows only those to placements: it
-            // selects the placement and flies there.
-            const ui::SDetailsLink link = m_detailsView.Draw(*pDetails, std::nullopt, ui::ELinks::PLACEMENTS);
-            if (link.placement)
-            {
-                m_upWorld->SelectPlacement(*link.placement);
-                m_upWorld->FlyToSelection();
-            }
-        }
-    }
-    ImGui::End();
-}
-
-void CEngine::DrawPlacements()
-{
-    const std::vector<SPlacementRow>& vecRows = m_upWorld->GetPlacementRows();
-    if (vecRows.empty())
-    {
-        return;
-    }
-    const ImGuiIO& io = ImGui::GetIO();
-    const float flMargin = ImGui::GetFontSize();
-    ImGui::SetNextWindowPos(ImVec2(flMargin, io.DisplaySize.y * PLACEMENTS_TOP), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(flMargin * PLACEMENTS_WIDTH, io.DisplaySize.y * PLACEMENTS_HEIGHT),
-                             ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Placements"))
-    {
-        ImGui::End();
-        return;
-    }
-    ImGui::Checkbox("Triggers", &m_bTriggersOnly);
-    ImGui::SetItemTooltip("Only triggers; K shows their volumes");
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(-1.0F);
-    ImGui::InputTextWithHint("##search", "Search name or class", m_szSearch.data(), m_szSearch.size());
-    // Searched again only when the text or the setting changes.
-    const std::string strSearch = formats::ToLower(m_szSearch.data());
-    if (!m_bFoundValid || strSearch != m_strFoundFor || m_bTriggersOnly != m_bFoundTriggersOnly)
-    {
-        m_vecFound.clear();
-        for (std::size_t i = 0; i < vecRows.size(); ++i)
-        {
-            const bool bKind = !m_bTriggersOnly || toolkit::IsTriggerClass(vecRows[i].strClass);
-            if (bKind && vecRows[i].strSearch.find(strSearch) != std::string::npos)
-            {
-                m_vecFound.push_back(i);
-            }
-        }
-        m_strFoundFor = strSearch;
-        m_bFoundTriggersOnly = m_bTriggersOnly;
-        m_bFoundValid = true;
-    }
-    ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu of %zu placements", m_vecFound.size(), vecRows.size());
-    constexpr ImGuiTableFlags TABLE_FLAGS =
-        ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable | ImGuiTableFlags_NoSavedSettings;
-    if (ImGui::BeginTable("placements", 2, TABLE_FLAGS))
-    {
-        ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("Class", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableHeadersRow();
-        const std::optional<std::size_t> selected = m_upWorld->GetSelectedPlacement();
-        ImGuiListClipper clipper;
-        clipper.Begin(static_cast<int>(m_vecFound.size()));
-        while (clipper.Step())
-        {
-            for (int iRow = clipper.DisplayStart; iRow < clipper.DisplayEnd; ++iRow)
-            {
-                const std::size_t uPlacement = m_vecFound[static_cast<std::size_t>(iRow)];
-                const SPlacementRow& row = vecRows[uPlacement];
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                ImGui::PushID(iRow);
-                if (ImGui::Selectable(row.strName.c_str(), selected == uPlacement, ImGuiSelectableFlags_SpanAllColumns))
-                {
-                    m_upWorld->SelectPlacement(uPlacement);
-                    m_upWorld->FlyToSelection();
-                }
-                ImGui::PopID();
-                ImGui::TableNextColumn();
-                ImGui::TextColored(ui::palette::TEXT_MUTED, "%s", row.strClass.c_str());
-            }
-        }
-        ImGui::EndTable();
-    }
-    ImGui::End();
-}
-
-void CEngine::DrawSelectionMarker() const
-{
-    const ImGuiIO& io = ImGui::GetIO();
-    if (io.DisplaySize.x <= 0.0F || io.DisplaySize.y <= 0.0F)
-    {
-        return;
-    }
-    const float flAspect = io.DisplaySize.x / io.DisplaySize.y;
-    for (const SViewLine& line : m_upWorld->GetTriggerLines(flAspect))
-    {
-        ui::DrawViewLink(*ImGui::GetBackgroundDrawList(), ImVec2(0.0F, 0.0F), io.DisplaySize, {line.flX0, line.flY0},
-                         {line.flX1, line.flY1}, ui::palette::TRIGGER);
-    }
-    const std::optional<SViewCircle> circle = m_upWorld->GetSelectionCircle(flAspect);
-    if (!circle)
-    {
-        return;
-    }
-    const std::string strDistance = std::format("{:.0f} m", circle->flDistance);
-    ui::DrawViewMarker(
-        *ImGui::GetBackgroundDrawList(), ImVec2(0.0F, 0.0F), io.DisplaySize,
-        {circle->flX, circle->flY, circle->flRadius, circle->flDistance, circle->bInFront, strDistance.c_str()});
-}
-
-void CEngine::DrawOverlay()
-{
-    const float flMargin = ImGui::GetFontSize();
-    ImGui::SetNextWindowPos(ImVec2(flMargin, flMargin), ImGuiCond_FirstUseEver);
-    if (ImGui::Begin("Amber Render", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
-    {
-        ImGui::TextColored(ui::palette::TEXT_MUTED, "Version %s", m_strVersion.c_str());
-        DrawFrameTimes();
-        if (m_upWorld)
-        {
-            ImGui::TextUnformatted(m_upWorld->GetTitle().c_str());
-        }
-        else if (m_upViewer)
-        {
-            ImGui::TextUnformatted(m_upViewer->GetTitle().c_str());
-        }
-        ImGui::Separator();
-        ImGui::TextColored(ui::palette::TEXT_DISABLED, "Escape clears the selection, F1 or Escape closes the overlay");
-        ImGui::TextColored(ui::palette::TEXT_DISABLED, "Drag in the scene to turn, W A S D to move");
-        ImGui::TextColored(ui::palette::TEXT_DISABLED, "F2 opens the console");
-        if (m_upWorld)
-        {
-            ImGui::TextColored(ui::palette::TEXT_DISABLED, "Click or I selects, Placements searches");
-            ImGui::TextColored(ui::palette::TEXT_DISABLED, "H shows hidden objects, K triggers, X bounds");
-            ImGui::Separator();
-            ui::DrawBoundsChoice(m_viewSettings.eBoxView);
-        }
-        if (ImGui::CollapsingHeader("Hardware"))
-        {
-            ui::DrawHardware(ui::DescribeHardware(m_renderContext));
-        }
-    }
-    ImGui::End();
-    if (m_upWorld)
-    {
-        DrawSelectionMarker();
-        DrawPlacements();
-    }
-    DrawSelection();
-}
-
-std::array<CEngine::STimeRow, 5> CEngine::GetTimeRows() const
-{
-    return {{
-        {"Frame", "From the start of one frame to the next, waiting for V-Sync included", m_shownFrameTimes},
-        {"Update", "Events and steps of the game: our own work, without OpenGL", m_shownUpdateTimes},
-        {"Render", "Drawing up to Present; may hold waiting for the driver when its queue is full", m_shownRenderTimes},
-        {"GPU world", "The graphics card drawing the level or model and copying it into the window",
-         m_shownWorldGpuTimes},
-        {"GPU overlay", "The graphics card drawing this overlay and the console", m_shownOverlayGpuTimes},
-    }};
-}
-
-std::string CEngine::DescribeDrawCounts() const
-{
-    return std::format("{} draw calls, {} meshes in {} copies, {} triangles", m_drawCounts.uDrawCalls,
-                       m_drawCounts.uMeshes, m_drawCounts.uCopies, m_drawCounts.uTriangles);
-}
-
 void CEngine::LogStatistics(double dFrameSeconds)
 {
     m_dStatisticsSeconds += dFrameSeconds;
@@ -778,21 +570,22 @@ void CEngine::LogStatistics(double dFrameSeconds)
         return;
     }
 
-    m_dShownFramesPerSecond = m_iFrameCount / m_dStatisticsSeconds;
-    m_shownFrameTimes = m_frameTimes.Summarize();
-    m_shownUpdateTimes = m_updateTimes.Summarize();
-    m_shownRenderTimes = m_renderTimes.Summarize();
-    m_shownWorldGpuTimes = m_worldGpuTimes.Summarize();
-    m_shownOverlayGpuTimes = m_overlayGpuTimes.Summarize();
+    m_report.dFramesPerSecond = m_iFrameCount / m_dStatisticsSeconds;
+    m_report.frame = m_frameTimes.Summarize();
+    m_report.update = m_updateTimes.Summarize();
+    m_report.render = m_renderTimes.Summarize();
+    m_report.worldGpu = m_worldGpuTimes.Summarize();
+    m_report.overlayGpu = m_overlayGpuTimes.Summarize();
 
     float flMoveX = 0.0F;
     float flMoveY = 0.0F;
     m_input.GetMoveAxis(flMoveX, flMoveY);
     LogDebug("{:.0f} frames/s, V-Sync {}; ms average, 99 %, maximum: frame {}, update {}, render {}, GPU world {}; "
              "{} draw calls, {} triangles; {:.0f} ticks/s, move {:.2f} {:.2f}",
-             m_dShownFramesPerSecond, m_renderContext.IsVSync() ? "on" : "off", FormatTimes(m_shownFrameTimes),
-             FormatTimes(m_shownUpdateTimes), FormatTimes(m_shownRenderTimes), FormatTimes(m_shownWorldGpuTimes),
-             m_drawCounts.uDrawCalls, m_drawCounts.uTriangles, m_iTickCount / m_dStatisticsSeconds, flMoveX, flMoveY);
+             m_report.dFramesPerSecond, m_renderContext.IsVSync() ? "on" : "off", FormatTimes(m_report.frame),
+             FormatTimes(m_report.update), FormatTimes(m_report.render), FormatTimes(m_report.worldGpu),
+             m_report.drawCounts.uDrawCalls, m_report.drawCounts.uTriangles, m_iTickCount / m_dStatisticsSeconds,
+             flMoveX, flMoveY);
 
     m_dStatisticsSeconds = 0.0;
     m_iFrameCount = 0;
@@ -802,43 +595,6 @@ void CEngine::LogStatistics(double dFrameSeconds)
     m_renderTimes.Clear();
     m_worldGpuTimes.Clear();
     m_overlayGpuTimes.Clear();
-}
-
-void CEngine::DrawFrameTimes()
-{
-    ImGui::TextColored(ui::palette::AMBER, "%.0f frames/s", m_dShownFramesPerSecond);
-    ImGui::SameLine();
-    bool bVSync = m_renderContext.IsVSync();
-    if (ImGui::Checkbox("V-Sync", &bVSync))
-    {
-        m_renderContext.SetVSync(bVSync);
-        LogInfo("V-Sync {}", m_renderContext.IsVSync() ? "on" : "off");
-    }
-    ImGui::SetItemTooltip("Waits for the screen; off, the frames show what the computer can do");
-    constexpr ImGuiTableFlags TABLE_FLAGS = ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings;
-    if (!ImGui::BeginTable("frame_times", 4, TABLE_FLAGS))
-    {
-        return;
-    }
-    ImGui::TableSetupColumn("ms");
-    ImGui::TableSetupColumn("Average");
-    ImGui::TableSetupColumn("99 %");
-    ImGui::TableSetupColumn("Max");
-    ImGui::TableHeadersRow();
-    for (const STimeRow& row : GetTimeRows())
-    {
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn();
-        ImGui::TextUnformatted(row.szName);
-        ImGui::SetItemTooltip("%s", row.szTooltip);
-        for (const double dValue : {row.times.dAverage, row.times.dHigh, row.times.dMax})
-        {
-            ImGui::TableNextColumn();
-            ImGui::Text("%.2f", dValue);
-        }
-    }
-    ImGui::EndTable();
-    ImGui::TextColored(ui::palette::TEXT_MUTED, "%s", DescribeDrawCounts().c_str());
 }
 
 } // namespace amber

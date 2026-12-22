@@ -260,13 +260,13 @@ void CEngine::ListLevels() const
 
 void CEngine::ShowStatistics() const
 {
-    LogInfo("{:.0f} frames/s, V-Sync {}", m_dShownFramesPerSecond, m_renderContext.IsVSync() ? "on" : "off");
+    LogInfo("{:.0f} frames/s, V-Sync {}", m_report.dFramesPerSecond, m_renderContext.IsVSync() ? "on" : "off");
     LogInfo("{:<12}{:>9}{:>9}{:>9}", "ms", "average", "99 %", "maximum");
-    for (const STimeRow& row : GetTimeRows())
+    for (const STimeRow& row : GetTimeRows(m_report))
     {
         LogInfo("{:<12}{:>9.2f}{:>9.2f}{:>9.2f}", row.szName, row.times.dAverage, row.times.dHigh, row.times.dMax);
     }
-    LogInfo("{}", DescribeDrawCounts());
+    LogInfo("{}", DescribeDrawCounts(m_report.drawCounts));
 }
 
 } // namespace amber
