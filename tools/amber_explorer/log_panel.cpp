@@ -10,7 +10,7 @@
 #include "log_panel.hpp"
 
 #include "ui/theme.hpp"
-#include "widgets.hpp"
+#include "ui/toggle_button.hpp"
 
 #include <imgui.h>
 
@@ -76,7 +76,7 @@ void CLogPanel::DrawToolbar()
         // The part after ### keeps the ID when the count changes.
         const std::string strLabel =
             std::format("{} {}###{}", LogLevelName(eLevel), counts[LevelIndex(eLevel)], LogLevelName(eLevel));
-        ToggleButton(strLabel.c_str(), bShown, ui::LogLevelColor(eLevel));
+        ui::ToggleButton(strLabel.c_str(), bShown, ui::LogLevelColor(eLevel));
         ImGui::SetItemTooltip(bShown ? "Click to hide these messages" : "Click to show these messages");
         ImGui::SameLine();
     }

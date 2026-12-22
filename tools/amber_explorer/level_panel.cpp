@@ -15,6 +15,7 @@
 #include "toolkit/files.hpp"
 #include "ui/bounds_choice.hpp"
 #include "ui/theme.hpp"
+#include "ui/toggle_button.hpp"
 #include "ui/view_marker.hpp"
 #include "widgets.hpp"
 
@@ -333,20 +334,20 @@ void CLevelPanel::DrawToolbar()
 
     row.BeginGroup("objects");
     bool bShowHidden = settings.bHidden;
-    if (ToggleButton("Hidden Objects", bShowHidden, ui::palette::TEXT))
+    if (ui::ToggleButton("Hidden Objects", bShowHidden, ui::palette::TEXT))
     {
         ToggleHidden();
     }
     ImGui::SetItemTooltip("Occluders and other objects the game does not draw, in a helper color (H)");
     ImGui::SameLine();
     bool bShowTriggers = settings.bTriggers;
-    if (ToggleButton("Triggers", bShowTriggers, ui::palette::TEXT))
+    if (ui::ToggleButton("Triggers", bShowTriggers, ui::palette::TEXT))
     {
         ToggleTriggers();
     }
     ImGui::SetItemTooltip("The volumes of the triggers in a color of their own (T)");
     ImGui::SameLine();
-    if (ToggleButton("Sounds", m_bShowSounds, ui::palette::TEXT))
+    if (ui::ToggleButton("Sounds", m_bShowSounds, ui::palette::TEXT))
     {
         LogDebug("Level view: sound symbols {}", m_bShowSounds ? "shown" : "not shown");
     }
@@ -378,13 +379,13 @@ void CLevelPanel::DrawToolbar()
 
     row.BeginGroup("light");
     bool bAtmosphere = settings.bFog || settings.bSky;
-    if (ToggleButton("Atmosphere", bAtmosphere, ui::palette::TEXT))
+    if (ui::ToggleButton("Atmosphere", bAtmosphere, ui::palette::TEXT))
     {
         settings.ToggleAtmosphere();
     }
     ImGui::SetItemTooltip("Fog and sky as the level sets them");
     ImGui::SameLine();
-    ToggleButton("Relief", settings.bRelief, ui::palette::TEXT);
+    ui::ToggleButton("Relief", settings.bRelief, ui::palette::TEXT);
     ImGui::SetItemTooltip("Light textures with a relief by it");
     row.EndGroup();
 

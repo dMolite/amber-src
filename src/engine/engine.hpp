@@ -33,7 +33,7 @@
 namespace amber
 {
 
-class CLogHistory;
+class CApplication;
 class CMeasureRun;
 struct SWorkTimes;
 class CModelViewer;
@@ -54,9 +54,9 @@ struct SViewOptions
 class CEngine
 {
 public:
-    // config, which the console can change and save, and logHistory, which it
-    // shows, must outlive the engine. strVersion is shown in the overlay.
-    CEngine(CConfig& config, CLogHistory& logHistory, std::string strVersion, SViewOptions viewOptions = {});
+    // application must outlive the engine and have a log history, which the
+    // console shows. strVersion is shown in the overlay.
+    CEngine(CApplication& application, std::string strVersion, SViewOptions viewOptions = {});
     ~CEngine();
 
     CEngine(const CEngine&) = delete;
@@ -121,12 +121,14 @@ private:
     void SetConsole(bool bOpen);
     // Opens or closes the debug overlay; while it is open the mouse is free.
     void SetOverlay(bool bOpen);
-    // Selects what lies under the mouse in the level.
-    void SelectAtMouse() const;
+    // Selects what lies under the mouse in the level and shows it.
+    void SelectAtMouse();
 
     // The members are destroyed in reverse order, so whatever needs SDL, the
     // window or the OpenGL context comes after them and goes first.
     CConfig& m_config;
+    // Where Dear ImGui keeps the places of the windows.
+    std::string m_strLayoutFile;
     // SDL and the window; first, so that it goes last.
     CPlatform m_platform;
     // After the platform, so that it goes before the window.

@@ -25,7 +25,7 @@ namespace
 {
 
 constexpr const char* WINDOW_NAME = "##console";
-// The part of the picture the open console covers, without the suggestions.
+// The open console ends at this part of the picture, without the suggestions.
 constexpr float HEIGHT = 0.5F;
 constexpr float BACKGROUND_ALPHA = 0.92F;
 constexpr float SLIDE_SECONDS = 0.15F;
@@ -115,8 +115,10 @@ void CConsoleView::Draw()
 
     ImGui::PushFont(m_pFont, 0.0F);
     const ImGuiStyle& style = ImGui::GetStyle();
-    const float flConsole = io.DisplaySize.y * HEIGHT;
-    const float flTop = flConsole * (m_flSlide - 1.0F);
+    // Below a bar at the top, behind which it slides away.
+    const float flStart = ImGui::GetMainViewport()->WorkPos.y;
+    const float flConsole = io.DisplaySize.y * HEIGHT - flStart;
+    const float flTop = flStart + flConsole * (m_flSlide - 1.0F);
     ImGui::SetNextWindowPos(ImVec2(0.0F, flTop));
     ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x, flConsole));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, WithAlpha(palette::WOOD_DEEP, BACKGROUND_ALPHA));

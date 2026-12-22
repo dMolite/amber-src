@@ -10,6 +10,24 @@ Click into the window to look around with the mouse. `Esc` clears the
 selection, else closes the debug overlay or frees the mouse; once none of
 these is left, it quits. A gamepad can be used as well.
 
+## Debug bar
+
+`F1` shows and hides a bar at the top. While it is there the mouse is free:
+dragging in the scene turns the camera, and a click selects the object below the
+mouse. Each button of the bar opens or closes a window:
+
+| Button        | Window                                                      |
+|---------------|-------------------------------------------------------------|
+| `Render`      | what is shown of the level                                  |
+| `Performance` | the frame rate, the times of the frames and V-Sync          |
+| `Placements`  | searches the objects of the level by name or class          |
+| `Selected`    | the object selected, opens by itself with a new selection   |
+| `Hardware`    | the graphics card and the computer                          |
+| `Help`        | the keys and the version                                    |
+
+`F1` brings back the windows that were open. They can be moved by their title,
+and `cfg/amber_render.ini` keeps their places for the next start.
+
 ## Console
 
 `F2` or the key left of the `1` opens and closes the developer console, `Esc`
@@ -122,7 +140,7 @@ whose texture is missing in the files.
 vertices, along the axes of the model, in yellow. "Hull" is the body the extra
 points of the model form in the game data, see [geometry.md](formats/geometry.md),
 in red: its edges if they are the corners of a box, else a small cross at every
-point. The debug overlay (`F1`) chooses the bounds too.
+point. The window "Render" of the debug bar chooses the bounds too.
 
 Walking needs a level with terrain and starts on the ground below the camera. It
 is an early version, see [player.md](player.md).

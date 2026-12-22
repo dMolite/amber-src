@@ -12,6 +12,7 @@
 
 #include "core/console.hpp"
 #include "core/log_history.hpp"
+#include "support/imgui_frames.hpp"
 
 #include <doctest/doctest.h>
 #include <imgui.h>
@@ -28,38 +29,6 @@ namespace
 class CConsoleFixture
 {
 public:
-    CConsoleFixture()
-    {
-        ImGui::CreateContext();
-        ImGuiIO& io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        io.DisplaySize = ImVec2(800.0F, 600.0F);
-        io.DeltaTime = 1.0F / 60.0F;
-        // Takes the place of a renderer that uploads the glyphs.
-        io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-        // The clipboard of the system stays as it is.
-        ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
-        platform.Platform_ClipboardUserData = &m_strClipboard;
-        platform.Platform_GetClipboardTextFn = [](ImGuiContext*) -> const char*
-        { return static_cast<std::string*>(ImGui::GetPlatformIO().Platform_ClipboardUserData)->c_str(); };
-        platform.Platform_SetClipboardTextFn = [](ImGuiContext*, const char* szText)
-        { *static_cast<std::string*>(ImGui::GetPlatformIO().Platform_ClipboardUserData) = szText; };
-    }
-    ~CConsoleFixture()
-    {
-        // No renderer owns the textures; Dear ImGui expects them released.
-        for (ImTextureData* pTexture : ImGui::GetPlatformIO().Textures)
-        {
-            pTexture->SetStatus(ImTextureStatus_Destroyed);
-        }
-        ImGui::DestroyContext();
-    }
-
-    CConsoleFixture(const CConsoleFixture&) = delete;
-    CConsoleFixture& operator=(const CConsoleFixture&) = delete;
-    CConsoleFixture(CConsoleFixture&&) = delete;
-    CConsoleFixture& operator=(CConsoleFixture&&) = delete;
-
     void Frames(int iCount)
     {
         for (int i = 0; i < iCount; ++i)
@@ -141,7 +110,7 @@ public:
         return {40.0F, flTop + (static_cast<float>(iRow) + 0.5F) * ImGui::GetFontSize()};
     }
 
-    std::string m_strClipboard;
+    amber::tests::CImGuiFrames m_frames{ImVec2(800.0F, 600.0F)};
     amber::CLogHistory m_history{100};
     std::vector<std::string> m_vecOutput;
     amber::CConsole m_console{[this](amber::ELogLevel, std::string_view strText)
@@ -439,7 +408,7 @@ TEST_CASE("text of the log can be selected and copied")
                                                            "\ngr\xC3\xBC\xC3\x9F"
                                                            "e");
     fixture.Press(ImGuiKey_C, ImGuiMod_Ctrl);
-    CHECK(fixture.m_strClipboard == fixture.m_view.GetLog().GetSelectedText());
+    CHECK(fixture.m_frames.GetClipboard() == fixture.m_view.GetLog().GetSelectedText());
     // Upwards it is the same.
     fixture.Drag(ImVec2(700.0F, 200.0F), ImVec2(9.0F, 9.0F));
     CHECK(fixture.m_view.GetLog().GetSelectedText().size() == 5 + 1 + strLong.size() + 1 + 7);
@@ -452,7 +421,7 @@ TEST_CASE("text of the log can be selected and copied")
     fixture.Press(ImGuiKey_A, ImGuiMod_Ctrl);
     CHECK_FALSE(fixture.m_view.GetLog().HasSelection());
     fixture.Press(ImGuiKey_C, ImGuiMod_Ctrl);
-    CHECK(fixture.m_strClipboard == "typed!");
+    CHECK(fixture.m_frames.GetClipboard() == "typed!");
     CHECK(fixture.SendLine() == "typed!");
 
     // A click alone selects nothing.

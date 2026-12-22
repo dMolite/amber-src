@@ -17,7 +17,7 @@
 #include "render/render_state.hpp"
 #include "toolkit/level.hpp"
 #include "ui/theme.hpp"
-#include "widgets.hpp"
+#include "ui/toggle_button.hpp"
 #include "world/level.hpp"
 
 #include <imgui.h>
@@ -184,12 +184,12 @@ void CModelPanel::DrawToolbar()
     }
 
     ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
-    if (ToggleButton("Wireframe", m_bWireframe, ui::palette::TEXT))
+    if (ui::ToggleButton("Wireframe", m_bWireframe, ui::palette::TEXT))
     {
         LogDebug("Model wireframe: {}", m_bWireframe ? "on" : "off");
     }
     ImGui::SameLine();
-    if (ToggleButton("Relief", m_bRelief, ui::palette::TEXT))
+    if (ui::ToggleButton("Relief", m_bRelief, ui::palette::TEXT))
     {
         LogDebug("Model relief: {}", m_bRelief ? "on" : "off");
     }

@@ -2,8 +2,9 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    debug_overlay.hpp
- * Purpose: The windows of the debug overlay: times of the frames, hardware,
- *          the placements of the level and the one selected.
+ * Purpose: The debug overlay: a bar at the top with a button for each of its
+ *          windows, which show the times of the frames, the hardware, the
+ *          placements of the level and more.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -54,7 +55,8 @@ std::array<STimeRow, 5> GetTimeRows(const SFrameReport& report);
 std::string DescribeDrawCounts(const SDrawCounts& counts);
 
 // Draws into the frame of Dear ImGui that has begun. Whether the overlay is
-// open and who gets the mouse is up to the engine.
+// open and who gets the mouse is up to the engine. It starts with the bar
+// alone and keeps the windows open that were chosen, also while it is closed.
 class CDebugOverlay
 {
 public:
@@ -70,23 +72,50 @@ public:
     // selects it in the level and flies there.
     void Draw(CWorldViewer* pWorld, const CModelViewer* pViewer);
 
+    // Opens the window of the selection. A new selection opens it by itself,
+    // this also does for the one it had before.
+    void ShowSelection()
+    {
+        m_bSelection = true;
+    }
+
 private:
     static constexpr std::size_t SEARCH_SIZE = 128;
 
-    // The window with the version, the times, the keys and the hardware.
-    void DrawProgram(const CWorldViewer* pWorld, const CModelViewer* pViewer);
+    void DrawBar();
+    // Opens or closes the window of the selection when that has changed.
+    void FollowSelection(const CWorldViewer* pWorld);
+    // Where the next window stands the first time: at this part of the picture
+    // below the bar, 0 for the left or upper edge and 1 for the right or lower
+    // one.
+    void PlaceNextWindow(float flX, float flY) const;
+
+    // The windows.
+    void DrawRender(const CWorldViewer* pWorld, const CModelViewer* pViewer);
     // The frame rate, the times of the frames and what the last one drew, with
     // the switch for V-Sync.
-    void DrawFrameTimes();
-    // The window that searches the placements by name or class.
-    void DrawPlacements(CWorldViewer& world);
-    // The window with the placement selected in the level.
+    void DrawPerformance();
+    void DrawPlacements(CWorldViewer* pWorld);
+    // Searches the placements by name or class.
+    void DrawPlacementList(CWorldViewer& world);
+    // The placement selected in the level.
     void DrawSelection(CWorldViewer* pWorld);
+    void DrawHardware();
+    // With the keys of the model viewer or those of a level.
+    void DrawHelp(bool bModels);
 
     CRenderContext& m_renderContext;
     SViewSettings& m_viewSettings;
     const SFrameReport& m_report;
     std::string m_strVersion;
+    float m_flBarHeight = 0.0F;
+    // The windows that are open.
+    bool m_bRender = false;
+    bool m_bPerformance = false;
+    bool m_bPlacements = false;
+    bool m_bSelection = false;
+    bool m_bHardware = false;
+    bool m_bHelp = false;
     ui::CDetailsView m_detailsView;
     std::optional<std::size_t> m_shownSelection;
     // The search text of the Placements window and the rows it finds,

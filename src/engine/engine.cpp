@@ -13,6 +13,7 @@
 #include "core/log.hpp"
 #include "core/log_archive.hpp"
 #include "core/measure_run.hpp"
+#include "platform/application.hpp"
 #include "platform/paths.hpp"
 #include "render/render_state.hpp"
 #include "toolkit/files.hpp"
@@ -51,9 +52,11 @@ constexpr float CLICK_DISTANCE = 4.0F;
 
 } // namespace
 
-CEngine::CEngine(CConfig& config, CLogHistory& logHistory, std::string strVersion, SViewOptions viewOptions)
-    : m_config(config), m_strVersion(std::move(strVersion)), m_viewOptions(std::move(viewOptions)),
-      m_debugOverlay(m_renderContext, m_viewSettings, m_report, m_strVersion), m_consoleView(m_console, logHistory)
+CEngine::CEngine(CApplication& application, std::string strVersion, SViewOptions viewOptions)
+    : m_config(application.GetConfig()), m_strLayoutFile(application.GetConfigDirectory() + "amber_render.ini"),
+      m_strVersion(std::move(strVersion)), m_viewOptions(std::move(viewOptions)),
+      m_debugOverlay(m_renderContext, m_viewSettings, m_report, m_strVersion),
+      m_consoleView(m_console, *application.GetLogHistory())
 {
     AddConsoleCommands();
     ApplySettings();
@@ -135,13 +138,15 @@ bool CEngine::Initialize()
     }
     ui::LogHardware(ui::DescribeHardware(m_renderContext));
     // Without Dear ImGui the engine runs on, only without the overlay.
-    if (!m_imgui.Start(m_platform.GetWindow(), nullptr, false))
+    if (!m_imgui.Start(m_platform.GetWindow(), m_strLayoutFile.c_str(), false))
     {
         m_imgui.Stop();
         LogWarning("The debug overlay and the console are not available");
     }
     else
     {
+        // So that the title of a window cannot get lost behind the bar.
+        ImGui::GetIO().ConfigWindowsMoveFromTitleBarOnly = true;
         m_consoleView.SetFont(ui::LoadMonospaceFont().pFont);
     }
 
@@ -541,7 +546,7 @@ void CEngine::SetOverlay(bool bOpen)
     LogInfo("Debug overlay {}", bOpen ? "open" : "closed");
 }
 
-void CEngine::SelectAtMouse() const
+void CEngine::SelectAtMouse()
 {
     if (!m_upWorld)
     {
@@ -560,6 +565,10 @@ void CEngine::SelectAtMouse() const
     const auto flWidth = static_cast<float>(iWidth);
     const auto flHeight = static_cast<float>(iHeight);
     m_upWorld->SelectAt((flMouseX / flWidth * 2.0F) - 1.0F, 1.0F - (flMouseY / flHeight * 2.0F), flWidth / flHeight);
+    if (m_upWorld->GetSelectedPlacement())
+    {
+        m_debugOverlay.ShowSelection();
+    }
 }
 
 void CEngine::LogStatistics(double dFrameSeconds)

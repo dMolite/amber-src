@@ -105,13 +105,12 @@ static SViewOptions ParseViewOptions(int iArgumentCount, char** pArguments, cons
 static int RunApplication(int iArgumentCount, char** pArguments)
 {
     CApplication application({"Amber Render", GetVersionText(), "amber.log", EProgram::ENGINE, LOG_HISTORY_SIZE});
-    CConfig& config = application.GetConfig();
 
     // The engine must be gone before the application stops logging.
     int iResult = 0;
     {
-        CEngine engine(config, *application.GetLogHistory(), GetVersionText(),
-                       ParseViewOptions(iArgumentCount, pArguments, config.GetGameDataPath()));
+        CEngine engine(application, GetVersionText(),
+                       ParseViewOptions(iArgumentCount, pArguments, application.GetConfig().GetGameDataPath()));
         iResult = engine.Run();
     }
     return application.Finish(iResult);
