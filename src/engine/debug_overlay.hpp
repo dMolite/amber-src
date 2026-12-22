@@ -72,6 +72,10 @@ public:
     // selects it in the level and flies there.
     void Draw(CWorldViewer* pWorld, const CModelViewer* pViewer);
 
+    // The frame rate at the top right, behind all windows. Draw shows it too;
+    // this is for a closed overlay.
+    void DrawFrameRate() const;
+
     // Opens the window of the selection. A new selection opens it by itself,
     // this also does for the one it had before.
     void ShowSelection()
@@ -86,7 +90,7 @@ private:
     // Opens or closes the window of the selection when that has changed.
     void FollowSelection(const CWorldViewer* pWorld);
     // Where the next window stands the first time: at this part of the picture
-    // below the bar, 0 for the left or upper edge and 1 for the right or lower
+    // below the bar and the frame rate, 0 for the left or upper edge and 1 for the right or lower
     // one.
     void PlaceNextWindow(float flX, float flY) const;
 

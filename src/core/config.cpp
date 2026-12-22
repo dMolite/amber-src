@@ -241,8 +241,9 @@ sound_color = {}
     strText += std::format(R"(
 [viewer]
 debug_messages = {}
+show_fps = {}
 )",
-                           BoolText(m_viewer.bDebugMessages));
+                           BoolText(m_viewer.bDebugMessages), BoolText(m_viewer.bShowFps));
     return strText + CameraText(m_viewer.camera);
 }
 
@@ -315,6 +316,7 @@ bool CConfig::Read(const std::string& strPath, bool bGameFolderOnly)
         if (m_eProgram == EProgram::ENGINE)
         {
             ReadBool(table, "viewer.debug_messages", m_viewer.bDebugMessages);
+            ReadBool(table, "viewer.show_fps", m_viewer.bShowFps);
             ReadCamera(table, "viewer", m_viewer.camera);
             return true;
         }

@@ -38,6 +38,10 @@ public:
             {
                 m_overlay.Draw(nullptr, nullptr);
             }
+            else if (m_bFrameRateAlone)
+            {
+                m_overlay.DrawFrameRate();
+            }
             ImGui::Render();
         }
     }
@@ -79,6 +83,7 @@ public:
     amber::CRenderContext m_renderContext;
     amber::SViewSettings m_viewSettings;
     amber::SFrameReport m_report;
+    bool m_bFrameRateAlone = false;
     amber::CDebugOverlay m_overlay{m_renderContext, m_viewSettings, m_report, "1.2.3"};
 };
 
@@ -126,6 +131,39 @@ TEST_CASE("the debug overlay comes back with the windows it had")
     fixture.Frames(3);
     CHECK(fixture.IsShown("Performance"));
     CHECK_FALSE(fixture.IsShown("Help"));
+}
+
+TEST_CASE("the frame rate stands at the top right")
+{
+    COverlayFixture fixture;
+    fixture.Frames(3);
+    // Nothing is measured yet.
+    CHECK_FALSE(fixture.IsShown("##frame_rate"));
+
+    fixture.m_report.dFramesPerSecond = 144.0;
+    fixture.m_report.frame.dAverage = 6.94;
+    fixture.Click("Selected");
+    REQUIRE(fixture.IsShown("##frame_rate"));
+    ImGuiWindow* pRate = ImGui::FindWindowByName("##frame_rate");
+    CHECK(pRate->Pos.y == ImGui::FindWindowByName("##bar")->Size.y);
+    CHECK(pRate->Pos.x + pRate->Size.x == ImGui::GetIO().DisplaySize.x);
+    // The windows start below it and lie over it once they are moved there.
+    ImGuiWindow* pSelected = ImGui::FindWindowByName("Selected");
+    CHECK(pSelected->Pos.y >= pRate->Pos.y + pRate->Size.y);
+    CHECK(ImGui::FindWindowDisplayIndex(pRate) < ImGui::FindWindowDisplayIndex(pSelected));
+
+    // It leaves the mouse to the level.
+    ImGui::GetIO().AddMousePosEvent(pRate->Pos.x + (pRate->Size.x * 0.5F), pRate->Pos.y + (pRate->Size.y * 0.5F));
+    fixture.Frames(2);
+    CHECK_FALSE(ImGui::GetIO().WantCaptureMouse);
+
+    // Without the bar it moves to the edge of the picture.
+    fixture.Frames(3, false);
+    CHECK_FALSE(fixture.IsShown("##frame_rate"));
+    fixture.m_bFrameRateAlone = true;
+    fixture.Frames(3, false);
+    REQUIRE(fixture.IsShown("##frame_rate"));
+    CHECK(pRate->Pos.y == 0.0F);
 }
 
 TEST_CASE("the window of the selection can be opened by the engine")

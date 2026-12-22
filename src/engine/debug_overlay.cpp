@@ -41,6 +41,7 @@ namespace
 constexpr float SELECTION_WIDTH = 28.0F;
 constexpr float PLACEMENTS_WIDTH = 24.0F;
 constexpr float LIST_HEIGHT = 0.5F;
+constexpr float FRAME_RATE_ALPHA = 0.6F;
 
 struct SKey
 {
@@ -85,6 +86,13 @@ void DrawKeys(std::span<const SKey> keys)
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(key.szEffect);
     }
+}
+
+// The free space around the text of the frame rate.
+ImVec2 GetFrameRatePadding()
+{
+    const float flFontSize = ImGui::GetFontSize();
+    return {flFontSize * 0.5F, flFontSize * 0.2F};
 }
 
 // Where a window has nothing to show.
@@ -186,6 +194,7 @@ void CDebugOverlay::Draw(CWorldViewer* pWorld, const CModelViewer* pViewer)
 {
     FollowSelection(pWorld);
     DrawBar();
+    DrawFrameRate();
     if (pWorld != nullptr)
     {
         DrawSelectionMarker(*pWorld);
@@ -254,6 +263,35 @@ void CDebugOverlay::DrawBar()
     ImGui::End();
 }
 
+void CDebugOverlay::DrawFrameRate() const
+{
+    if (m_report.dFramesPerSecond <= 0.0)
+    {
+        // The first second is not over.
+        return;
+    }
+    const ImGuiViewport& viewport = *ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(ImVec2(viewport.WorkPos.x + viewport.WorkSize.x, viewport.WorkPos.y), ImGuiCond_Always,
+                            ImVec2(1.0F, 0.0F));
+    ImGui::SetNextWindowBgAlpha(FRAME_RATE_ALPHA);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, GetFrameRatePadding());
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0F, 1.0F));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0F);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0F);
+    constexpr ImGuiWindowFlags WINDOW_FLAGS = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
+                                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
+                                              ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
+                                              ImGuiWindowFlags_NoBringToFrontOnFocus;
+    if (ImGui::Begin("##frame_rate", nullptr, WINDOW_FLAGS))
+    {
+        ImGui::TextColored(ui::palette::AMBER, "%.0f FPS", m_report.dFramesPerSecond);
+        ImGui::SameLine();
+        ImGui::Text("%.2f ms", m_report.frame.dAverage);
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(4);
+}
+
 void CDebugOverlay::FollowSelection(const CWorldViewer* pWorld)
 {
     const std::optional<std::size_t> selection = pWorld != nullptr ? pWorld->GetSelectedPlacement() : std::nullopt;
@@ -269,8 +307,9 @@ void CDebugOverlay::PlaceNextWindow(float flX, float flY) const
 {
     const ImVec2 picture = ImGui::GetIO().DisplaySize;
     const float flMargin = ImGui::GetFontSize();
+    const float flFrameRate = ImGui::GetTextLineHeight() + (2.0F * GetFrameRatePadding().y);
     const ImVec2 position(std::lerp(flMargin, picture.x - flMargin, flX),
-                          std::lerp(m_flBarHeight + flMargin, picture.y - flMargin, flY));
+                          std::lerp(m_flBarHeight + flFrameRate + flMargin, picture.y - flMargin, flY));
     ImGui::SetNextWindowPos(position, ImGuiCond_FirstUseEver, ImVec2(flX, flY));
 }
 

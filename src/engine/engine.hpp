@@ -163,6 +163,8 @@ private:
     // Switched with F1.
     CDebugOverlay m_debugOverlay;
     bool m_bOverlay = false;
+    // The frame rate is shown without the overlay too, but not while measuring.
+    bool m_bShowFps = false;
     CConsole m_console;
     ui::CConsoleView m_consoleView;
     // The mouse was captured when the console opened.

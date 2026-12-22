@@ -28,6 +28,10 @@ mouse. Each button of the bar opens or closes a window:
 `F1` brings back the windows that were open. They can be moved by their title,
 and `cfg/amber_render.ini` keeps their places for the next start.
 
+At the top right, below the bar, stand the frame rate and the average time of a
+frame in milliseconds, both of the last second. `cl_showfps 1` in the console
+shows them without the bar too.
+
 ## Console
 
 `F2` or the key left of the `1` opens and closes the developer console, `Esc`
@@ -87,6 +91,7 @@ ends. `saveconfig` keeps `r_vsync`, the `cl_` variables and `developer` in
 | `r_hidden`       | `0`, `1`                  | objects the game does not draw             |
 | `r_triggers`     | `0`, `1`                  | volumes of the triggers                    |
 | `r_vsync`        | `0`, `1`                  | waits for the screen for each picture      |
+| `cl_showfps`     | `0`, `1`                  | the frame rate, also without the debug bar |
 | `cl_fov`         | 20 to 120                 | vertical field of view in degrees          |
 | `cl_speed`       | 1 to 500                  | flying speed in meters per second          |
 | `cl_sensitivity` | 0.1 to 10                 | speed of the mouse, times the usual one    |

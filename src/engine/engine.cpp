@@ -328,12 +328,17 @@ void CEngine::Render(double dAlpha)
     }
     m_worldGpuTimer.End();
     UpdateTitle();
-    if (m_bOverlay || m_consoleView.IsVisible())
+    const bool bFrameRateAlone = m_bShowFps && !m_bOverlay && !m_upMeasure && m_imgui.IsStarted();
+    if (m_bOverlay || bFrameRateAlone || m_consoleView.IsVisible())
     {
         m_imgui.BeginFrame();
         if (m_bOverlay)
         {
             m_debugOverlay.Draw(m_upWorld.get(), m_upViewer.get());
+        }
+        else if (bFrameRateAlone)
+        {
+            m_debugOverlay.DrawFrameRate();
         }
         if (m_consoleView.IsVisible())
         {

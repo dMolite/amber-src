@@ -56,6 +56,8 @@ struct SViewerSettings
 {
     // Debug messages are logged in every build, not only in debug builds.
     bool bDebugMessages = false;
+    // The frame rate is shown at the top right, also without the debug bar.
+    bool bShowFps = false;
     SCameraSettings camera;
 
     bool operator==(const SViewerSettings&) const = default;

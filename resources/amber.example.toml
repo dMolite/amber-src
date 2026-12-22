@@ -25,6 +25,9 @@ vsync = true
 # Debug messages in the console and the log file, also in release builds.
 # Debug builds always start with them. In the console developer.
 debug_messages = false
+# The frame rate at the top right, also without the debug bar. In the console
+# cl_showfps.
+show_fps = false
 # Turning with the mouse, times the usual speed, from 0.1 to 10. In the console
 # cl_sensitivity.
 mouse_factor = 1
