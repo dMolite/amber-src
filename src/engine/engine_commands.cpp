@@ -128,6 +128,8 @@ void CEngine::AddViewVariables()
                         m_viewSettings.eTerrainView, {"off", "surface", "grid"});
     m_console.AddChoice("r_bounds", "Shows the box around every object, or the hull from the game data",
                         m_viewSettings.eBoxView, {"off", "box", "hull"});
+    m_console.AddSwitch("r_wireframe", "Shows the edges of the objects and the grid of the terrain",
+                        m_viewSettings.bWireframe);
     m_console.AddSwitch("r_relief", "Lights textures with a relief by it", m_viewSettings.bRelief);
     m_console.AddSwitch("r_fog", "Shows the fog of the level", m_viewSettings.bFog);
     m_console.AddSwitch("r_sky", "Shows the clouds of the level", m_viewSettings.bSky);

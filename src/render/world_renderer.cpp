@@ -48,6 +48,7 @@ constexpr float SKY_DRIFT_PER_WIND = 5.0F;
 // Narrows the haze above the horizon.
 constexpr float SKY_HAZE_PER_FOG = 0.45F;
 constexpr SVector3 TERRAIN_GRID_COLOR = {0.2F, 1.0F, 0.35F};
+constexpr SVector3 WIREFRAME_COLOR = {0.9F, 0.95F, 1.0F};
 constexpr SVector3 COMPUTED_BOX_COLOR = {0.95F, 0.95F, 0.3F};
 constexpr SVector3 HULL_COLOR = {1.0F, 0.35F, 0.2F};
 // The extra points are corners of a box if they lie this close to them.
@@ -389,7 +390,11 @@ SDrawCounts CWorldRenderer::Render(const SFlyCamera& camera, int iWidth, int iHe
     const SVector3 light = Normalize({0.4F, 0.3F, 0.85F});
     const SMatrix4 viewProjection = Multiply(projection, view);
     counts += m_upRenderer->Draw(viewProjection, light, m_settings.eStyle, false, fog, m_settings.bRelief);
-    if (m_settings.eTerrainView == ETerrainView::GRID)
+    if (m_settings.bWireframe)
+    {
+        counts += m_upRenderer->DrawEdges(viewProjection, WIREFRAME_COLOR);
+    }
+    if (m_settings.IsGridShown())
     {
         counts += m_upRenderer->DrawLines(m_uTerrainLines, viewProjection, TERRAIN_GRID_COLOR);
     }
@@ -515,8 +520,7 @@ void CWorldRenderer::ApplyTerrainView()
     {
         // The surface stays under the grid, so that its lines are readable.
         const bool bShown = m_settings.eTerrainView != ETerrainView::OFF;
-        m_upRenderer->SetInstances(*m_surfaceModel,
-                                   bShown ? std::vector<SMatrix4>{IDENTITY} : std::vector<SMatrix4>{});
+        m_upRenderer->SetInstances(*m_surfaceModel, bShown ? std::vector<SMatrix4>{IDENTITY} : std::vector<SMatrix4>{});
     }
     // The laid objects replace their flat copies.
     UpdateInstances();

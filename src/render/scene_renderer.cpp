@@ -40,7 +40,7 @@ constexpr std::uint32_t FIRST_MATRIX_LOCATION = 3;
 constexpr std::uint32_t GROUND_TILES_UNIT = 2;
 constexpr std::uint32_t GROUND_INDEX_UNIT = 3;
 
-// Brings overlays in front of what they lie on, by a few steps of the depth
+// Brings overlays and edges in front of what they lie on, by a few steps of the depth
 // buffer and so at every distance.
 constexpr float OVERLAY_OFFSET_SLOPE = -1.0F;
 constexpr float OVERLAY_OFFSET_STEPS = -4.0F;
@@ -151,6 +151,7 @@ bool CSceneRenderer::Create()
 {
     if (!m_program.Create("scene", shaders::SCENE_VERT, shaders::SCENE_FRAG) ||
         !m_skyProgram.Create("scene sky", shaders::SKY_VERT, shaders::SKY_FRAG) ||
+        !m_edgeProgram.Create("scene edges", shaders::SCENE_VERT, shaders::LINES_FRAG) ||
         !m_lineProgram.Create("scene lines", shaders::LINES_VERT, shaders::LINES_FRAG) || !m_groundTiles.Create())
     {
         m_program.Reset();
@@ -190,6 +191,8 @@ bool CSceneRenderer::Create()
     m_skyLocations.iHaze = m_skyProgram.GetLocation("uHaze");
     m_skyLocations.iTextured = m_skyProgram.GetLocation("uTextured");
 
+    m_iEdgeViewProjectionLocation = m_edgeProgram.GetLocation("uViewProjection");
+    m_iEdgeColorLocation = m_edgeProgram.GetLocation("uColor");
     m_iLineViewProjectionLocation = m_lineProgram.GetLocation("uViewProjection");
     m_iLineColorLocation = m_lineProgram.GetLocation("uColor");
     return true;
@@ -402,14 +405,9 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
             counts.uCopies += static_cast<std::size_t>(model.iInstanceCount);
         }
     }
-    if (!m_bPartsSorted)
-    {
-        std::ranges::sort(m_vecSortedParts, {}, [](const SPartRef& part)
-                          { return std::tuple(part.uTexture, part.bClamped, part.uModel, part.uPart); });
-        m_bPartsSorted = true;
-    }
     if (bFlat)
     {
+        SortParts();
         // Flat, the parts with blended textures are opaque too, and the batch
         // leaves them out.
         for (const SPartRef& part : m_vecSortedParts)
@@ -419,10 +417,7 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
     }
     else
     {
-        if (!m_bBatchBuilt)
-        {
-            BuildBatch();
-        }
+        PrepareBatch();
         counts += DrawModel(m_batch, state, eStyle, bRelief, false, bound);
     }
     // Overlays are tested against the depth of everything else but leave it as it
@@ -454,6 +449,32 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
     return counts;
 }
 
+void CSceneRenderer::SortParts() const
+{
+    if (!m_bPartsSorted)
+    {
+        std::ranges::sort(m_vecSortedParts, {}, [](const SPartRef& part)
+                          { return std::tuple(part.uTexture, part.bClamped, part.uModel, part.uPart); });
+        m_bPartsSorted = true;
+    }
+}
+
+void CSceneRenderer::PrepareBatch() const
+{
+    SortParts();
+    if (!m_bBatchBuilt)
+    {
+        BuildBatch();
+    }
+}
+
+bool CSceneRenderer::IsBlended(const SSurface& surface) const
+{
+    // A color with an opacity below 1 is mixed with what lies behind, like a
+    // texture with opacities.
+    return surface.uTexture < m_vecTextures.size() ? m_vecBlendedTextures[surface.uTexture] : surface.flOpacity < 1.0F;
+}
+
 void CSceneRenderer::BuildBatch() const
 {
     const CStopwatch time;
@@ -474,11 +495,11 @@ void CSceneRenderer::BuildBatch() const
             continue;
         }
         const SSurface& surface = model.vecSurfaces[ref.uPart];
-        const bool bTextured = surface.uTexture < m_vecTextures.size();
-        if (bTextured ? m_vecBlendedTextures[surface.uTexture] : surface.flOpacity < 1.0F)
+        if (IsBlended(surface))
         {
             continue;
         }
+        const bool bTextured = surface.uTexture < m_vecTextures.size();
         // With a texture only the texture matters, without one only the color.
         const SVector3 color = bTextured ? SVector3{} : surface.color;
         const auto key = std::tuple(bTextured ? surface.uTexture : NO_TEXTURE, ref.bClamped, surface.bGround, color.flX,
@@ -551,10 +572,7 @@ SDrawCounts CSceneRenderer::DrawPart(const SModel& model, std::size_t uPart, con
     const SSurface& surface = model.vecSurfaces[uPart];
     const bool bFlat = eStyle == ERenderStyle::FLAT;
     const bool bTextured = !bFlat && surface.uTexture < m_vecTextures.size();
-    // A color with an opacity below 1 is mixed with what lies behind, like a
-    // texture with opacities.
-    const bool bPartBlended = bTextured ? m_vecBlendedTextures[surface.uTexture] : surface.flOpacity < 1.0F;
-    if (bPartBlended != bBlended)
+    if ((bFlat ? surface.flOpacity < 1.0F : IsBlended(surface)) != bBlended)
     {
         return counts;
     }
@@ -663,6 +681,57 @@ void CSceneRenderer::SetLines(std::size_t uSet, const std::vector<SVector3>& vec
     set.points.Write(AsBytes(vecPoints), "scene lines");
     // The buffer may have a new number.
     set.vertexArray.SetBuffer(VERTEX_BINDING, set.points, sizeof(SVector3));
+}
+
+SDrawCounts CSceneRenderer::DrawEdges(const SMatrix4& viewProjection, const SVector3& color) const
+{
+    SDrawCounts counts;
+    PrepareBatch();
+    SRenderState state;
+    state.bDepthTest = true;
+    state.bDepthWrite = false;
+    state.bWireframe = true;
+    state.bDepthOffset = true;
+    state.flOffsetSlope = OVERLAY_OFFSET_SLOPE;
+    state.flOffsetSteps = OVERLAY_OFFSET_STEPS;
+    ApplyRenderState(state);
+    m_edgeProgram.Use();
+    m_edgeProgram.Set(m_iEdgeViewProjectionLocation, viewProjection);
+    m_edgeProgram.Set(m_iEdgeColorLocation, color);
+    // The batch holds the opaque parts of all copies, the models have the rest.
+    const auto DrawParts = [&](const SModel& model, bool bBlended)
+    {
+        if (model.iInstanceCount == 0)
+        {
+            return;
+        }
+        bool bBound = false;
+        for (std::size_t i = 0; i < model.vecParts.size(); ++i)
+        {
+            const SSurface& surface = model.vecSurfaces[i];
+            if (surface.bGround || IsBlended(surface) != bBlended)
+            {
+                continue;
+            }
+            if (!bBound)
+            {
+                model.vertexArray.Bind();
+                bBound = true;
+            }
+            gl::DrawArraysInstanced(GL_TRIANGLES, static_cast<GLint>(model.vecParts[i].uFirstVertex),
+                                    static_cast<GLsizei>(model.vecParts[i].uVertexCount), model.iInstanceCount);
+            ++counts.uDrawCalls;
+        }
+    };
+    DrawParts(m_batch, false);
+    for (const SModel& model : m_vecModels)
+    {
+        if (!model.bOverlay)
+        {
+            DrawParts(model, true);
+        }
+    }
+    return counts;
 }
 
 SDrawCounts CSceneRenderer::DrawLines(std::size_t uSet, const SMatrix4& viewProjection, const SVector3& color) const

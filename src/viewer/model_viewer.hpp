@@ -72,7 +72,6 @@ private:
     std::size_t m_uMissingTextures = 0;
 
     COrbitCamera m_camera;
-    bool m_bWireframe = false;
 };
 
 } // namespace amber

@@ -101,8 +101,17 @@ struct SViewSettings
     bool bSky = true;
     // Light textures with a relief by it.
     bool bRelief = true;
+    // In a level the edges of the objects on them, and the grid of the terrain
+    // while it is shown; of a single model only the edges.
+    bool bWireframe = false;
 
     bool operator==(const SViewSettings&) const = default;
+
+    // True if the edges of the cells of the terrain are drawn.
+    constexpr bool IsGridShown() const
+    {
+        return eTerrainView == ETerrainView::GRID || (bWireframe && eTerrainView == ETerrainView::SURFACE);
+    }
 
     // Fog and sky together: off if one of them is on, else both on.
     void ToggleAtmosphere()

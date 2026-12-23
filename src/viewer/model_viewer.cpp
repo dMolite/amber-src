@@ -94,7 +94,7 @@ void CModelViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
     }
     if (input.WasPressed(EAction::JUMP))
     {
-        m_bWireframe = !m_bWireframe;
+        m_viewSettings.bWireframe = !m_viewSettings.bWireframe;
     }
     if (input.WasPressed(EAction::TOGGLE_TEXTURES))
     {
@@ -133,7 +133,8 @@ SDrawCounts CModelViewer::Render(int iWidth, int iHeight, double dAlpha) const
     // Between the last two steps, so that the rotation is smooth.
     const float flAspect = static_cast<float>(iWidth) / static_cast<float>(iHeight);
     const SOrbitView view = m_camera.GetView(m_bounds, flAspect, static_cast<float>(dAlpha));
-    return m_renderer.Draw(view.viewProjection, view.light, GetStyle(), m_bWireframe, {}, m_viewSettings.bRelief);
+    return m_renderer.Draw(view.viewProjection, view.light, GetStyle(), m_viewSettings.bWireframe, {},
+                           m_viewSettings.bRelief);
 }
 
 std::string CModelViewer::GetTitle() const

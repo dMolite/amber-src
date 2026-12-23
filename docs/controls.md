@@ -89,6 +89,7 @@ ends. `saveconfig` keeps `r_vsync`, the `cl_` variables and `developer` in
 | `r_style`        | `flat`, `textured`, `colors` | how objects are drawn                   |
 | `r_terrain`      | `off`, `surface`, `grid`  | the terrain                                |
 | `r_bounds`       | `off`, `box`, `hull`      | bounds of the objects                      |
+| `r_wireframe`    | `0`, `1`                  | edges of the objects, grid of the terrain  |
 | `r_relief`       | `0`, `1`                  | relief of the textures                     |
 | `r_fog`          | `0`, `1`                  | fog                                        |
 | `r_sky`          | `0`, `1`                  | clouds                                     |
@@ -157,6 +158,11 @@ vertices, along the axes of the model, in yellow. "Hull" is the body the extra
 points of the model form in the game data, see [geometry.md](formats/geometry.md),
 in red: its edges if they are the corners of a box, else a small cross at every
 point. The menu "Render" of the debug bar chooses the bounds too.
+
+"Wireframe" in the menu "Render" draws the edges of all objects onto them, and
+the grid of the terrain too while the terrain is shown. Flat objects on the
+terrain are part of its surface then and have no edges of their own. For the grid
+alone choose the terrain view "Grid".
 
 Walking needs a level with terrain and starts on the ground below the camera. It
 is an early version, see [player.md](player.md).

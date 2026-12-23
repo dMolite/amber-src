@@ -60,3 +60,19 @@ TEST_CASE("the key for the style switches between textures and colors")
     CHECK(std::string(amber::GetStyleName(ERenderStyle::TEXTURED)) == "textured");
     CHECK(std::string(amber::GetStyleName(ERenderStyle::COLORS)) == "colors");
 }
+
+TEST_CASE("the wireframe shows the grid of the terrain while the terrain is on")
+{
+    using amber::ETerrainView;
+    amber::SViewSettings settings;
+    settings.eTerrainView = ETerrainView::SURFACE;
+    CHECK_FALSE(settings.IsGridShown());
+    settings.bWireframe = true;
+    CHECK(settings.IsGridShown());
+    settings.eTerrainView = ETerrainView::OFF;
+    CHECK_FALSE(settings.IsGridShown());
+    // The grid alone needs no wireframe.
+    settings.bWireframe = false;
+    settings.eTerrainView = ETerrainView::GRID;
+    CHECK(settings.IsGridShown());
+}

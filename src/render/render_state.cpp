@@ -47,6 +47,7 @@ void ApplyRenderState(const SRenderState& state)
     }
     gl::PolygonMode(GL_FRONT_AND_BACK, state.bWireframe ? GL_LINE : GL_FILL);
     Switch(GL_POLYGON_OFFSET_FILL, state.bDepthOffset);
+    Switch(GL_POLYGON_OFFSET_LINE, state.bDepthOffset);
     gl::PolygonOffset(state.flOffsetSlope, state.flOffsetSteps);
     // Only FillRectangle uses it, and leaves it off.
     gl::Disable(GL_SCISSOR_TEST);

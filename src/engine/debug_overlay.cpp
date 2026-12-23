@@ -126,7 +126,9 @@ void DrawViewMenu(SViewSettings& settings, const SViewAbilities& abilities, bool
         const char* szTooltip;
         bool bForModels = false;
     };
-    const std::array<SSwitch, 5> switches{{
+    const std::array<SSwitch, 6> switches{{
+        {"Wireframe", &settings.bWireframe, bModels ? "Space" : "",
+         "The edges of the objects, and the grid of the terrain while it is shown", true},
         {"Relief", &settings.bRelief, "B", "Lights textures with a relief by it", true},
         {"Fog", &settings.bFog, "F", "The fog of the level; F switches fog and sky together"},
         {"Sky", &settings.bSky, "F", "The clouds of the level; F switches fog and sky together"},

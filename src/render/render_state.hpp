@@ -39,7 +39,7 @@ struct SRenderState
     EBlend eBlend = EBlend::NONE;
     // Only the edges of the triangles.
     bool bWireframe = false;
-    // Moves the depth of filled triangles by flOffsetSlope times their slope
+    // Moves the depth of triangles, filled or their edges, by flOffsetSlope times their slope
     // plus flOffsetSteps steps of the depth buffer; negative is nearer.
     bool bDepthOffset = false;
     float flOffsetSlope = 0.0F;
