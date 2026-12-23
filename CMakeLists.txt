@@ -255,6 +255,7 @@ target_link_libraries(amber_engine
     imgui
   PRIVATE
     Jolt
+    OpenAL::OpenAL
     tomlplusplus::tomlplusplus
     stb)
 amber_set_warnings(amber_engine)
@@ -301,11 +302,12 @@ amber_add_resources(amber_render "Amber Render"
   "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/amber-render.ico"
   "${AMBER_RENDER_VERSION}")
 
-# Place SDL3 next to the executables so they start without PATH changes,
-# and the example settings into the folder of the amber.toml they explain.
+# Place SDL3 and OpenAL Soft next to the executables so they start without
+# PATH changes, and the example settings into the folder of the amber.toml they
+# explain.
 add_custom_command(TARGET amber_render POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
-          $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:amber_render>
+          $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE:OpenAL::OpenAL> $<TARGET_FILE_DIR:amber_render>
   COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_render>/cfg"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           "${CMAKE_CURRENT_SOURCE_DIR}/resources/amber.example.toml" "$<TARGET_FILE_DIR:amber_render>/cfg")
@@ -349,12 +351,12 @@ amber_add_resources(amber_explorer "Amber Explorer"
   "Browse and inspect the game files of Trespasser"
   "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/amber-explorer.ico"
   "${AMBER_EXPLORER_VERSION}")
-# SDL3 beside the program, also when only the explorer is built, its example
-# settings, and the picture of the Start panel and the symbols of the Level
-# panel, which it reads at run time.
+# SDL3 and OpenAL Soft beside the program, also when only the explorer is
+# built, its example settings, and the picture of the Start panel and the
+# symbols of the Level panel, which it reads at run time.
 add_custom_command(TARGET amber_explorer POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
-          $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:amber_explorer>
+          $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE:OpenAL::OpenAL> $<TARGET_FILE_DIR:amber_explorer>
   COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_explorer>/cfg"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/amber_explorer.example.toml" "$<TARGET_FILE_DIR:amber_explorer>/cfg"

@@ -46,12 +46,30 @@ FetchContent_Declare(tomlplusplus
   GIT_SHALLOW    TRUE
   FIND_PACKAGE_ARGS CONFIG)
 
+# --- OpenAL Soft ------------------------------------------------------------
+# Its license is the LGPL, so it stays a shared library.
+set(LIBTYPE SHARED CACHE STRING "" FORCE)
+set(ALSOFT_UTILS OFF CACHE BOOL "" FORCE)
+set(ALSOFT_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(ALSOFT_TESTS OFF CACHE BOOL "" FORCE)
+# It would build itself with C++20 modules on some compilers only; this way it
+# is built from its headers everywhere.
+set(ALSOFT_ENABLE_MODULES OFF CACHE BOOL "" FORCE)
+
+# 1.24 is the first version that reports a change of the default device.
+FetchContent_Declare(OpenAL
+  GIT_REPOSITORY https://github.com/kcat/openal-soft.git
+  GIT_TAG        1.25.2
+  GIT_SHALLOW    TRUE
+  PATCH_COMMAND  "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_LIST_DIR}/PatchOpenAL.cmake"
+  FIND_PACKAGE_ARGS 1.24 CONFIG)
+
 # --- stb (header-only, no CMake project) ------------------------------------
 FetchContent_Declare(stb
   GIT_REPOSITORY https://github.com/nothings/stb.git
   GIT_TAG        6b5799bae8a1fe3792691ef4b72ae26434c3e799)
 
-FetchContent_MakeAvailable(SDL3 JoltPhysics tomlplusplus stb)
+FetchContent_MakeAvailable(SDL3 JoltPhysics tomlplusplus OpenAL stb)
 
 # --- doctest (only for the test suite) --------------------------------------
 if(AMBER_BUILD_TESTS)

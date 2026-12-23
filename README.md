@@ -33,7 +33,8 @@ experienced again.
 
 ## Technology
 
-[SDL3](https://libsdl.org), OpenGL 4.6, [Jolt Physics](https://github.com/jrouwe/JoltPhysics),
+[SDL3](https://libsdl.org), OpenGL 4.6, [OpenAL Soft](https://openal-soft.org),
+[Jolt Physics](https://github.com/jrouwe/JoltPhysics),
 [toml++](https://github.com/marzer/tomlplusplus),
 [stb_image_write](https://github.com/nothings/stb) and
 [Dear ImGui](https://github.com/ocornut/imgui), which draws the explorer and the

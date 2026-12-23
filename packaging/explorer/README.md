@@ -125,6 +125,7 @@ texts are in `THIRD_PARTY_LICENSES.txt` in the ZIP file.
 | Library                                              | License                      |
 |------------------------------------------------------|------------------------------|
 | [SDL 3](https://libsdl.org) with HIDAPI               | zlib License; HIDAPI under its BSD-style license |
+| [OpenAL Soft](https://openal-soft.org)                | LGPL 2.0 or later, parts under their own licenses |
 | [Dear ImGui](https://github.com/ocornut/imgui)       | MIT License                  |
 | [Jolt Physics](https://github.com/jrouwe/JoltPhysics) | MIT License                 |
 | [toml++](https://github.com/marzer/tomlplusplus)     | MIT License                  |
