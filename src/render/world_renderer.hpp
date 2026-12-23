@@ -155,14 +155,6 @@ public:
     void SetConvention(std::size_t uConvention);
 
 private:
-    // The surface with what lies on it.
-    struct STerrainLook
-    {
-        // Numbers in the renderer: the surface and the objects laid onto it.
-        std::vector<std::size_t> vecModels;
-        std::vector<SVector3> vecLines;
-    };
-
     // Uploads what follows the models and textures: sky and terrain.
     void FinishUpload();
     // Runs on the decoding thread: decodes m_vecTextureOrder one by one into
@@ -185,7 +177,7 @@ private:
         bool bTrigger = false;
     };
     void UploadHelperModel(const SHelperCopy& copy);
-    // Hands the surface and what lies on it, or the flat grid, to the renderer.
+    // Hands the surface with what lies on it and the grid to the renderer.
     void UploadTerrain();
     // Hands what the current view of the terrain shows to the renderer.
     void ApplyTerrainView();
@@ -247,8 +239,8 @@ private:
     std::size_t m_uShownPlacements = 0;
     SWorldColors m_colors;
     SViewSettings m_settings;
-    // Nothing if there is no surface.
-    std::optional<STerrainLook> m_terrainLook;
+    // Number of the terrain surface in the renderer; nothing without one.
+    std::optional<std::size_t> m_surfaceModel;
     // The next picture draws all ground tiles it needs at once, so that the
     // first one after loading or after the terrain is shown again is sharp.
     mutable bool m_bGroundPending = true;

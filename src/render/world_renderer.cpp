@@ -511,18 +511,12 @@ std::optional<SBounds> CWorldRenderer::GetSelectedSphere() const
 
 void CWorldRenderer::ApplyTerrainView()
 {
-    if (m_terrainLook)
+    if (m_surfaceModel)
     {
+        // The surface stays under the grid, so that its lines are readable.
         const bool bShown = m_settings.eTerrainView != ETerrainView::OFF;
-        for (const std::size_t uModel : m_terrainLook->vecModels)
-        {
-            m_upRenderer->SetInstances(uModel, bShown ? std::vector<SMatrix4>{IDENTITY} : std::vector<SMatrix4>{});
-        }
-        if (bShown)
-        {
-            // The surface stays under the grid, so that its lines are readable.
-            m_upRenderer->SetLines(m_uTerrainLines, m_terrainLook->vecLines);
-        }
+        m_upRenderer->SetInstances(*m_surfaceModel,
+                                   bShown ? std::vector<SMatrix4>{IDENTITY} : std::vector<SMatrix4>{});
     }
     // The laid objects replace their flat copies.
     UpdateInstances();
@@ -530,16 +524,17 @@ void CWorldRenderer::ApplyTerrainView()
 
 void CWorldRenderer::UploadTerrain()
 {
-    m_terrainLook.reset();
+    m_surfaceModel.reset();
     if (!m_upWorld->HasTerrain() || !m_pending)
     {
         return;
     }
-    SPreparedWorld& data = *m_pending;
+    const SPreparedWorld& data = *m_pending;
+    // The grid lies on the surface, or is flat without one.
+    m_upRenderer->SetLines(m_uTerrainLines, data.vecTerrainLines);
     if (const SMesh* pSurface = m_upWorld->GetSurface())
     {
-        STerrainLook look;
-        look.vecModels.push_back(m_upRenderer->AddModel(*pSurface, {{.color = TERRAIN_COLOR, .bGround = true}}));
+        m_surfaceModel = m_upRenderer->AddModel(*pSurface, {{.color = TERRAIN_COLOR, .bGround = true}});
         std::size_t uLaid = 0;
         if (data.terrainObjects && m_textureCache)
         {
@@ -551,10 +546,7 @@ void CWorldRenderer::UploadTerrain()
         }
         LogInfo("Terrain surface: {} triangles, {} flat objects drawn onto it", pSurface->vecVertices.size() / 3,
                 uLaid);
-        m_terrainLook = std::move(look);
-        return;
     }
-    m_upRenderer->SetLines(m_uTerrainLines, data.vecTerrainLines);
 }
 
 void CWorldRenderer::UploadHelperModel(const SHelperCopy& copy)
