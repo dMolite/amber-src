@@ -63,6 +63,7 @@ flowchart TD
 |          | `viewer`            | the views of a whole level and of single models              |
 |          | `ui`                | windows and controls with Dear ImGui                         |
 |          | `render`            | draws the picture, the only folder with OpenGL               |
+|          | `audio`             | plays sounds, the only folder with OpenAL                    |
 |          | `game`              | movement of the player                                       |
 |          | `world`             | a level in memory: objects, terrain and camera               |
 |          | `input`, `platform` | keyboard, mouse and gamepad; window, sound and paths by SDL3 |

@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    platform.cpp
- * Purpose: SDL start and window, see platform.hpp.
+ * Purpose: SDL start, window and sound output, see platform.hpp.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -40,12 +40,15 @@ bool CPlatform::Start(const CConfig& config, const SPlatformSettings& settings, 
         {
             LogWarning("No sound: {}", SDL_GetError());
         }
+        // Logs the reason itself; the program runs on without it.
+        m_audio.Open();
     }
     return m_window.Create(config, settings.strTitle, uRendererFlags);
 }
 
 void CPlatform::Stop()
 {
+    m_audio.Close();
     m_window.Destroy();
     if (m_bStarted)
     {

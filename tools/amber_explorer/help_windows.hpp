@@ -13,8 +13,9 @@
 
 namespace amber
 {
+class CAudioDevice;
 class CRenderContext;
-}
+} // namespace amber
 
 namespace amber::explorer
 {
@@ -37,7 +38,7 @@ void OpenHelpWindow(EHelpWindow eWindow);
 void OpenProjectPage();
 
 // The window of the Help menu that is open, if any. System Info asks
-// renderContext about the graphics card.
-void DrawHelpWindows(const CRenderContext& renderContext);
+// renderContext about the graphics card and audio about the sound output.
+void DrawHelpWindows(const CRenderContext& renderContext, const CAudioDevice& audio);
 
 } // namespace amber::explorer

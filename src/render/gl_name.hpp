@@ -11,8 +11,9 @@
 
 #pragma once
 
+#include "core/object_name.hpp"
+
 #include <cstdint>
-#include <utility>
 
 namespace amber
 {
@@ -27,57 +28,7 @@ void DeleteGlFramebuffer(std::uint32_t uName);
 void DeleteGlRenderbuffer(std::uint32_t uName);
 void DeleteGlQuery(std::uint32_t uName);
 
-// Owns one name and releases it with pDelete when it is reset or destroyed,
-// so it must not outlive the OpenGL context. Can be moved, not copied.
-template <void (*pDelete)(std::uint32_t)> class CGlName
-{
-public:
-    CGlName() = default;
-
-    explicit CGlName(std::uint32_t uName) : m_uName(uName)
-    {
-    }
-
-    ~CGlName()
-    {
-        Reset();
-    }
-
-    CGlName(const CGlName&) = delete;
-    CGlName& operator=(const CGlName&) = delete;
-
-    CGlName(CGlName&& other) noexcept : m_uName(std::exchange(other.m_uName, 0))
-    {
-    }
-
-    CGlName& operator=(CGlName&& other) noexcept
-    {
-        if (this != &other)
-        {
-            Reset();
-            m_uName = std::exchange(other.m_uName, 0);
-        }
-        return *this;
-    }
-
-    // Releasing 0 is skipped, as the functions only exist with a context.
-    void Reset()
-    {
-        if (m_uName != 0)
-        {
-            pDelete(m_uName);
-            m_uName = 0;
-        }
-    }
-
-    // 0 while empty.
-    std::uint32_t Get() const
-    {
-        return m_uName;
-    }
-
-private:
-    std::uint32_t m_uName = 0;
-};
+// Owns one name, so it must not outlive the OpenGL context.
+template <void (*pDelete)(std::uint32_t)> using CGlName = CObjectName<pDelete>;
 
 } // namespace amber

@@ -9,6 +9,7 @@
 
 #include "ui/hardware_view.hpp"
 
+#include "audio/audio_device.hpp"
 #include "core/log.hpp"
 #include "platform/system_info.hpp"
 #include "render/render_context.hpp"
@@ -44,7 +45,7 @@ std::string DescribeVideoMemory(const std::optional<int>& total, const std::opti
 
 } // namespace
 
-std::vector<SHardwareLine> DescribeHardware(const CRenderContext& renderContext)
+std::vector<SHardwareLine> DescribeHardware(const CRenderContext& renderContext, const CAudioDevice* pAudio)
 {
     const SGpuInfo& gpu = renderContext.GetGpuInfo();
     const SSystemInfo system = QuerySystemInfo();
@@ -59,7 +60,7 @@ std::vector<SHardwareLine> DescribeHardware(const CRenderContext& renderContext)
     {
         strSdl += ", video driver " + system.strVideoDriver;
     }
-    return {
+    std::vector<SHardwareLine> vecLines{
         {"Graphics card", gpu.strRenderer},
         {"Vendor", gpu.strVendor},
         {"OpenGL", gpu.strVersion},
@@ -70,6 +71,15 @@ std::vector<SHardwareLine> DescribeHardware(const CRenderContext& renderContext)
         {"Memory", std::format("{} MiB", system.iMemory)},
         {"SDL", strSdl},
     };
+    if (pAudio != nullptr)
+    {
+        vecLines.push_back({"Sound output", pAudio->IsOpen() ? pAudio->DescribeOutput() : "none"});
+        if (pAudio->IsOpen())
+        {
+            vecLines.push_back({"OpenAL", pAudio->GetVersion()});
+        }
+    }
+    return vecLines;
 }
 
 void LogHardware(const std::vector<SHardwareLine>& vecLines, ELogLevel eLevel)

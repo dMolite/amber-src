@@ -194,6 +194,10 @@ amber_set_warnings(amber_toolkit)
 
 # The layers below the engine, shared by the engine, the tools and the tests.
 add_library(amber_engine STATIC
+  src/audio/audio_device.cpp
+  src/audio/openal.cpp
+  src/audio/sound_buffer.cpp
+  src/audio/sound_source.cpp
   src/core/config.cpp
   src/core/console.cpp
   src/core/console_line.cpp

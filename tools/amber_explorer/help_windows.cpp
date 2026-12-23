@@ -294,8 +294,8 @@ void DrawCreditsWindow()
     EndHelpWindow();
 }
 
-// The graphics card and the computer, asked anew while the window is open.
-void DrawSystemInfoWindow(const CRenderContext& renderContext)
+// The graphics card, the computer and the sound output, asked anew while the window is open.
+void DrawSystemInfoWindow(const CRenderContext& renderContext, const CAudioDevice& audio)
 {
     if (!BeginHelpWindow(SYSTEM_INFO_POPUP))
     {
@@ -304,7 +304,7 @@ void DrawSystemInfoWindow(const CRenderContext& renderContext)
     ImGui::TextColored(ui::palette::AMBER, "Graphics card and computer");
     ImGui::TextColored(ui::palette::TEXT_MUTED, "Please add this list to a report of a problem.");
     ImGui::Spacing();
-    ui::DrawHardware(ui::DescribeHardware(renderContext));
+    ui::DrawHardware(ui::DescribeHardware(renderContext, &audio));
     ImGui::Spacing();
     EndHelpWindow();
 }
@@ -365,11 +365,11 @@ void OpenProjectPage()
     }
 }
 
-void DrawHelpWindows(const CRenderContext& renderContext)
+void DrawHelpWindows(const CRenderContext& renderContext, const CAudioDevice& audio)
 {
     DrawControlsWindow();
     DrawCreditsWindow();
-    DrawSystemInfoWindow(renderContext);
+    DrawSystemInfoWindow(renderContext, audio);
     DrawAboutWindow();
 }
 
