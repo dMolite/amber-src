@@ -12,6 +12,7 @@
 
 #pragma once
 
+#include "core/config.hpp"
 #include "math/matrix.hpp"
 #include "math/vector.hpp"
 #include "world/mesh_data.hpp"
@@ -81,6 +82,19 @@ private:
     float m_flDistance = 3.0F;
 };
 
+// How far a movement of the mouse turns a view, in radians.
+struct SMouseTurn
+{
+    // Positive to the left.
+    float flYaw = 0.0F;
+    // Positive when the view goes up.
+    float flPitch = 0.0F;
+};
+
+// The turn for a movement by flX pixels to the right and flY down, where one
+// pixel turns by flRadiansPerPixel at the usual speed.
+SMouseTurn GetMouseTurn(const SCameraSettings& settings, float flX, float flY, float flRadiansPerPixel);
+
 // A camera that flies freely through a level, given by its position and two
 // angles. Z is up.
 struct SFlyCamera
@@ -100,6 +114,9 @@ struct SFlyCamera
     float flMoveSpeed = MOVE_SPEED;
     // The vertical field of view, in radians.
     float flVerticalFov = VERTICAL_FOV;
+
+    // Takes over the speed and the field of view.
+    void Apply(const SCameraSettings& settings);
 
     // Radians; the pitch stops short of straight up and down.
     void Turn(float flYawStep, float flPitchStep);

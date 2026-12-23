@@ -31,11 +31,12 @@ constexpr std::size_t LOG_HISTORY_SIZE = 5000;
 static int RunApplication(const std::string& strStartFile)
 {
     // The Log panel also shows the messages from before the window opens.
-    CApplication application({"Amber Explorer", GetVersionText(), "amber_explorer.log", LOG_HISTORY_SIZE});
+    CApplication application(
+        {"Amber Explorer", GetVersionText(), "amber_explorer.log", EProgram::EXPLORER, LOG_HISTORY_SIZE});
 
     int iResult = 0;
     {
-        CExplorer explorer(application.GetConfig(), application.GetBaseDirectory(), *application.GetLogHistory());
+        CExplorer explorer(application);
         iResult = explorer.Run(strStartFile);
     }
     return application.Finish(iResult);

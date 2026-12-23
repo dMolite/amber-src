@@ -11,6 +11,10 @@
 
 #include <doctest/doctest.h>
 
+#include <cstdint>
+#include <string>
+#include <string_view>
+
 TEST_CASE("ToLower changes only ASCII letters")
 {
     CHECK(amber::formats::ToLower("AbC-9_Ä") == "abc-9_Ä");
@@ -60,6 +64,31 @@ TEST_CASE("ContainsIgnoringCase finds a part like ToLower")
     CHECK_FALSE(ContainsIgnoringCase("", "a"));
 }
 
+TEST_CASE("ParseNumber reads a whole text or nothing")
+{
+    using amber::formats::ParseNumber;
+    std::uint32_t uValue = 7;
+    CHECK(ParseNumber("42", uValue));
+    CHECK(uValue == 42);
+    CHECK(ParseNumber("BEC4a0f1", uValue, 16));
+    CHECK(uValue == 0xBEC4A0F1);
+    float flValue = 7.0F;
+    CHECK(ParseNumber("-2.5", flValue));
+    CHECK(flValue == -2.5F);
+    for (const char* szText : {"", "12x", " 1", "1 ", "57,3", "x"})
+    {
+        CAPTURE(szText);
+        uValue = 7;
+        flValue = 7.0F;
+        CHECK_FALSE(ParseNumber(szText, uValue));
+        CHECK_FALSE(ParseNumber(szText, flValue));
+        CHECK(uValue == 7);
+        CHECK(flValue == 7.0F);
+    }
+    CHECK_FALSE(ParseNumber("-1", uValue));
+    CHECK_FALSE(ParseNumber("99999999999", uValue));
+}
+
 TEST_CASE("Windows1252ToUtf8 converts the code page of the game files")
 {
     using amber::formats::Windows1252ToUtf8;
@@ -68,4 +97,15 @@ TEST_CASE("Windows1252ToUtf8 converts the code page of the game files")
     CHECK(Windows1252ToUtf8("It\x92s \x96 gr\xFCn") == "It\xE2\x80\x99s \xE2\x80\x93 gr\xC3\xBCn");
     // Unused in the code page: the byte becomes the code point of the same value.
     CHECK(Windows1252ToUtf8("\x81") == "\xC2\x81");
+}
+
+TEST_CASE("IsInsideCharacter finds the bytes a character goes on with")
+{
+    const std::string_view strText = "a\xC3\xBC\xE2\x82\xAC";
+    std::string strFound;
+    for (const char cCharacter : strText)
+    {
+        strFound += amber::formats::IsInsideCharacter(cCharacter) ? '+' : '.';
+    }
+    CHECK(strFound == "..+.++");
 }

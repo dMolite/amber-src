@@ -136,7 +136,7 @@ PACKAGES = {
             ("build", "SDL3.dll", "SDL3.dll"),
             ("build", "resources/explorer/amber-explorer.png", "resources/explorer/amber-explorer.png"),
             ("build", "resources/explorer/sound.png", "resources/explorer/sound.png"),
-            ("source", "resources/amber.example.toml", "amber.example.toml"),
+            ("source", "resources/amber_explorer.example.toml", "cfg/amber_explorer.example.toml"),
             ("source", "packaging/explorer/README.md", "README.md"),
             ("source", "LICENSE", "LICENSE.txt"),
         ],

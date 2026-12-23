@@ -51,12 +51,10 @@ public:
     // Frees the OpenGL objects; call before the context goes away.
     void Reset();
 
-    // flMouseFactor times the usual turn per pixel; bInvertY turns the mouse
-    // up to look down.
-    void SetMouseSettings(float flMouseFactor, bool bInvertY)
+    // Only those of the mouse count here.
+    void SetCameraSettings(const SCameraSettings& settings)
     {
-        m_flMouseFactor = flMouseFactor;
-        m_bInvertY = bInvertY;
+        m_cameraSettings = settings;
     }
 
 private:
@@ -88,8 +86,7 @@ private:
     bool m_bWireframe = false;
     bool m_bRelief = true;
     COrbitCamera m_camera;
-    float m_flMouseFactor = 1.0F;
-    bool m_bInvertY = false;
+    SCameraSettings m_cameraSettings;
 };
 
 } // namespace amber::explorer

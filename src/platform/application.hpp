@@ -28,6 +28,8 @@ struct SApplicationSettings
     std::string strVersion;
     // Name of the log file in the base folder.
     std::string strLogFile;
+    // Whose settings are loaded.
+    EProgram eProgram = EProgram::ENGINE;
     // Messages kept for a log panel, 0 for none; the log file holds all.
     std::size_t uLogHistorySize = 0;
 };
@@ -38,9 +40,9 @@ struct SApplicationSettings
 class CApplication
 {
 public:
-    // Starts logging into the base folder, writes the first line, loads
-    // amber.toml from there (the defaults if that fails) and checks the game
-    // data folder it names.
+    // Starts logging into the base folder, writes the first line, loads the
+    // settings of the program from the folder cfg there (the defaults if that
+    // fails) and checks the game data folder they name.
     explicit CApplication(SApplicationSettings settings);
     // Stops logging.
     ~CApplication();
@@ -55,6 +57,12 @@ public:
     const std::string& GetBaseDirectory() const
     {
         return m_strBaseDirectory;
+    }
+
+    // Folder of the settings, with trailing separator.
+    const std::string& GetConfigDirectory() const
+    {
+        return m_strConfigDirectory;
     }
 
     CConfig& GetConfig()
@@ -77,6 +85,7 @@ private:
     // Before the logging starts, as it may already add to it.
     std::unique_ptr<CLogHistory> m_upLogHistory;
     CConfig m_config;
+    std::string m_strConfigDirectory;
 };
 
 } // namespace amber

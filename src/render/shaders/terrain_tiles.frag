@@ -12,6 +12,8 @@
 in vec2 vTextureCoordinate;
 uniform vec3 uColor;
 uniform bool uTextured;
+// Of the texture only the opacity counts, uColor is shown.
+uniform bool uColorsOnly;
 uniform bool uBlended;
 layout(binding = 0) uniform sampler2D uTexture;
 out vec4 fragmentColor;
@@ -27,5 +29,5 @@ void main()
     {
         discard;
     }
-    fragmentColor = vec4(texel.rgb, uBlended ? texel.a : 1.0);
+    fragmentColor = vec4(uColorsOnly ? uColor : texel.rgb, uBlended ? texel.a : 1.0);
 }

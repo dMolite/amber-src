@@ -108,6 +108,36 @@ SImage DecodeDirectColor(const STextureRecord& record, std::span<const std::uint
     return image;
 }
 
+// The average color of the texels that are not transparent, as 0xRRGGBB;
+// nothing if all are.
+std::optional<std::uint32_t> AverageColor(const std::vector<std::uint8_t>& vecRgba)
+{
+    std::array<std::uint64_t, 3> sums{};
+    std::uint64_t uCount = 0;
+    for (std::size_t i = 0; i + 3 < vecRgba.size(); i += 4)
+    {
+        if (vecRgba[i + 3] == 0)
+        {
+            continue;
+        }
+        for (std::size_t uChannel = 0; uChannel < sums.size(); ++uChannel)
+        {
+            sums[uChannel] += vecRgba[i + uChannel];
+        }
+        ++uCount;
+    }
+    if (uCount == 0)
+    {
+        return std::nullopt;
+    }
+    std::uint32_t uColor = 0;
+    for (const std::uint64_t uSum : sums)
+    {
+        uColor = uColor << 8U | static_cast<std::uint32_t>((uSum + uCount / 2) / uCount);
+    }
+    return uColor;
+}
+
 std::uint32_t Crc32Text(std::string_view strText, std::uint32_t uStart)
 {
     const std::vector<std::uint8_t> vecBytes(strText.begin(), strText.end());
@@ -169,7 +199,9 @@ std::optional<SImage> DecodeTexture(const STextureDirectory& directory, const ST
         {
             return Fail("texture lies outside the pixel data");
         }
-        return DecodeDirectColor(record, pixels);
+        SImage image = DecodeDirectColor(record, pixels);
+        image.uColor = record.uColor & 0xFFFFFFU;
+        return image;
     }
     if (record.uPalette >= directory.vecPalettes.size())
     {
@@ -196,6 +228,7 @@ std::optional<SImage> DecodeTexture(const STextureDirectory& directory, const ST
     SImage image;
     image.uWidth = record.uWidth;
     image.uHeight = record.uHeight;
+    image.uColor = record.uColor & 0xFFFFFFU;
     image.vecRgba.reserve(std::size_t{record.uWidth} * record.uHeight * 4);
     const bool bHasRelief = uTexelSize == 2;
     if (bHasRelief)
@@ -227,6 +260,10 @@ std::optional<SImage> DecodeTexture(const STextureDirectory& directory, const ST
                 AppendNormal(image.vecNormals, uTexel);
             }
         }
+    }
+    if (bHasRelief)
+    {
+        image.uColor = AverageColor(image.vecRgba).value_or(image.uColor);
     }
     return image;
 }

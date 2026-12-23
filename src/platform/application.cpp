@@ -13,6 +13,7 @@
 #include "core/log_archive.hpp"
 #include "platform/paths.hpp"
 
+#include <SDL3/SDL_error.h>
 #include <SDL3/SDL_filesystem.h>
 
 #include <chrono>
@@ -29,6 +30,9 @@ namespace
 // are kept there.
 constexpr const char* LOG_FOLDER = "logs";
 constexpr std::size_t KEPT_LOGS = 20;
+// The settings of the programs and the layout files of Dear ImGui, also in the
+// base folder.
+constexpr const char* CONFIG_FOLDER = "cfg";
 
 void CheckGameDataPath(const std::string& strPath)
 {
@@ -51,7 +55,7 @@ void CheckGameDataPath(const std::string& strPath)
 } // namespace
 
 CApplication::CApplication(SApplicationSettings settings)
-    : m_settings(std::move(settings)), m_strBaseDirectory(amber::GetBaseDirectory())
+    : m_settings(std::move(settings)), m_strBaseDirectory(amber::GetBaseDirectory()), m_config(m_settings.eProgram)
 {
     if (m_settings.uLogHistorySize > 0)
     {
@@ -83,8 +87,16 @@ CApplication::CApplication(SApplicationSettings settings)
         LogDebug("Previous log kept as '{}', {} older removed", archive.strArchivedPath, archive.uRemoved);
     }
 
-    // The game and the tools share the settings: window, V-Sync, game data folder.
-    if (!m_config.Load(m_strBaseDirectory + "amber.toml"))
+    m_strConfigDirectory = m_strBaseDirectory + CONFIG_FOLDER;
+    // Also succeeds if the folder is there.
+    if (!SDL_CreateDirectory(m_strConfigDirectory.c_str()))
+    {
+        LogWarning("Cannot create the folder '{}', no settings are kept: {}", m_strConfigDirectory, SDL_GetError());
+    }
+    m_strConfigDirectory += m_strBaseDirectory.empty() ? '/' : m_strBaseDirectory.back();
+    const EProgram eOther = m_settings.eProgram == EProgram::ENGINE ? EProgram::EXPLORER : EProgram::ENGINE;
+    if (!m_config.Load(m_strConfigDirectory + GetConfigFileName(m_settings.eProgram),
+                       m_strConfigDirectory + GetConfigFileName(eOther)))
     {
         LogWarning("Continuing with default settings");
     }

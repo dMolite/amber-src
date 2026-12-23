@@ -10,9 +10,114 @@ Click into the window to look around with the mouse. `Esc` clears the
 selection, else closes the debug overlay or frees the mouse; once none of
 these is left, it quits. A gamepad can be used as well.
 
+## Debug bar
+
+`F1` shows and hides a bar at the top. While it is there the mouse is free:
+dragging in the scene turns the camera, and a click selects the object below the
+mouse.
+
+`Render` opens a menu with the settings of the view and their keys. It stays
+open while they are changed; a click beside it or `Esc` closes it. What the
+level does not have is grey there. The other buttons each open or close a
+window:
+
+| Button        | Window                                                      |
+|---------------|-------------------------------------------------------------|
+| `Performance` | the frame rate, the times of the frames and V-Sync          |
+| `Placements`  | searches the objects of the level by name or class          |
+| `Selected`    | the object selected, opens by itself with a new selection   |
+| `Hardware`    | the graphics card and the computer                          |
+| `Help`        | the keys and the version                                    |
+
+`F1` brings back the windows that were open. They can be moved by their title,
+and `cfg/amber_render.ini` keeps their places for the next start.
+
+At the top right, below the bar, stand the frame rate and the average time of a
+frame in milliseconds, both of the last second. `cl_showfps 1` in the console
+shows them without the bar too.
+
+## Console
+
+`F2` or the key left of the `1` opens and closes the developer console, `Esc`
+closes it. While it is open, the keyboard belongs to it and the mouse is free;
+the world goes on. It shows the log and runs the line typed below it: the name
+of a command or variable, followed by its values. A text with spaces needs
+quotation marks.
+
+| Line                | Effect                                                |
+|---------------------|-------------------------------------------------------|
+| `help [name]`       | explains the console, a command or a variable         |
+| `cmdlist`           | lists all commands                                    |
+| `cvarlist`          | lists all variables with their values                 |
+| `find <text>`       | lists those with the text in their name or help       |
+| `<variable>`        | shows the value, the default and what is allowed      |
+| `<variable> <value>`| changes the value                                     |
+| `toggle <variable>` | switches to the next value                            |
+| `reset <variable>`  | sets the default                                      |
+| `echo [text...]`    | shows the text                                        |
+| `clear`             | empties the console, but not the log file             |
+| `version`           | shows the version                                     |
+| `quit`              | ends the program                                      |
+| `developer 0\|1`    | hides or shows debug messages                         |
+| `saveconfig`        | keeps some variables for the next start, see below    |
+
+In debug builds `developer` always starts with 1, else with 0 or what was
+saved.
+
+These commands open levels and move through them:
+
+| Line                              | Effect                                                  |
+|-----------------------------------|---------------------------------------------------------|
+| `maps`                            | lists the levels in the game folder                     |
+| `map <name>`                      | opens a level by its name, such as `as`, or its path    |
+| `noclip`                          | switches between flying and walking                     |
+| `getpos`                          | shows where the camera is, as a line for `setpos`       |
+| `setpos <x> <y> <z> [yaw] [pitch]`| puts the camera there, with angles in degrees           |
+| `select <name>`                   | selects a placement by its name or a part of it         |
+| `goto [name]`                     | flies to a placement, without a name to the selected one|
+| `stats`                           | shows the frame rate and the times of the last second   |
+| `hardware`                        | shows the graphics card and the computer                |
+
+If several placements fit the name, typing the line again goes to the next one.
+
+These variables change the view. They hold for all levels until the program
+ends. `saveconfig` keeps `r_vsync`, the `cl_` variables and `developer` in
+`cfg/amber.toml`; the others always start with the normal picture:
+
+| Variable         | Values                    | Effect                                     |
+|------------------|---------------------------|--------------------------------------------|
+| `r_style`        | `flat`, `textured`, `colors` | how objects are drawn                   |
+| `r_terrain`      | `off`, `surface`, `grid`  | the terrain                                |
+| `r_bounds`       | `off`, `box`, `hull`      | bounds of the objects                      |
+| `r_wireframe`    | `0`, `1`                  | edges of the objects, grid of the terrain  |
+| `r_relief`       | `0`, `1`                  | relief of the textures                     |
+| `r_fog`          | `0`, `1`                  | fog                                        |
+| `r_sky`          | `0`, `1`                  | clouds                                     |
+| `r_hidden`       | `0`, `1`                  | objects the game does not draw             |
+| `r_triggers`     | `0`, `1`                  | volumes of the triggers                    |
+| `r_vsync`        | `0`, `1`                  | waits for the screen for each picture      |
+| `cl_showfps`     | `0`, `1`                  | the frame rate, also without the debug bar |
+| `cl_fov`         | 20 to 120                 | vertical field of view in degrees          |
+| `cl_speed`       | 1 to 500                  | flying speed in meters per second          |
+| `cl_sensitivity` | 0.1 to 10                 | speed of the mouse, times the usual one    |
+| `cl_invertmouse` | `0`, `1`                  | moving the mouse up looks down             |
+
+While a line is typed, the names that fit are shown below it. Without any,
+the arrow keys bring back earlier lines; an empty line has none.
+
+| Key                   | Effect                                                 |
+|-----------------------|--------------------------------------------------------|
+| `Tab`                 | completes the word, then goes through the suggestions  |
+| `Shift` + `Tab`       | goes through the suggestions backwards                 |
+| `↑` `↓`               | choose a suggestion, else earlier lines of the session |
+| click on a suggestion | puts it into the line                                  |
+| `Page Up` `Page Down` | scrolls the log, as does the mouse wheel               |
+| left mouse button     | selects text of the log                                |
+| `Ctrl` + `C`          | copies the selected text                               |
+
 ## World viewer
 
-Started with `--world`.
+Started with `--world` or with `map` in the console.
 
 | Action                            | Keyboard        | Gamepad            |
 |-----------------------------------|-----------------|--------------------|
@@ -23,8 +128,8 @@ Started with `--world`.
 | fly down                          | left `Ctrl`     | right face button  |
 | fly faster, run when walking      | left `Shift`    | left shoulder      |
 | terrain: off, surface, grid       | `G`             | press left stick   |
-| sky and fog                       | `F`             | press right stick  |
-| textures                          | `T`             | upper face button  |
+| fog and sky together              | `F`             | press right stick  |
+| textures or their colors          | `T`             | upper face button  |
 | relief                            | `B`             | D-pad up           |
 | objects the game does not draw    | `H`             | Back               |
 | volumes of the triggers           | `K`             | none               |
@@ -41,11 +146,23 @@ blue shapes, whatever their material says. `K` shows the volumes of the
 triggers in translucent magenta. Grey surfaces are those
 whose texture is missing in the files.
 
+`T` switches between the textures and their colors: every texture is then shown
+as one color, and what is transparent in it stays so. It is the color the game
+data stores for the texture, or for textures with a relief their average. Parts
+without a texture have the color of their material in both. The style "Flat" of
+the menu "Render" shows everything in one color instead, without fog, sky and
+flat objects on the terrain.
+
 `X` draws the bounds of every shown object. "Box" is the box around its
 vertices, along the axes of the model, in yellow. "Hull" is the body the extra
 points of the model form in the game data, see [geometry.md](formats/geometry.md),
 in red: its edges if they are the corners of a box, else a small cross at every
-point. The debug overlay (`F1`) chooses the bounds too.
+point. The menu "Render" of the debug bar chooses the bounds too.
+
+"Wireframe" in the menu "Render" draws the edges of all objects onto them, and
+the grid of the terrain too while the terrain is shown. Flat objects on the
+terrain are part of its surface then and have no edges of their own. For the grid
+alone choose the terrain view "Grid".
 
 Walking needs a level with terrain and starts on the ground below the camera. It
 is an early version, see [player.md](player.md).
@@ -60,6 +177,6 @@ Started with `--view`. The model turns by itself while the mouse is free.
 | turn the model       | mouse    | none              |
 | zoom                 | `W` `S`  | left stick        |
 | wireframe            | `Space`  | lower face button |
-| textures             | `T`      | upper face button |
+| textures or colors   | `T`      | upper face button |
 | relief               | `B`      | D-pad up          |
 | free the mouse, quit | `Esc`    | Start             |

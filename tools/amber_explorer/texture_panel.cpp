@@ -13,7 +13,7 @@
 #include "core/stopwatch.hpp"
 #include "render/imgui_renderer.hpp"
 #include "ui/theme.hpp"
-#include "widgets.hpp"
+#include "ui/toggle_button.hpp"
 
 #include <imgui.h>
 
@@ -205,7 +205,7 @@ void CTexturePanel::DrawToolbar(const formats::SImage& image)
     }
 
     ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
-    if (ToggleButton("Fit", m_bFit, ui::palette::TEXT))
+    if (ui::ToggleButton("Fit", m_bFit, ui::palette::TEXT))
     {
         LogDebug("Texture zoom: {}", m_bFit ? "fit" : "free");
     }

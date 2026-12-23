@@ -17,6 +17,7 @@
 #include "support/temporary_folder.hpp"
 #include "support/texture_directory.hpp"
 #include "support/triangle_block.hpp"
+#include "toolkit/files.hpp"
 #include "toolkit/level.hpp"
 #include "toolkit/png.hpp"
 #include "toolkit/textures.hpp"
@@ -26,6 +27,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -306,4 +308,33 @@ TEST_CASE("texture PNG starts with the last row of the game")
     const std::vector<std::uint8_t> vecTopDown = {5, 6, 7, 8, 1, 2, 3, 4};
     CHECK(toolkit::TextureToPng(image, vecBottomUp) == toolkit::BuildPng(1, 2, vecTopDown));
     CHECK_FALSE(toolkit::TextureToPng(image, std::vector<std::uint8_t>(4)).has_value());
+}
+
+TEST_CASE("a level is found by its path or by its name in the game folder")
+{
+    const amber::tests::CTemporaryFolder temporary("find_level");
+    const std::filesystem::path folder = temporary.Get();
+    amber::tests::WriteText(folder / "AS.GRF", "");
+    amber::tests::WriteText(folder / "be.grf", "");
+    amber::tests::WriteText(folder / "be.scn", "");
+    std::string strError;
+    REQUIRE(toolkit::CreateFolders(folder / "lab.grf", strError));
+
+    const auto name = [&folder](std::string_view strName)
+    {
+        const auto file = toolkit::FindLevelFile(strName, folder);
+        return file ? toolkit::PathToUtf8(file->filename()) : std::string();
+    };
+    CHECK(name("as") == "AS.GRF");
+    CHECK(name("As.grf") == "AS.GRF");
+    CHECK(name("be") == "be.grf");
+    // The path needs no game folder.
+    CHECK(toolkit::FindLevelFile(toolkit::PathToUtf8(folder / "be.grf"), {}) == folder / "be.grf");
+    CHECK(name("jr").empty());
+    CHECK(name("").empty());
+    // A folder is no level.
+    CHECK(name("lab").empty());
+    CHECK_FALSE(toolkit::FindLevelFile("amber_no_such_level", {}));
+
+    CHECK(toolkit::ListLevelNames(folder) == std::vector<std::string>{"as", "be"});
 }

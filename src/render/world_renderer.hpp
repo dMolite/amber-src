@@ -17,6 +17,7 @@
 #include "math/vector.hpp"
 #include "render/scene_renderer.hpp"
 #include "render/texture_cache.hpp"
+#include "render/view_settings.hpp"
 #include "world/camera.hpp"
 #include "world/mesh_data.hpp"
 #include "world/world.hpp"
@@ -35,42 +36,6 @@
 
 namespace amber
 {
-
-// What of the terrain is drawn.
-enum class ETerrainView
-{
-    OFF,
-    // The surface, if one could be built.
-    SURFACE,
-    // The edges of the cells, on the surface or else flat.
-    GRID,
-};
-
-// Which box is drawn around every shown placement.
-enum class EBoxView
-{
-    OFF,
-    // The box around the vertices, along the axes of the model.
-    COMPUTED,
-    // The body the extra points of the model form: its edges if it is a box,
-    // otherwise a small cross at every point.
-    HULL,
-};
-
-// The view after eView, for a key that steps through them.
-constexpr EBoxView NextBoxView(EBoxView eView)
-{
-    switch (eView)
-    {
-        case EBoxView::OFF:
-            return EBoxView::COMPUTED;
-        case EBoxView::COMPUTED:
-            return EBoxView::HULL;
-        case EBoxView::HULL:
-            break;
-    }
-    return EBoxView::OFF;
-}
 
 // Objects which are not drawn in the game (volumes, bodies for collisions,
 // hidden surfaces) are shown in the hidden color when asked for, whatever their
@@ -142,10 +107,25 @@ public:
     // flTime counts seconds and moves the clouds. Returns what was drawn.
     SDrawCounts Render(const SFlyCamera& camera, int iWidth, int iHeight, float flTime) const;
 
-    // What is shown, for CWorld::Inspect and CWorld::IsShown.
+    // What the level can show of the settings.
+    SViewAbilities GetAbilities() const;
+
+    // Shows a level as settings ask, as far as it can, see LimitView. Returns
+    // true if that changed anything; cheap if not, so it can be called for
+    // every picture.
+    // Only once everything is uploaded.
+    bool SetSettings(const SViewSettings& settings);
+
+    // What is shown, after these replacements.
+    const SViewSettings& GetSettings() const
+    {
+        return m_settings;
+    }
+
+    // The same for CWorld::Inspect and CWorld::IsShown.
     SShownParts GetShown() const
     {
-        return {m_bShowHidden, m_bShowTriggers, m_eTerrainView != ETerrainView::OFF};
+        return {m_settings.bHidden, m_settings.bTriggers, m_settings.eTerrainView != ETerrainView::OFF};
     }
 
     // The sphere around the selected placement, as it lies now; nothing
@@ -171,80 +151,10 @@ public:
         return m_uShownPlacements;
     }
 
-    ERenderStyle GetStyle() const
-    {
-        return m_eStyle;
-    }
-
-    void SetStyle(ERenderStyle eStyle)
-    {
-        m_eStyle = eStyle;
-    }
-
-    bool IsShowingHidden() const
-    {
-        return m_bShowHidden;
-    }
-
-    // Objects which are not drawn in the game are shown as helper objects.
-    // Triggers have a setting of their own.
-    void SetShowHidden(bool bShow);
-
-    bool IsShowingTriggers() const
-    {
-        return m_bShowTriggers;
-    }
-
-    // Shows the volumes of the triggers in a color of their own.
-    void SetShowTriggers(bool bShow);
-
-    bool HasAtmosphere() const
-    {
-        return m_bAtmosphere;
-    }
-
-    // Fog and sky, as far as the level has them.
-    void SetAtmosphere(bool bOn)
-    {
-        m_bAtmosphere = bOn;
-    }
-
-    bool HasRelief() const
-    {
-        return m_bRelief;
-    }
-
-    void SetRelief(bool bOn)
-    {
-        m_bRelief = bOn;
-    }
-
     // Turns the placements by another convention, see CWorld::SetConvention.
     void SetConvention(std::size_t uConvention);
 
-    ETerrainView GetTerrainView() const
-    {
-        return m_eTerrainView;
-    }
-
-    void SetTerrainView(ETerrainView eView);
-
-    EBoxView GetBoxView() const
-    {
-        return m_eBoxView;
-    }
-
-    void SetBoxView(EBoxView eView);
-
 private:
-    // The surface with what lies on it.
-    struct STerrainLook
-    {
-        // Numbers in the renderer: the surface and the objects laid onto it.
-        std::vector<std::size_t> vecModels;
-        std::vector<SVector3> vecLines;
-    };
-
     // Uploads what follows the models and textures: sky and terrain.
     void FinishUpload();
     // Runs on the decoding thread: decodes m_vecTextureOrder one by one into
@@ -267,7 +177,7 @@ private:
         bool bTrigger = false;
     };
     void UploadHelperModel(const SHelperCopy& copy);
-    // Hands the surface and what lies on it, or the flat grid, to the renderer.
+    // Hands the surface with what lies on it and the grid to the renderer.
     void UploadTerrain();
     // Hands what the current view of the terrain shows to the renderer.
     void ApplyTerrainView();
@@ -328,15 +238,9 @@ private:
     std::optional<std::size_t> m_shownSelection;
     std::size_t m_uShownPlacements = 0;
     SWorldColors m_colors;
-    ERenderStyle m_eStyle = ERenderStyle::TEXTURED;
-    bool m_bShowHidden = false;
-    bool m_bShowTriggers = false;
-    bool m_bAtmosphere = true;
-    bool m_bRelief = true;
-    ETerrainView m_eTerrainView = ETerrainView::OFF;
-    EBoxView m_eBoxView = EBoxView::OFF;
-    // Nothing if there is no surface.
-    std::optional<STerrainLook> m_terrainLook;
+    SViewSettings m_settings;
+    // Number of the terrain surface in the renderer; nothing without one.
+    std::optional<std::size_t> m_surfaceModel;
     // The next picture draws all ground tiles it needs at once, so that the
     // first one after loading or after the terrain is shown again is sharp.
     mutable bool m_bGroundPending = true;

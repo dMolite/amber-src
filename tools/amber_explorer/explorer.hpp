@@ -20,6 +20,7 @@
 #include "log_panel.hpp"
 #include "model_panel.hpp"
 #include "options_window.hpp"
+#include "platform/application.hpp"
 #include "platform/platform.hpp"
 #include "platform/sound_player.hpp"
 #include "properties_panel.hpp"
@@ -56,11 +57,9 @@ struct STextureLoad;
 class CExplorer
 {
 public:
-    // strBaseDirectory is the folder for the layout file, with trailing
-    // separator or empty for the working directory. logHistory receives the
-    // log messages and is shown in the Log panel. config must outlive the
-    // explorer, which changes and saves it.
-    CExplorer(CConfig& config, std::string strBaseDirectory, CLogHistory& logHistory);
+    // The application must outlive the explorer, which changes and saves its
+    // settings. It needs a log history, which the Log panel shows.
+    explicit CExplorer(CApplication& application);
     ~CExplorer();
 
     CExplorer(const CExplorer&) = delete;
@@ -171,7 +170,7 @@ private:
     std::string m_strBaseDirectory;
     // Dear ImGui keeps the panel layout in this file; it must outlive the context.
     std::string m_strLayoutFile;
-    // The sound cache of the user, beside the layout file.
+    // The sound cache of the user, in the folder of the program.
     std::string m_strSoundCacheFile;
     // The picture on the Start panel; empty if it could not be loaded.
     CTexture m_startPicture;

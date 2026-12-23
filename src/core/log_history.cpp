@@ -29,7 +29,7 @@ void CLogHistory::Add(SLogMessage message)
     }
 }
 
-bool CLogHistory::Update()
+std::size_t CLogHistory::Update()
 {
     std::deque<SLogMessage> taken;
     {
@@ -44,7 +44,7 @@ bool CLogHistory::Update()
     {
         m_messages.pop_front();
     }
-    return !taken.empty();
+    return taken.size();
 }
 
 void CLogHistory::Clear()

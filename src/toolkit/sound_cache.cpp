@@ -9,13 +9,12 @@
 
 #include "toolkit/sound_cache.hpp"
 
+#include "formats/text.hpp"
 #include "toolkit/files.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <format>
 #include <string_view>
-#include <system_error>
 #include <utility>
 
 namespace amber::toolkit
@@ -44,19 +43,6 @@ std::vector<std::string_view> SplitFields(std::string_view strLine)
         }
         uStart = uTab + 1;
     }
-}
-
-template <typename T> bool ParseNumber(std::string_view strText, T& value, int iBase = 10)
-{
-    if (strText.empty())
-    {
-        return false;
-    }
-    // from_chars takes the end, so the text needs no terminating zero.
-    const char* pBegin = &strText.front();
-    const char* pEnd = pBegin + strText.size();
-    const auto [pStop, error] = std::from_chars(pBegin, pEnd, value, iBase);
-    return error == std::errc() && pStop == pEnd;
 }
 
 template <typename T> std::vector<std::uint32_t> SortedIds(const T& map)
@@ -148,8 +134,8 @@ std::optional<SSoundCache> ReadSoundCache(const std::filesystem::path& path, std
         if (vecFields[0] == "L")
         {
             SCachedLevel level;
-            if (vecFields.size() != 5 || !ParseNumber(vecFields[1], level.uSize) ||
-                !ParseNumber(vecFields[2], level.iModified))
+            if (vecFields.size() != 5 || !formats::ParseNumber(vecFields[1], level.uSize) ||
+                !formats::ParseNumber(vecFields[2], level.iModified))
             {
                 return Fail("damaged level");
             }
@@ -159,7 +145,7 @@ std::optional<SSoundCache> ReadSoundCache(const std::filesystem::path& path, std
             continue;
         }
         std::uint32_t uId = 0;
-        if (vecFields.size() != 3 || !ParseNumber(vecFields[1], uId, 16))
+        if (vecFields.size() != 3 || !formats::ParseNumber(vecFields[1], uId, 16))
         {
             return Fail("damaged line");
         }

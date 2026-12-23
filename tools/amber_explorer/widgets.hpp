@@ -39,11 +39,6 @@ bool CategoryList(const char* szId, std::span<const TItem> items, std::size_t& u
     return bChanged;
 }
 
-// A small button that switches bOn when clicked, for filters. While on it is
-// filled and its text has the given color, while off only grey text shows.
-// Returns true when it was clicked.
-bool ToggleButton(const char* szLabel, bool& bOn, const ImVec4& color);
-
 // Groups of controls in a row, such as a toolbar. A group that would reach
 // past the right edge of the window starts a new line, so a narrow window
 // shows every control; a group is never split. Each group remembers its width

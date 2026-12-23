@@ -10,6 +10,8 @@
 
 add_executable(amber_tests EXCLUDE_FROM_ALL
   core/config_test.cpp
+  core/console_line_test.cpp
+  core/console_test.cpp
   core/frame_statistics_test.cpp
   core/frame_timer_test.cpp
   core/log_archive_test.cpp
@@ -17,6 +19,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   core/log_test.cpp
   core/measure_run_test.cpp
   core/stopwatch_test.cpp
+  engine/debug_overlay_test.cpp
   formats/audio_test.cpp
   formats/container_test.cpp
   formats/geometry_test.cpp
@@ -40,6 +43,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   math/placement_test.cpp
   platform/system_info_test.cpp
   render/gl_name_test.cpp
+  render/view_settings_test.cpp
   toolkit/entry_details_test.cpp
   toolkit/entry_list_test.cpp
   toolkit/file_names_test.cpp
@@ -58,17 +62,21 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   toolkit/sound_list_test.cpp
   toolkit/sound_names_test.cpp
   toolkit/texture_list_test.cpp
+  ui/console_view_test.cpp
+  viewer/world_viewer_test.cpp
   world/camera_test.cpp
   world/level_test.cpp
   world/mesh_data_test.cpp
   world/picking_test.cpp
   world/terrain_surface_test.cpp
-  world/world_test.cpp)
+  world/world_test.cpp
+  # Not in a library, only the program uses it.
+  ${PROJECT_SOURCE_DIR}/src/engine/debug_overlay.cpp)
 
 target_include_directories(amber_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # The example settings are checked against what the config writes.
 target_compile_definitions(amber_tests PRIVATE
-  AMBER_EXAMPLE_CONFIG="${PROJECT_SOURCE_DIR}/resources/amber.example.toml")
+  AMBER_RESOURCES="${PROJECT_SOURCE_DIR}/resources")
 # stb_image reads the written PNG files back.
 target_link_libraries(amber_tests PRIVATE amber_engine doctest::doctest stb)
 amber_set_warnings(amber_tests)

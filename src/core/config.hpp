@@ -2,9 +2,9 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    config.hpp
- * Purpose: User settings stored as TOML, those of the engine and of the
- *          explorer. Hides the TOML library from the rest of the engine. New
- *          settings are added when a feature needs them.
+ * Purpose: User settings stored as TOML, with a file for each program. Hides
+ *          the TOML library from the rest of the engine. New settings are added
+ *          when a feature needs them.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -18,9 +18,18 @@
 namespace amber
 {
 
-// The settings of the explorer, in the section [explorer]. Colors are
-// 0xRRGGBB and written as "#RRGGBB".
-struct SExplorerSettings
+// The programs with settings of their own.
+enum class EProgram
+{
+    ENGINE,
+    EXPLORER
+};
+
+// The name of its file, "amber.toml" or "amber_explorer.toml".
+const char* GetConfigFileName(EProgram eProgram);
+
+// How the user wants to steer the camera of a level.
+struct SCameraSettings
 {
     static constexpr float MIN_MOUSE_FACTOR = 0.1F;
     static constexpr float MAX_MOUSE_FACTOR = 10.0F;
@@ -29,6 +38,35 @@ struct SExplorerSettings
     static constexpr float MIN_FIELD_OF_VIEW = 20.0F;
     static constexpr float MAX_FIELD_OF_VIEW = 120.0F;
 
+    // Times the usual turn of the camera per pixel the mouse moves.
+    float flMouseFactor = 1.0F;
+    // Moving the mouse up looks down.
+    bool bInvertMouseY = false;
+    // Meters per second of the flying camera.
+    float flFlySpeed = 15.0F;
+    // The vertical field of view, in degrees.
+    float flFieldOfView = 57.3F;
+
+    bool operator==(const SCameraSettings&) const = default;
+};
+
+// The settings of the viewer in the engine, in the section [viewer]. The
+// developer console changes them.
+struct SViewerSettings
+{
+    // Debug messages are logged in every build, not only in debug builds.
+    bool bDebugMessages = false;
+    // The frame rate is shown at the top right, also without the debug bar.
+    bool bShowFps = false;
+    SCameraSettings camera;
+
+    bool operator==(const SViewerSettings&) const = default;
+};
+
+// The settings of the explorer, in the section [explorer]. Colors are
+// 0xRRGGBB and written as "#RRGGBB".
+struct SExplorerSettings
+{
     // Debug messages are logged in every build, not only in debug builds.
     bool bDebugMessages = false;
     // Only the level file is read with the loading dialog; the rest loads
@@ -45,13 +83,8 @@ struct SExplorerSettings
     std::uint32_t uTriggerLinkColor = 0xF24DD9;
     // The symbols of the triggers that play sounds.
     std::uint32_t uSoundColor = 0xB4E65A;
-    // Times the usual turn of the camera per pixel the mouse moves.
-    float flMouseFactor = 1.0F;
-    bool bInvertMouseY = false;
-    // Meters per second of the flying camera of the Level panel.
-    float flFlySpeed = 15.0F;
-    // The vertical field of view of the Level panel, in degrees.
-    float flFieldOfView = 57.3F;
+    // Of the Level panel; the mouse counts for the Model panel too.
+    SCameraSettings camera;
 
     bool operator==(const SExplorerSettings&) const = default;
 };
@@ -59,16 +92,23 @@ struct SExplorerSettings
 class CConfig
 {
 public:
-    // Reads the file at strPath (UTF-8). A missing file is created with the
-    // default settings. Returns false if the file could not be read, parsed or
-    // created; the object then keeps the defaults. Single invalid values are
-    // reported and replaced by their default without failing the load.
-    // Remembers strPath for Save either way.
-    bool Load(const std::string& strPath);
+    // Both programs have the settings of the game folder and the window, only
+    // the engine those of [viewer] and only the explorer those of [explorer].
+    explicit CConfig(EProgram eProgram = EProgram::ENGINE) : m_eProgram(eProgram)
+    {
+    }
 
-    // Writes all settings to the file of Load, without comments;
-    // amber.example.toml explains them. Comments of one's own are lost. Returns false and logs
-    // the reason if it cannot be written.
+    // Reads the file at strPath (UTF-8). A missing file is created with the
+    // default settings and the game folder from the file of the other program
+    // at strOtherPath, if there is one. Returns false if the file could not be
+    // read, parsed or created; the first two leave the defaults. Single invalid
+    // values are reported and replaced by their default without failing the
+    // load. Remembers strPath for Save either way.
+    bool Load(const std::string& strPath, const std::string& strOtherPath = {});
+
+    // Writes all settings to the file of Load, without comments; the example
+    // file of the program explains them. Comments of one's own are lost.
+    // Returns false and logs the reason if it cannot be written.
     bool Save() const;
 
     // Folder of the player's original game installation, empty if not set.
@@ -80,6 +120,16 @@ public:
     void SetGameDataPath(std::string strPath)
     {
         m_strGameDataPath = std::move(strPath);
+    }
+
+    const SViewerSettings& GetViewer() const
+    {
+        return m_viewer;
+    }
+
+    void SetViewer(const SViewerSettings& settings)
+    {
+        m_viewer = settings;
     }
 
     const SExplorerSettings& GetExplorer() const
@@ -112,17 +162,26 @@ public:
         return m_bVSync;
     }
 
-private:
-    // The whole file with comments and the current values.
-    std::string ToText() const;
-    bool Write(const std::string& strText) const;
+    void SetVSync(bool bVSync)
+    {
+        m_bVSync = bVSync;
+    }
 
+private:
+    // The whole file with the current values.
+    std::string ToText() const;
+    // Takes over the settings of a file. Returns false and logs the reason if
+    // it cannot be read.
+    bool Read(const std::string& strPath, bool bGameFolderOnly);
+
+    EProgram m_eProgram;
     std::string m_strPath;
     std::string m_strGameDataPath;
     int m_iWindowWidth = 1280;
     int m_iWindowHeight = 720;
     bool m_bFullscreen = false;
     bool m_bVSync = true;
+    SViewerSettings m_viewer;
     SExplorerSettings m_explorer;
 };
 

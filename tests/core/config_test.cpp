@@ -41,6 +41,7 @@ void CheckDefaults(const amber::CConfig& config)
     CHECK(config.GetWindowHeight() == 720);
     CHECK_FALSE(config.IsFullscreen());
     CHECK(config.IsVSyncEnabled());
+    CHECK(config.GetViewer() == amber::SViewerSettings{});
     CHECK(config.GetExplorer() == amber::SExplorerSettings{});
 }
 
@@ -82,7 +83,8 @@ TEST_CASE("a missing file is created with the default settings")
     const std::string strText = ReadText(path);
     CHECK(strText.find("[game]") != std::string::npos);
     CHECK(strText.find("[window]") != std::string::npos);
-    CHECK(strText.find("[explorer]") != std::string::npos);
+    CHECK(strText.find("[viewer]") != std::string::npos);
+    CHECK(strText.find("[explorer]") == std::string::npos);
     // The explanations are in the example file only.
     CHECK(strText.find("data_path = ''") != std::string::npos);
     CHECK(strText.find("# Folder") == std::string::npos);
@@ -174,10 +176,39 @@ TEST_CASE("a file in a folder which does not exist cannot be created")
     CheckDefaults(config);
 }
 
+TEST_CASE("the settings of the viewer are read")
+{
+    const CTemporaryFolder folder("config_viewer");
+    const std::string strText = "[viewer]\ndebug_messages = true\nshow_fps = true\nmouse_factor = 2\n"
+                                "invert_mouse_y = true\nfly_speed = 40.5\nfield_of_view = 90\n";
+    amber::CConfig config;
+    CHECK(LoadText(folder, strText, config));
+    const amber::SViewerSettings& viewer = config.GetViewer();
+    CHECK(viewer.bDebugMessages);
+    CHECK(viewer.bShowFps);
+    CHECK(viewer.camera.flMouseFactor == doctest::Approx(2.0F));
+    CHECK(viewer.camera.bInvertMouseY);
+    CHECK(viewer.camera.flFlySpeed == doctest::Approx(40.5F));
+    CHECK(viewer.camera.flFieldOfView == doctest::Approx(90.0F));
+
+    // They do not count for the explorer.
+    amber::CConfig explorer(amber::EProgram::EXPLORER);
+    CHECK(LoadText(folder, strText, explorer));
+    CheckDefaults(explorer);
+
+    amber::CConfig invalid;
+    CHECK(LoadText(
+        folder,
+        "[viewer]\ndebug_messages = 1\nshow_fps = 60\nmouse_factor = 0\ninvert_mouse_y = 'no'\nfly_speed = 501\n"
+        "field_of_view = 'wide'\n",
+        invalid));
+    CheckDefaults(invalid);
+}
+
 TEST_CASE("the settings of the explorer are read")
 {
     const CTemporaryFolder folder("config_explorer");
-    amber::CConfig config;
+    amber::CConfig config(amber::EProgram::EXPLORER);
     CHECK(LoadText(folder,
                    "[explorer]\ndebug_messages = true\nbackground_loading = true\naudio_device = 'Speakers'\n"
                    "volume = 0.5\nhidden_color = '#102030'\ntrigger_color = '#abcdef'\nmouse_factor = 2\n"
@@ -192,16 +223,21 @@ TEST_CASE("the settings of the explorer are read")
     CHECK(explorer.uTriggerColor == 0xABCDEFU);
     // Not in the file: the default.
     CHECK(explorer.uSelectionColor == amber::SExplorerSettings{}.uSelectionColor);
-    CHECK(explorer.flMouseFactor == doctest::Approx(2.0F));
-    CHECK(explorer.bInvertMouseY);
-    CHECK(explorer.flFlySpeed == doctest::Approx(40.5F));
-    CHECK(explorer.flFieldOfView == doctest::Approx(90.0F));
+    CHECK(explorer.camera.flMouseFactor == doctest::Approx(2.0F));
+    CHECK(explorer.camera.bInvertMouseY);
+    CHECK(explorer.camera.flFlySpeed == doctest::Approx(40.5F));
+    CHECK(explorer.camera.flFieldOfView == doctest::Approx(90.0F));
+
+    // They do not count for the engine.
+    amber::CConfig engine;
+    CHECK(LoadText(folder, "[explorer]\nvolume = 0.5\n", engine));
+    CheckDefaults(engine);
 }
 
 TEST_CASE("invalid settings of the explorer fall back to the default")
 {
     const CTemporaryFolder folder("config_explorer_invalid");
-    amber::CConfig config;
+    amber::CConfig config(amber::EProgram::EXPLORER);
     CHECK(LoadText(folder,
                    "[explorer]\nvolume = 1.5\nhidden_color = 'red'\ntrigger_color = '#12345G'\n"
                    "selection_color = '#1234567'\nfield_of_view = 10\nfly_speed = 'fast'\n",
@@ -209,11 +245,33 @@ TEST_CASE("invalid settings of the explorer fall back to the default")
     CHECK(config.GetExplorer() == amber::SExplorerSettings{});
 }
 
-TEST_CASE("saved settings load again unchanged")
+TEST_CASE("saved settings of the viewer load again unchanged")
+{
+    const CTemporaryFolder folder("config_save_viewer");
+    amber::CConfig config;
+    REQUIRE(LoadText(folder, "[game]\ndata_path = 'D:\\Game'\n[window]\nwidth = 1920\n", config));
+    const amber::SViewerSettings viewer{
+        .bDebugMessages = true,
+        .bShowFps = true,
+        .camera = {.flMouseFactor = 0.7F, .bInvertMouseY = true, .flFlySpeed = 33.3F, .flFieldOfView = 75.5F}};
+    config.SetViewer(viewer);
+    config.SetVSync(false);
+    REQUIRE(config.Save());
+
+    amber::CConfig again;
+    REQUIRE(again.Load(PathToUtf8(folder.Get() / "amber.toml")));
+    CHECK(again.GetViewer() == viewer);
+    CHECK_FALSE(again.IsVSyncEnabled());
+    // What the viewer does not change stays.
+    CHECK(again.GetGameDataPath() == "D:\\Game");
+    CHECK(again.GetWindowWidth() == 1920);
+}
+
+TEST_CASE("saved settings of the explorer load again unchanged")
 {
     const CTemporaryFolder folder("config_save");
-    const std::filesystem::path path = folder.Get() / "amber.toml";
-    amber::CConfig config;
+    const std::filesystem::path path = folder.Get() / "amber_explorer.toml";
+    amber::CConfig config(amber::EProgram::EXPLORER);
     REQUIRE(config.Load(PathToUtf8(path)));
     // A path with a quote needs the other kind of string.
     config.SetGameDataPath("D:\\Tom's Games\\Trespasser");
@@ -223,11 +281,11 @@ TEST_CASE("saved settings load again unchanged")
     explorer.flVolume = 0.25F;
     explorer.uTriggerLinkColor = 0x00FF7F;
     explorer.uSoundColor = 0x123456;
-    explorer.flFieldOfView = 75.5F;
+    explorer.camera.flFieldOfView = 75.5F;
     config.SetExplorer(explorer);
     REQUIRE(config.Save());
 
-    amber::CConfig again;
+    amber::CConfig again(amber::EProgram::EXPLORER);
     REQUIRE(again.Load(PathToUtf8(path)));
     CHECK(again.GetGameDataPath() == "D:\\Tom's Games\\Trespasser");
     CHECK(again.GetExplorer() == explorer);
@@ -236,20 +294,65 @@ TEST_CASE("saved settings load again unchanged")
     CHECK(ReadText(path).find("sound_color = '#123456'") != std::string::npos);
 }
 
-TEST_CASE("the example file explains every setting with its default")
+TEST_CASE("a missing file takes over the game folder of the other program")
 {
-    const std::filesystem::path example = amber::toolkit::PathFromUtf8(AMBER_EXAMPLE_CONFIG);
-    REQUIRE(std::filesystem::exists(example));
-    amber::CConfig config;
-    CHECK(config.Load(PathToUtf8(example)));
-    CheckDefaults(config);
+    const CTemporaryFolder folder("config_take_over");
+    const std::filesystem::path enginePath = folder.Get() / amber::GetConfigFileName(amber::EProgram::ENGINE);
+    const std::filesystem::path explorerPath = folder.Get() / amber::GetConfigFileName(amber::EProgram::EXPLORER);
+    const std::string strEngine = "[game]\ndata_path = 'D:\\Game'\n[window]\nwidth = 1920\nvsync = false\n";
 
-    // The same settings as a file the config writes itself.
-    const CTemporaryFolder folder("config_example");
-    const std::filesystem::path path = folder.Get() / "amber.toml";
-    amber::CConfig created;
-    REQUIRE(created.Load(PathToUtf8(path)));
-    const std::set<std::string> setWritten = SettingNames(ReadText(path));
-    CHECK(setWritten.size() == 18);
-    CHECK(SettingNames(ReadText(example)) == setWritten);
+    WriteText(enginePath, strEngine);
+    amber::CConfig explorer(amber::EProgram::EXPLORER);
+    CHECK(explorer.Load(PathToUtf8(explorerPath), PathToUtf8(enginePath)));
+    CHECK(explorer.GetGameDataPath() == "D:\\Game");
+    // Nothing else, and the other file stays as it is.
+    CHECK(explorer.GetWindowWidth() == 1280);
+    CHECK(explorer.IsVSyncEnabled());
+    CHECK(ReadText(enginePath) == strEngine);
+
+    // Only once: from then on its own file counts.
+    WriteText(enginePath, "[game]\ndata_path = 'E:\\Other'\n");
+    amber::CConfig again(amber::EProgram::EXPLORER);
+    CHECK(again.Load(PathToUtf8(explorerPath), PathToUtf8(enginePath)));
+    CHECK(again.GetGameDataPath() == "D:\\Game");
+
+    // The other way round.
+    std::filesystem::remove(enginePath);
+    amber::CConfig engine;
+    CHECK(engine.Load(PathToUtf8(enginePath), PathToUtf8(explorerPath)));
+    CHECK(engine.GetGameDataPath() == "D:\\Game");
+
+    // A broken file gives nothing, and the new one is still made.
+    std::filesystem::remove(enginePath);
+    WriteText(explorerPath, "[game\n");
+    amber::CConfig unlucky;
+    CHECK(unlucky.Load(PathToUtf8(enginePath), PathToUtf8(explorerPath)));
+    CheckDefaults(unlucky);
+    CHECK(std::filesystem::exists(enginePath));
+}
+
+TEST_CASE("the example files explain every setting with its default")
+{
+    for (const amber::EProgram eProgram : {amber::EProgram::ENGINE, amber::EProgram::EXPLORER})
+    {
+        const std::string strFile = amber::GetConfigFileName(eProgram);
+        CAPTURE(strFile);
+        // "amber.toml" is explained by "amber.example.toml".
+        const std::string strExample = strFile.substr(0, strFile.find('.')) + ".example.toml";
+        const std::filesystem::path example = amber::toolkit::PathFromUtf8(AMBER_RESOURCES) / strExample;
+        REQUIRE(std::filesystem::exists(example));
+        amber::CConfig config(eProgram);
+        CHECK(config.Load(PathToUtf8(example)));
+        CheckDefaults(config);
+
+        // The same settings as a file the config writes itself.
+        const CTemporaryFolder folder("config_example");
+        const std::filesystem::path path = folder.Get() / strFile;
+        amber::CConfig created(eProgram);
+        REQUIRE(created.Load(PathToUtf8(path)));
+        const std::string strWritten = ReadText(path);
+        CHECK(SettingNames(strWritten).size() == (eProgram == amber::EProgram::EXPLORER ? 18 : 11));
+        CHECK(SettingNames(ReadText(example)) == SettingNames(strWritten));
+        CHECK(strWritten.find(strExample) != std::string::npos);
+    }
 }

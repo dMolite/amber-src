@@ -195,6 +195,8 @@ amber_set_warnings(amber_toolkit)
 # The layers below the engine, shared by the engine, the tools and the tests.
 add_library(amber_engine STATIC
   src/core/config.cpp
+  src/core/console.cpp
+  src/core/console_line.cpp
   src/core/frame_statistics.cpp
   src/core/frame_timer.cpp
   src/core/log.cpp
@@ -227,11 +229,14 @@ add_library(amber_engine STATIC
   src/render/texture.cpp
   src/render/vertex_array.cpp
   src/render/world_renderer.cpp
-  src/ui/bounds_choice.cpp
+  src/ui/console_log.cpp
+  src/ui/console_view.cpp
   src/ui/details_view.cpp
   src/ui/hardware_view.cpp
   src/ui/imgui_layer.cpp
   src/ui/theme.cpp
+  src/ui/toggle_button.cpp
+  src/ui/view_choices.cpp
   src/ui/view_marker.cpp
   src/viewer/model_viewer.cpp
   src/viewer/world_viewer.cpp
@@ -282,7 +287,9 @@ set(AMBER_RENDER_VERSION 0.0.1 CACHE INTERNAL "Version of Amber Render")
 add_executable(amber_render
   src/main.cpp
   src/core/version.cpp
-  src/engine/engine.cpp)
+  src/engine/debug_overlay.cpp
+  src/engine/engine.cpp
+  src/engine/engine_commands.cpp)
 target_link_libraries(amber_render PRIVATE amber_engine)
 amber_use_git_version(amber_render)
 target_compile_definitions(amber_render PRIVATE
@@ -295,12 +302,13 @@ amber_add_resources(amber_render "Amber Render"
   "${AMBER_RENDER_VERSION}")
 
 # Place SDL3 next to the executables so they start without PATH changes,
-# and the example settings next to the amber.toml they explain.
+# and the example settings into the folder of the amber.toml they explain.
 add_custom_command(TARGET amber_render POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:amber_render>
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_render>/cfg"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
-          "${CMAKE_CURRENT_SOURCE_DIR}/resources/amber.example.toml" $<TARGET_FILE_DIR:amber_render>)
+          "${CMAKE_CURRENT_SOURCE_DIR}/resources/amber.example.toml" "$<TARGET_FILE_DIR:amber_render>/cfg")
 
 # amber_explorer [file.grf|file.scn]
 # The graphical tool to look into the files of the game, built with Dear
@@ -341,12 +349,15 @@ amber_add_resources(amber_explorer "Amber Explorer"
   "Browse and inspect the game files of Trespasser"
   "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/amber-explorer.ico"
   "${AMBER_EXPLORER_VERSION}")
-# SDL3 beside the program, also when only the explorer is built, and the
-# picture of the Start panel and the symbols of the Level panel, read at run
-# time from beside the program.
+# SDL3 beside the program, also when only the explorer is built, its example
+# settings, and the picture of the Start panel and the symbols of the Level
+# panel, which it reads at run time.
 add_custom_command(TARGET amber_explorer POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:amber_explorer>
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_explorer>/cfg"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/amber_explorer.example.toml" "$<TARGET_FILE_DIR:amber_explorer>/cfg"
   COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_explorer>/resources/explorer"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/png/amber-explorer_256.png"

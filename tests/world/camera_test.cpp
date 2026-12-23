@@ -97,3 +97,28 @@ TEST_CASE("the fly camera flies along its view and faster when asked")
     CHECK(camera.position.flX == doctest::Approx(flFast));
     CHECK(camera.position.flZ == doctest::Approx(flFast));
 }
+
+TEST_CASE("the mouse turns the view by the settings of the camera")
+{
+    amber::SCameraSettings settings;
+    settings.flMouseFactor = 2.0F;
+    // Right and down.
+    amber::SMouseTurn turn = amber::GetMouseTurn(settings, 10.0F, 5.0F, 0.01F);
+    CHECK(turn.flYaw == doctest::Approx(-0.2F));
+    CHECK(turn.flPitch == doctest::Approx(-0.1F));
+    settings.bInvertMouseY = true;
+    turn = amber::GetMouseTurn(settings, 10.0F, 5.0F, 0.01F);
+    CHECK(turn.flYaw == doctest::Approx(-0.2F));
+    CHECK(turn.flPitch == doctest::Approx(0.1F));
+}
+
+TEST_CASE("the fly camera takes over speed and field of view")
+{
+    amber::SCameraSettings settings;
+    settings.flFlySpeed = 40.0F;
+    settings.flFieldOfView = 90.0F;
+    amber::SFlyCamera camera;
+    camera.Apply(settings);
+    CHECK(camera.flMoveSpeed == doctest::Approx(40.0F));
+    CHECK(camera.flVerticalFov == doctest::Approx(1.5708F));
+}

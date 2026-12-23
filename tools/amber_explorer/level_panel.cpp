@@ -13,8 +13,9 @@
 #include "core/stopwatch.hpp"
 #include "render/imgui_renderer.hpp"
 #include "toolkit/files.hpp"
-#include "ui/bounds_choice.hpp"
 #include "ui/theme.hpp"
+#include "ui/toggle_button.hpp"
+#include "ui/view_choices.hpp"
 #include "ui/view_marker.hpp"
 #include "widgets.hpp"
 
@@ -126,35 +127,6 @@ void CLevelPanel::SetStructure(const toolkit::SLevelStructure* pStructure, const
     m_pTriggers = pTriggers;
 }
 
-void CLevelPanel::ApplySettings()
-{
-    if (!m_settings)
-    {
-        // The first scene tells the defaults, but shows the terrain surface;
-        // a scene without textures is flat, but the next one may have them.
-        m_settings = SSettings{
-            ERenderStyle::TEXTURED, m_upWorldRenderer->IsShowingHidden(), m_upWorldRenderer->IsShowingTriggers(),
-            ETerrainView::SURFACE,  m_upWorldRenderer->HasAtmosphere(),   m_upWorldRenderer->HasRelief()};
-    }
-    // Without textures the scene stays flat.
-    if (m_upWorldRenderer->GetStyle() != ERenderStyle::FLAT)
-    {
-        m_upWorldRenderer->SetStyle(m_settings->eStyle);
-    }
-    m_upWorldRenderer->SetShowHidden(m_settings->bShowHidden);
-    m_upWorldRenderer->SetShowTriggers(m_settings->bShowTriggers);
-    ETerrainView eView = m_settings->eTerrainView;
-    if (eView == ETerrainView::SURFACE && !m_upWorldRenderer->GetWorld().HasSurface())
-    {
-        eView = ETerrainView::GRID;
-    }
-    m_upWorldRenderer->SetTerrainView(eView);
-    m_upWorldRenderer->SetAtmosphere(m_settings->bAtmosphere);
-    m_upWorldRenderer->SetRelief(m_settings->bRelief);
-    m_upWorldRenderer->SetBoxView(m_settings->eBoxView);
-    m_upWorldRenderer->SetColors(m_colors);
-}
-
 void CLevelPanel::SetColors(const SWorldColors& colors, const ImVec4& linkColor, const ImVec4& soundColor)
 {
     m_colors = colors;
@@ -237,7 +209,8 @@ void CLevelPanel::StartLoading(CLoader& loader)
             return;
         }
         m_upWorldRenderer = std::move(*upScene);
-        ApplySettings();
+        m_upWorldRenderer->SetSettings(m_viewSettings);
+        m_upWorldRenderer->SetColors(m_colors);
         ApplySelection();
         if (!m_bKeepCamera)
         {
@@ -338,124 +311,91 @@ void CLevelPanel::DrawHeader() const
 
 void CLevelPanel::DrawToolbar()
 {
-    const bool bTextures = m_pTextures != nullptr && m_pTextures->finder;
-    SSettings& settings = *m_settings;
+    SViewSettings& settings = m_viewSettings;
+    const SViewAbilities abilities = m_upWorldRenderer->GetAbilities();
     CToolbarRow row;
     row.BeginGroup("style");
-    int iStyle = static_cast<int>(m_upWorldRenderer->GetStyle());
-    ImGui::BeginDisabled(!bTextures);
-    ImGui::RadioButton("Textured", &iStyle, static_cast<int>(ERenderStyle::TEXTURED));
-    ImGui::SetItemTooltip(bTextures ? "Textures and colors of the materials" : "The level has no textures");
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    ImGui::RadioButton("Flat", &iStyle, static_cast<int>(ERenderStyle::FLAT));
-    ImGui::SetItemTooltip("One color, every triangle evenly lit");
-    if (iStyle != static_cast<int>(m_upWorldRenderer->GetStyle()))
+    if (ui::DrawStyleChoice(settings.eStyle, abilities.bTextures))
     {
-        settings.eStyle = static_cast<ERenderStyle>(iStyle);
-        m_upWorldRenderer->SetStyle(settings.eStyle);
-        LogDebug("Level view: {}", settings.eStyle == ERenderStyle::FLAT ? "flat" : "textured");
+        LogDebug("Level view: {}", GetStyleName(settings.eStyle));
     }
     row.EndGroup();
 
     row.BeginGroup("objects");
-    bool bShowHidden = settings.bShowHidden;
-    if (ToggleButton("Hidden Objects", bShowHidden, ui::palette::TEXT))
+    bool bShowHidden = settings.bHidden;
+    if (ui::ToggleButton("Hidden Objects", bShowHidden, ui::palette::TEXT))
     {
         ToggleHidden();
     }
     ImGui::SetItemTooltip("Occluders and other objects the game does not draw, in a helper color (H)");
     ImGui::SameLine();
-    bool bShowTriggers = settings.bShowTriggers;
-    if (ToggleButton("Triggers", bShowTriggers, ui::palette::TEXT))
+    bool bShowTriggers = settings.bTriggers;
+    if (ui::ToggleButton("Triggers", bShowTriggers, ui::palette::TEXT))
     {
         ToggleTriggers();
     }
     ImGui::SetItemTooltip("The volumes of the triggers in a color of their own (T)");
     ImGui::SameLine();
-    if (ToggleButton("Sounds", settings.bShowSounds, ui::palette::TEXT))
+    if (ui::ToggleButton("Sounds", m_bShowSounds, ui::palette::TEXT))
     {
-        LogDebug("Level view: sound symbols {}", settings.bShowSounds ? "shown" : "not shown");
+        LogDebug("Level view: sound symbols {}", m_bShowSounds ? "shown" : "not shown");
     }
     ImGui::SetItemTooltip("A loudspeaker at each trigger that plays a sound; point at it for the names, click it "
                           "to select the trigger");
     row.EndGroup();
 
     row.BeginGroup("terrain");
-    ImGui::BeginDisabled(!m_upWorldRenderer->GetWorld().HasTerrain());
     ImGui::TextColored(ui::palette::TEXT_MUTED, "Terrain");
     ImGui::SameLine();
-    int iTerrain = static_cast<int>(m_upWorldRenderer->GetTerrainView());
-    ImGui::RadioButton("Off", &iTerrain, static_cast<int>(ETerrainView::OFF));
-    ImGui::SameLine();
-    ImGui::BeginDisabled(!m_upWorldRenderer->GetWorld().HasSurface());
-    ImGui::RadioButton("Surface", &iTerrain, static_cast<int>(ETerrainView::SURFACE));
-    ImGui::SetItemTooltip(m_upWorldRenderer->GetWorld().HasSurface() ? "The ground with the flat objects laid onto it"
-                                                                     : "No surface could be built from the terrain");
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    ImGui::RadioButton("Grid", &iTerrain, static_cast<int>(ETerrainView::GRID));
-    ImGui::SetItemTooltip("The edges of the terrain cells");
-    ImGui::EndDisabled();
-    if (iTerrain != static_cast<int>(m_upWorldRenderer->GetTerrainView()))
-    {
-        settings.eTerrainView = static_cast<ETerrainView>(iTerrain);
-        m_upWorldRenderer->SetTerrainView(settings.eTerrainView);
-    }
+    ui::DrawTerrainChoice(settings, abilities);
     row.EndGroup();
 
     row.BeginGroup("light");
-    if (ToggleButton("Atmosphere", settings.bAtmosphere, ui::palette::TEXT))
+    bool bAtmosphere = settings.bFog || settings.bSky;
+    if (ui::ToggleButton("Atmosphere", bAtmosphere, ui::palette::TEXT))
     {
-        m_upWorldRenderer->SetAtmosphere(settings.bAtmosphere);
+        settings.ToggleAtmosphere();
     }
     ImGui::SetItemTooltip("Fog and sky as the level sets them");
     ImGui::SameLine();
-    if (ToggleButton("Relief", settings.bRelief, ui::palette::TEXT))
-    {
-        m_upWorldRenderer->SetRelief(settings.bRelief);
-    }
+    ui::ToggleButton("Relief", settings.bRelief, ui::palette::TEXT);
     ImGui::SetItemTooltip("Light textures with a relief by it");
     row.EndGroup();
 
     row.BeginGroup("bounds");
-    if (ui::DrawBoundsChoice(settings.eBoxView))
-    {
-        m_upWorldRenderer->SetBoxView(settings.eBoxView);
-    }
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "Bounds");
+    ImGui::SameLine();
+    ui::DrawBoundsChoice(settings);
     row.EndGroup();
 }
 
 void CLevelPanel::ToggleHidden()
 {
-    if (!m_settings || !m_upWorldRenderer)
+    if (!m_upWorldRenderer)
     {
         return;
     }
-    m_settings->bShowHidden = !m_settings->bShowHidden;
-    m_upWorldRenderer->SetShowHidden(m_settings->bShowHidden);
-    LogDebug("Level view: hidden objects {}", m_settings->bShowHidden ? "shown" : "not shown");
+    m_viewSettings.bHidden = !m_viewSettings.bHidden;
+    LogDebug("Level view: hidden objects {}", m_viewSettings.bHidden ? "shown" : "not shown");
 }
 
 void CLevelPanel::NextBoxes()
 {
-    if (!m_settings || !m_upWorldRenderer)
+    if (!m_upWorldRenderer)
     {
         return;
     }
-    m_settings->eBoxView = NextBoxView(m_settings->eBoxView);
-    m_upWorldRenderer->SetBoxView(m_settings->eBoxView);
+    m_viewSettings.eBoxView = NextBoxView(m_viewSettings.eBoxView);
 }
 
 void CLevelPanel::ToggleTriggers()
 {
-    if (!m_settings || !m_upWorldRenderer)
+    if (!m_upWorldRenderer)
     {
         return;
     }
-    m_settings->bShowTriggers = !m_settings->bShowTriggers;
-    m_upWorldRenderer->SetShowTriggers(m_settings->bShowTriggers);
-    LogDebug("Level view: triggers {}", m_settings->bShowTriggers ? "shown" : "not shown");
+    m_viewSettings.bTriggers = !m_viewSettings.bTriggers;
+    LogDebug("Level view: triggers {}", m_viewSettings.bTriggers ? "shown" : "not shown");
 }
 
 std::optional<std::size_t> CLevelPanel::Pick(const ImVec2& min, const ImVec2& size)
@@ -610,7 +550,7 @@ void CLevelPanel::DrawTriggerLinks(const ImVec2& min, const ImVec2& size) const
 void CLevelPanel::DrawSoundSymbols(const ImVec2& min, const ImVec2& size)
 {
     m_pointedSound.reset();
-    if (m_pTriggers == nullptr || !m_settings || !m_settings->bShowSounds)
+    if (m_pTriggers == nullptr || !m_bShowSounds)
     {
         return;
     }
@@ -679,28 +619,19 @@ void CLevelPanel::DrawSelectionMarker(const ImVec2& min, const ImVec2& size) con
         {circle.flX, circle.flY, circle.flRadius, circle.flDistance, circle.bInFront, strDistance.c_str()});
 }
 
-void CLevelPanel::SetCameraSettings(float flMouseFactor, bool bInvertY, float flFlySpeed, float flVerticalFov)
-{
-    m_flMouseFactor = flMouseFactor;
-    m_bInvertY = bInvertY;
-    m_flFlySpeed = flFlySpeed;
-    m_flVerticalFov = flVerticalFov;
-}
-
 void CLevelPanel::MoveCamera()
 {
     const ImGuiIO& io = ImGui::GetIO();
     // Also for a camera put at the start or to a flight's target.
-    m_camera.flMoveSpeed = m_flFlySpeed;
-    m_camera.flVerticalFov = m_flVerticalFov;
+    m_camera.Apply(m_cameraSettings);
     const bool bDragging = ImGui::IsItemActive() && (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0F) ||
                                                      ImGui::IsMouseDragging(ImGuiMouseButton_Right, 0.0F));
     if (bDragging)
     {
         // The user takes over from a flight.
         m_flight.Stop();
-        const float flStep = MOUSE_SENSITIVITY * m_flMouseFactor;
-        m_camera.Turn(-io.MouseDelta.x * flStep, (m_bInvertY ? io.MouseDelta.y : -io.MouseDelta.y) * flStep);
+        const SMouseTurn turn = GetMouseTurn(m_cameraSettings, io.MouseDelta.x, io.MouseDelta.y, MOUSE_SENSITIVITY);
+        m_camera.Turn(turn.flYaw, turn.flPitch);
     }
     // The keys fly only while the mouse is over the view, so that they still
     // type into the other panels.
@@ -744,6 +675,7 @@ void CLevelPanel::MoveCamera()
 
 void CLevelPanel::RenderScene() const
 {
+    m_upWorldRenderer->SetSettings(m_viewSettings);
     m_upWorldRenderer->Render(m_camera, m_framebuffer.GetWidth(), m_framebuffer.GetHeight(), m_flTime);
 }
 

@@ -73,8 +73,12 @@ void SDLCALL LogOutput(void* /*pUserData*/, int iCategory, SDL_LogPriority ePrio
     {
         const std::string strLine = FormatLogLine(iMilliseconds, eLevel, szMessage);
         SDL_WriteIO(g_pLogFile, strLine.data(), strLine.size());
-        // Flush every line so the log is complete even after a crash.
+        // Every line reaches the system at once, so the log is complete even
+        // after a crash. SDL has no buffer of its own on Windows; flushing would
+        // wait for the disk there, which can take 20 ms.
+#ifndef SDL_PLATFORM_WINDOWS
         SDL_FlushIO(g_pLogFile);
+#endif
     }
     if (CLogHistory* pHistory = g_pHistory.load())
     {

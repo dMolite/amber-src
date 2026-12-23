@@ -40,8 +40,8 @@ public:
     void Add(SLogMessage message);
 
     // On the reading thread: takes over the messages added since the last
-    // call. Returns true if there were any.
-    bool Update();
+    // call and returns how many there were. They are the last ones of Get.
+    std::size_t Update();
 
     // On the reading thread, valid until the next Update or Clear.
     const std::deque<SLogMessage>& Get() const

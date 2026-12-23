@@ -113,6 +113,20 @@ meaning.
 | 12    | texture ID; shared by a base image and its mipmaps                 |
 | 13    | 0 for the base image. For a mipmap: width in bits 0 to 8, height in bits 10 to 18 |
 
+Value 6 against the average of the texels that are not transparent, for all base
+images; the difference is the mean over the three channels, "far off" means more
+than 40 of 255 in one channel:
+
+| Kind of image          | Images | Mean difference | Far off |
+|------------------------|--------|-----------------|---------|
+| 8 bit                  | 10561  | about 3         | 2       |
+| 16 bit without palette | 52     | 12              | 0       |
+| 16 bit with palette    | 18193  | about 30        | 6013    |
+
+Among the images with 16 bits and a palette 526 have pure white in value 6, for
+example barrels and dinosaurs. What the value means there is unknown. Where a
+view needs one color for such an image, we use the average.
+
 Textures lie side by side in the pixel data, like in an atlas.
 
 With the sizes from values 2 to 5, no byte of the unpacked data belongs to two of

@@ -24,6 +24,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace amber
@@ -41,21 +42,44 @@ struct SPlacementRow
     std::string strSearch;
 };
 
+// One of the placements that a name fits.
+struct SPlacementMatch
+{
+    // Position in the rows.
+    std::size_t uPlacement = 0;
+    // Counts from 1 to uCount, the number of all that fit.
+    std::size_t uNumber = 0;
+    std::size_t uCount = 0;
+};
+
+// The first placement after the one at uAfter, or the first of all, that is
+// named strName; if none is, whose name contains strName. The case does not
+// matter. After the last one it starts over, so that asking again with the
+// result goes through all of them. Nothing if none fits.
+std::optional<SPlacementMatch> FindPlacementRow(const std::vector<SPlacementRow>& vecRows, std::string_view strName,
+                                                std::optional<std::size_t> uAfter);
+
 // Needs the OpenGL context from Load until destruction.
 class CWorldViewer
 {
 public:
+    // Both must outlive the viewer. Changes of them show in the next picture;
+    // the keys of the viewer change viewSettings.
+    CWorldViewer(SViewSettings& viewSettings, const SCameraSettings& cameraSettings)
+        : m_viewSettings(viewSettings), m_cameraSettings(cameraSettings)
+    {
+    }
+
     // Reads a .grf file (UTF-8 path) and the textures beside it. If strObject is
     // not empty, the camera starts at the first placement of a model whose name
     // contains it (ignoring case). Returns false and logs the reason.
     bool Load(const std::string& strPath, const std::string& strObject);
 
     // One simulation step. The mouse turns the camera while it is captured.
-    // Returns true if the title changed.
-    bool Update(const CInput& input, bool bMouseCaptured, float flMouseX, float flMouseY);
+    void Update(const CInput& input, bool bMouseCaptured, float flMouseX, float flMouseY);
 
     // Returns what was drawn.
-    SDrawCounts Render(int iWidth, int iHeight, double dAlpha) const;
+    SDrawCounts Render(int iWidth, int iHeight, double dAlpha);
 
     // Where the camera looks around Z, in radians; the measuring run turns it.
     float GetCameraYaw() const
@@ -68,12 +92,32 @@ public:
         m_camera.flYaw = flYaw;
     }
 
-    // Shows the surface of the terrain, as the game does, if the level has
-    // one; otherwise nothing changes.
-    void ShowTerrainSurface();
+    // Its position is that of the eyes.
+    const SFlyCamera& GetCamera() const
+    {
+        return m_camera;
+    }
+
+    // Puts the camera there at once, in radians; walking ends.
+    void PlaceCamera(const SVector3& position, float flYaw, float flPitch);
+
+    // Switches between flying and walking. Walking starts on the ground below
+    // the camera and needs the surface of the terrain.
+    void ToggleWalking();
+
+    // Whether the level has a surface of the terrain to show.
+    bool HasSurface() const
+    {
+        return m_worldRenderer.GetWorld().HasSurface();
+    }
 
     // Settings of the view, for the window title.
     std::string GetTitle() const;
+
+    SViewAbilities GetAbilities() const
+    {
+        return m_worldRenderer.GetAbilities();
+    }
 
     // Selects what lies at a point of the view, with flX from -1 at the left
     // to 1 at the right and flY from -1 at the bottom to 1 at the top;
@@ -86,16 +130,6 @@ public:
 
     // Selects nothing; returns false if nothing was selected.
     bool ClearSelection();
-
-    EBoxView GetBoxView() const
-    {
-        return m_worldRenderer.GetBoxView();
-    }
-
-    void SetBoxView(EBoxView eView)
-    {
-        m_worldRenderer.SetBoxView(eView);
-    }
 
     // Position of the selected placement in the level structure.
     std::optional<std::size_t> GetSelectedPlacement() const
@@ -122,6 +156,12 @@ public:
         return m_vecPlacementRows;
     }
 
+    // Their names in order, each once.
+    const std::vector<std::string>& GetPlacementNames() const
+    {
+        return m_vecPlacementNames;
+    }
+
     // A line about the selected placement; empty without one.
     const std::string& GetSelectedLine() const
     {
@@ -136,6 +176,11 @@ public:
     }
 
 private:
+    // The keys that switch the view, apart from the camera.
+    void SwitchView(const CInput& input);
+    void StopWalking();
+    // Hands the settings to the renderer and the camera.
+    void ApplySettings();
     // Names what lies in the middle of the view, in the log and for the title.
     void Inspect();
     // Highlights the object of hit in front of the surface, else the flat
@@ -149,15 +194,11 @@ private:
     void BuildPlacementRows();
     // Marks the middle of the view.
     static void DrawCrosshair(int iWidth, int iHeight);
-    // Switches between flying and walking. Walking starts on the ground below
-    // the camera and needs the surface of the terrain.
-    void ToggleWalking();
-    // Switches the terrain from off to the surface (or the grid without one),
-    // to the grid and off again.
-    void NextTerrainView();
     // Moves the camera for one step, flying or with the player.
     void MoveCamera(const CInput& input, float flSeconds);
 
+    SViewSettings& m_viewSettings;
+    const SCameraSettings& m_cameraSettings;
     // The open level file and its textures, which the scene uses; declared
     // first, so that they outlive it.
     std::optional<formats::CContainer> m_container;
@@ -178,6 +219,7 @@ private:
     // SLevel::vecPlacements.
     std::optional<std::size_t> m_selectedPlacement;
     std::vector<SPlacementRow> m_vecPlacementRows;
+    std::vector<std::string> m_vecPlacementNames;
     CCameraFlight m_flight;
     std::optional<toolkit::SEntryDetails> m_selectedDetails;
     // Seconds since loading, moves the clouds.

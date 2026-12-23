@@ -16,6 +16,8 @@ uniform vec3 uLightDirection;
 uniform vec3 uColor;
 uniform bool uFlat;
 uniform bool uTextured;
+// Of the texture only the opacity counts, uColor is shown.
+uniform bool uColorsOnly;
 uniform vec3 uFogColor;
 uniform float uFogHalf;
 uniform vec3 uEye;
@@ -100,7 +102,7 @@ void main()
         {
             discard;
         }
-        color = texel.rgb;
+        color = uColorsOnly ? uColor : texel.rgb;
         opacity = uBlended ? texel.a : 1.0;
     }
     // The change of the position across the screen gives the plane of the triangle.

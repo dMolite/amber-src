@@ -43,11 +43,6 @@ bool CModelViewer::Load(const std::string& strPath, const std::string& strObject
     {
         return false;
     }
-    // Without textures the models are shown flat shaded.
-    if (!m_upTextures || !m_upTextures->finder)
-    {
-        m_eStyle = ERenderStyle::FLAT;
-    }
     m_level = std::move(*level);
     const std::vector<SLevelModel>& vecModels = m_level.vecModels;
 
@@ -76,7 +71,17 @@ bool CModelViewer::Load(const std::string& strPath, const std::string& strObject
     return true;
 }
 
-bool CModelViewer::Update(const CInput& input, bool bMouseCaptured, float flMouseX, float flMouseY)
+ERenderStyle CModelViewer::GetStyle() const
+{
+    return LimitView(m_viewSettings, GetAbilities()).eStyle;
+}
+
+SViewAbilities CModelViewer::GetAbilities() const
+{
+    return {.bTextures = m_upTextures && m_upTextures->finder, .bTerrain = false, .bSurface = false};
+}
+
+void CModelViewer::Update(const CInput& input, bool bMouseCaptured, float flMouseX, float flMouseY)
 {
     const std::size_t uCount = m_level.vecModels.size();
     if (input.WasPressed(EAction::NEXT_ITEM))
@@ -89,21 +94,22 @@ bool CModelViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
     }
     if (input.WasPressed(EAction::JUMP))
     {
-        m_bWireframe = !m_bWireframe;
+        m_viewSettings.bWireframe = !m_viewSettings.bWireframe;
     }
     if (input.WasPressed(EAction::TOGGLE_TEXTURES))
     {
-        m_eStyle = m_eStyle == ERenderStyle::FLAT ? ERenderStyle::TEXTURED : ERenderStyle::FLAT;
+        m_viewSettings.eStyle = NextStyle(GetStyle());
     }
     if (input.WasPressed(EAction::TOGGLE_RELIEF))
     {
-        m_bRelief = !m_bRelief;
+        m_viewSettings.bRelief = !m_viewSettings.bRelief;
     }
 
     m_camera.BeginStep();
     if (bMouseCaptured)
     {
-        m_camera.Turn(-flMouseX * MOUSE_SENSITIVITY, flMouseY * MOUSE_SENSITIVITY);
+        const SMouseTurn turn = GetMouseTurn(m_cameraSettings, flMouseX, flMouseY, MOUSE_SENSITIVITY);
+        m_camera.Turn(turn.flYaw, -turn.flPitch);
     }
     else
     {
@@ -114,9 +120,6 @@ bool CModelViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
     float flMoveY = 0.0F;
     input.GetMoveAxis(flMoveX, flMoveY);
     m_camera.Zoom(1.0F - (flMoveY * ZOOM_PER_STEP));
-
-    return input.WasPressed(EAction::NEXT_ITEM) || input.WasPressed(EAction::PREVIOUS_ITEM) ||
-           input.WasPressed(EAction::TOGGLE_TEXTURES) || input.WasPressed(EAction::TOGGLE_RELIEF);
 }
 
 SDrawCounts CModelViewer::Render(int iWidth, int iHeight, double dAlpha) const
@@ -130,7 +133,8 @@ SDrawCounts CModelViewer::Render(int iWidth, int iHeight, double dAlpha) const
     // Between the last two steps, so that the rotation is smooth.
     const float flAspect = static_cast<float>(iWidth) / static_cast<float>(iHeight);
     const SOrbitView view = m_camera.GetView(m_bounds, flAspect, static_cast<float>(dAlpha));
-    return m_renderer.Draw(view.viewProjection, view.light, m_eStyle, m_bWireframe, {}, m_bRelief);
+    return m_renderer.Draw(view.viewProjection, view.light, GetStyle(), m_viewSettings.bWireframe, {},
+                           m_viewSettings.bRelief);
 }
 
 std::string CModelViewer::GetTitle() const
@@ -141,13 +145,12 @@ std::string CModelViewer::GetTitle() const
     {
         strNote = " - no material";
     }
-    else if (m_eStyle == ERenderStyle::TEXTURED && m_uMissingTextures != 0)
+    else if (GetStyle() != ERenderStyle::FLAT && m_uMissingTextures != 0)
     {
         strNote = std::format(" - {} textures not shown", m_uMissingTextures);
     }
     return std::format("Amber Render - {} ({}/{}) - {}{}{}", model.strName, m_uCurrent + 1, m_level.vecModels.size(),
-                       m_eStyle == ERenderStyle::FLAT ? "flat shaded" : "textured", m_bRelief ? "" : " - relief off",
-                       strNote);
+                       GetStyleName(GetStyle()), m_viewSettings.bRelief ? "" : " - relief off", strNote);
 }
 
 void CModelViewer::Select(std::size_t uModel)

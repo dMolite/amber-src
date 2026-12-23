@@ -36,6 +36,10 @@ struct SImage
     // surface, each from -1 to 1 stored as 1 to 255 with 0 at 128. The fourth
     // byte is 255.
     std::vector<std::uint8_t> vecNormals;
+    // One color for the whole image, as 0xRRGGBB: that of the record, or with a
+    // relief the average of the texels shown, as the record often has another
+    // color then.
+    std::uint32_t uColor = 0;
     // True if some texels are transparent, fully or in part.
     bool bTransparent = false;
     // True if the alpha values are opacities in steps, to be mixed with what lies

@@ -21,6 +21,7 @@
 #include "toolkit/placement_details.hpp"
 #include "world/picking.hpp"
 
+#include <algorithm>
 #include <format>
 
 namespace amber
@@ -33,6 +34,36 @@ constexpr float MOUSE_SENSITIVITY = 0.003F; // radians per pixel
 constexpr float STICK_TURN_SPEED = 2.0F;    // radians per second
 
 } // namespace
+
+std::optional<SPlacementMatch> FindPlacementRow(const std::vector<SPlacementRow>& vecRows, std::string_view strName,
+                                                std::optional<std::size_t> uAfter)
+{
+    std::vector<std::size_t> vecSame;
+    std::vector<std::size_t> vecContaining;
+    for (std::size_t i = 0; i < vecRows.size(); ++i)
+    {
+        if (formats::EqualsIgnoringCase(vecRows[i].strName, strName))
+        {
+            vecSame.push_back(i);
+        }
+        else if (formats::ContainsIgnoringCase(vecRows[i].strName, strName))
+        {
+            vecContaining.push_back(i);
+        }
+    }
+    const std::vector<std::size_t>& vecFound = vecSame.empty() ? vecContaining : vecSame;
+    if (vecFound.empty())
+    {
+        return std::nullopt;
+    }
+    auto it = uAfter ? std::ranges::upper_bound(vecFound, *uAfter) : vecFound.begin();
+    if (it == vecFound.end())
+    {
+        it = vecFound.begin();
+    }
+    return SPlacementMatch{
+        .uPlacement = *it, .uNumber = static_cast<std::size_t>(it - vecFound.begin()) + 1, .uCount = vecFound.size()};
+}
 
 bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject)
 {
@@ -62,6 +93,7 @@ bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject
     m_camera = m_worldRenderer.GetWorld().GetStartCamera(strObject);
     m_previousPosition = m_camera.position;
     m_bWalking = false;
+    ApplySettings();
     return true;
 }
 
@@ -151,11 +183,7 @@ void CWorldViewer::FlyToSelection()
         LogInfo("Nothing drawn to fly to");
         return;
     }
-    if (m_bWalking)
-    {
-        m_bWalking = false;
-        LogInfo("Flying");
-    }
+    StopWalking();
     m_flight.Start(m_camera, FaceSphere(m_camera, *sphere));
 }
 
@@ -182,6 +210,7 @@ std::vector<SViewLine> CWorldViewer::GetTriggerLines(float flAspect) const
 void CWorldViewer::BuildPlacementRows()
 {
     m_vecPlacementRows.clear();
+    m_vecPlacementNames.clear();
     if (!m_structure)
     {
         return;
@@ -211,70 +240,72 @@ void CWorldViewer::BuildPlacementRows()
         }
         row.strClass = named.strClass;
         row.strSearch = formats::ToLower(row.strName + " " + row.strClass);
+        m_vecPlacementNames.push_back(row.strName);
         m_vecPlacementRows.push_back(std::move(row));
+    }
+    std::ranges::sort(m_vecPlacementNames, formats::LessIgnoringCase);
+    const auto repeated = std::ranges::unique(m_vecPlacementNames, formats::EqualsIgnoringCase);
+    m_vecPlacementNames.erase(repeated.begin(), repeated.end());
+}
+
+void CWorldViewer::ApplySettings()
+{
+    m_camera.Apply(m_cameraSettings);
+    if (m_worldRenderer.SetSettings(m_viewSettings))
+    {
+        // The title shows the settings again.
+        m_strInspected.clear();
     }
 }
 
-bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMouseX, float flMouseY)
+void CWorldViewer::SwitchView(const CInput& input)
 {
-    bool bTitleChanged = false;
-    for (const EAction eAction :
-         {EAction::TOGGLE_TERRAIN, EAction::TOGGLE_HIDDEN, EAction::TOGGLE_TRIGGERS, EAction::TOGGLE_TEXTURES,
-          EAction::TOGGLE_FOG, EAction::TOGGLE_RELIEF, EAction::TOGGLE_WALK, EAction::TOGGLE_BOXES})
+    // What is shown now, which may differ from the settings.
+    const SViewSettings& shown = m_worldRenderer.GetSettings();
+    if (input.WasPressed(EAction::TOGGLE_HIDDEN))
     {
-        if (input.WasPressed(eAction))
-        {
-            m_strInspected.clear();
-        }
+        m_viewSettings.bHidden = !m_viewSettings.bHidden;
+    }
+    if (input.WasPressed(EAction::TOGGLE_TRIGGERS))
+    {
+        m_viewSettings.bTriggers = !m_viewSettings.bTriggers;
+    }
+    if (input.WasPressed(EAction::TOGGLE_TEXTURES))
+    {
+        m_viewSettings.eStyle = NextStyle(shown.eStyle);
+    }
+    if (input.WasPressed(EAction::TOGGLE_FOG))
+    {
+        m_viewSettings.ToggleAtmosphere();
+    }
+    if (input.WasPressed(EAction::TOGGLE_TERRAIN) && m_worldRenderer.GetWorld().HasTerrain())
+    {
+        m_viewSettings.eTerrainView = NextTerrainView(shown.eTerrainView);
+    }
+    if (input.WasPressed(EAction::TOGGLE_RELIEF))
+    {
+        m_viewSettings.bRelief = !m_viewSettings.bRelief;
+    }
+    if (input.WasPressed(EAction::TOGGLE_BOXES))
+    {
+        m_viewSettings.eBoxView = NextBoxView(m_viewSettings.eBoxView);
     }
     const std::size_t uCount = ROTATION_CONVENTIONS.size();
     if (input.WasPressed(EAction::NEXT_ITEM) || input.WasPressed(EAction::PREVIOUS_ITEM))
     {
         const std::size_t uStep = input.WasPressed(EAction::NEXT_ITEM) ? 1 : uCount - 1;
         m_worldRenderer.SetConvention(m_worldRenderer.GetWorld().GetConvention() + uStep);
-        bTitleChanged = true;
         LogInfo("Rotation order: {}", ROTATION_CONVENTIONS[m_worldRenderer.GetWorld().GetConvention()].szName);
     }
-    if (input.WasPressed(EAction::TOGGLE_HIDDEN))
-    {
-        m_worldRenderer.SetShowHidden(!m_worldRenderer.IsShowingHidden());
-        bTitleChanged = true;
-    }
-    if (input.WasPressed(EAction::TOGGLE_TRIGGERS))
-    {
-        m_worldRenderer.SetShowTriggers(!m_worldRenderer.IsShowingTriggers());
-        bTitleChanged = true;
-    }
-    if (input.WasPressed(EAction::TOGGLE_TEXTURES))
-    {
-        m_worldRenderer.SetStyle(m_worldRenderer.GetStyle() == ERenderStyle::FLAT ? ERenderStyle::TEXTURED
-                                                                                  : ERenderStyle::FLAT);
-        bTitleChanged = true;
-    }
-    if (input.WasPressed(EAction::TOGGLE_FOG))
-    {
-        m_worldRenderer.SetAtmosphere(!m_worldRenderer.HasAtmosphere());
-        bTitleChanged = true;
-    }
-    if (input.WasPressed(EAction::TOGGLE_TERRAIN) && m_worldRenderer.GetWorld().HasTerrain())
-    {
-        NextTerrainView();
-        bTitleChanged = true;
-    }
+}
+
+void CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMouseX, float flMouseY)
+{
+    SwitchView(input);
+    ApplySettings();
     if (input.WasPressed(EAction::INSPECT))
     {
         Inspect();
-        bTitleChanged = true;
-    }
-    if (input.WasPressed(EAction::TOGGLE_RELIEF))
-    {
-        m_worldRenderer.SetRelief(!m_worldRenderer.HasRelief());
-        bTitleChanged = true;
-    }
-    if (input.WasPressed(EAction::TOGGLE_BOXES))
-    {
-        m_worldRenderer.SetBoxView(NextBoxView(m_worldRenderer.GetBoxView()));
-        bTitleChanged = true;
     }
 
     const auto flStep = static_cast<float>(CFrameTimer::TICK_SECONDS);
@@ -286,15 +317,16 @@ bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
     float flPitch = flLookY * STICK_TURN_SPEED * flStep;
     if (bMouseCaptured)
     {
-        flYaw -= flMouseX * MOUSE_SENSITIVITY;
-        flPitch -= flMouseY * MOUSE_SENSITIVITY;
+        const SMouseTurn turn = GetMouseTurn(m_cameraSettings, flMouseX, flMouseY, MOUSE_SENSITIVITY);
+        flYaw += turn.flYaw;
+        flPitch += turn.flPitch;
     }
     // Turning, moving or walking takes over from a flight.
     float flMoveX = 0.0F;
     float flMoveY = 0.0F;
     input.GetMoveAxis(flMoveX, flMoveY);
     if (flYaw != 0.0F || flPitch != 0.0F || flMoveX != 0.0F || flMoveY != 0.0F || input.IsDown(EAction::JUMP) ||
-        input.IsDown(EAction::MOVE_DOWN) || input.WasPressed(EAction::TOGGLE_WALK))
+        input.IsDown(EAction::MOVE_DOWN))
     {
         m_flight.Stop();
     }
@@ -303,44 +335,38 @@ bool CWorldViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
     if (input.WasPressed(EAction::TOGGLE_WALK))
     {
         ToggleWalking();
-        bTitleChanged = true;
     }
     MoveCamera(input, flStep);
-    return bTitleChanged;
 }
 
-void CWorldViewer::ShowTerrainSurface()
+void CWorldViewer::PlaceCamera(const SVector3& position, float flYaw, float flPitch)
 {
-    if (m_worldRenderer.GetWorld().HasSurface())
-    {
-        m_worldRenderer.SetTerrainView(ETerrainView::SURFACE);
-    }
+    m_flight.Stop();
+    StopWalking();
+    m_camera.position = position;
+    // A jump, not a movement to be smoothed.
+    m_previousPosition = position;
+    m_camera.flYaw = flYaw;
+    m_camera.flPitch = std::clamp(flPitch, -SFlyCamera::MAX_PITCH, SFlyCamera::MAX_PITCH);
 }
 
-void CWorldViewer::NextTerrainView()
-{
-    switch (m_worldRenderer.GetTerrainView())
-    {
-        case ETerrainView::OFF:
-            m_worldRenderer.SetTerrainView(m_worldRenderer.GetWorld().HasSurface() ? ETerrainView::SURFACE
-                                                                                   : ETerrainView::GRID);
-            break;
-        case ETerrainView::SURFACE:
-            m_worldRenderer.SetTerrainView(ETerrainView::GRID);
-            break;
-        case ETerrainView::GRID:
-            m_worldRenderer.SetTerrainView(ETerrainView::OFF);
-            break;
-    }
-}
-
-void CWorldViewer::ToggleWalking()
+void CWorldViewer::StopWalking()
 {
     if (m_bWalking)
     {
         // The camera stays where the eyes were.
         m_bWalking = false;
         LogInfo("Flying");
+    }
+}
+
+void CWorldViewer::ToggleWalking()
+{
+    m_strInspected.clear();
+    m_flight.Stop();
+    if (m_bWalking)
+    {
+        StopWalking();
         return;
     }
     const CMeshHeights* pGround = m_worldRenderer.GetWorld().GetGround();
@@ -357,9 +383,9 @@ void CWorldViewer::ToggleWalking()
     m_bWalking = true;
     // A jump of the camera, not a movement to be smoothed.
     m_camera.position = m_player.GetEyePosition();
-    if (m_worldRenderer.GetTerrainView() == ETerrainView::OFF)
+    if (m_viewSettings.eTerrainView == ETerrainView::OFF)
     {
-        m_worldRenderer.SetTerrainView(ETerrainView::SURFACE);
+        m_viewSettings.eTerrainView = ETerrainView::SURFACE;
     }
     LogInfo("Walking from {:.1f} {:.1f} {:.1f}", m_camera.position.flX, m_camera.position.flY, m_camera.position.flZ);
 }
@@ -394,8 +420,9 @@ void CWorldViewer::MoveCamera(const CInput& input, float flSeconds)
     m_camera.Fly(flMoveY, flMoveX, flUp, flSeconds, input.IsDown(EAction::FAST));
 }
 
-SDrawCounts CWorldViewer::Render(int iWidth, int iHeight, double dAlpha) const
+SDrawCounts CWorldViewer::Render(int iWidth, int iHeight, double dAlpha)
 {
+    ApplySettings();
     // Between the last two steps, so that the movement is smooth.
     const auto flAlpha = static_cast<float>(dAlpha);
     SFlyCamera camera = m_camera;
@@ -443,10 +470,11 @@ void CWorldViewer::Inspect()
 
 std::string CWorldViewer::GetTitle() const
 {
+    const SViewSettings& shown = m_worldRenderer.GetSettings();
     std::string strTerrain;
-    if (m_worldRenderer.GetTerrainView() != ETerrainView::OFF)
+    if (shown.eTerrainView != ETerrainView::OFF)
     {
-        strTerrain = m_worldRenderer.GetTerrainView() == ETerrainView::GRID ? " - terrain grid" : " - terrain";
+        strTerrain = shown.eTerrainView == ETerrainView::GRID ? " - terrain grid" : " - terrain";
         if (!m_worldRenderer.GetWorld().HasSurface())
         {
             strTerrain += " (flat, no surface)";
@@ -458,7 +486,7 @@ std::string CWorldViewer::GetTitle() const
         return std::format("{} - Amber Render", m_strInspected);
     }
     const char* szBoxes = "";
-    switch (m_worldRenderer.GetBoxView())
+    switch (shown.eBoxView)
     {
         case EBoxView::OFF:
             break;
@@ -470,14 +498,12 @@ std::string CWorldViewer::GetTitle() const
             break;
     }
     const std::size_t uConvention = m_worldRenderer.GetWorld().GetConvention();
-    return std::format("Amber Render - {} - {} placements - rotation {} ({}/{}) - {}{}{}{}{}{}{}",
+    return std::format("Amber Render - {} - {} placements - rotation {} ({}/{}) - {}{}{}{}{}{}{}{}",
                        m_bWalking ? "walking" : "flying", m_worldRenderer.GetShownPlacements(),
                        ROTATION_CONVENTIONS[uConvention].szName, uConvention + 1, ROTATION_CONVENTIONS.size(),
-                       m_worldRenderer.GetStyle() == ERenderStyle::FLAT ? "flat shaded" : "textured",
-                       m_worldRenderer.HasRelief() ? "" : " - relief off",
-                       m_worldRenderer.IsShowingHidden() ? " - with hidden objects" : "",
-                       m_worldRenderer.IsShowingTriggers() ? " - with triggers" : "",
-                       m_worldRenderer.HasAtmosphere() ? "" : " - fog off", strTerrain, szBoxes);
+                       GetStyleName(shown.eStyle), shown.bRelief ? "" : " - relief off",
+                       shown.bHidden ? " - with hidden objects" : "", shown.bTriggers ? " - with triggers" : "",
+                       shown.bFog ? "" : " - fog off", shown.bSky ? "" : " - sky off", strTerrain, szBoxes);
 }
 
 } // namespace amber

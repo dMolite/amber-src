@@ -12,6 +12,7 @@
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
 #include "ui/theme.hpp"
+#include "ui/toggle_button.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -437,7 +438,7 @@ void CEntriesPanel::DrawFilter()
             }
         }
         bool bShown = m_typeShown[uIndex];
-        if (ToggleButton(strLabel.c_str(), bShown, ui::palette::TEXT))
+        if (ui::ToggleButton(strLabel.c_str(), bShown, ui::palette::TEXT))
         {
             m_typeShown[uIndex] = bShown;
             m_bFilterDirty = true;
@@ -451,7 +452,7 @@ void CEntriesPanel::DrawFilter()
 void CEntriesPanel::DrawViewSwitch()
 {
     bool bBlocks = m_eView == EView::BLOCKS;
-    if (ToggleButton("Blocks", bBlocks, ui::palette::TEXT))
+    if (ui::ToggleButton("Blocks", bBlocks, ui::palette::TEXT))
     {
         if (m_eView != EView::BLOCKS)
         {
@@ -463,7 +464,7 @@ void CEntriesPanel::DrawViewSwitch()
     ImGui::SetItemTooltip("All blocks of the file as a table");
     ImGui::SameLine();
     bool bLevel = m_eView == EView::LEVEL;
-    if (ToggleButton("Level", bLevel, ui::palette::TEXT))
+    if (ui::ToggleButton("Level", bLevel, ui::palette::TEXT))
     {
         if (m_eView != EView::LEVEL)
         {

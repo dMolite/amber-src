@@ -85,6 +85,12 @@ CInput::~CInput()
     Shutdown();
 }
 
+bool CInput::IsConsoleKeyDown(const SDL_Event& event)
+{
+    return event.type == SDL_EVENT_KEY_DOWN &&
+           (event.key.scancode == SDL_SCANCODE_F2 || event.key.scancode == SDL_SCANCODE_GRAVE);
+}
+
 void CInput::HandleEvent(const SDL_Event& event)
 {
     switch (event.type)

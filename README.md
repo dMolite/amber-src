@@ -35,9 +35,42 @@ experienced again.
 
 [SDL3](https://libsdl.org), OpenGL 4.6, [Jolt Physics](https://github.com/jrouwe/JoltPhysics),
 [toml++](https://github.com/marzer/tomlplusplus),
-[stb_truetype and stb_image_write](https://github.com/nothings/stb) and, for the explorer,
-[Dear ImGui](https://github.com/ocornut/imgui). Built with C++20 and CMake.
+[stb_image_write](https://github.com/nothings/stb) and
+[Dear ImGui](https://github.com/ocornut/imgui), which draws the explorer and the
+console and debug bar of the engine. Built with C++20 and CMake.
 Dependencies are fetched at configure time and are not part of this repository.
+
+## Project structure
+
+The code is built in layers, and each one uses only those below it. What reads
+the game files needs no window and no graphics card, so the engine, the explorer
+and the command line tools share it.
+
+```mermaid
+flowchart TD
+    render["<b>amber_render</b><br>the engine as a program"] --> engine
+    explorer["<b>Amber Explorer</b><br>browses the game files"] --> engine
+    tools["<b>Command line tools</b><br>list, extract, export"] --> toolkit
+    engine["<b>Engine</b><br>window, input, picture, sound"] --> toolkit
+    toolkit["<b>Toolkit</b><br>opens levels with their textures and sounds"] --> formats
+    formats["<b>Formats</b><br>reads the file formats"] --> files[("Your copy<br>of the game")]
+```
+
+| Layer    | Folder in `src`     | What it does                                                 |
+|----------|---------------------|--------------------------------------------------------------|
+| Engine   | `engine`            | main loop, console commands and debug bar                    |
+|          | `viewer`            | the views of a whole level and of single models              |
+|          | `ui`                | windows and controls with Dear ImGui                         |
+|          | `render`            | draws the picture, the only folder with OpenGL               |
+|          | `game`              | movement of the player                                       |
+|          | `world`             | a level in memory: objects, terrain and camera               |
+|          | `input`, `platform` | keyboard, mouse and gamepad; window, sound and paths by SDL3 |
+|          | `core`              | log, settings, console and time                              |
+| Toolkit  | `toolkit`           | finds and lists what belongs to a level, writes PNG files    |
+| Formats  | `formats`           | the file formats, described in [docs/formats](docs/formats)  |
+|          | `math`              | vectors and matrices                                         |
+
+The explorer and the command line tools are in `tools`, the tests in `tests`.
 
 ## Status
 
@@ -60,7 +93,7 @@ amber_render [--view|--world <level.grf> [object]]
 
 | Arguments                      | What it shows                           |
 |--------------------------------|-----------------------------------------|
-| none                           | an empty window                         |
+| none                           | an empty window, for the console        |
 | `--view <level.grf> [object]`  | the models of a level, one at a time    |
 | `--world <level.grf> [object]` | a whole level, flying or walking        |
 
@@ -75,9 +108,10 @@ Examples in PowerShell, with the game files in `C:\Games\Trespasser`:
 .\build\amber_render.exe --world C:\Games\Trespasser\be.grf chair
 ```
 
-The first start creates `amber.toml` next to the program; `amber.example.toml`
-beside it explains every setting. With the game folder set there, the file name
-is enough:
+The first start creates `cfg/amber.toml` next to the program;
+`cfg/amber.example.toml` explains every setting. The Amber Explorer has its own
+file, `cfg/amber_explorer.toml`. With the game folder set, the file name is
+enough:
 
 ```toml
 [game]
@@ -87,6 +121,9 @@ data_path = 'C:\Games\Trespasser'
 ```powershell
 .\build\amber_render.exe --world be.grf
 ```
+
+Without arguments, `F2` opens the console: `maps` lists the levels in the game
+folder and `map be` opens one of them.
 
 The textures are read from the files beside the level file. The log is written to
 `amber.log` next to the program; the logs of the 20 runs before are kept in

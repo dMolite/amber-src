@@ -10,28 +10,30 @@
 
 #pragma once
 
+#include "core/config.hpp"
+#include "core/console.hpp"
 #include "core/frame_statistics.hpp"
 #include "core/frame_timer.hpp"
+#include "engine/debug_overlay.hpp"
 #include "input/input.hpp"
 #include "platform/platform.hpp"
 #include "render/framebuffer.hpp"
 #include "render/gpu_timer.hpp"
 #include "render/render_context.hpp"
 #include "render/scene_renderer.hpp"
-#include "ui/details_view.hpp"
+#include "render/view_settings.hpp"
+#include "ui/console_view.hpp"
 #include "ui/imgui_layer.hpp"
 
-#include <array>
-#include <cstddef>
+#include <functional>
 #include <memory>
-#include <optional>
 #include <string>
 #include <vector>
 
 namespace amber
 {
 
-class CConfig;
+class CApplication;
 class CMeasureRun;
 struct SWorkTimes;
 class CModelViewer;
@@ -52,8 +54,9 @@ struct SViewOptions
 class CEngine
 {
 public:
-    // config must outlive the engine. strVersion is shown in the overlay.
-    CEngine(const CConfig& config, std::string strVersion, SViewOptions viewOptions = {});
+    // application must outlive the engine and have a log history, which the
+    // console shows. strVersion is shown in the overlay.
+    CEngine(CApplication& application, std::string strVersion, SViewOptions viewOptions = {});
     ~CEngine();
 
     CEngine(const CEngine&) = delete;
@@ -64,8 +67,10 @@ public:
     int Run();
 
 private:
-    static constexpr std::size_t SEARCH_SIZE = 128;
-
+    // Frees the level or model shown and opens the level at strFile (UTF-8);
+    // the camera starts at strObject, see CWorldViewer::Load. Without a level
+    // it returns false, and the reason is in the log.
+    bool OpenLevel(const std::string& strFile, const std::string& strObject);
     bool Initialize();
     void ProcessEvents();
     void Update();
@@ -80,34 +85,50 @@ private:
     void WriteMeasureTable() const;
     // Draws the model or level viewer into the window and returns what it drew.
     SDrawCounts RenderViewers(int iWidth, int iHeight, double dAlpha);
+    // The name of what is shown, in the title bar.
+    void UpdateTitle();
     // Once a second sums up the times of the frames since then, for the log
     // and the overlay.
     void LogStatistics(double dFrameSeconds);
-    // The frame rate, the times of the frames and what the last one drew in the
-    // overlay, with the switch for V-Sync.
-    void DrawFrameTimes();
-    // False for an event the open overlay takes for itself, so that typing or
-    // clicking in its windows does not move the camera.
+    // False for an event the open overlay or console takes for itself, so that
+    // typing or clicking in their windows does not move the camera.
     bool IsForGame(const SDL_Event& event) const;
+    // Whether the overlay or the console is open and gets the events.
+    bool IsUiOpen() const
+    {
+        return m_bOverlay || m_consoleView.IsOpen();
+    }
+    // The commands and variables of the console that belong to the engine, see
+    // engine_commands.cpp.
+    void AddConsoleCommands();
+    void AddProgramCommands();
+    void AddViewVariables();
+    void AddLevelCommands();
+    // Adds a command that works on the level shown and refuses without one.
+    void AddLevelCommand(std::string strUsage, std::string strHelp,
+                         std::function<void(CWorldViewer&, ConsoleArguments)> run, CConsole::Suggest suggest = {});
+    // Takes over what [viewer] in the config says. Only after the variables are
+    // added, whose defaults are the values they have then.
+    void ApplySettings();
+    // Writes the settings that are kept into the config and its file.
+    void SaveSettings();
+    // In the console and in the log file.
+    void ShowDebugMessages(bool bShow);
+    void ListLevels() const;
+    void ShowStatistics() const;
+    // Opens or closes the developer console, which takes the keyboard and frees
+    // the mouse while it is open. Stays closed while measuring.
+    void SetConsole(bool bOpen);
     // Opens or closes the debug overlay; while it is open the mouse is free.
     void SetOverlay(bool bOpen);
-    void DrawOverlay();
-    // Chooses the boxes of the level view; needs a level.
-    void DrawBoxChoice();
-    // The window with the placement selected in the level.
-    void DrawSelection();
-    // The window that searches the placements by name or class; choosing one
-    // selects it and flies there.
-    void DrawPlacements();
-    // A ring around the selection, or an arrow to it while it is out of view,
-    // and the lines between triggers and what they name.
-    void DrawSelectionMarker() const;
-    // Selects what lies under the mouse in the level.
-    void SelectAtMouse() const;
+    // Selects what lies under the mouse in the level and shows it.
+    void SelectAtMouse();
 
     // The members are destroyed in reverse order, so whatever needs SDL, the
     // window or the OpenGL context comes after them and goes first.
-    const CConfig& m_config;
+    CConfig& m_config;
+    // Where Dear ImGui keeps the places of the windows.
+    std::string m_strLayoutFile;
     // SDL and the window; first, so that it goes last.
     CPlatform m_platform;
     // After the platform, so that it goes before the window.
@@ -117,6 +138,15 @@ private:
     CFrameTimer m_frameTimer;
     std::string m_strVersion;
     SViewOptions m_viewOptions;
+    // Kept when another level is opened; the keys of the viewers, the overlay
+    // and the console change them.
+    SViewSettings m_viewSettings;
+    SCameraSettings m_cameraSettings;
+    // A level the console asked for. The window stands still while it loads, so
+    // it is opened only after a few more pictures, which show the console
+    // scrolled to the line that says so.
+    std::string m_strLevelToOpen;
+    int m_iPicturesBeforeOpening = 0;
     // At most one of the two exists. Both hold OpenGL objects.
     std::unique_ptr<CModelViewer> m_upViewer;
     std::unique_ptr<CWorldViewer> m_upWorld;
@@ -126,25 +156,23 @@ private:
     CGpuTimer m_worldGpuTimer{"world"};
     CGpuTimer m_overlayGpuTimer{"overlay"};
     bool m_bRunning = false;
-    // The debug overlay of Dear ImGui, switched with F1.
+    // Of the last whole second and the last frame, for the overlay and the
+    // console.
+    SFrameReport m_report;
     ui::CImGuiLayer m_imgui;
+    // Switched with F1.
+    CDebugOverlay m_debugOverlay;
     bool m_bOverlay = false;
+    // The frame rate is shown without the overlay too, but not while measuring.
+    bool m_bShowFps = false;
+    CConsole m_console;
+    ui::CConsoleView m_consoleView;
+    // The mouse was captured when the console opened.
+    bool m_bCaptureAfterConsole = false;
     // While the overlay is open, dragging in the scene turns the camera; a
     // press that hardly moves selects instead.
     bool m_bDragging = false;
     float m_flDragDistance = 0.0F;
-    ui::CDetailsView m_detailsView;
-    std::optional<std::size_t> m_shownSelection;
-    // The search text of the Placements window and the rows it finds,
-    // positions in CWorldViewer::GetPlacementRows.
-    std::array<char, SEARCH_SIZE> m_szSearch{};
-    std::string m_strFoundFor;
-    // Only triggers are listed; m_bFoundTriggersOnly is the setting of the
-    // rows found.
-    bool m_bTriggersOnly = false;
-    bool m_bFoundTriggersOnly = false;
-    std::vector<std::size_t> m_vecFound;
-    bool m_bFoundValid = false;
 
     double m_dStatisticsSeconds = 0.0;
     int m_iFrameCount = 0;
@@ -156,20 +184,10 @@ private:
     CFrameStatistics m_renderTimes;
     CFrameStatistics m_worldGpuTimes;
     CFrameStatistics m_overlayGpuTimes;
-    // What the overlay shows: the sums of the last whole second.
-    double m_dShownFramesPerSecond = 0.0;
-    SFrameTimes m_shownFrameTimes;
-    SFrameTimes m_shownUpdateTimes;
-    SFrameTimes m_shownRenderTimes;
-    SFrameTimes m_shownWorldGpuTimes;
-    SFrameTimes m_shownOverlayGpuTimes;
-    // What the viewers drew in the last frame.
-    SDrawCounts m_drawCounts;
-    // Only while measuring; the yaw the camera of the level started with, and
-    // the title shown for the run.
+    std::string m_strTitle;
+    // Only while measuring; the yaw the camera of the level started with.
     std::unique_ptr<CMeasureRun> m_upMeasure;
     float m_flMeasureStartYaw = 0.0F;
-    std::string m_strMeasureTitle;
 };
 
 } // namespace amber

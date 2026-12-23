@@ -17,7 +17,8 @@
 #include "render/render_state.hpp"
 #include "toolkit/level.hpp"
 #include "ui/theme.hpp"
-#include "widgets.hpp"
+#include "ui/toggle_button.hpp"
+#include "ui/view_choices.hpp"
 #include "world/level.hpp"
 
 #include <imgui.h>
@@ -169,27 +170,18 @@ void CModelPanel::DrawHeader() const
 void CModelPanel::DrawToolbar()
 {
     const bool bTextures = m_pTextures != nullptr && m_pTextures->finder;
-    int iStyle = static_cast<int>(m_eStyle);
-    ImGui::BeginDisabled(!bTextures);
-    ImGui::RadioButton("Textured", &iStyle, static_cast<int>(ERenderStyle::TEXTURED));
-    ImGui::SetItemTooltip(bTextures ? "Textures and colors of the materials" : "The level has no textures");
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    ImGui::RadioButton("Flat", &iStyle, static_cast<int>(ERenderStyle::FLAT));
-    ImGui::SetItemTooltip("One color, every triangle evenly lit");
-    if (iStyle != static_cast<int>(m_eStyle))
+    if (ui::DrawStyleChoice(m_eStyle, bTextures))
     {
-        m_eStyle = static_cast<ERenderStyle>(iStyle);
-        LogDebug("Model view: {}", m_eStyle == ERenderStyle::FLAT ? "flat" : "textured");
+        LogDebug("Model view: {}", GetStyleName(m_eStyle));
     }
 
     ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);
-    if (ToggleButton("Wireframe", m_bWireframe, ui::palette::TEXT))
+    if (ui::ToggleButton("Wireframe", m_bWireframe, ui::palette::TEXT))
     {
         LogDebug("Model wireframe: {}", m_bWireframe ? "on" : "off");
     }
     ImGui::SameLine();
-    if (ToggleButton("Relief", m_bRelief, ui::palette::TEXT))
+    if (ui::ToggleButton("Relief", m_bRelief, ui::palette::TEXT))
     {
         LogDebug("Model relief: {}", m_bRelief ? "on" : "off");
     }
@@ -230,8 +222,8 @@ void CModelPanel::MoveCamera()
     const ImGuiIO& io = ImGui::GetIO();
     if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0F))
     {
-        const float flStep = MOUSE_SENSITIVITY * m_flMouseFactor;
-        m_camera.Turn(-io.MouseDelta.x * flStep, (m_bInvertY ? -io.MouseDelta.y : io.MouseDelta.y) * flStep);
+        const SMouseTurn turn = GetMouseTurn(m_cameraSettings, io.MouseDelta.x, io.MouseDelta.y, MOUSE_SENSITIVITY);
+        m_camera.Turn(turn.flYaw, -turn.flPitch);
     }
     if (ImGui::IsItemHovered() && io.MouseWheel != 0.0F)
     {

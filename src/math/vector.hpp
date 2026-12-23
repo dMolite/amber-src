@@ -10,9 +10,12 @@
 #pragma once
 
 #include <cmath>
+#include <numbers>
 
 namespace amber
 {
+
+constexpr float RADIANS_PER_DEGREE = std::numbers::pi_v<float> / 180.0F;
 
 struct SVector2
 {
