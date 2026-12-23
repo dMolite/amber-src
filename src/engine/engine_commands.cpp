@@ -121,8 +121,9 @@ void CEngine::AddProgramCommands()
 
 void CEngine::AddViewVariables()
 {
-    m_console.AddChoice("r_style", "How objects are drawn: in one color or with their textures", m_viewSettings.eStyle,
-                        {"flat", "textured"});
+    m_console.AddChoice("r_style",
+                        "How objects are drawn: all in one color, with their textures or in the color of each texture",
+                        m_viewSettings.eStyle, {"flat", "textured", "colors"});
     m_console.AddChoice("r_terrain", "Shows the terrain, with the edges of its cells as a grid",
                         m_viewSettings.eTerrainView, {"off", "surface", "grid"});
     m_console.AddChoice("r_bounds", "Shows the box around every object, or the hull from the game data",

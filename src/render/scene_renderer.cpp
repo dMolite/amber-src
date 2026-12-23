@@ -121,6 +121,14 @@ template <typename TElement> std::span<const std::byte> AsBytes(const std::vecto
     return std::as_bytes(std::span(vecElements));
 }
 
+// From 0xRRGGBB to channels from 0 to 1.
+SVector3 ToColor(std::uint32_t uRgb)
+{
+    constexpr float MAX_CHANNEL = 255.0F;
+    return {static_cast<float>((uRgb >> 16U) & 0xFFU) / MAX_CHANNEL,
+            static_cast<float>((uRgb >> 8U) & 0xFFU) / MAX_CHANNEL, static_cast<float>(uRgb & 0xFFU) / MAX_CHANNEL};
+}
+
 // Sets the uniform at iLocation unless it has the value already.
 template <typename TValue>
 void SetChanged(const CShaderProgram& program, int iLocation, const TValue& value, std::optional<TValue>& known)
@@ -159,6 +167,7 @@ bool CSceneRenderer::Create()
     m_iColorLocation = m_program.GetLocation("uColor");
     m_iFlatLocation = m_program.GetLocation("uFlat");
     m_iTexturedLocation = m_program.GetLocation("uTextured");
+    m_iColorsOnlyLocation = m_program.GetLocation("uColorsOnly");
     m_iFogColorLocation = m_program.GetLocation("uFogColor");
     m_iFogHalfLocation = m_program.GetLocation("uFogHalf");
     m_iEyeLocation = m_program.GetLocation("uEye");
@@ -206,6 +215,7 @@ void CSceneRenderer::Clear()
     m_vecTextures.clear();
     m_vecNormalTextures.clear();
     m_vecBlendedTextures.clear();
+    m_vecTextureColors.clear();
 }
 
 std::size_t CSceneRenderer::AddTexture(const formats::SImage& image)
@@ -218,19 +228,26 @@ std::size_t CSceneRenderer::AddTexture(const formats::SImage& image)
         normals.Create(image.uWidth, image.uHeight, image.vecNormals, ETextureFilter::SMOOTH, "scene relief");
     }
     m_vecBlendedTextures.push_back(image.bBlended);
+    m_vecTextureColors.push_back(ToColor(image.uColor));
     return m_vecTextures.size() - 1;
 }
 
 void CSceneRenderer::SetGround(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces,
                                std::span<const STerrainObject> objects, const SVector2& corner, float flWidth)
 {
-    m_groundTiles.Build(mesh, vecSurfaces, objects, corner, flWidth, m_vecTextures, m_vecBlendedTextures,
-                        m_clampSampler);
+    m_groundTiles.Build(mesh, vecSurfaces, objects, corner, flWidth, GetTileTextures());
 }
 
-std::size_t CSceneRenderer::UpdateGround(const SVector3& eye, float flAboveGround, bool bAll)
+STileTextures CSceneRenderer::GetTileTextures() const
 {
-    return m_groundTiles.Update(eye, flAboveGround, bAll, m_vecTextures, m_vecBlendedTextures, m_clampSampler);
+    return {m_vecTextures, m_vecBlendedTextures, m_vecTextureColors, m_clampSampler};
+}
+
+std::size_t CSceneRenderer::UpdateGround(const SVector3& eye, float flAboveGround, ERenderStyle eStyle, bool bAll)
+{
+    const STileTextures textures = GetTileTextures();
+    const bool bRedrawn = m_groundTiles.SetColorsOnly(eStyle == ERenderStyle::COLORS, textures);
+    return m_groundTiles.Update(eye, flAboveGround, bAll || bRedrawn, textures);
 }
 
 void CSceneRenderer::SetColor(std::size_t uModel, const SVector3& color)
@@ -362,6 +379,8 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
     m_program.Set(m_iLightLocation, lightDirection);
     const bool bFlat = eStyle == ERenderStyle::FLAT;
     m_program.Set(m_iFlatLocation, bFlat);
+    m_program.Set(m_iColorsOnlyLocation, eStyle == ERenderStyle::COLORS);
+    bRelief = bRelief && eStyle == ERenderStyle::TEXTURED;
     m_program.Set(m_iFogColorLocation, fog.color);
     m_program.Set(m_iFogHalfLocation, fog.flHalfDistance);
     m_program.Set(m_iEyeLocation, fog.eye);
@@ -395,7 +414,7 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
         // leaves them out.
         for (const SPartRef& part : m_vecSortedParts)
         {
-            counts += DrawPart(m_vecModels[part.uModel], part.uPart, state, bFlat, bRelief, false, bound);
+            counts += DrawPart(m_vecModels[part.uModel], part.uPart, state, eStyle, bRelief, false, bound);
         }
     }
     else
@@ -404,7 +423,7 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
         {
             BuildBatch();
         }
-        counts += DrawModel(m_batch, state, bFlat, bRelief, false, bound);
+        counts += DrawModel(m_batch, state, eStyle, bRelief, false, bound);
     }
     // Overlays are tested against the depth of everything else but leave it as it
     // is, so that among themselves the later triangle wins.
@@ -417,7 +436,7 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
     {
         if (model.bOverlay)
         {
-            counts += DrawModel(model, overlay, bFlat, bRelief, false, bound);
+            counts += DrawModel(model, overlay, eStyle, bRelief, false, bound);
         }
     }
     // What shines through comes last, so that everything behind it is there. It
@@ -430,7 +449,7 @@ SDrawCounts CSceneRenderer::Draw(const SMatrix4& viewProjection, const SVector3&
     blendedOverlay.eBlend = EBlend::ALPHA;
     for (const SModel& model : m_vecModels)
     {
-        counts += DrawModel(model, model.bOverlay ? blendedOverlay : blended, bFlat, bRelief, true, bound);
+        counts += DrawModel(model, model.bOverlay ? blendedOverlay : blended, eStyle, bRelief, true, bound);
     }
     return counts;
 }
@@ -506,7 +525,7 @@ void CSceneRenderer::BuildBatch() const
              vecVertices.size(), time.GetMilliseconds());
 }
 
-SDrawCounts CSceneRenderer::DrawModel(const SModel& model, const SRenderState& state, bool bFlat, bool bRelief,
+SDrawCounts CSceneRenderer::DrawModel(const SModel& model, const SRenderState& state, ERenderStyle eStyle, bool bRelief,
                                       bool bBlended, SBound& bound) const
 {
     SDrawCounts counts;
@@ -516,13 +535,13 @@ SDrawCounts CSceneRenderer::DrawModel(const SModel& model, const SRenderState& s
     }
     for (std::size_t i = 0; i < model.vecParts.size(); ++i)
     {
-        counts += DrawPart(model, i, state, bFlat, bRelief, bBlended, bound);
+        counts += DrawPart(model, i, state, eStyle, bRelief, bBlended, bound);
     }
     return counts;
 }
 
-SDrawCounts CSceneRenderer::DrawPart(const SModel& model, std::size_t uPart, const SRenderState& state, bool bFlat,
-                                     bool bRelief, bool bBlended, SBound& bound) const
+SDrawCounts CSceneRenderer::DrawPart(const SModel& model, std::size_t uPart, const SRenderState& state,
+                                     ERenderStyle eStyle, bool bRelief, bool bBlended, SBound& bound) const
 {
     SDrawCounts counts;
     if (model.iInstanceCount == 0)
@@ -530,6 +549,7 @@ SDrawCounts CSceneRenderer::DrawPart(const SModel& model, std::size_t uPart, con
         return counts;
     }
     const SSurface& surface = model.vecSurfaces[uPart];
+    const bool bFlat = eStyle == ERenderStyle::FLAT;
     const bool bTextured = !bFlat && surface.uTexture < m_vecTextures.size();
     // A color with an opacity below 1 is mixed with what lies behind, like a
     // texture with opacities.
@@ -548,7 +568,9 @@ SDrawCounts CSceneRenderer::DrawPart(const SModel& model, std::size_t uPart, con
         model.vertexArray.Bind();
         bound.pVertexArray = &model.vertexArray;
     }
-    SetChanged(m_program, m_iColorLocation, bFlat ? AMBER : surface.color, bound.color);
+    // The color of the texture counts only in the style with colors only.
+    const SVector3& color = bTextured ? m_vecTextureColors[surface.uTexture] : surface.color;
+    SetChanged(m_program, m_iColorLocation, bFlat ? AMBER : color, bound.color);
     SetChanged(m_program, m_iTexturedLocation, bTextured, bound.bTextured);
     SetChanged(m_program, m_iBlendedLocation, bBlended, bound.bBlended);
     SetChanged(m_program, m_iOpacityLocation, bTextured ? 1.0F : surface.flOpacity, bound.flOpacity);

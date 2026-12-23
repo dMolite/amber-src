@@ -103,6 +103,13 @@ TEST_CASE("8 bit texels are palette numbers, pure blue is transparent")
                                                    0x44, 0x55, 0x66, 255, 0x11, 0x22, 0x33, 255};
     CHECK(image->vecRgba == vecExpected);
     CHECK(image->vecNormals.empty());
+
+    // The highest byte of its color means nothing.
+    amber::formats::STextureRecord record = directory.vecRecords[0];
+    record.uColor = 0xFF123456;
+    const auto colored = amber::formats::DecodeTexture(directory, record, vecPixels, strError);
+    REQUIRE(colored.has_value());
+    CHECK(colored->uColor == 0x123456U);
 }
 
 TEST_CASE("16 bit texels keep the palette number in their highest bits")
@@ -118,6 +125,30 @@ TEST_CASE("16 bit texels keep the palette number in their highest bits")
     const auto image = amber::formats::DecodeTexture(directory, record, vecPixels, strError);
     REQUIRE_MESSAGE(image.has_value(), strError);
     CHECK(image->vecRgba == std::vector<std::uint8_t>{0x44, 0x55, 0x66, 255});
+}
+
+TEST_CASE("the color of an image with relief is the average of what is shown")
+{
+    const amber::formats::STextureDirectory directory = Parsed();
+    amber::formats::STextureRecord record = directory.vecRecords[0];
+    record.uWidth = 3;
+    record.uHeight = 1;
+    record.uRowPitch = 6;
+    record.uBitsPerTexel = 16;
+    record.uColor = 0xFFFFFFFF;
+    // The colors 1 and 2, and the transparent color 0.
+    std::vector<std::uint8_t> vecPixels = {0, 0x40, 0, 0x80, 0, 0};
+    std::string strError;
+    const auto image = amber::formats::DecodeTexture(directory, record, vecPixels, strError);
+    REQUIRE_MESSAGE(image.has_value(), strError);
+    // Rounded: 0x11 and 0x44, 0x22 and 0x55, 0x33 and 0x66.
+    CHECK(image->uColor == 0x2B3C4DU);
+
+    // With nothing to see the color of the record is left.
+    vecPixels.assign(6, 0);
+    const auto invisible = amber::formats::DecodeTexture(directory, record, vecPixels, strError);
+    REQUIRE(invisible.has_value());
+    CHECK(invisible->uColor == 0xFFFFFFU);
 }
 
 TEST_CASE("16 bit textures deliver the normals of their relief")

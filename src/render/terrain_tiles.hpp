@@ -56,6 +56,18 @@ struct SGroundLayout
     float flInner = 0.0F;
 };
 
+// The textures the surfaces of the objects name, for the time of a call.
+struct STileTextures
+{
+    std::span<const CTexture> textures;
+    // One per texture: it is mixed with what lies below.
+    const std::vector<bool>& vecBlended;
+    // One per texture: what it shows with colors only.
+    std::span<const SVector3> colors;
+    // Reads a texture without repeating it.
+    const CSampler& clampSampler;
+};
+
 // Needs the OpenGL context from Create until destruction.
 class CTerrainTiles
 {
@@ -76,19 +88,20 @@ public:
     // Takes the flat terrain objects and draws the large tiles, which stay. mesh
     // holds all objects in world coordinates, vecSurfaces has one entry per
     // part, objects lists their parts in the order of drawing. The tiles cover
-    // the square with the lower left corner and the width. textures are those
-    // the surfaces name, with vecBlended telling which are mixed with what
-    // lies below; clampSampler reads a texture without repeating it.
+    // the square with the lower left corner and the width.
     void Build(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces, std::span<const STerrainObject> objects,
-               const SVector2& corner, float flWidth, std::span<const CTexture> textures,
-               const std::vector<bool>& vecBlended, const CSampler& clampSampler);
+               const SVector2& corner, float flWidth, const STileTextures& textures);
+
+    // Whether the tiles show the colors of the textures instead of the textures.
+    // After a change the large tiles are drawn again and the others are missing
+    // until Update draws them. Returns true if that was a change.
+    bool SetColorsOnly(bool bColorsOnly, const STileTextures& textures);
 
     // Chooses the tiles for an eye flAboveGround over the ground, draws a few
     // of those still missing, the nearest first, or with bAll all of them, and
-    // points the index to the best ones there are. The textures as for Build.
+    // points the index to the best ones there are.
     // Returns the tiles drawn.
-    std::size_t Update(const SVector3& eye, float flAboveGround, bool bAll, std::span<const CTexture> textures,
-                       const std::vector<bool>& vecBlended, const CSampler& clampSampler);
+    std::size_t Update(const SVector3& eye, float flAboveGround, bool bAll, const STileTextures& textures);
 
     // Makes the tiles readable at uTilesUnit and their index at uIndexUnit.
     void Bind(std::uint32_t uTilesUnit, std::uint32_t uIndexUnit) const;
@@ -108,12 +121,10 @@ private:
     // and matters least. -1 if there is none.
     int TakeLayer(const SVector3& eye, float flAboveGround);
     // Draws the tiles (key, layer) and makes them present.
-    void DrawTiles(const std::vector<std::pair<std::uint32_t, int>>& vecTiles, std::span<const CTexture> textures,
-                   const std::vector<bool>& vecBlended, const CSampler& clampSampler);
+    void DrawTiles(const std::vector<std::pair<std::uint32_t, int>>& vecTiles, const STileTextures& textures);
     // Draws the objects that reach into the tile uKey into the layer iLayer;
     // the framebuffer and the program are set up.
-    void DrawTile(std::uint32_t uKey, int iLayer, std::span<const CTexture> textures,
-                  const std::vector<bool>& vecBlended, const CSampler& clampSampler);
+    void DrawTile(std::uint32_t uKey, int iLayer, const STileTextures& textures);
     // Points every entry of the index to the present tile closest in level to
     // the wanted one there, preferring larger ones, and hands it over.
     void UpdateIndex();
@@ -124,6 +135,8 @@ private:
     int m_iColorLocation = -1;
     int m_iTexturedLocation = -1;
     int m_iBlendedLocation = -1;
+    int m_iColorsOnlyLocation = -1;
+    bool m_bColorsOnly = false;
 
     // The objects, as Build got them.
     CBuffer m_vertices;

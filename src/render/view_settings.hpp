@@ -15,6 +15,27 @@
 namespace amber
 {
 
+// The name of the style, for the window title and the log.
+constexpr const char* GetStyleName(ERenderStyle eStyle)
+{
+    switch (eStyle)
+    {
+        case ERenderStyle::FLAT:
+            return "flat";
+        case ERenderStyle::TEXTURED:
+            return "textured";
+        case ERenderStyle::COLORS:
+            break;
+    }
+    return "colors";
+}
+
+// For a key that switches between textures and colors.
+constexpr ERenderStyle NextStyle(ERenderStyle eStyle)
+{
+    return eStyle == ERenderStyle::TEXTURED ? ERenderStyle::COLORS : ERenderStyle::TEXTURED;
+}
+
 // What of the terrain is drawn.
 enum class ETerrainView
 {

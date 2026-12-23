@@ -55,14 +55,17 @@ template <typename T> bool DrawOptions(const char* szId, std::span<const SOption
 
 } // namespace
 
-bool DrawStyleChoice(SViewSettings& settings, const SViewAbilities& abilities)
+bool DrawStyleChoice(ERenderStyle& eStyle, bool bTextures)
 {
+    const char* szNoTextures = "The level has no textures";
     const SOption<ERenderStyle> options[]{
-        {"Textured", abilities.bTextures ? "Textures and colors of the materials" : "The level has no textures",
-         ERenderStyle::TEXTURED, abilities.bTextures},
+        {"Textured", bTextures ? "Textures and colors of the materials" : szNoTextures, ERenderStyle::TEXTURED,
+         bTextures},
+        {"Colors", bTextures ? "Every texture as its one color, and the colors of the materials" : szNoTextures,
+         ERenderStyle::COLORS, bTextures},
         {"Flat", "One color, every triangle evenly lit", ERenderStyle::FLAT},
     };
-    return DrawOptions<ERenderStyle>("style", options, LimitView(settings, abilities).eStyle, settings.eStyle);
+    return DrawOptions<ERenderStyle>("style", options, bTextures ? eStyle : ERenderStyle::FLAT, eStyle);
 }
 
 bool DrawTerrainChoice(SViewSettings& settings, const SViewAbilities& abilities)

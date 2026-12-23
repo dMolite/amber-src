@@ -11,6 +11,8 @@
 
 #include <doctest/doctest.h>
 
+#include <string>
+
 TEST_CASE("the terrain and the boxes step through all their views")
 {
     using amber::EBoxView;
@@ -46,4 +48,15 @@ TEST_CASE("what a level cannot show is replaced")
     CHECK(amber::LimitView(settings, {.bTerrain = false, .bSurface = false}).eTerrainView == ETerrainView::OFF);
     settings.eTerrainView = ETerrainView::OFF;
     CHECK(amber::LimitView(settings, {.bSurface = false}).eTerrainView == ETerrainView::OFF);
+}
+
+TEST_CASE("the key for the style switches between textures and colors")
+{
+    using amber::ERenderStyle;
+    CHECK(amber::NextStyle(ERenderStyle::TEXTURED) == ERenderStyle::COLORS);
+    CHECK(amber::NextStyle(ERenderStyle::COLORS) == ERenderStyle::TEXTURED);
+    CHECK(amber::NextStyle(ERenderStyle::FLAT) == ERenderStyle::TEXTURED);
+    CHECK(std::string(amber::GetStyleName(ERenderStyle::FLAT)) == "flat");
+    CHECK(std::string(amber::GetStyleName(ERenderStyle::TEXTURED)) == "textured");
+    CHECK(std::string(amber::GetStyleName(ERenderStyle::COLORS)) == "colors");
 }

@@ -98,7 +98,7 @@ void CModelViewer::Update(const CInput& input, bool bMouseCaptured, float flMous
     }
     if (input.WasPressed(EAction::TOGGLE_TEXTURES))
     {
-        m_viewSettings.eStyle = GetStyle() == ERenderStyle::FLAT ? ERenderStyle::TEXTURED : ERenderStyle::FLAT;
+        m_viewSettings.eStyle = NextStyle(GetStyle());
     }
     if (input.WasPressed(EAction::TOGGLE_RELIEF))
     {
@@ -144,13 +144,12 @@ std::string CModelViewer::GetTitle() const
     {
         strNote = " - no material";
     }
-    else if (GetStyle() == ERenderStyle::TEXTURED && m_uMissingTextures != 0)
+    else if (GetStyle() != ERenderStyle::FLAT && m_uMissingTextures != 0)
     {
         strNote = std::format(" - {} textures not shown", m_uMissingTextures);
     }
     return std::format("Amber Render - {} ({}/{}) - {}{}{}", model.strName, m_uCurrent + 1, m_level.vecModels.size(),
-                       GetStyle() == ERenderStyle::FLAT ? "flat shaded" : "textured",
-                       m_viewSettings.bRelief ? "" : " - relief off", strNote);
+                       GetStyleName(GetStyle()), m_viewSettings.bRelief ? "" : " - relief off", strNote);
 }
 
 void CModelViewer::Select(std::size_t uModel)

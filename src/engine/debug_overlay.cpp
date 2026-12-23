@@ -57,7 +57,7 @@ constexpr std::array<SKey, 6> COMMON_KEYS{{
     {"F2", "opens and closes the console, as does the key left of the 1"},
     {"Esc", "closes the menu, clears the selection, then hides the bar"},
     {"Drag", "turns the camera or the model"},
-    {"T", "textures"},
+    {"T", "textures or their colors"},
     {"B", "relief"},
 }};
 constexpr std::array<SKey, 9> LEVEL_KEYS{{
@@ -138,7 +138,7 @@ void DrawViewMenu(SViewSettings& settings, const SViewAbilities& abilities, bool
         return;
     }
     BeginMenuChoice("Style");
-    ui::DrawStyleChoice(settings, abilities);
+    ui::DrawStyleChoice(settings.eStyle, abilities.bTextures);
     DrawMenuKey("T");
     BeginMenuChoice("Terrain");
     ui::DrawTerrainChoice(settings, abilities);

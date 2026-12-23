@@ -272,7 +272,7 @@ void CWorldViewer::SwitchView(const CInput& input)
     }
     if (input.WasPressed(EAction::TOGGLE_TEXTURES))
     {
-        m_viewSettings.eStyle = shown.eStyle == ERenderStyle::FLAT ? ERenderStyle::TEXTURED : ERenderStyle::FLAT;
+        m_viewSettings.eStyle = NextStyle(shown.eStyle);
     }
     if (input.WasPressed(EAction::TOGGLE_FOG))
     {
@@ -501,10 +501,9 @@ std::string CWorldViewer::GetTitle() const
     return std::format("Amber Render - {} - {} placements - rotation {} ({}/{}) - {}{}{}{}{}{}{}{}",
                        m_bWalking ? "walking" : "flying", m_worldRenderer.GetShownPlacements(),
                        ROTATION_CONVENTIONS[uConvention].szName, uConvention + 1, ROTATION_CONVENTIONS.size(),
-                       shown.eStyle == ERenderStyle::FLAT ? "flat shaded" : "textured",
-                       shown.bRelief ? "" : " - relief off", shown.bHidden ? " - with hidden objects" : "",
-                       shown.bTriggers ? " - with triggers" : "", shown.bFog ? "" : " - fog off",
-                       shown.bSky ? "" : " - sky off", strTerrain, szBoxes);
+                       GetStyleName(shown.eStyle), shown.bRelief ? "" : " - relief off",
+                       shown.bHidden ? " - with hidden objects" : "", shown.bTriggers ? " - with triggers" : "",
+                       shown.bFog ? "" : " - fog off", shown.bSky ? "" : " - sky off", strTerrain, szBoxes);
 }
 
 } // namespace amber

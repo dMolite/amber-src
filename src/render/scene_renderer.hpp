@@ -68,6 +68,9 @@ enum class ERenderStyle
     FLAT,
     // Textures and colors of the materials, smoothly lit.
     TEXTURED,
+    // The same, but each texture shows only its one color; what is transparent
+    // in it stays so.
+    COLORS,
 };
 
 // What was drawn, for the debug overlay. Lines and the sky count as draw calls
@@ -134,9 +137,10 @@ public:
                    const SVector2& corner, float flWidth);
 
     // Draws the ground tiles that are missing for an eye flAboveGround over the
-    // ground, a few at a time, or with bAll all of them. Call before Draw;
-    // leaves the bound target as it is. Returns the tiles drawn.
-    std::size_t UpdateGround(const SVector3& eye, float flAboveGround, bool bAll);
+    // ground, a few at a time, or with bAll all of them. The style is that of
+    // the Draw that follows; after it changed, all are drawn at once. Leaves the
+    // bound target as it is. Returns the tiles drawn.
+    std::size_t UpdateGround(const SVector3& eye, float flAboveGround, ERenderStyle eStyle, bool bAll);
 
     // Gives every part of a model the color, for example after the user chose
     // another one. Parts with a texture show it in the flat style only.
@@ -148,7 +152,7 @@ public:
 
     // lightDirection points from the surface towards the light. Both sides of a
     // triangle are lit, because the winding of the models is not known. bRelief
-    // lights textures with normals by their relief.
+    // lights textures with normals by their relief, in the textured style.
     // After the copies or colors of a mesh that is no overlay changed, the next
     // call first puts the opaque parts of all copies together again, which takes
     // up to a few hundred milliseconds in a large world.
@@ -208,12 +212,14 @@ private:
 
     // Draws all copies of one mesh with the program already set up: either its
     // blended parts or all others.
-    SDrawCounts DrawModel(const SModel& model, const SRenderState& state, bool bFlat, bool bRelief, bool bBlended,
-                          SBound& bound) const;
+    SDrawCounts DrawModel(const SModel& model, const SRenderState& state, ERenderStyle eStyle, bool bRelief,
+                          bool bBlended, SBound& bound) const;
     // Draws all copies of the part uPart, if it is blended as bBlended says.
     // state is applied first, unless it is applied already.
-    SDrawCounts DrawPart(const SModel& model, std::size_t uPart, const SRenderState& state, bool bFlat, bool bRelief,
-                         bool bBlended, SBound& bound) const;
+    SDrawCounts DrawPart(const SModel& model, std::size_t uPart, const SRenderState& state, ERenderStyle eStyle,
+                         bool bRelief, bool bBlended, SBound& bound) const;
+    // The textures as the ground tiles need them.
+    STileTextures GetTileTextures() const;
 
     CShaderProgram m_program;
     // Reads a texture without mixing in the opposite edge. Without it textures
@@ -224,6 +230,8 @@ private:
     std::vector<CTexture> m_vecNormalTextures;
     // One per texture: it is mixed with what lies behind.
     std::vector<bool> m_vecBlendedTextures;
+    // One per texture: what it shows in the style with colors only.
+    std::vector<SVector3> m_vecTextureColors;
     std::vector<SModel> m_vecModels;
     // The parts of all models but overlays, sorted by texture before Draw
     // needs them, so that the texture changes as seldom as possible. As they
@@ -240,6 +248,7 @@ private:
     int m_iColorLocation = -1;
     int m_iFlatLocation = -1;
     int m_iTexturedLocation = -1;
+    int m_iColorsOnlyLocation = -1;
     int m_iFogColorLocation = -1;
     int m_iFogHalfLocation = -1;
     int m_iEyeLocation = -1;

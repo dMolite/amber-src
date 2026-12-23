@@ -315,9 +315,9 @@ void CLevelPanel::DrawToolbar()
     const SViewAbilities abilities = m_upWorldRenderer->GetAbilities();
     CToolbarRow row;
     row.BeginGroup("style");
-    if (ui::DrawStyleChoice(settings, abilities))
+    if (ui::DrawStyleChoice(settings.eStyle, abilities.bTextures))
     {
-        LogDebug("Level view: {}", settings.eStyle == ERenderStyle::FLAT ? "flat" : "textured");
+        LogDebug("Level view: {}", GetStyleName(settings.eStyle));
     }
     row.EndGroup();
 

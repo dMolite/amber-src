@@ -16,9 +16,9 @@ namespace amber::ui
 {
 
 // Each draws its radio buttons in one line, without a name before them, and
-// returns true if it changed the settings. What the level cannot show is
+// returns true if it changed something. What the level cannot show is
 // disabled, and what it shows instead is marked.
-bool DrawStyleChoice(SViewSettings& settings, const SViewAbilities& abilities);
+bool DrawStyleChoice(ERenderStyle& eStyle, bool bTextures);
 bool DrawTerrainChoice(SViewSettings& settings, const SViewAbilities& abilities);
 bool DrawBoundsChoice(SViewSettings& settings);
 

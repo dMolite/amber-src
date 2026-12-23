@@ -365,13 +365,13 @@ SDrawCounts CWorldRenderer::Render(const SFlyCamera& camera, int iWidth, int iHe
 {
     SDrawCounts counts;
     const SVector3& eye = camera.position;
-    if (m_settings.eTerrainView != ETerrainView::OFF && m_settings.eStyle == ERenderStyle::TEXTURED)
+    if (m_settings.eTerrainView != ETerrainView::OFF && m_settings.eStyle != ERenderStyle::FLAT)
     {
         // Outside the surface the height of the eye counts as its height above
         // the ground.
         const CMeshHeights* pGround = m_upWorld->GetGround();
         const std::optional<float> ground = pGround != nullptr ? pGround->Find(eye.flX, eye.flY) : std::nullopt;
-        m_upRenderer->UpdateGround(eye, eye.flZ - ground.value_or(0.0F), m_bGroundPending);
+        m_upRenderer->UpdateGround(eye, eye.flZ - ground.value_or(0.0F), m_settings.eStyle, m_bGroundPending);
         m_bGroundPending = false;
     }
     ClearPicture(iWidth, iHeight, PLAIN_BACKGROUND);

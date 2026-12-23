@@ -18,6 +18,7 @@
 #include "toolkit/level.hpp"
 #include "ui/theme.hpp"
 #include "ui/toggle_button.hpp"
+#include "ui/view_choices.hpp"
 #include "world/level.hpp"
 
 #include <imgui.h>
@@ -169,18 +170,9 @@ void CModelPanel::DrawHeader() const
 void CModelPanel::DrawToolbar()
 {
     const bool bTextures = m_pTextures != nullptr && m_pTextures->finder;
-    int iStyle = static_cast<int>(m_eStyle);
-    ImGui::BeginDisabled(!bTextures);
-    ImGui::RadioButton("Textured", &iStyle, static_cast<int>(ERenderStyle::TEXTURED));
-    ImGui::SetItemTooltip(bTextures ? "Textures and colors of the materials" : "The level has no textures");
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    ImGui::RadioButton("Flat", &iStyle, static_cast<int>(ERenderStyle::FLAT));
-    ImGui::SetItemTooltip("One color, every triangle evenly lit");
-    if (iStyle != static_cast<int>(m_eStyle))
+    if (ui::DrawStyleChoice(m_eStyle, bTextures))
     {
-        m_eStyle = static_cast<ERenderStyle>(iStyle);
-        LogDebug("Model view: {}", m_eStyle == ERenderStyle::FLAT ? "flat" : "textured");
+        LogDebug("Model view: {}", GetStyleName(m_eStyle));
     }
 
     ImGui::SameLine(0.0F, ImGui::GetFontSize() * 2.0F);

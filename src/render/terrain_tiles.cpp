@@ -133,6 +133,7 @@ bool CTerrainTiles::Create()
     m_iColorLocation = m_program.GetLocation("uColor");
     m_iTexturedLocation = m_program.GetLocation("uTextured");
     m_iBlendedLocation = m_program.GetLocation("uBlended");
+    m_iColorsOnlyLocation = m_program.GetLocation("uColorsOnly");
     return true;
 }
 
@@ -154,12 +155,12 @@ void CTerrainTiles::Clear()
     m_vecIndex.clear();
     m_index.Reset();
     m_layout = {};
+    m_bColorsOnly = false;
 }
 
 void CTerrainTiles::Build(const SMesh& mesh, const std::vector<SSurface>& vecSurfaces,
                           std::span<const STerrainObject> objects, const SVector2& corner, float flWidth,
-                          std::span<const CTexture> textures, const std::vector<bool>& vecBlended,
-                          const CSampler& clampSampler)
+                          const STileTextures& textures)
 {
     Clear();
     if (m_program.IsEmpty() || mesh.vecVertices.empty() || vecSurfaces.size() != mesh.vecParts.size() ||
@@ -208,7 +209,7 @@ void CTerrainTiles::Build(const SMesh& mesh, const std::vector<SSurface>& vecSur
         vecKept.emplace_back(uKey, m_vecFreeLayers.back());
         m_vecFreeLayers.pop_back();
     }
-    DrawTiles(vecKept, textures, vecBlended, clampSampler);
+    DrawTiles(vecKept, textures);
     const std::uint32_t uIndexSide = 1U << FINEST_TILE_LEVEL;
     m_vecIndex.assign(std::size_t{uIndexSide} * uIndexSide * 2, 0);
     UpdateIndex();
@@ -216,9 +217,32 @@ void CTerrainTiles::Build(const SMesh& mesh, const std::vector<SSurface>& vecSur
             TILE_PIXELS, TILE_PIXELS, m_vecObjects.size(), vecKept.size(), time.GetMilliseconds());
 }
 
-std::size_t CTerrainTiles::Update(const SVector3& eye, float flAboveGround, bool bAll,
-                                  std::span<const CTexture> textures, const std::vector<bool>& vecBlended,
-                                  const CSampler& clampSampler)
+bool CTerrainTiles::SetColorsOnly(bool bColorsOnly, const STileTextures& textures)
+{
+    if (IsEmpty() || bColorsOnly == m_bColorsOnly)
+    {
+        return false;
+    }
+    m_bColorsOnly = bColorsOnly;
+    std::vector<std::pair<std::uint32_t, int>> vecKept;
+    for (const auto& [uKey, iLayer] : m_present)
+    {
+        if (TileLevel(uKey) <= KEPT_TILE_LEVEL)
+        {
+            vecKept.emplace_back(uKey, iLayer);
+        }
+        else
+        {
+            m_vecFreeLayers.push_back(iLayer);
+        }
+    }
+    m_present.clear();
+    DrawTiles(vecKept, textures);
+    UpdateIndex();
+    return true;
+}
+
+std::size_t CTerrainTiles::Update(const SVector3& eye, float flAboveGround, bool bAll, const STileTextures& textures)
 {
     if (IsEmpty())
     {
@@ -255,7 +279,7 @@ std::size_t CTerrainTiles::Update(const SVector3& eye, float flAboveGround, bool
     }
     if (!vecDrawn.empty())
     {
-        DrawTiles(vecDrawn, textures, vecBlended, clampSampler);
+        DrawTiles(vecDrawn, textures);
         bChanged = true;
     }
     if (bChanged)
@@ -346,17 +370,16 @@ int CTerrainTiles::TakeLayer(const SVector3& eye, float flAboveGround)
     return iLayer;
 }
 
-void CTerrainTiles::DrawTiles(const std::vector<std::pair<std::uint32_t, int>>& vecTiles,
-                              std::span<const CTexture> textures, const std::vector<bool>& vecBlended,
-                              const CSampler& clampSampler)
+void CTerrainTiles::DrawTiles(const std::vector<std::pair<std::uint32_t, int>>& vecTiles, const STileTextures& textures)
 {
     {
         const CTileTarget target(m_framebuffer.Get());
         m_program.Use();
+        m_program.Set(m_iColorsOnlyLocation, m_bColorsOnly);
         m_vertexArray.Bind();
         for (const auto& [uKey, iLayer] : vecTiles)
         {
-            DrawTile(uKey, iLayer, textures, vecBlended, clampSampler);
+            DrawTile(uKey, iLayer, textures);
         }
     }
     for (const auto& [uKey, iLayer] : vecTiles)
@@ -366,8 +389,7 @@ void CTerrainTiles::DrawTiles(const std::vector<std::pair<std::uint32_t, int>>& 
     }
 }
 
-void CTerrainTiles::DrawTile(std::uint32_t uKey, int iLayer, std::span<const CTexture> textures,
-                             const std::vector<bool>& vecBlended, const CSampler& clampSampler)
+void CTerrainTiles::DrawTile(std::uint32_t uKey, int iLayer, const STileTextures& textures)
 {
     const GLuint uFramebuffer = m_framebuffer.Get();
     gl::NamedFramebufferTextureLayer(uFramebuffer, GL_COLOR_ATTACHMENT0, m_tiles.GetId(), 0, iLayer);
@@ -396,18 +418,18 @@ void CTerrainTiles::DrawTile(std::uint32_t uKey, int iLayer, std::span<const CTe
         {
             const SMeshPart& part = m_vecParts[uPart];
             const SSurface& surface = m_vecSurfaces[uPart];
-            const bool bTextured = surface.uTexture < textures.size();
+            const bool bTextured = surface.uTexture < textures.textures.size();
             m_program.Set(m_iTexturedLocation, bTextured);
-            m_program.Set(m_iColorLocation, surface.color);
-            m_program.Set(m_iBlendedLocation, bTextured && vecBlended[surface.uTexture]);
+            m_program.Set(m_iColorLocation, bTextured ? textures.colors[surface.uTexture] : surface.color);
+            m_program.Set(m_iBlendedLocation, bTextured && textures.vecBlended[surface.uTexture]);
             if (bTextured)
             {
-                textures[surface.uTexture].Bind(0);
+                textures.textures[surface.uTexture].Bind(0);
                 if (bClampedBound != m_vecClamped[uPart])
                 {
                     if (m_vecClamped[uPart])
                     {
-                        clampSampler.Bind(0);
+                        textures.clampSampler.Bind(0);
                     }
                     else
                     {

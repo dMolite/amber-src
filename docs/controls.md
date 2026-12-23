@@ -86,7 +86,7 @@ ends. `saveconfig` keeps `r_vsync`, the `cl_` variables and `developer` in
 
 | Variable         | Values                    | Effect                                     |
 |------------------|---------------------------|--------------------------------------------|
-| `r_style`        | `flat`, `textured`        | how objects are drawn                      |
+| `r_style`        | `flat`, `textured`, `colors` | how objects are drawn                   |
 | `r_terrain`      | `off`, `surface`, `grid`  | the terrain                                |
 | `r_bounds`       | `off`, `box`, `hull`      | bounds of the objects                      |
 | `r_relief`       | `0`, `1`                  | relief of the textures                     |
@@ -128,7 +128,7 @@ Started with `--world` or with `map` in the console.
 | fly faster, run when walking      | left `Shift`    | left shoulder      |
 | terrain: off, surface, grid       | `G`             | press left stick   |
 | fog and sky together              | `F`             | press right stick  |
-| textures                          | `T`             | upper face button  |
+| textures or their colors          | `T`             | upper face button  |
 | relief                            | `B`             | D-pad up           |
 | objects the game does not draw    | `H`             | Back               |
 | volumes of the triggers           | `K`             | none               |
@@ -144,6 +144,13 @@ invisible bodies for collisions and hidden surfaces. They appear as translucent
 blue shapes, whatever their material says. `K` shows the volumes of the
 triggers in translucent magenta. Grey surfaces are those
 whose texture is missing in the files.
+
+`T` switches between the textures and their colors: every texture is then shown
+as one color, and what is transparent in it stays so. It is the color the game
+data stores for the texture, or for textures with a relief their average. Parts
+without a texture have the color of their material in both. The style "Flat" of
+the menu "Render" shows everything in one color instead, without fog, sky and
+flat objects on the terrain.
 
 `X` draws the bounds of every shown object. "Box" is the box around its
 vertices, along the axes of the model, in yellow. "Hull" is the body the extra
@@ -164,6 +171,6 @@ Started with `--view`. The model turns by itself while the mouse is free.
 | turn the model       | mouse    | none              |
 | zoom                 | `W` `S`  | left stick        |
 | wireframe            | `Space`  | lower face button |
-| textures             | `T`      | upper face button |
+| textures or colors   | `T`      | upper face button |
 | relief               | `B`      | D-pad up          |
 | free the mouse, quit | `Esc`    | Start             |
