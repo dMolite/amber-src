@@ -59,7 +59,8 @@ public:
     }
 
     // Closed if sound was not asked for or no output could be opened. Its
-    // sounds and sources must be gone before Stop.
+    // output and volume can be set before Start; its sounds and sources must be
+    // gone before Stop.
     CAudioDevice& GetAudio()
     {
         return m_audio;
@@ -69,17 +70,10 @@ public:
         return m_audio;
     }
 
-    // Whether sound was asked for and could start.
-    bool HasAudio() const
-    {
-        return m_bAudio;
-    }
-
 private:
     CWindow m_window;
     CAudioDevice m_audio;
     bool m_bStarted = false;
-    bool m_bAudio = false;
 };
 
 } // namespace amber

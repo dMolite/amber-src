@@ -9,8 +9,8 @@
 
 #include "options_window.hpp"
 
+#include "audio/audio_device.hpp"
 #include "core/log.hpp"
-#include "platform/sound_player.hpp"
 #include "ui/theme.hpp"
 #include "widgets.hpp"
 
@@ -87,7 +87,7 @@ void COptionsWindow::Open(const CConfig& config)
     m_strOriginalDataPath = config.GetGameDataPath();
     m_originalExplorer = config.GetExplorer();
     CopyDataPath(m_strOriginalDataPath);
-    m_vecOutputs = ListSoundOutputs();
+    m_vecOutputs = ListAudioOutputs();
     m_bOpenRequested = true;
     LogDebug("Options window opened");
 }

@@ -62,7 +62,6 @@ TEST_CASE("CAudioDevice tells about an open device only")
     CHECK_FALSE(device.IsOpen());
     CHECK(device.DescribeOutput().empty());
     CHECK(device.GetVersion().empty());
-    CHECK_FALSE(device.SetOutput(""));
 
     REQUIRE(device.OpenLoopback(SAMPLE_RATE));
     CHECK(device.IsOpen());

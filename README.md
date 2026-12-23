@@ -66,7 +66,7 @@ flowchart TD
 |          | `audio`             | plays sounds, the only folder with OpenAL                    |
 |          | `game`              | movement of the player                                       |
 |          | `world`             | a level in memory: objects, terrain and camera               |
-|          | `input`, `platform` | keyboard, mouse and gamepad; window, sound and paths by SDL3 |
+|          | `input`, `platform` | keyboard, mouse and gamepad; window and paths by SDL3        |
 |          | `core`              | log, settings, console and time                              |
 | Toolkit  | `toolkit`           | finds and lists what belongs to a level, writes PNG files    |
 | Formats  | `formats`           | the file formats, described in [docs/formats](docs/formats)  |

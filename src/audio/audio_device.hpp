@@ -38,9 +38,8 @@ public:
     CAudioDevice(CAudioDevice&&) = delete;
     CAudioDevice& operator=(CAudioDevice&&) = delete;
 
-    // Opens the output by its name; empty or a name that is not connected
-    // means the default output of the system. Returns false and logs the reason.
-    bool Open(const std::string& strOutput = {});
+    // Opens the output chosen with SetOutput. Returns false and logs the reason.
+    bool Open();
 
     // Opens a device in stereo without a sound card, whose sound Render
     // returns, for tests.
@@ -55,8 +54,9 @@ public:
         return m_pContext != nullptr;
     }
 
-    // Moves to another output, named as for Open; what plays goes on there.
-    // Returns false and logs the reason, then the output stays.
+    // The output by its name; empty or a name that is not connected means the
+    // default output of the system. What plays goes on at the new output. Kept
+    // while closed. Returns false and logs the reason if the output stays.
     bool SetOutput(const std::string& strOutput);
 
     // From 0 to 1, for everything that plays. Kept while closed.
@@ -77,6 +77,7 @@ private:
 
     ALCdevice* m_pDevice = nullptr;
     ALCcontext* m_pContext = nullptr;
+    std::string m_strOutput;
     float m_flVolume = 1.0F;
 };
 

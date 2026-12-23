@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include "audio/sound_buffer.hpp"
+#include "audio/sound_source.hpp"
 #include "core/config.hpp"
 #include "entries_panel.hpp"
 #include "formats/container.hpp"
@@ -22,7 +24,6 @@
 #include "options_window.hpp"
 #include "platform/application.hpp"
 #include "platform/platform.hpp"
-#include "platform/sound_player.hpp"
 #include "properties_panel.hpp"
 #include "render/render_context.hpp"
 #include "render/texture.hpp"
@@ -233,7 +234,9 @@ private:
     std::optional<toolkit::SSoundCache> m_soundCache;
     // The names of the sounds of m_audio, from the sound cache.
     std::optional<toolkit::SSoundNames> m_soundNames;
-    CSoundPlayer m_soundPlayer;
+    // The sound that plays, and after it, so that it goes first, its source.
+    CSoundBuffer m_soundBuffer;
+    CSoundSource m_soundSource;
     COptionsWindow m_options;
     // Position in the directory of the sound that plays.
     std::optional<std::size_t> m_playingSound;

@@ -35,11 +35,6 @@ bool CPlatform::Start(const CConfig& config, const SPlatformSettings& settings, 
 
     if (settings.bAudio)
     {
-        m_bAudio = SDL_InitSubSystem(SDL_INIT_AUDIO);
-        if (!m_bAudio)
-        {
-            LogWarning("No sound: {}", SDL_GetError());
-        }
         // Logs the reason itself; the program runs on without it.
         m_audio.Open();
     }
@@ -54,7 +49,6 @@ void CPlatform::Stop()
     {
         SDL_Quit();
         m_bStarted = false;
-        m_bAudio = false;
     }
 }
 

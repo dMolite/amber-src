@@ -93,10 +93,11 @@ CAudioDevice::~CAudioDevice()
     Close();
 }
 
-bool CAudioDevice::Open(const std::string& strOutput)
+bool CAudioDevice::Open()
 {
     Close();
-    m_pDevice = alcOpenDevice(NameOrDefault(FindOpenAlName(strOutput)));
+    const std::string strName = FindOpenAlName(m_strOutput);
+    m_pDevice = alcOpenDevice(NameOrDefault(strName));
     if (m_pDevice == nullptr)
     {
         LogError("Cannot open the sound output: {}", DescribeAlcError(nullptr));
@@ -156,10 +157,14 @@ void CAudioDevice::Close()
 
 bool CAudioDevice::SetOutput(const std::string& strOutput)
 {
+    if (strOutput == m_strOutput)
+    {
+        return true;
+    }
+    m_strOutput = strOutput;
     if (!IsOpen())
     {
-        LogError("Cannot change the sound output, none is open");
-        return false;
+        return true;
     }
     // Not exported by the library.
     const auto pReopenDevice =
