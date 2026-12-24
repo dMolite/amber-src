@@ -127,9 +127,29 @@ data with behavior and private members.
 
 ## Commits
 
-- Descriptive English titles in the imperative, about 70 characters at most:
-  `Add ...`, `Fix ...`, `Remove ...`, `Refactor ...`, `CConfig: ...`
+- A title names the area in brackets and then says in the English imperative
+  what the commit does, in about 70 characters with the area:
+  `[audio] Add ...`, `[explorer] Fix ...`, `[build] Remove ...`
 - One logical change per commit. Add a body if the title is not enough.
+- The titles of pull requests follow the same form.
+
+| Area         | What belongs to it                                               |
+|--------------|------------------------------------------------------------------|
+| `[explorer]` | Amber Explorer                                                   |
+| `[render]`   | graphics and shaders                                             |
+| `[audio]`    | sound output                                                     |
+| `[formats]`  | reading the game files, with their descriptions                  |
+| `[toolkit]`  | the toolkit and the command line tools                           |
+| `[engine]`   | `engine`, `viewer`, `world`, `input`, `platform`, `core`, `math` |
+| `[ui]`       | windows and controls shared by the programs, such as the console |
+| `[game]`     | game logic                                                       |
+| `[build]`    | CMake, CI, check scripts and packages                            |
+| `[docs]`     | readme, contributing and other documents                         |
+
+Choose the area where the change takes effect, not every folder it touches: a new
+function in the toolkit made for a window of the explorer is `[explorer]`. Tests
+belong to the area of the code they test. If two areas fit equally well, the
+commit may be better as two.
 
 ## Branches
 
