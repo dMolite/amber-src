@@ -2,8 +2,8 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    sound_list.hpp
- * Purpose: An audio archive read for the tools, and its sounds as rows of a
- *          table that can be searched and sorted.
+ * Purpose: An audio archive read for the tools, and the sounds of one or more
+ *          archives as rows of a table that can be searched and sorted.
  * Source:  Format derived from our own analysis, see docs/formats/audio.md
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -15,10 +15,12 @@
 #include "formats/progress.hpp"
 #include "toolkit/sound_names.hpp"
 
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -56,15 +58,30 @@ std::optional<SAudioFile> ReadAudioFile(const std::filesystem::path& path, std::
 std::optional<std::vector<std::int16_t>> ReadSamples(const SAudioFile& audio, std::size_t uIndex,
                                                      std::string& strError);
 
-// The IDs of the sounds and of the sound materials of the table.
-std::unordered_set<std::uint32_t> CollectSoundIds(const SAudioFile& audio);
-std::unordered_set<std::uint32_t> CollectMaterialIds(const SAudioFile& audio);
+// The name of the archive for the tools, for example "Effects": the file name
+// without its ending, in UTF-8.
+std::string GetArchiveName(const SAudioFile& audio);
+
+// Where a sound stands: the position of its archive among several, and its
+// position in the directory there.
+struct SSoundPlace
+{
+    std::size_t uArchive = 0;
+    std::size_t uIndex = 0;
+
+    auto operator<=>(const SSoundPlace&) const = default;
+};
+
+// The IDs of the sounds and of the sound materials of the tables.
+std::unordered_set<std::uint32_t> CollectSoundIds(std::span<const SAudioFile> archives);
+std::unordered_set<std::uint32_t> CollectMaterialIds(std::span<const SAudioFile> archives);
 
 struct SSoundRow
 {
-    // Position in the directory.
-    std::size_t uIndex = 0;
+    SSoundPlace place;
     std::uint32_t uId = 0;
+    // See GetArchiveName.
+    std::string strArchive;
     // Empty if the levels name no such sound.
     std::string strName;
     // The rest is 0 if the block cannot be read.
@@ -89,11 +106,12 @@ enum class ESoundColumn
     FORMAT,
     LINES,
     USES,
+    ARCHIVE,
 };
 
-// One row per entry, in the order of the directory. pNames, if given, gives
-// names and uses.
-std::vector<SSoundRow> BuildSoundRows(const SAudioFile& audio, const SSoundNames* pNames);
+// One row per entry, in the order of the archives and their directories.
+// pNames, if given, gives names and uses.
+std::vector<SSoundRow> BuildSoundRows(std::span<const SAudioFile> archives, const SSoundNames* pNames);
 
 // "22050 Hz mono 16 bit", with "ADPCM" for compressed sounds.
 std::string DescribeSoundFormat(const formats::SSoundBlock& sound);
@@ -102,11 +120,13 @@ std::string DescribeSoundFormat(const formats::SSoundBlock& sound);
 // subtitles; case does not matter. An empty text matches every row.
 bool MatchesSoundFilter(const SSoundRow& row, std::string_view strText);
 
-// Positions in rows of the rows that match, in the order of rows.
-std::vector<std::size_t> FilterSoundRows(const std::vector<SSoundRow>& rows, std::string_view strText);
+// Positions in rows of the rows that match, in the order of rows; with archive
+// only those of the archive at this position.
+std::vector<std::size_t> FilterSoundRows(const std::vector<SSoundRow>& rows, std::string_view strText,
+                                         std::optional<std::size_t> archive = std::nullopt);
 
 // Sorts by the column; rows that are equal there keep the order of the
-// directory. Sounds without a name come after the named ones when ascending.
+// archives and their directories. Sounds without a name come after the named ones when ascending.
 // Formats are compared by sample rate, channels, bits and compression.
 void SortSoundRows(std::vector<SSoundRow>& rows, ESoundColumn eColumn, bool bAscending);
 

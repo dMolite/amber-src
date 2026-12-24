@@ -35,7 +35,7 @@
 #include "toolkit/recent_files.hpp"
 #include "toolkit/scene_blocks.hpp"
 #include "toolkit/sound_cache.hpp"
-#include "toolkit/sound_list.hpp"
+#include "toolkit/sound_collection.hpp"
 #include "toolkit/sound_names.hpp"
 #include "toolkit/textures.hpp"
 #include "ui/imgui_layer.hpp"
@@ -114,8 +114,9 @@ private:
     void ApplyLevelParts(SLevelLoad& load);
     // Forgets the scene, the placements and the triggers of the open level.
     void ClearLevelParts();
-    // Opens the archive beside the level; the names of its sounds come from the
-    // sound cache and the open level. Read on the loading thread like a level.
+    // Opens the archive beside the level and the archives that are open; the
+    // names of its sounds come from the sound cache and the open level. Read on
+    // the loading thread like a level.
     void OpenAudio(const std::string& strPath);
     void FinishOpenAudio(SAudioLoad& load, bool bCanceled);
     void LoadSoundCache();
@@ -226,20 +227,19 @@ private:
     // The triggers of m_structure; empty without it.
     toolkit::SLevelTriggers m_triggers;
 
-    // The open audio archive, nullptr if none is open, and its UTF-8 path.
-    std::unique_ptr<toolkit::SAudioFile> m_audio;
-    std::string m_strAudioPath;
+    // The open audio archives.
+    toolkit::CSoundCollection m_sounds;
     // The names that levels opened before gave, read when the first archive
     // opens; m_strSoundCacheFile keeps them.
     std::optional<toolkit::SSoundCache> m_soundCache;
-    // The names of the sounds of m_audio, from the sound cache.
+    // The names of the sounds of m_sounds, from the sound cache.
     std::optional<toolkit::SSoundNames> m_soundNames;
     // The sound that plays, and after it, so that it goes first, its source.
     CSoundBuffer m_soundBuffer;
     CSoundSource m_soundSource;
     COptionsWindow m_options;
-    // Position in the directory of the sound that plays.
-    std::optional<std::size_t> m_playingSound;
+    // The sound that plays, in m_sounds.
+    std::optional<toolkit::SSoundPlace> m_playingSound;
 
     // Filled by OnFileChosen, emptied by the frame loop.
     std::mutex m_chosenMutex;

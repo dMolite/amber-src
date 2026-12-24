@@ -37,6 +37,20 @@ std::string PathToUtf8(const std::filesystem::path& path)
     return {strUtf8.begin(), strUtf8.end()};
 }
 
+std::string FileNameOf(std::string_view strPath)
+{
+    return PathToUtf8(PathFromUtf8(strPath).filename());
+}
+
+bool IsSamePath(std::string_view strA, std::string_view strB)
+{
+#ifdef _WIN32
+    return formats::EqualsIgnoringCase(strA, strB);
+#else
+    return strA == strB;
+#endif
+}
+
 std::filesystem::path FolderOf(const std::filesystem::path& file)
 {
     std::filesystem::path folder = file.parent_path();

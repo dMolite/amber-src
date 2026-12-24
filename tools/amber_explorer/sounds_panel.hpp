@@ -3,13 +3,14 @@
  *
  * File:    sounds_panel.hpp
  * Purpose: The Sounds panel of the explorer: the sounds of the open audio
- *          archive as a table that can be searched and sorted.
+ *          archives as a table that can be searched and sorted.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
 #pragma once
 
+#include "toolkit/sound_collection.hpp"
 #include "toolkit/sound_list.hpp"
 #include "toolkit/sound_names.hpp"
 
@@ -23,8 +24,8 @@ namespace amber::explorer
 // What plays, for the bar above the table.
 struct SSoundPlayback
 {
-    // Position in the directory of the sound that plays, nothing if none does.
-    std::optional<std::size_t> sound;
+    // The sound that plays, nothing if none does.
+    std::optional<toolkit::SSoundPlace> sound;
     double dPosition = 0.0;
     double dLength = 0.0;
     // False while there is no sound output.
@@ -47,44 +48,52 @@ struct SSoundsRequest
 class CSoundsPanel
 {
 public:
-    // Shows the sounds of pAudio, nullptr when no archive is open. pNames gives
-    // names and uses, nullptr if there are none. Both must stay valid until the
-    // next call. The selection stays if the archive stays.
-    void SetAudio(const toolkit::SAudioFile* pAudio, const toolkit::SSoundNames* pNames);
+    // Shows the sounds of all archives of pSounds, nullptr when none is open.
+    // pNames gives names and uses, nullptr if there are none. Both must stay
+    // valid until the next call. To be called again when an archive was added;
+    // the selection stays while its place exists.
+    void SetSounds(const toolkit::CSoundCollection* pSounds, const toolkit::SSoundNames* pNames);
 
     // Draws the panel as window szName; pOpen is cleared by its close button.
     // A double click, Enter or the Play button plays the selected sound, Space
     // plays or stops it.
     SSoundsRequest Draw(const char* szName, bool* pOpen, const SSoundPlayback& playback);
 
-    // Position of the selected sound in the directory of the archive.
-    std::optional<std::size_t> GetSelected() const
+    std::optional<toolkit::SSoundPlace> GetSelected() const
     {
         return m_selected;
     }
 
-    // Selects the first sound with the ID and scrolls to it, clearing the
-    // search if it hides it. Returns false if the archive has no such sound.
-    bool SelectById(std::uint32_t uSoundId);
+    // Selects the sound at a place of the archives and scrolls to it, clearing
+    // the search and the choice of the archive if they hide it.
+    void Select(const toolkit::SSoundPlace& place);
 
 private:
+    // The choice of the archive, with more than one open.
+    void DrawArchiveChoice();
     void DrawPlayer(const SSoundPlayback& playback, SSoundsRequest& request);
     void DrawTable(SSoundsRequest& request);
     void SortIfNeeded();
     void SortRows();
     void UpdateVisible();
 
-    const toolkit::SAudioFile* m_pAudio = nullptr;
+    // The sound block of the selected sound, nullptr if none is selected or it
+    // cannot be read.
+    const formats::SSoundBlock* GetSelectedBlock() const;
+
+    const toolkit::CSoundCollection* m_pSounds = nullptr;
     std::size_t m_uNamed = 0;
     // All rows, in the order of the table.
     std::vector<toolkit::SSoundRow> m_rows;
     // Positions in m_rows of the rows that pass the search.
     std::vector<std::size_t> m_visible;
-    std::optional<std::size_t> m_selected;
+    std::optional<toolkit::SSoundPlace> m_selected;
     bool m_bScrollToSelected = false;
     toolkit::ESoundColumn m_eSortColumn = toolkit::ESoundColumn::NAME;
     bool m_bSortAscending = true;
     char m_szSearch[128] = {};
+    // Position of the only archive shown, nothing for all.
+    std::optional<std::size_t> m_shownArchive;
     bool m_bFilterDirty = false;
     // Where the mouse dragged the position to last, so that holding it still
     // does not start the sound there again every frame.

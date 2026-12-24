@@ -63,7 +63,7 @@ int CompareColumn(const SSoundRow& a, const SSoundRow& b, ESoundColumn eColumn)
     switch (eColumn)
     {
         case ESoundColumn::INDEX:
-            return Compare(a.uIndex, b.uIndex);
+            return Compare(a.place, b.place);
         case ESoundColumn::ID:
             return Compare(a.uId, b.uId);
         case ESoundColumn::LENGTH:
@@ -75,6 +75,8 @@ int CompareColumn(const SSoundRow& a, const SSoundRow& b, ESoundColumn eColumn)
             return Compare(a.uLines, b.uLines);
         case ESoundColumn::USES:
             return Compare(a.uUses, b.uUses);
+        case ESoundColumn::ARCHIVE:
+            return formats::CompareIgnoringCase(a.strArchive, b.strArchive);
         case ESoundColumn::NAME:
             if (a.strName.empty() != b.strName.empty())
             {
@@ -83,6 +85,42 @@ int CompareColumn(const SSoundRow& a, const SSoundRow& b, ESoundColumn eColumn)
             return formats::CompareIgnoringCase(a.strName, b.strName);
     }
     return 0;
+}
+
+// The row without its place and the name of the archive.
+SSoundRow BuildSoundRow(const SAudioFile& audio, std::size_t uIndex, const SSoundNames* pNames)
+{
+    SSoundRow row;
+    row.uId = audio.archive.vecEntries[uIndex].uSoundId;
+    if (pNames != nullptr)
+    {
+        if (const auto it = pNames->sounds.find(row.uId); it != pNames->sounds.end())
+        {
+            row.strName = it->second.strName;
+            row.uUses = it->second.vecUses.size();
+        }
+    }
+    const std::optional<formats::SSoundBlock>& sound = audio.vecSounds[uIndex];
+    if (!sound)
+    {
+        return row;
+    }
+    row.bReadable = true;
+    row.dSeconds = formats::GetSeconds(*sound);
+    row.uSampleRate = sound->uSampleRate;
+    row.uChannels = sound->uChannels;
+    row.uBitsPerSample = sound->uBitsPerSample;
+    row.bCompressed = sound->bCompressed;
+    row.uLines = sound->vecLines.size();
+    for (const formats::SSubtitleLine& line : sound->vecLines)
+    {
+        if (!row.strSubtitles.empty())
+        {
+            row.strSubtitles += '\n';
+        }
+        row.strSubtitles += formats::Windows1252ToUtf8(line.strText);
+    }
+    return row;
 }
 
 } // namespace
@@ -166,63 +204,50 @@ std::optional<std::vector<std::int16_t>> ReadSamples(const SAudioFile& audio, st
     return formats::DecodeSamples(*stored, sound, strError);
 }
 
-std::unordered_set<std::uint32_t> CollectSoundIds(const SAudioFile& audio)
+std::string GetArchiveName(const SAudioFile& audio)
+{
+    return PathToUtf8(audio.path.stem());
+}
+
+std::unordered_set<std::uint32_t> CollectSoundIds(std::span<const SAudioFile> archives)
 {
     std::unordered_set<std::uint32_t> ids;
-    for (const formats::SAudioEntry& entry : audio.archive.vecEntries)
+    for (const SAudioFile& audio : archives)
     {
-        ids.insert(entry.uSoundId);
+        for (const formats::SAudioEntry& entry : audio.archive.vecEntries)
+        {
+            ids.insert(entry.uSoundId);
+        }
     }
     return ids;
 }
 
-std::unordered_set<std::uint32_t> CollectMaterialIds(const SAudioFile& audio)
+std::unordered_set<std::uint32_t> CollectMaterialIds(std::span<const SAudioFile> archives)
 {
     std::unordered_set<std::uint32_t> ids;
-    for (const formats::SSoundMaterialRecord& record : audio.vecMaterials)
+    for (const SAudioFile& audio : archives)
     {
-        ids.insert(record.uFirstMaterial);
-        ids.insert(record.uSecondMaterial);
+        for (const formats::SSoundMaterialRecord& record : audio.vecMaterials)
+        {
+            ids.insert(record.uFirstMaterial);
+            ids.insert(record.uSecondMaterial);
+        }
     }
     return ids;
 }
 
-std::vector<SSoundRow> BuildSoundRows(const SAudioFile& audio, const SSoundNames* pNames)
+std::vector<SSoundRow> BuildSoundRows(std::span<const SAudioFile> archives, const SSoundNames* pNames)
 {
     std::vector<SSoundRow> rows;
-    rows.reserve(audio.archive.vecEntries.size());
-    for (std::size_t uIndex = 0; uIndex < audio.archive.vecEntries.size(); ++uIndex)
+    for (std::size_t uArchive = 0; uArchive < archives.size(); ++uArchive)
     {
-        SSoundRow& row = rows.emplace_back();
-        row.uIndex = uIndex;
-        row.uId = audio.archive.vecEntries[uIndex].uSoundId;
-        if (pNames != nullptr)
+        const SAudioFile& audio = archives[uArchive];
+        const std::string strArchive = GetArchiveName(audio);
+        for (std::size_t uIndex = 0; uIndex < audio.archive.vecEntries.size(); ++uIndex)
         {
-            if (const auto it = pNames->sounds.find(row.uId); it != pNames->sounds.end())
-            {
-                row.strName = it->second.strName;
-                row.uUses = it->second.vecUses.size();
-            }
-        }
-        const std::optional<formats::SSoundBlock>& sound = audio.vecSounds[uIndex];
-        if (!sound)
-        {
-            continue;
-        }
-        row.bReadable = true;
-        row.dSeconds = formats::GetSeconds(*sound);
-        row.uSampleRate = sound->uSampleRate;
-        row.uChannels = sound->uChannels;
-        row.uBitsPerSample = sound->uBitsPerSample;
-        row.bCompressed = sound->bCompressed;
-        row.uLines = sound->vecLines.size();
-        for (const formats::SSubtitleLine& line : sound->vecLines)
-        {
-            if (!row.strSubtitles.empty())
-            {
-                row.strSubtitles += '\n';
-            }
-            row.strSubtitles += formats::Windows1252ToUtf8(line.strText);
+            SSoundRow& row = rows.emplace_back(BuildSoundRow(audio, uIndex, pNames));
+            row.place = {uArchive, uIndex};
+            row.strArchive = strArchive;
         }
     }
     return rows;
@@ -241,13 +266,14 @@ bool MatchesSoundFilter(const SSoundRow& row, std::string_view strText)
            formats::ContainsIgnoringCase(row.strSubtitles, strText);
 }
 
-std::vector<std::size_t> FilterSoundRows(const std::vector<SSoundRow>& rows, std::string_view strText)
+std::vector<std::size_t> FilterSoundRows(const std::vector<SSoundRow>& rows, std::string_view strText,
+                                         std::optional<std::size_t> archive)
 {
     std::vector<std::size_t> vecMatches;
     vecMatches.reserve(rows.size());
     for (std::size_t uPosition = 0; uPosition < rows.size(); ++uPosition)
     {
-        if (MatchesSoundFilter(rows[uPosition], strText))
+        if ((!archive || rows[uPosition].place.uArchive == *archive) && MatchesSoundFilter(rows[uPosition], strText))
         {
             vecMatches.push_back(uPosition);
         }
@@ -265,7 +291,7 @@ void SortSoundRows(std::vector<SSoundRow>& rows, ESoundColumn eColumn, bool bAsc
                   {
                       return bAscending ? iOrder < 0 : iOrder > 0;
                   }
-                  return a.uIndex < b.uIndex;
+                  return a.place < b.place;
               });
 }
 

@@ -20,7 +20,7 @@
 
 #include <algorithm>
 #include <format>
-#include <tuple>
+#include <string>
 
 namespace amber::explorer
 {
@@ -61,6 +61,22 @@ bool DrawBackgroundTask(const CLoader& loader)
     return bClicked;
 }
 
+// Between two parts of the bar.
+void DrawSeparator()
+{
+    ImGui::SameLine();
+    ImGui::TextColored(ui::palette::TEXT_DISABLED, "|");
+    ImGui::SameLine();
+}
+
+void DrawOpenFile(const std::string& strName, const std::string& strTooltip, std::size_t uCount, const char* szUnit)
+{
+    ImGui::TextColored(ui::palette::AMBER, "%s", strName.c_str());
+    ImGui::SetItemTooltip("%s", strTooltip.c_str());
+    ImGui::SameLine();
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu %s", uCount, szUnit);
+}
+
 } // namespace
 
 bool DrawStatusBar(const SStatus& status)
@@ -77,36 +93,33 @@ bool DrawStatusBar(const SStatus& status)
         // the screen: within the menu bar SameLine counts from another start.
         const float flLeft = ImGui::GetWindowPos().x;
         const float flMargin = ImGui::GetCursorScreenPos().x - flLeft;
-        if (status.strPath.empty() && status.strAudioPath.empty())
+        if (status.strPath.empty() && status.vecAudioPaths.empty())
         {
             ImGui::TextColored(ui::palette::TEXT_DISABLED, "No file open");
         }
-        bool bFirst = true;
-        for (const auto& [pPath, uCount, szUnit] : {std::tuple{&status.strPath, status.uEntries, "entries"},
-                                                    std::tuple{&status.strAudioPath, status.uSounds, "sounds"}})
+        if (!status.strPath.empty())
         {
-            if (pPath->empty())
+            DrawOpenFile(toolkit::FileNameOf(status.strPath), status.strPath, status.uEntries, "entries");
+        }
+        if (!status.vecAudioPaths.empty())
+        {
+            if (!status.strPath.empty())
             {
-                continue;
+                DrawSeparator();
             }
-            if (!bFirst)
+            std::string strPaths;
+            for (const std::string& strPath : status.vecAudioPaths)
             {
-                ImGui::SameLine();
-                ImGui::TextColored(ui::palette::TEXT_DISABLED, "|");
-                ImGui::SameLine();
+                strPaths += (strPaths.empty() ? "" : "\n") + strPath;
             }
-            bFirst = false;
-            const std::string strName = toolkit::PathToUtf8(toolkit::PathFromUtf8(*pPath).filename());
-            ImGui::TextColored(ui::palette::AMBER, "%s", strName.c_str());
-            ImGui::SetItemTooltip("%s", pPath->c_str());
-            ImGui::SameLine();
-            ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu %s", uCount, szUnit);
+            const std::string strName = status.vecAudioPaths.size() == 1
+                                            ? toolkit::FileNameOf(status.vecAudioPaths.front())
+                                            : std::format("{} sound archives", status.vecAudioPaths.size());
+            DrawOpenFile(strName, strPaths, status.uSounds, "sounds");
         }
         if (status.pBackground != nullptr && status.pBackground->IsBusy())
         {
-            ImGui::SameLine();
-            ImGui::TextColored(ui::palette::TEXT_DISABLED, "|");
-            ImGui::SameLine();
+            DrawSeparator();
             bCancel = DrawBackgroundTask(*status.pBackground);
         }
 

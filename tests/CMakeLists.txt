@@ -60,6 +60,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   toolkit/scene_blocks_test.cpp
   toolkit/scene_details_test.cpp
   toolkit/sound_cache_test.cpp
+  toolkit/sound_collection_test.cpp
   toolkit/sound_list_test.cpp
   toolkit/sound_names_test.cpp
   toolkit/texture_list_test.cpp

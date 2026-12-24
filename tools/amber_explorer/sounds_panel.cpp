@@ -11,6 +11,7 @@
 
 #include "core/log.hpp"
 #include "core/stopwatch.hpp"
+#include "toolkit/files.hpp"
 #include "ui/theme.hpp"
 
 #include <imgui.h>
@@ -18,6 +19,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <iterator>
+#include <string>
 
 namespace amber::explorer
 {
@@ -26,6 +28,8 @@ namespace
 {
 
 using toolkit::ESoundColumn;
+
+constexpr const char* ALL_ARCHIVES = "All archives";
 
 // The column ID that Dear ImGui reports for sorting is the ESoundColumn.
 struct SColumn
@@ -48,6 +52,8 @@ constexpr SColumn COLUMNS[] = {
     {"Lines", ESoundColumn::LINES, ImGuiTableColumnFlags_PreferSortDescending, "Lines", "Subtitle lines"},
     {"Uses", ESoundColumn::USES, ImGuiTableColumnFlags_PreferSortDescending, "Uses",
      "Properties of the levels in the same folder that name the sound"},
+    // Last, as the saved layout of the table knows the columns by position.
+    {"Archive", ESoundColumn::ARCHIVE, ImGuiTableColumnFlags_None, "Ambient00", nullptr},
 };
 
 const char* ColumnName(ESoundColumn eColumn)
@@ -71,7 +77,7 @@ void DrawCount(std::size_t uCount)
     }
 }
 
-void DrawCell(const toolkit::SSoundRow& row, const toolkit::SAudioFile& audio, ESoundColumn eColumn)
+void DrawCell(const toolkit::SSoundRow& row, const toolkit::CSoundCollection& sounds, ESoundColumn eColumn)
 {
     switch (eColumn)
     {
@@ -93,11 +99,11 @@ void DrawCell(const toolkit::SSoundRow& row, const toolkit::SAudioFile& audio, E
             else
             {
                 ImGui::TextColored(ui::palette::RUST_LIGHT, "damaged");
-                ImGui::SetItemTooltip("%s", audio.vecSoundErrors[row.uIndex].c_str());
+                ImGui::SetItemTooltip("%s", sounds.GetArchive(row.place).vecSoundErrors[row.place.uIndex].c_str());
             }
             break;
         case ESoundColumn::FORMAT:
-            if (const auto& sound = audio.vecSounds[row.uIndex])
+            if (const auto& sound = sounds.GetSound(row.place))
             {
                 ImGui::TextUnformatted(toolkit::DescribeSoundFormat(*sound).c_str());
             }
@@ -108,6 +114,9 @@ void DrawCell(const toolkit::SSoundRow& row, const toolkit::SAudioFile& audio, E
         case ESoundColumn::USES:
             DrawCount(row.uUses);
             break;
+        case ESoundColumn::ARCHIVE:
+            ImGui::TextUnformatted(row.strArchive.c_str());
+            break;
         case ESoundColumn::ID:
         case ESoundColumn::INDEX:
             break;
@@ -116,19 +125,24 @@ void DrawCell(const toolkit::SSoundRow& row, const toolkit::SAudioFile& audio, E
 
 void LogSelection(const toolkit::SSoundRow& row)
 {
-    LogDebug("Selected sound {:08X} ('{}', {:.2f} s)", row.uId, row.strName, row.dSeconds);
+    LogDebug("Selected sound {:08X} ('{}', {:.2f} s) of '{}'", row.uId, row.strName, row.dSeconds, row.strArchive);
 }
 
 } // namespace
 
-void CSoundsPanel::SetAudio(const toolkit::SAudioFile* pAudio, const toolkit::SSoundNames* pNames)
+void CSoundsPanel::SetSounds(const toolkit::CSoundCollection* pSounds, const toolkit::SSoundNames* pNames)
 {
-    if (pAudio != m_pAudio)
+    if (m_selected && (pSounds == nullptr || !pSounds->Contains(*m_selected)))
     {
         m_selected.reset();
     }
-    m_pAudio = pAudio;
-    m_rows = pAudio != nullptr ? toolkit::BuildSoundRows(*pAudio, pNames) : std::vector<toolkit::SSoundRow>();
+    if (m_shownArchive && (pSounds == nullptr || *m_shownArchive >= pSounds->GetArchives().size()))
+    {
+        m_shownArchive.reset();
+    }
+    m_pSounds = pSounds;
+    m_rows = pSounds != nullptr ? toolkit::BuildSoundRows(pSounds->GetArchives(), pNames)
+                                : std::vector<toolkit::SSoundRow>();
     m_uNamed = static_cast<std::size_t>(std::count_if(m_rows.begin(), m_rows.end(), [](const toolkit::SSoundRow& row)
                                                       { return !row.strName.empty(); }));
     if (!m_rows.empty())
@@ -143,7 +157,7 @@ SSoundsRequest CSoundsPanel::Draw(const char* szName, bool* pOpen, const SSoundP
     SSoundsRequest request;
     if (ImGui::Begin(szName, pOpen))
     {
-        if (m_pAudio == nullptr)
+        if (m_pSounds == nullptr)
         {
             ImGui::TextColored(ui::palette::TEXT_MUTED, "No audio archive open");
         }
@@ -174,6 +188,7 @@ SSoundsRequest CSoundsPanel::Draw(const char* szName, bool* pOpen, const SSoundP
                                    "of the system; the sounds then play without a restart.");
                 ImGui::PopStyleColor();
             }
+            DrawArchiveChoice();
             ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
             if (ImGui::InputTextWithHint("##search", "Search name, ID or subtitles", m_szSearch, sizeof(m_szSearch)))
             {
@@ -207,6 +222,51 @@ SSoundsRequest CSoundsPanel::Draw(const char* szName, bool* pOpen, const SSoundP
     return request;
 }
 
+void CSoundsPanel::DrawArchiveChoice()
+{
+    const std::vector<toolkit::SAudioFile>& vecArchives = m_pSounds->GetArchives();
+    if (vecArchives.size() < 2)
+    {
+        return;
+    }
+    const std::string strShown = m_shownArchive ? toolkit::GetArchiveName(vecArchives[*m_shownArchive]) : ALL_ARCHIVES;
+    ImGui::SetNextItemWidth(-1.0F);
+    if (!ImGui::BeginCombo("##archive", strShown.c_str()))
+    {
+        return;
+    }
+    if (ImGui::Selectable(ALL_ARCHIVES, !m_shownArchive))
+    {
+        m_shownArchive.reset();
+        m_bFilterDirty = true;
+    }
+    for (std::size_t uArchive = 0; uArchive < vecArchives.size(); ++uArchive)
+    {
+        const toolkit::SAudioFile& archive = vecArchives[uArchive];
+        // Archives of different folders may have the same name.
+        ImGui::PushID(static_cast<int>(uArchive));
+        if (ImGui::Selectable(toolkit::GetArchiveName(archive).c_str(), m_shownArchive == uArchive))
+        {
+            m_shownArchive = uArchive;
+            m_bFilterDirty = true;
+        }
+        ImGui::SetItemTooltip("%s\n%zu sounds", toolkit::PathToUtf8(archive.path).c_str(),
+                              archive.archive.vecEntries.size());
+        ImGui::PopID();
+    }
+    ImGui::EndCombo();
+}
+
+const formats::SSoundBlock* CSoundsPanel::GetSelectedBlock() const
+{
+    if (m_pSounds == nullptr || !m_selected)
+    {
+        return nullptr;
+    }
+    const std::optional<formats::SSoundBlock>& sound = m_pSounds->GetSound(*m_selected);
+    return sound ? &*sound : nullptr;
+}
+
 // Play or Stop, and how far the sound has come. A click or drag in the bar
 // moves there.
 void CSoundsPanel::DrawPlayer(const SSoundPlayback& playback, SSoundsRequest& request)
@@ -219,7 +279,7 @@ void CSoundsPanel::DrawPlayer(const SSoundPlayback& playback, SSoundsRequest& re
     }
     else
     {
-        const bool bPlayable = m_selected && m_pAudio->vecSounds[*m_selected].has_value() && playback.bAvailable;
+        const bool bPlayable = GetSelectedBlock() != nullptr && playback.bAvailable;
         ImGui::BeginDisabled(!bPlayable);
         request.bPlay |= ImGui::Button("Play", ImVec2(flButtonWidth, 0.0F));
         ImGui::EndDisabled();
@@ -231,8 +291,8 @@ void CSoundsPanel::DrawPlayer(const SSoundPlayback& playback, SSoundsRequest& re
     double dLength = playback.dLength;
     if (!playback.sound)
     {
-        const bool bSelectedReadable = m_selected && m_pAudio->vecSounds[*m_selected].has_value();
-        dLength = bSelectedReadable ? formats::GetSeconds(*m_pAudio->vecSounds[*m_selected]) : 0.0;
+        const formats::SSoundBlock* pSelected = GetSelectedBlock();
+        dLength = pSelected != nullptr ? formats::GetSeconds(*pSelected) : 0.0;
     }
     const double dPosition = playback.sound ? playback.dPosition : 0.0;
     const float flFraction = dLength > 0.0 ? static_cast<float>(std::min(dPosition / dLength, 1.0)) : 0.0F;
@@ -270,42 +330,35 @@ void CSoundsPanel::DrawPlayer(const SSoundPlayback& playback, SSoundsRequest& re
     }
 }
 
-bool CSoundsPanel::SelectById(std::uint32_t uSoundId)
+void CSoundsPanel::Select(const toolkit::SSoundPlace& place)
 {
-    // The rows are sorted; the first in the directory counts.
-    const toolkit::SSoundRow* pFound = nullptr;
-    for (const toolkit::SSoundRow& row : m_rows)
+    const auto found = std::find_if(m_rows.begin(), m_rows.end(),
+                                    [&place](const toolkit::SSoundRow& row) { return row.place == place; });
+    if (found == m_rows.end())
     {
-        if (row.uId == uSoundId && (pFound == nullptr || row.uIndex < pFound->uIndex))
-        {
-            pFound = &row;
-        }
-    }
-    if (pFound == nullptr)
-    {
-        return false;
+        return;
     }
     if (m_bFilterDirty)
     {
         UpdateVisible();
     }
-    const auto uPosition = static_cast<std::size_t>(pFound - m_rows.data());
+    const auto uPosition = static_cast<std::size_t>(found - m_rows.begin());
     if (std::find(m_visible.begin(), m_visible.end(), uPosition) == m_visible.end())
     {
         m_szSearch[0] = '\0';
+        m_shownArchive.reset();
         m_bFilterDirty = true;
-        LogDebug("Cleared the search to show sound {:08X}", uSoundId);
+        LogDebug("Cleared the search to show sound {:08X}", found->uId);
     }
-    m_selected = pFound->uIndex;
+    m_selected = place;
     m_bScrollToSelected = true;
-    LogSelection(*pFound);
-    return true;
+    LogSelection(*found);
 }
 
 void CSoundsPanel::UpdateVisible()
 {
     const CStopwatch filterTime;
-    m_visible = toolkit::FilterSoundRows(m_rows, m_szSearch);
+    m_visible = toolkit::FilterSoundRows(m_rows, m_szSearch, m_shownArchive);
     m_bFilterDirty = false;
     LogDebug("Sound search '{}': {} of {} sounds in {:.1f} ms", m_szSearch, m_visible.size(), m_rows.size(),
              filterTime.GetMilliseconds());
@@ -385,7 +438,7 @@ void CSoundsPanel::DrawTable(SSoundsRequest& request)
     {
         for (std::size_t uRow = 0; uRow < m_visible.size(); ++uRow)
         {
-            if (m_rows[m_visible[uRow]].uIndex == m_selected)
+            if (m_rows[m_visible[uRow]].place == m_selected)
             {
                 scrollRow = static_cast<int>(uRow);
                 clipper.IncludeItemByIndex(*scrollRow);
@@ -409,7 +462,7 @@ void CSoundsPanel::DrawTable(SSoundsRequest& request)
                 }
                 if (column.eColumn != ESoundColumn::ID)
                 {
-                    DrawCell(row, *m_pAudio, column.eColumn);
+                    DrawCell(row, *m_pSounds, column.eColumn);
                     continue;
                 }
                 // The ID cell carries the selection over the whole row. The
@@ -417,7 +470,7 @@ void CSoundsPanel::DrawTable(SSoundsRequest& request)
                 // ID may stand in several entries, so the row number is its ID.
                 char szId[16];
                 std::snprintf(szId, sizeof(szId), "%08X", row.uId);
-                const bool bSelected = m_selected == row.uIndex;
+                const bool bSelected = m_selected == row.place;
                 if (ImGui::Selectable(szId, bSelected,
                                       ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_SelectOnNav |
                                           ImGuiSelectableFlags_AllowDoubleClick))
@@ -425,7 +478,7 @@ void CSoundsPanel::DrawTable(SSoundsRequest& request)
                     request.bClicked = true;
                     if (!bSelected)
                     {
-                        m_selected = row.uIndex;
+                        m_selected = row.place;
                         LogSelection(row);
                     }
                     request.bPlay |= ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);

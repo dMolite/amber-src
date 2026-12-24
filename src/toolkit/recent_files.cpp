@@ -9,26 +9,12 @@
 
 #include "toolkit/recent_files.hpp"
 
-#include "formats/text.hpp"
+#include "toolkit/files.hpp"
 
 #include <algorithm>
 
 namespace amber::toolkit
 {
-
-namespace
-{
-
-bool IsSamePath(const std::string& strA, const std::string& strB)
-{
-#ifdef _WIN32
-    return formats::EqualsIgnoringCase(strA, strB);
-#else
-    return strA == strB;
-#endif
-}
-
-} // namespace
 
 void CRecentFiles::Add(const std::string& strPath)
 {

@@ -17,7 +17,7 @@
 #include "toolkit/level_structure.hpp"
 #include "toolkit/level_triggers.hpp"
 #include "toolkit/scene_blocks.hpp"
-#include "toolkit/sound_list.hpp"
+#include "toolkit/sound_collection.hpp"
 #include "toolkit/sound_names.hpp"
 #include "toolkit/textures.hpp"
 #include "ui/details_view.hpp"
@@ -46,8 +46,16 @@ struct SPropertiesSubject
     };
     EKind eKind = EKind::NONE;
     // Position in the directory or in the texture list of the level, or in the
-    // directory of the audio archive, or in the placements of the level.
+    // directory of an audio archive, or in the placements of the level.
     std::size_t uIndex = 0;
+    // Position of the open audio archive, for a sound.
+    std::size_t uArchive = 0;
+
+    // The place of the subject if it is a sound.
+    std::optional<toolkit::SSoundPlace> GetSound() const
+    {
+        return eKind == EKind::SOUND ? std::optional(toolkit::SSoundPlace{uArchive, uIndex}) : std::nullopt;
+    }
 
     bool operator==(const SPropertiesSubject&) const = default;
 };
@@ -71,10 +79,10 @@ public:
     // which must stay valid until the next call; nullptr for other files.
     void SetStructure(const toolkit::SLevelStructure* pStructure, const toolkit::SLevelTriggers* pTriggers);
 
-    // The open audio archive and the names of its sounds, which must stay valid
-    // until the next call; nullptr when no archive is open or no names are
-    // known.
-    void SetAudio(const toolkit::SAudioFile* pAudio, const toolkit::SSoundNames* pNames);
+    // The open audio archives and the names of their sounds, which must stay
+    // valid until the next call; nullptr when no archive is open or no names are
+    // known. To be called again when an archive was added.
+    void SetSounds(const toolkit::CSoundCollection* pSounds, const toolkit::SSoundNames* pNames);
 
     // Draws the panel as window szName for subject. pImage is the decoded
     // texture if subject is one and it is at hand. activeLine is the subtitle
@@ -89,7 +97,7 @@ private:
 
     const formats::CContainer* m_pContainer = nullptr;
     const toolkit::SLevelTextures* m_pTextures = nullptr;
-    const toolkit::SAudioFile* m_pAudio = nullptr;
+    const toolkit::CSoundCollection* m_pSounds = nullptr;
     const toolkit::SSceneIndex* m_pScene = nullptr;
     const toolkit::SLevelStructure* m_pStructure = nullptr;
     const toolkit::SLevelTriggers* m_pTriggers = nullptr;
