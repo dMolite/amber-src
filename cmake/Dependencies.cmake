@@ -71,6 +71,18 @@ FetchContent_Declare(stb
 
 FetchContent_MakeAvailable(SDL3 JoltPhysics tomlplusplus OpenAL stb)
 
+# The GSL inside OpenAL Soft uses an old form of [[gsl::suppress]], which MSVC
+# reports more than 1500 times in one build.
+if(MSVC AND openal_SOURCE_DIR)
+  get_property(OPENAL_TARGETS DIRECTORY "${openal_SOURCE_DIR}" PROPERTY BUILDSYSTEM_TARGETS)
+  foreach(OPENAL_TARGET IN LISTS OPENAL_TARGETS)
+    get_target_property(OPENAL_TARGET_TYPE ${OPENAL_TARGET} TYPE)
+    if(OPENAL_TARGET_TYPE MATCHES "_LIBRARY$" AND NOT OPENAL_TARGET_TYPE STREQUAL "INTERFACE_LIBRARY")
+      target_compile_options(${OPENAL_TARGET} PRIVATE /wd4875)
+    endif()
+  endforeach()
+endif()
+
 # --- doctest (only for the test suite) --------------------------------------
 if(AMBER_BUILD_TESTS)
   set(DOCTEST_WITH_TESTS OFF CACHE BOOL "" FORCE)
