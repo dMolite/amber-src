@@ -167,6 +167,13 @@ SSoundsRequest CSoundsPanel::Draw(const char* szName, bool* pOpen, const SSoundP
             {
                 ImGui::TextColored(ui::palette::TEXT_DISABLED, "Open a level (.grf) to name the sounds.");
             }
+            if (!playback.bAvailable)
+            {
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::RUST_LIGHT);
+                ImGui::TextWrapped("No sound output found. Connect speakers or headphones, or check the sound settings "
+                                   "of the system; the sounds then play without a restart.");
+                ImGui::PopStyleColor();
+            }
             ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
             if (ImGui::InputTextWithHint("##search", "Search name, ID or subtitles", m_szSearch, sizeof(m_szSearch)))
             {
@@ -217,7 +224,7 @@ void CSoundsPanel::DrawPlayer(const SSoundPlayback& playback, SSoundsRequest& re
         request.bPlay |= ImGui::Button("Play", ImVec2(flButtonWidth, 0.0F));
         ImGui::EndDisabled();
         ImGui::SetItemTooltip(playback.bAvailable ? "Play the selected sound (Space, Enter or double click)"
-                                                  : "No audio device");
+                                                  : "No sound output");
     }
     ImGui::SameLine();
     // Without playback the bar stands for the selected sound, from its start.

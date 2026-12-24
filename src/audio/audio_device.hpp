@@ -56,6 +56,12 @@ public:
         return m_pContext != nullptr;
     }
 
+    // Whether what plays can be heard: open, and the output is not gone.
+    bool HasOutput() const
+    {
+        return IsOpen() && !m_bLost;
+    }
+
     // The output by its name; empty or a name that is not connected means the
     // default output of the system. What plays goes on at the new output. Kept
     // while closed. Returns false and logs the reason if the output stays.
@@ -64,7 +70,8 @@ public:
     // To be called once per frame. Moves to another output when the system
     // changes its default output, when the one in use is gone and when the one
     // chosen with SetOutput is back. What plays goes on there; while there is
-    // no output at all, it waits.
+    // no output at all, it waits. If Open found no output, opens the first that
+    // is connected later.
     void Update();
 
     // From 0 to 1, for everything that plays. Kept while closed.
@@ -80,6 +87,7 @@ public:
     std::string GetVersion() const;
 
 private:
+    bool OpenOutput(const std::vector<std::string>& vecNames);
     // Creates the context of m_pDevice, or closes it again.
     bool CreateContext(std::span<const int> attributes);
     // Lets the system report changes of its outputs in m_bOutputsChanged.
@@ -98,6 +106,9 @@ private:
     std::atomic<bool> m_bOutputsChanged = false;
     // The output in use is gone and no other one is open yet.
     bool m_bLost = false;
+    // Open failed with these outputs; it can work once there are others.
+    bool m_bOpenFailed = false;
+    std::vector<std::string> m_vecFailedNames;
     std::chrono::steady_clock::time_point m_nextTry;
 };
 

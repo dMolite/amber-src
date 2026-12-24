@@ -60,6 +60,7 @@ TEST_CASE("CAudioDevice tells about an open device only")
 {
     amber::CAudioDevice device;
     CHECK_FALSE(device.IsOpen());
+    CHECK_FALSE(device.HasOutput());
     CHECK(device.DescribeOutput().empty());
     CHECK(device.GetVersion().empty());
 
@@ -135,7 +136,7 @@ TEST_CASE("CAudioDevice leaves an output alone that is still there")
     REQUIRE(source.Play(buffer));
     device.Render(PART);
     device.Update();
-    CHECK(device.IsOpen());
+    CHECK(device.HasOutput());
     CHECK(source.IsPlaying());
     CHECK(source.GetPosition() == doctest::Approx(0.1).epsilon(0.01));
 }

@@ -73,7 +73,7 @@ std::vector<SHardwareLine> DescribeHardware(const CRenderContext& renderContext,
     };
     if (pAudio != nullptr)
     {
-        vecLines.push_back({"Sound output", pAudio->IsOpen() ? pAudio->DescribeOutput() : "none"});
+        vecLines.push_back({"Sound output", pAudio->HasOutput() ? pAudio->DescribeOutput() : "none"});
         if (pAudio->IsOpen())
         {
             vecLines.push_back({"OpenAL", pAudio->GetVersion()});

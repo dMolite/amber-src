@@ -1015,7 +1015,7 @@ void CExplorer::CloseAudio()
 void CExplorer::PlaySelectedSound()
 {
     const std::optional<std::size_t> selected = m_soundsPanel.GetSelected();
-    if (!m_audio || !selected || !m_audio->vecSounds[*selected] || !m_platform.GetAudio().IsOpen())
+    if (!m_audio || !selected || !m_audio->vecSounds[*selected] || !m_platform.GetAudio().HasOutput())
     {
         return;
     }
@@ -1064,7 +1064,7 @@ SSoundPlayback CExplorer::UpdatePlayback()
     playback.sound = m_playingSound;
     playback.dPosition = m_soundSource.GetPosition();
     playback.dLength = m_soundBuffer.GetLength();
-    playback.bAvailable = m_platform.GetAudio().IsOpen();
+    playback.bAvailable = m_platform.GetAudio().HasOutput();
     return playback;
 }
 

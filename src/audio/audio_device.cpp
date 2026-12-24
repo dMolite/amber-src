@@ -127,7 +127,20 @@ CAudioDevice::~CAudioDevice()
 bool CAudioDevice::Open()
 {
     Close();
-    const std::string strName = FindOpenAlName(ListOpenAlNames(), m_strOutput);
+    std::vector<std::string> vecNames = ListOpenAlNames();
+    if (OpenOutput(vecNames))
+    {
+        return true;
+    }
+    m_bOpenFailed = true;
+    m_vecFailedNames = std::move(vecNames);
+    m_nextTry = std::chrono::steady_clock::now() + RETRY_INTERVAL;
+    return false;
+}
+
+bool CAudioDevice::OpenOutput(const std::vector<std::string>& vecNames)
+{
+    const std::string strName = FindOpenAlName(vecNames, m_strOutput);
     WarnIfNotConnected(m_strOutput, strName);
     m_pDevice = alcOpenDevice(NameOrDefault(strName));
     if (m_pDevice == nullptr)
@@ -205,6 +218,8 @@ void CAudioDevice::Close()
     }
     m_bOutputsChanged = false;
     m_bLost = false;
+    m_bOpenFailed = false;
+    m_vecFailedNames.clear();
     if (m_pContext != nullptr)
     {
         alcMakeContextCurrent(nullptr);
@@ -260,8 +275,17 @@ bool CAudioDevice::IsConnected() const
 
 void CAudioDevice::Update()
 {
+    const auto now = std::chrono::steady_clock::now();
     if (!IsOpen())
     {
+        if (m_bOpenFailed && now >= m_nextTry)
+        {
+            m_nextTry = now + RETRY_INTERVAL;
+            if (ListOpenAlNames() != m_vecFailedNames && Open())
+            {
+                LogInfo("Sound output: {}", DescribeOutput());
+            }
+        }
         return;
     }
     const bool bChanged = m_bOutputsChanged.exchange(false);
@@ -272,7 +296,6 @@ void CAudioDevice::Update()
         m_nextTry = {};
     }
     m_bLost = bLost;
-    const auto now = std::chrono::steady_clock::now();
     if (!bChanged && (!bLost || now < m_nextTry))
     {
         return;
@@ -290,7 +313,11 @@ void CAudioDevice::Update()
         }
     }
     m_nextTry = now + RETRY_INTERVAL;
-    if (!Reopen(strName))
+    if (Reopen(strName))
+    {
+        m_bLost = false;
+    }
+    else
     {
         // Also clears the error, which nobody needs while there is no output.
         const std::string strError = DescribeAlcError(m_pDevice);
