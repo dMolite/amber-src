@@ -319,6 +319,7 @@ void CExplorer::ProcessEvents()
 
 void CExplorer::DrawFrame()
 {
+    m_platform.GetAudio().Update();
     m_imgui.BeginFrame();
     // Before the panels: a task that ends replaces what they show and frees
     // its textures, which must not be in this frame's drawing.

@@ -122,6 +122,24 @@ TEST_CASE("CAudioDevice changes the volume, also before it opens")
     CHECK(Peak(device.Render(PART), 0) <= NOISE);
 }
 
+TEST_CASE("CAudioDevice leaves an output alone that is still there")
+{
+    amber::CAudioDevice device;
+    device.Update();
+    CHECK_FALSE(device.IsOpen());
+
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    amber::CSoundBuffer buffer;
+    REQUIRE(buffer.Load(SquareWave(1, 1000), SAMPLE_RATE, 1));
+    amber::CSoundSource source;
+    REQUIRE(source.Play(buffer));
+    device.Render(PART);
+    device.Update();
+    CHECK(device.IsOpen());
+    CHECK(source.IsPlaying());
+    CHECK(source.GetPosition() == doctest::Approx(0.1).epsilon(0.01));
+}
+
 TEST_CASE("CSoundSource follows the position and ends with the sound")
 {
     amber::CAudioDevice device;

@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -59,6 +61,12 @@ public:
     // while closed. Returns false and logs the reason if the output stays.
     bool SetOutput(const std::string& strOutput);
 
+    // To be called once per frame. Moves to another output when the system
+    // changes its default output, when the one in use is gone and when the one
+    // chosen with SetOutput is back. What plays goes on there; while there is
+    // no output at all, it waits.
+    void Update();
+
     // From 0 to 1, for everything that plays. Kept while closed.
     void SetVolume(float flVolume);
 
@@ -74,11 +82,23 @@ public:
 private:
     // Creates the context of m_pDevice, or closes it again.
     bool CreateContext(std::span<const int> attributes);
+    // Lets the system report changes of its outputs in m_bOutputsChanged.
+    void WatchOutputs();
+    // Moves to the output with this name of OpenAL, empty for the default one.
+    // Returns false if it does not play there.
+    bool Reopen(const std::string& strName);
+    bool IsConnected() const;
 
     ALCdevice* m_pDevice = nullptr;
     ALCcontext* m_pContext = nullptr;
     std::string m_strOutput;
     float m_flVolume = 1.0F;
+
+    // Set by a thread of OpenAL.
+    std::atomic<bool> m_bOutputsChanged = false;
+    // The output in use is gone and no other one is open yet.
+    bool m_bLost = false;
+    std::chrono::steady_clock::time_point m_nextTry;
 };
 
 } // namespace amber

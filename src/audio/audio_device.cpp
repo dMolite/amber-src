@@ -30,6 +30,9 @@ constexpr std::string_view OUTPUT_PREFIX = "OpenAL Soft on ";
 // with 0.
 constexpr std::array<ALCint, 3> OUTPUT_ATTRIBUTES{ALC_HRTF_SOFT, ALC_FALSE, 0};
 
+// How often to look for another output after the one in use is gone.
+constexpr std::chrono::seconds RETRY_INTERVAL{1};
+
 std::string_view WithoutPrefix(std::string_view strName)
 {
     if (strName.starts_with(OUTPUT_PREFIX))
@@ -53,27 +56,55 @@ std::vector<std::string> ListOpenAlNames()
     return vecNames;
 }
 
-// The name for OpenAL, empty for the default output.
-std::string FindOpenAlName(const std::string& strOutput)
+// The name for OpenAL, empty for the default output and for one that is not
+// connected.
+std::string FindOpenAlName(const std::vector<std::string>& vecNames, const std::string& strOutput)
 {
-    if (strOutput.empty())
-    {
-        return {};
-    }
-    std::vector<std::string> vecNames = ListOpenAlNames();
     const auto it = std::ranges::find_if(vecNames, [&strOutput](const std::string& strName)
                                          { return WithoutPrefix(strName) == strOutput; });
-    if (it == vecNames.end())
+    return it == vecNames.end() ? std::string() : *it;
+}
+
+void WarnIfNotConnected(const std::string& strOutput, const std::string& strName)
+{
+    if (!strOutput.empty() && strName.empty())
     {
         LogWarning("Sound output '{}' is not connected, using the default output", strOutput);
-        return {};
     }
-    return std::move(*it);
 }
 
 const ALCchar* NameOrDefault(const std::string& strName)
 {
     return strName.empty() ? nullptr : strName.c_str();
+}
+
+// A function that the library does not export, nullptr if it does not have it.
+template <typename TFunction> TFunction FindFunction(ALCdevice* pDevice, const char* szName)
+{
+    return reinterpret_cast<TFunction>(alcGetProcAddress(pDevice, szName));
+}
+
+// Runs on a thread of OpenAL, which allows no calls of OpenAL here.
+void ALC_APIENTRY OnOutputsChanged(ALCenum /*eEvent*/, ALCenum eDeviceType, ALCdevice* /*pDevice*/,
+                                   ALCsizei /*iLength*/, const ALCchar* /*szMessage*/, void* pChanged) noexcept
+{
+    if (eDeviceType == ALC_PLAYBACK_DEVICE_SOFT)
+    {
+        static_cast<std::atomic<bool>*>(pChanged)->store(true);
+    }
+}
+
+// Sources normally stop when the output is gone. The extension that lets them
+// wait has no constant in the public headers yet.
+void KeepSourcesWithoutOutput()
+{
+    const ALenum eStopSources = alGetEnumValue("AL_STOP_SOURCES_ON_DISCONNECT_SOFT");
+    // A version without the extension does not know the name.
+    if (eStopSources > 0)
+    {
+        alDisable(eStopSources);
+        LogAlError("keep the sounds without an output");
+    }
 }
 
 } // namespace
@@ -96,14 +127,21 @@ CAudioDevice::~CAudioDevice()
 bool CAudioDevice::Open()
 {
     Close();
-    const std::string strName = FindOpenAlName(m_strOutput);
+    const std::string strName = FindOpenAlName(ListOpenAlNames(), m_strOutput);
+    WarnIfNotConnected(m_strOutput, strName);
     m_pDevice = alcOpenDevice(NameOrDefault(strName));
     if (m_pDevice == nullptr)
     {
         LogError("Cannot open the sound output: {}", DescribeAlcError(nullptr));
         return false;
     }
-    return CreateContext(OUTPUT_ATTRIBUTES);
+    if (!CreateContext(OUTPUT_ATTRIBUTES))
+    {
+        return false;
+    }
+    KeepSourcesWithoutOutput();
+    WatchOutputs();
+    return true;
 }
 
 bool CAudioDevice::OpenLoopback(std::uint32_t uSampleRate)
@@ -140,8 +178,33 @@ bool CAudioDevice::CreateContext(std::span<const int> attributes)
     return true;
 }
 
+void CAudioDevice::WatchOutputs()
+{
+    const auto pSetCallback = FindFunction<LPALCEVENTCALLBACKSOFT>(m_pDevice, "alcEventCallbackSOFT");
+    const auto pControl = FindFunction<LPALCEVENTCONTROLSOFT>(m_pDevice, "alcEventControlSOFT");
+    if (pSetCallback == nullptr || pControl == nullptr)
+    {
+        LogWarning("The sound does not follow the default output, this version of OpenAL cannot do it");
+        return;
+    }
+    constexpr std::array<ALCenum, 2> EVENTS{ALC_EVENT_TYPE_DEFAULT_DEVICE_CHANGED_SOFT,
+                                            ALC_EVENT_TYPE_DEVICE_ADDED_SOFT};
+    pSetCallback(&OnOutputsChanged, &m_bOutputsChanged);
+    pControl(static_cast<ALCsizei>(EVENTS.size()), EVENTS.data(), ALC_TRUE);
+}
+
 void CAudioDevice::Close()
 {
+    if (m_pDevice != nullptr)
+    {
+        // Returns only after a call that is still running.
+        if (const auto pSetCallback = FindFunction<LPALCEVENTCALLBACKSOFT>(m_pDevice, "alcEventCallbackSOFT"))
+        {
+            pSetCallback(nullptr, nullptr);
+        }
+    }
+    m_bOutputsChanged = false;
+    m_bLost = false;
     if (m_pContext != nullptr)
     {
         alcMakeContextCurrent(nullptr);
@@ -166,22 +229,76 @@ bool CAudioDevice::SetOutput(const std::string& strOutput)
     {
         return true;
     }
-    // Not exported by the library.
-    const auto pReopenDevice =
-        reinterpret_cast<LPALCREOPENDEVICESOFT>(alcGetProcAddress(m_pDevice, "alcReopenDeviceSOFT"));
-    if (pReopenDevice == nullptr)
-    {
-        LogError("Cannot change the sound output, this version of OpenAL cannot do it");
-        return false;
-    }
-    const std::string strName = FindOpenAlName(strOutput);
-    if (pReopenDevice(m_pDevice, NameOrDefault(strName), OUTPUT_ATTRIBUTES.data()) == ALC_FALSE)
+    if (!Reopen(FindOpenAlName(ListOpenAlNames(), strOutput)))
     {
         LogError("Cannot change the sound output: {}", DescribeAlcError(m_pDevice));
         return false;
     }
+    return true;
+}
+
+bool CAudioDevice::Reopen(const std::string& strName)
+{
+    const auto pReopenDevice = FindFunction<LPALCREOPENDEVICESOFT>(m_pDevice, "alcReopenDeviceSOFT");
+    // It also succeeds if the new output is open but does not start.
+    if (pReopenDevice == nullptr ||
+        pReopenDevice(m_pDevice, NameOrDefault(strName), OUTPUT_ATTRIBUTES.data()) == ALC_FALSE || !IsConnected())
+    {
+        return false;
+    }
+    WarnIfNotConnected(m_strOutput, strName);
     LogInfo("Sound output: {}", DescribeOutput());
     return true;
+}
+
+bool CAudioDevice::IsConnected() const
+{
+    ALCint iConnected = ALC_FALSE;
+    alcGetIntegerv(m_pDevice, ALC_CONNECTED, 1, &iConnected);
+    return iConnected != ALC_FALSE;
+}
+
+void CAudioDevice::Update()
+{
+    if (!IsOpen())
+    {
+        return;
+    }
+    const bool bChanged = m_bOutputsChanged.exchange(false);
+    const bool bLost = !IsConnected();
+    if (bLost && !m_bLost)
+    {
+        LogWarning("The sound output is gone: {}", DescribeOutput());
+        m_nextTry = {};
+    }
+    m_bLost = bLost;
+    const auto now = std::chrono::steady_clock::now();
+    if (!bChanged && (!bLost || now < m_nextTry))
+    {
+        return;
+    }
+
+    const std::vector<std::string> vecNames = ListOpenAlNames();
+    const std::string strName = FindOpenAlName(vecNames, m_strOutput);
+    if (!bLost)
+    {
+        // The default output is the first of the list.
+        const ALCchar* szCurrent = alcGetString(m_pDevice, ALC_ALL_DEVICES_SPECIFIER);
+        if (vecNames.empty() || szCurrent == nullptr || szCurrent == (strName.empty() ? vecNames.front() : strName))
+        {
+            return;
+        }
+    }
+    m_nextTry = now + RETRY_INTERVAL;
+    if (!Reopen(strName))
+    {
+        // Also clears the error, which nobody needs while there is no output.
+        const std::string strError = DescribeAlcError(m_pDevice);
+        if (!bLost)
+        {
+            LogError("Cannot change the sound output: {}", strError);
+        }
+    }
 }
 
 void CAudioDevice::SetVolume(float flVolume)
