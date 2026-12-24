@@ -67,19 +67,17 @@ jobs:
         run: python tools/check.py --only static --strict
 
       # clang-tidy only configures the build folder, which downloads the
-      # libraries. The folder is kept between runs, so they are not
-      # downloaded again. A new image or other libraries start a new folder.
+      # libraries, unless the build on Windows has saved its folder.
       - name: Name the image
         if: github.event_name == 'pull_request'
         id: image
         run: echo "name=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name == 'pull_request'
         with:
           path: build-debug
-          key: build-debug-${{ github.job }}-${{ steps.image.outputs.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}-${{ github.sha }}
-          restore-keys: build-debug-${{ github.job }}-${{ steps.image.outputs.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}-
+          key: build-debug-${{ steps.image.outputs.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}
 
       - name: clang-tidy
         if: github.event_name == 'pull_request'
@@ -119,18 +117,19 @@ jobs:
           sudo apt-get install --yes --no-install-recommends ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libasound2-dev libpulse-dev libdbus-1-dev libudev-dev
           g++ --version
 
-      # The build folder is kept between runs, so the libraries are not
-      # downloaded and built again. check.py compiles our own sources anew
-      # every time. A new image or other libraries start a new folder.
+      # The build folder is kept for the libraries, so they are not downloaded
+      # and built again; check.py compiles our own sources anew every time.
+      # Only develop saves it, once for each image and set of libraries,
+      # because a pull request cannot read what another one has saved.
       - name: Name the image
         id: image
         run: echo "name=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
         with:
           path: build-debug
-          key: build-debug-${{ github.job }}-${{ steps.image.outputs.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}-${{ github.sha }}-${{ github.event_name }}
-          restore-keys: build-debug-${{ github.job }}-${{ steps.image.outputs.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}-
+          key: build-debug-${{ steps.image.outputs.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}
 
       # One step for each part, so the run shows which part failed.
       - name: Build
@@ -138,3 +137,9 @@ jobs:
 
       - name: Tests
         run: python tools/check.py --only tests --strict
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/develop' && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: build-debug
+          key: build-debug-${{ steps.image.outputs.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}
