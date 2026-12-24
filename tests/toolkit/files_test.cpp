@@ -105,6 +105,25 @@ TEST_CASE("files with an extension are found in order whatever their case")
     CHECK(amber::toolkit::FindFilesWithExtension(temporary.Get() / "missing", ".grf").empty());
 }
 
+TEST_CASE("parts of a file are read on their own")
+{
+    const CTemporaryFolder temporary("files_parts");
+    std::string strError;
+    REQUIRE(amber::toolkit::WriteTextFile(temporary.Get() / "part.bin", "abcdef", strError));
+    amber::toolkit::CFileReader file;
+    CHECK_FALSE(file.Open(temporary.Get() / "missing.bin"));
+    CHECK(file.GetSize() == 0);
+    REQUIRE(file.Open(temporary.Get() / "part.bin"));
+    CHECK(file.GetSize() == 6);
+    CHECK(file.Read(4, 2) == std::vector<std::uint8_t>{'e', 'f'});
+    CHECK(file.Read(1, 3) == std::vector<std::uint8_t>{'b', 'c', 'd'});
+    CHECK(file.Read(6, 0) == std::vector<std::uint8_t>{});
+    // A part that is not in the file does not disturb the next one.
+    CHECK_FALSE(file.Read(5, 2));
+    CHECK_FALSE(file.Read(7, 0));
+    CHECK(file.Read(0, 1) == std::vector<std::uint8_t>{'a'});
+}
+
 TEST_CASE("UTF-8 paths keep their characters both ways")
 {
     const std::string strPath = "Spielstände/Jurassic Park/Größe.grf";

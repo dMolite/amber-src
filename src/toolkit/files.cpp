@@ -79,6 +79,37 @@ std::optional<std::vector<std::uint8_t>> ReadWholeFile(const std::filesystem::pa
     return vecData;
 }
 
+bool CFileReader::Open(const std::filesystem::path& path)
+{
+    m_uSize = 0;
+    m_file = std::ifstream(path, std::ios::binary | std::ios::ate);
+    const std::streamoff size = m_file ? std::streamoff{m_file.tellg()} : -1;
+    if (size < 0)
+    {
+        return false;
+    }
+    m_uSize = static_cast<std::uint64_t>(size);
+    return true;
+}
+
+std::optional<std::vector<std::uint8_t>> CFileReader::Read(std::uint64_t uOffset, std::size_t uSize)
+{
+    if (uOffset > m_uSize || uSize > m_uSize - uOffset)
+    {
+        return std::nullopt;
+    }
+    std::vector<std::uint8_t> vecData(uSize);
+    m_file.clear();
+    m_file.seekg(static_cast<std::streamoff>(uOffset));
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): istream reads into char.
+    m_file.read(reinterpret_cast<char*>(vecData.data()), static_cast<std::streamsize>(uSize));
+    if (!m_file)
+    {
+        return std::nullopt;
+    }
+    return vecData;
+}
+
 std::optional<std::filesystem::path> FindFileIgnoringCase(const std::filesystem::path& folder,
                                                           std::string_view strFileName)
 {

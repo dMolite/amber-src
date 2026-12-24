@@ -1021,14 +1021,14 @@ void CExplorer::PlaySelectedSound()
     }
     const formats::SSoundBlock& sound = *m_audio->vecSounds[*selected];
     std::string strError;
-    const CStopwatch decodeTime;
-    const auto samples = formats::DecodeSamples(m_audio->vecData, sound, strError);
+    const CStopwatch readTime;
+    const auto samples = toolkit::ReadSamples(*m_audio, *selected, strError);
     if (!samples)
     {
-        LogError("Cannot decode sound {:08X}: {}", m_audio->archive.vecEntries[*selected].uSoundId, strError);
+        LogError("Cannot read sound {:08X}: {}", m_audio->archive.vecEntries[*selected].uSoundId, strError);
         return;
     }
-    const double dDecodeMilliseconds = decodeTime.GetMilliseconds();
+    const double dReadMilliseconds = readTime.GetMilliseconds();
     // The source must let go of the last sound before the next one is loaded.
     m_soundSource.Stop();
     if (!m_soundBuffer.Load(*samples, sound.uSampleRate, sound.uChannels) || !m_soundSource.Play(m_soundBuffer))
@@ -1037,8 +1037,8 @@ void CExplorer::PlaySelectedSound()
         return;
     }
     m_playingSound = selected;
-    LogDebug("Playing sound {:08X}, {:.2f} s, decoded in {:.1f} ms", m_audio->archive.vecEntries[*selected].uSoundId,
-             m_soundBuffer.GetLength(), dDecodeMilliseconds);
+    LogDebug("Playing sound {:08X}, {:.2f} s, read in {:.1f} ms", m_audio->archive.vecEntries[*selected].uSoundId,
+             m_soundBuffer.GetLength(), dReadMilliseconds);
 }
 
 void CExplorer::StopSound()

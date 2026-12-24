@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -119,6 +120,39 @@ TEST_CASE("an audio file keeps damaged blocks as errors")
     std::string strError;
     CHECK_FALSE(toolkit::ReadAudioFile(folder.Get() / "missing.tpa", strError));
     CHECK_FALSE(strError.empty());
+}
+
+TEST_CASE("the samples of a sound are read from the file when they are needed")
+{
+    const amber::tests::CTemporaryFolder folder("sound_list_samples");
+    const toolkit::SAudioFile audioFile = ReadTestArchive(folder);
+    std::string strError;
+    const auto samples = toolkit::ReadSamples(audioFile, 0, strError);
+    REQUIRE_MESSAGE(samples.has_value(), strError);
+    CHECK(*samples == std::vector<std::int16_t>(4, 0x1111));
+    CHECK_FALSE(toolkit::ReadSamples(audioFile, 2, strError));
+    CHECK_FALSE(toolkit::ReadSamples(audioFile, 3, strError));
+
+    REQUIRE(toolkit::WriteTextFile(audioFile.path, "shorter", strError));
+    CHECK_FALSE(toolkit::ReadSamples(audioFile, 0, strError));
+    CHECK(strError == "the file has changed since it was opened");
+    std::filesystem::remove(audioFile.path);
+    CHECK_FALSE(toolkit::ReadSamples(audioFile, 0, strError));
+    CHECK(strError == "the file cannot be read");
+}
+
+TEST_CASE("subtitles that are longer than usual are read completely")
+{
+    const amber::tests::CTemporaryFolder folder("sound_list_long");
+    const std::string strLong(5000, 'a');
+    const auto path = folder.Get() / "Long.tpa";
+    std::string strError;
+    REQUIRE(
+        toolkit::WriteWholeFile(path, audio::MakeArchive({audio::MakeBlock({.vecLines = {{1, strLong}}})}), strError));
+    const auto audioFile = toolkit::ReadAudioFile(path, strError);
+    REQUIRE_MESSAGE(audioFile.has_value(), strError);
+    REQUIRE(audioFile->vecSounds[0].has_value());
+    CHECK(audioFile->vecSounds[0]->vecLines[0].strText == strLong);
 }
 
 TEST_CASE("sound rows can be searched and sorted")

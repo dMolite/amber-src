@@ -27,9 +27,11 @@
 namespace amber::toolkit
 {
 
+// An archive without the samples, which ReadSamples gets from the file.
 struct SAudioFile
 {
-    std::vector<std::uint8_t> vecData;
+    std::filesystem::path path;
+    std::uint64_t uFileSize = 0;
     formats::SAudioArchive archive;
     // One per entry of the directory; nothing for a block that cannot be read,
     // with the reason at the same position in vecSoundErrors.
@@ -41,13 +43,18 @@ struct SAudioFile
     std::string strMaterialError;
 };
 
-// Reads the archive and every sound block of it. Damaged blocks and a damaged
+// Reads the archive and the header of every sound block of it. Damaged blocks and a damaged
 // material table are kept as errors; only a damaged directory fails. Returns
-// nothing and a reason in strError then. pProgress, if given, gets a part for
-// reading the file and one for its sound blocks, and the reason is
-// formats::CANCELED if it is canceled.
+// nothing and a reason in strError then. pProgress, if given, gets a part for the
+// sound blocks, and the reason is formats::CANCELED if it is canceled.
 std::optional<SAudioFile> ReadAudioFile(const std::filesystem::path& path, std::string& strError,
                                         formats::CProgress* pProgress = nullptr);
+
+// Reads and unpacks the samples of the sound at a position of the directory, see
+// formats::DecodeSamples. Returns nothing and a reason in strError if the file
+// is gone or has changed, or for damaged data.
+std::optional<std::vector<std::int16_t>> ReadSamples(const SAudioFile& audio, std::size_t uIndex,
+                                                     std::string& strError);
 
 // The IDs of the sounds and of the sound materials of the table.
 std::unordered_set<std::uint32_t> CollectSoundIds(const SAudioFile& audio);

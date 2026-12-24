@@ -25,6 +25,37 @@ namespace amber::toolkit
 namespace
 {
 
+constexpr const char* CANNOT_READ = "the file cannot be read";
+
+// Read at the start of each sound block, enough for the subtitles of every
+// sound of the game.
+constexpr std::size_t BLOCK_START_SIZE = 1024;
+
+std::size_t SmallerSize(std::uint64_t uFirst, std::uint64_t uSecond)
+{
+    return static_cast<std::size_t>(std::min(uFirst, uSecond));
+}
+
+std::optional<formats::SSoundBlock> ReadSoundBlock(CFileReader& file, const formats::SAudioEntry& entry,
+                                                   std::string& strError)
+{
+    auto data = file.Read(entry.uOffset, SmallerSize(BLOCK_START_SIZE, entry.uLength));
+    if (data)
+    {
+        const std::size_t uHeaderSize = SmallerSize(formats::GetSoundHeaderSize(*data), entry.uLength);
+        if (uHeaderSize > data->size())
+        {
+            data = file.Read(entry.uOffset, uHeaderSize);
+        }
+    }
+    if (!data)
+    {
+        strError = CANNOT_READ;
+        return std::nullopt;
+    }
+    return formats::ParseSoundBlock(*data, entry, strError);
+}
+
 int CompareColumn(const SSoundRow& a, const SSoundRow& b, ESoundColumn eColumn)
 {
     const auto Compare = [](const auto& valueA, const auto& valueB)
@@ -59,25 +90,34 @@ int CompareColumn(const SSoundRow& a, const SSoundRow& b, ESoundColumn eColumn)
 std::optional<SAudioFile> ReadAudioFile(const std::filesystem::path& path, std::string& strError,
                                         formats::CProgress* pProgress)
 {
-    auto data = ReadWholeFile(path, pProgress);
+    CFileReader file;
+    std::optional<std::vector<std::uint8_t>> data;
+    if (file.Open(path))
+    {
+        data = file.Read(0, SmallerSize(formats::AUDIO_HEADER_SIZE, file.GetSize()));
+    }
+    if (data)
+    {
+        data = file.Read(0, SmallerSize(formats::GetAudioDirectoryEnd(*data), file.GetSize()));
+    }
     if (!data)
     {
-        strError = formats::IsCanceled(pProgress) ? std::string(formats::CANCELED) : "the file cannot be read";
+        strError = CANNOT_READ;
         return std::nullopt;
     }
-    auto archive = formats::ParseAudioArchive(*data, strError);
+    auto archive = formats::ParseAudioArchive(*data, file.GetSize(), strError);
     if (!archive)
     {
         return std::nullopt;
     }
-    SAudioFile audio{std::move(*data), std::move(*archive), {}, {}, {}, {}};
+    SAudioFile audio{path, file.GetSize(), std::move(*archive), {}, {}, {}, {}};
     audio.vecSounds.reserve(audio.archive.vecEntries.size());
     audio.vecSoundErrors.reserve(audio.archive.vecEntries.size());
     formats::BeginPart(pProgress, "Reading the sound blocks", audio.archive.vecEntries.size());
     for (const formats::SAudioEntry& entry : audio.archive.vecEntries)
     {
         std::string strBlockError;
-        audio.vecSounds.push_back(formats::ParseSoundBlock(audio.vecData, entry, strBlockError));
+        audio.vecSounds.push_back(ReadSoundBlock(file, entry, strBlockError));
         audio.vecSoundErrors.push_back(std::move(strBlockError));
         formats::SetDone(pProgress, audio.vecSounds.size());
         if (formats::IsCanceled(pProgress))
@@ -86,11 +126,44 @@ std::optional<SAudioFile> ReadAudioFile(const std::filesystem::path& path, std::
             return std::nullopt;
         }
     }
-    if (auto materials = formats::ParseSoundMaterials(audio.vecData, audio.archive, audio.strMaterialError))
+    const auto table = file.Read(audio.archive.uDataEnd, formats::GetSoundMaterialsSize(audio.archive));
+    if (!table)
+    {
+        audio.strMaterialError = CANNOT_READ;
+    }
+    else if (auto materials = formats::ParseSoundMaterials(*table, audio.archive, audio.strMaterialError))
     {
         audio.vecMaterials = std::move(*materials);
     }
     return audio;
+}
+
+std::optional<std::vector<std::int16_t>> ReadSamples(const SAudioFile& audio, std::size_t uIndex, std::string& strError)
+{
+    if (uIndex >= audio.vecSounds.size() || !audio.vecSounds[uIndex])
+    {
+        strError = "the sound block cannot be read";
+        return std::nullopt;
+    }
+    const formats::SSoundBlock& sound = *audio.vecSounds[uIndex];
+    CFileReader file;
+    if (!file.Open(audio.path))
+    {
+        strError = CANNOT_READ;
+        return std::nullopt;
+    }
+    if (file.GetSize() != audio.uFileSize)
+    {
+        strError = "the file has changed since it was opened";
+        return std::nullopt;
+    }
+    const auto stored = file.Read(sound.uDataOffset, sound.uDataSize);
+    if (!stored)
+    {
+        strError = CANNOT_READ;
+        return std::nullopt;
+    }
+    return formats::DecodeSamples(*stored, sound, strError);
 }
 
 std::unordered_set<std::uint32_t> CollectSoundIds(const SAudioFile& audio)
