@@ -27,7 +27,6 @@ namespace amber::formats
 namespace
 {
 
-constexpr std::size_t HEADER_SIZE = 24;
 // First value of every archive, probably the version of the format.
 constexpr std::uint32_t ARCHIVE_VERSION = 0x150;
 constexpr std::size_t ENTRY_SIZE = 56;
@@ -40,7 +39,6 @@ constexpr std::size_t SLOT_VALUES_OFFSET = 32;
 constexpr std::uint32_t SLOT_COUNT_MASK = 0x7F;
 constexpr std::uint32_t THIRD_SLOT_FLAG = 0x80;
 
-constexpr std::size_t BLOCK_HEADER_SIZE = 36;
 constexpr std::uint32_t BLOCK_VERSION = 110;
 // The compression of sounds with one and with two channels.
 constexpr std::uint32_t ADPCM_MONO = 0x0404;
@@ -165,7 +163,14 @@ std::uint32_t SoundNameId(std::string_view strName)
     return Crc32OfText(ToLower(strName));
 }
 
-std::optional<SAudioArchive> ParseAudioArchive(std::span<const std::uint8_t> data, std::string& strError)
+std::uint64_t GetAudioDirectoryEnd(std::span<const std::uint8_t> data)
+{
+    const std::uint32_t uEntryCount = data.size() < AUDIO_HEADER_SIZE ? 0 : ReadU32(data, 20);
+    return AUDIO_HEADER_SIZE + (std::uint64_t{uEntryCount} * ENTRY_SIZE);
+}
+
+std::optional<SAudioArchive> ParseAudioArchive(std::span<const std::uint8_t> data, std::uint64_t uFileSize,
+                                               std::string& strError)
 {
     const auto Fail = [&strError](const char* szReason)
     {
@@ -173,7 +178,7 @@ std::optional<SAudioArchive> ParseAudioArchive(std::span<const std::uint8_t> dat
         return std::nullopt;
     };
 
-    if (data.size() < HEADER_SIZE)
+    if (data.size() < AUDIO_HEADER_SIZE)
     {
         return Fail("audio archive is too small");
     }
@@ -181,18 +186,18 @@ std::optional<SAudioArchive> ParseAudioArchive(std::span<const std::uint8_t> dat
     {
         return Fail("audio archive has an unknown version");
     }
-    if (ReadU32(data, 8) != HEADER_SIZE)
+    if (ReadU32(data, 8) != AUDIO_HEADER_SIZE)
     {
         return Fail("audio directory does not follow the header");
     }
     SAudioArchive archive{{}, ReadU32(data, 4), ReadU32(data, 16), ReadU32(data, 12)};
     const std::uint32_t uEntryCount = ReadU32(data, 20);
-    const std::uint64_t uDirectoryEnd = HEADER_SIZE + (std::uint64_t{uEntryCount} * ENTRY_SIZE);
-    if (uDirectoryEnd > archive.uDataEnd || archive.uDataEnd > data.size())
+    const std::uint64_t uDirectoryEnd = GetAudioDirectoryEnd(data);
+    if (uDirectoryEnd > data.size() || uDirectoryEnd > archive.uDataEnd || archive.uDataEnd > uFileSize)
     {
         return Fail("audio directory and sound data do not fit into the file");
     }
-    if (archive.uDataEnd + (std::uint64_t{archive.uMaterialRecordCount} * MATERIAL_RECORD_SIZE) != data.size())
+    if (std::uint64_t{archive.uDataEnd} + GetSoundMaterialsSize(archive) != uFileSize)
     {
         return Fail("sound material table does not match the file size");
     }
@@ -200,7 +205,7 @@ std::optional<SAudioArchive> ParseAudioArchive(std::span<const std::uint8_t> dat
     archive.vecEntries.reserve(uEntryCount);
     for (std::uint32_t i = 0; i < uEntryCount; ++i)
     {
-        const std::size_t uPos = HEADER_SIZE + (std::size_t{i} * ENTRY_SIZE);
+        const std::size_t uPos = AUDIO_HEADER_SIZE + (std::size_t{i} * ENTRY_SIZE);
         const SAudioEntry entry{ReadU32(data, uPos), ReadU32(data, uPos + 4), ReadU32(data, uPos + 8),
                                 ReadF32(data, uPos + 12), ReadF32(data, uPos + 16)};
         if (entry.uOffset < uDirectoryEnd || std::uint64_t{entry.uOffset} + entry.uLength > archive.uDataEnd)
@@ -212,6 +217,11 @@ std::optional<SAudioArchive> ParseAudioArchive(std::span<const std::uint8_t> dat
     return archive;
 }
 
+std::size_t GetSoundHeaderSize(std::span<const std::uint8_t> data)
+{
+    return data.size() < SOUND_HEADER_SIZE ? SOUND_HEADER_SIZE : ReadU32(data, 8);
+}
+
 std::optional<SSoundBlock> ParseSoundBlock(std::span<const std::uint8_t> data, const SAudioEntry& entry,
                                            std::string& strError)
 {
@@ -221,34 +231,33 @@ std::optional<SSoundBlock> ParseSoundBlock(std::span<const std::uint8_t> data, c
         return std::nullopt;
     };
 
-    if (std::uint64_t{entry.uOffset} + entry.uLength > data.size())
-    {
-        return Fail("sound block lies outside the archive");
-    }
-    const std::span<const std::uint8_t> block = data.subspan(entry.uOffset, entry.uLength);
-    if (block.size() < BLOCK_HEADER_SIZE)
+    if (std::min<std::size_t>(data.size(), entry.uLength) < SOUND_HEADER_SIZE)
     {
         return Fail("sound block is too small");
     }
-    if (block[0] != 'W' || block[1] != 'B' || block[2] != 'O' || block[3] != 'R')
+    if (data[0] != 'W' || data[1] != 'B' || data[2] != 'O' || data[3] != 'R')
     {
         return Fail("sound block has no WBOR mark");
     }
-    if (ReadU32(block, 4) != BLOCK_VERSION)
+    if (ReadU32(data, 4) != BLOCK_VERSION)
     {
         return Fail("sound block has an unknown version");
     }
-    const std::uint32_t uHeaderSize = ReadU32(block, 8);
-    const std::uint32_t uCompression = ReadU32(block, 12);
-    const std::uint32_t uStoredSize = ReadU32(block, 16);
-    if (uHeaderSize < BLOCK_HEADER_SIZE || std::uint64_t{uHeaderSize} + uStoredSize != block.size())
+    const std::uint32_t uHeaderSize = ReadU32(data, 8);
+    const std::uint32_t uCompression = ReadU32(data, 12);
+    const std::uint32_t uStoredSize = ReadU32(data, 16);
+    if (uHeaderSize < SOUND_HEADER_SIZE || std::uint64_t{uHeaderSize} + uStoredSize != entry.uLength)
     {
         return Fail("sound block header and data do not match the block length");
     }
+    if (uHeaderSize > data.size())
+    {
+        return Fail("sound block header is not complete");
+    }
 
-    SSoundBlock sound{ReadU32(block, 24),          block[28],   block[29],          block[30] != 0,
-                      entry.uOffset + uHeaderSize, uStoredSize, ReadU32(block, 20), {}};
-    if (block[30] > 1 || sound.bCompressed != (uCompression != 0) ||
+    SSoundBlock sound{ReadU32(data, 24),           data[28],    data[29],          data[30] != 0,
+                      entry.uOffset + uHeaderSize, uStoredSize, ReadU32(data, 20), {}};
+    if (data[30] > 1 || sound.bCompressed != (uCompression != 0) ||
         (uCompression != 0 && uCompression != ADPCM_MONO && uCompression != ADPCM_STEREO))
     {
         return Fail("sound block has an unknown compression");
@@ -275,8 +284,8 @@ std::optional<SSoundBlock> ParseSoundBlock(std::span<const std::uint8_t> data, c
     }
 
     // Subtitles stand in the block header behind its fixed part.
-    const std::uint32_t uSubtitleOffset = ReadU32(block, 32);
-    if (uHeaderSize == BLOCK_HEADER_SIZE)
+    const std::uint32_t uSubtitleOffset = ReadU32(data, 32);
+    if (uHeaderSize == SOUND_HEADER_SIZE)
     {
         if (uSubtitleOffset != 0)
         {
@@ -284,17 +293,22 @@ std::optional<SSoundBlock> ParseSoundBlock(std::span<const std::uint8_t> data, c
         }
         return sound;
     }
-    if (uSubtitleOffset != BLOCK_HEADER_SIZE || uHeaderSize < BLOCK_HEADER_SIZE + SUBTITLE_FRAME ||
-        ReadU32(block, BLOCK_HEADER_SIZE) != uHeaderSize - BLOCK_HEADER_SIZE - SUBTITLE_SIZE_EXCLUDED)
+    if (uSubtitleOffset != SOUND_HEADER_SIZE || uHeaderSize < SOUND_HEADER_SIZE + SUBTITLE_FRAME ||
+        ReadU32(data, SOUND_HEADER_SIZE) != uHeaderSize - SOUND_HEADER_SIZE - SUBTITLE_SIZE_EXCLUDED)
     {
         return Fail("subtitles do not match the block header");
     }
-    const std::uint32_t uLineCount = ReadU32(block, BLOCK_HEADER_SIZE + 4);
-    if (!ReadLines(block, BLOCK_HEADER_SIZE + 8, uHeaderSize - 4, uLineCount, sound.vecLines))
+    const std::uint32_t uLineCount = ReadU32(data, SOUND_HEADER_SIZE + 4);
+    if (!ReadLines(data, SOUND_HEADER_SIZE + 8, uHeaderSize - 4, uLineCount, sound.vecLines))
     {
         return Fail("subtitle lines do not fill their area");
     }
     return sound;
+}
+
+std::size_t GetSoundMaterialsSize(const SAudioArchive& archive)
+{
+    return std::size_t{archive.uMaterialRecordCount} * MATERIAL_RECORD_SIZE;
 }
 
 std::optional<std::vector<SSoundMaterialRecord>>
@@ -306,10 +320,9 @@ ParseSoundMaterials(std::span<const std::uint8_t> data, const SAudioArchive& arc
         return std::nullopt;
     };
 
-    if (std::uint64_t{archive.uDataEnd} + (std::uint64_t{archive.uMaterialRecordCount} * MATERIAL_RECORD_SIZE) >
-        data.size())
+    if (data.size() != GetSoundMaterialsSize(archive))
     {
-        return Fail("sound material table lies outside the archive");
+        return Fail("sound material table is not complete");
     }
     std::unordered_set<std::uint32_t> setSoundIds;
     for (const SAudioEntry& entry : archive.vecEntries)
@@ -321,7 +334,7 @@ ParseSoundMaterials(std::span<const std::uint8_t> data, const SAudioArchive& arc
     vecRecords.reserve(archive.uMaterialRecordCount);
     for (std::uint32_t i = 0; i < archive.uMaterialRecordCount; ++i)
     {
-        const std::size_t uPos = archive.uDataEnd + (std::size_t{i} * MATERIAL_RECORD_SIZE);
+        const std::size_t uPos = std::size_t{i} * MATERIAL_RECORD_SIZE;
         SSoundMaterialRecord record{
             ReadU32(data, uPos), ReadU32(data, uPos + 4), ReadU32(data, uPos + 8), ReadF32(data, uPos + 12), {}};
         if (record.uFirstMaterial > record.uSecondMaterial)
@@ -389,7 +402,7 @@ std::optional<std::size_t> FindSubtitleLine(const SSoundBlock& sound, double dSe
     return uLine;
 }
 
-std::optional<std::vector<std::int16_t>> DecodeSamples(std::span<const std::uint8_t> data, const SSoundBlock& sound,
+std::optional<std::vector<std::int16_t>> DecodeSamples(std::span<const std::uint8_t> stored, const SSoundBlock& sound,
                                                        std::string& strError)
 {
     const auto Fail = [&strError](const char* szReason)
@@ -398,11 +411,10 @@ std::optional<std::vector<std::int16_t>> DecodeSamples(std::span<const std::uint
         return std::nullopt;
     };
 
-    if (std::uint64_t{sound.uDataOffset} + sound.uDataSize > data.size())
+    if (stored.size() != sound.uDataSize)
     {
-        return Fail("sound data lies outside the archive");
+        return Fail("sound data is not complete");
     }
-    const std::span<const std::uint8_t> stored = data.subspan(sound.uDataOffset, sound.uDataSize);
     const std::uint32_t uFrames = GetFrameCount(sound);
     std::vector<std::int16_t> vecSamples(std::size_t{uFrames} * sound.uChannels);
 

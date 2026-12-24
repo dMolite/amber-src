@@ -211,7 +211,8 @@ TEST_CASE("the settings of the explorer are read")
     amber::CConfig config(amber::EProgram::EXPLORER);
     CHECK(LoadText(folder,
                    "[explorer]\ndebug_messages = true\nbackground_loading = true\naudio_device = 'Speakers'\n"
-                   "volume = 0.5\nhidden_color = '#102030'\ntrigger_color = '#abcdef'\nmouse_factor = 2\n"
+                   "volume = 0.5\nsound_archives = ['C:\\a.tpa', 'b.tpa']\nhidden_color = '#102030'\ntrigger_color = "
+                   "'#abcdef'\nmouse_factor = 2\n"
                    "invert_mouse_y = true\nfly_speed = 40.5\nfield_of_view = 90\n",
                    config));
     const amber::SExplorerSettings& explorer = config.GetExplorer();
@@ -219,6 +220,7 @@ TEST_CASE("the settings of the explorer are read")
     CHECK(explorer.bBackgroundLoading);
     CHECK(explorer.strAudioDevice == "Speakers");
     CHECK(explorer.flVolume == doctest::Approx(0.5F));
+    CHECK(explorer.vecSoundArchives == std::vector<std::string>{"C:\\a.tpa", "b.tpa"});
     CHECK(explorer.uHiddenColor == 0x102030U);
     CHECK(explorer.uTriggerColor == 0xABCDEFU);
     // Not in the file: the default.
@@ -238,10 +240,11 @@ TEST_CASE("invalid settings of the explorer fall back to the default")
 {
     const CTemporaryFolder folder("config_explorer_invalid");
     amber::CConfig config(amber::EProgram::EXPLORER);
-    CHECK(LoadText(folder,
-                   "[explorer]\nvolume = 1.5\nhidden_color = 'red'\ntrigger_color = '#12345G'\n"
-                   "selection_color = '#1234567'\nfield_of_view = 10\nfly_speed = 'fast'\n",
-                   config));
+    CHECK(LoadText(
+        folder,
+        "[explorer]\nvolume = 1.5\nsound_archives = ['a.tpa', 3]\nhidden_color = 'red'\ntrigger_color = '#12345G'\n"
+        "selection_color = '#1234567'\nfield_of_view = 10\nfly_speed = 'fast'\n",
+        config));
     CHECK(config.GetExplorer() == amber::SExplorerSettings{});
 }
 
@@ -279,6 +282,7 @@ TEST_CASE("saved settings of the explorer load again unchanged")
     explorer.bDebugMessages = true;
     explorer.strAudioDevice = "Headset \"USB\"";
     explorer.flVolume = 0.25F;
+    explorer.vecSoundArchives = {"D:\\Sounds\\Effects.tpa", "D:\\Tom's Sounds\\Stream.tpa"};
     explorer.uTriggerLinkColor = 0x00FF7F;
     explorer.uSoundColor = 0x123456;
     explorer.camera.flFieldOfView = 75.5F;
@@ -351,7 +355,7 @@ TEST_CASE("the example files explain every setting with its default")
         amber::CConfig created(eProgram);
         REQUIRE(created.Load(PathToUtf8(path)));
         const std::string strWritten = ReadText(path);
-        CHECK(SettingNames(strWritten).size() == (eProgram == amber::EProgram::EXPLORER ? 18 : 11));
+        CHECK(SettingNames(strWritten).size() == (eProgram == amber::EProgram::EXPLORER ? 19 : 11));
         CHECK(SettingNames(ReadText(example)) == SettingNames(strWritten));
         CHECK(strWritten.find(strExample) != std::string::npos);
     }

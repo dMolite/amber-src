@@ -47,15 +47,19 @@ private:
     // Each returns true if a setting changed.
     bool DrawCategory(CConfig& config, SDL_Window* pWindow);
     bool DrawGeneral(CConfig& config, SDL_Window* pWindow);
-    bool DrawAudio(CConfig& config);
+    bool DrawAudio(CConfig& config, SDL_Window* pWindow);
+    // The list of the archives that are loaded with a level.
+    bool DrawSoundArchives(std::vector<std::string>& vecArchives, SDL_Window* pWindow);
     bool DrawColors(CConfig& config);
     bool DrawCamera(CConfig& config);
     bool ResetCategory(CConfig& config);
     bool TakeChosenFolder(CConfig& config);
+    bool TakeChosenArchives(CConfig& config);
     void Revert(CConfig& config) const;
     void CopyDataPath(const std::string& strPath);
 
     static void SDLCALL OnFolderChosen(void* pUserData, const char* const* pFiles, int iFilter);
+    static void SDLCALL OnArchivesChosen(void* pUserData, const char* const* pFiles, int iFilter);
 
     bool m_bOpenRequested = false;
     // The popup is open; it may also be closed by its close button.
@@ -68,9 +72,10 @@ private:
     // The sound outputs when the window opened.
     std::vector<std::string> m_vecOutputs;
 
-    // The folder dialog answers on another thread.
-    std::mutex m_folderMutex;
+    // The file dialogs answer on another thread.
+    std::mutex m_chosenMutex;
     std::optional<std::string> m_chosenFolder;
+    std::vector<std::string> m_vecChosenArchives;
 };
 
 } // namespace amber::explorer

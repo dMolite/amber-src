@@ -13,6 +13,7 @@
 #include "support/temporary_folder.hpp"
 #include "toolkit/entry_details.hpp"
 #include "toolkit/files.hpp"
+#include "toolkit/sound_collection.hpp"
 #include "toolkit/sound_list.hpp"
 
 #include <doctest/doctest.h>
@@ -20,6 +21,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -71,7 +73,7 @@ std::vector<std::size_t> Indexes(const std::vector<toolkit::SSoundRow>& rows)
     std::vector<std::size_t> vecIndexes;
     for (const toolkit::SSoundRow& row : rows)
     {
-        vecIndexes.push_back(row.uIndex);
+        vecIndexes.push_back(row.place.uIndex);
     }
     return vecIndexes;
 }
@@ -113,12 +115,45 @@ TEST_CASE("an audio file keeps damaged blocks as errors")
     CHECK_FALSE(audioFile.vecSounds[2].has_value());
     CHECK(audioFile.vecSoundErrors[2] == "sound block has an unknown version");
     CHECK(audioFile.vecMaterials.size() == 1);
-    CHECK(toolkit::CollectSoundIds(audioFile) == std::unordered_set<std::uint32_t>{100, 101, 102});
-    CHECK(toolkit::CollectMaterialIds(audioFile) == std::unordered_set<std::uint32_t>{7, 9});
+    CHECK(toolkit::CollectSoundIds({&audioFile, 1}) == std::unordered_set<std::uint32_t>{100, 101, 102});
+    CHECK(toolkit::CollectMaterialIds({&audioFile, 1}) == std::unordered_set<std::uint32_t>{7, 9});
 
     std::string strError;
     CHECK_FALSE(toolkit::ReadAudioFile(folder.Get() / "missing.tpa", strError));
     CHECK_FALSE(strError.empty());
+}
+
+TEST_CASE("the samples of a sound are read from the file when they are needed")
+{
+    const amber::tests::CTemporaryFolder folder("sound_list_samples");
+    const toolkit::SAudioFile audioFile = ReadTestArchive(folder);
+    std::string strError;
+    const auto samples = toolkit::ReadSamples(audioFile, 0, strError);
+    REQUIRE_MESSAGE(samples.has_value(), strError);
+    CHECK(*samples == std::vector<std::int16_t>(4, 0x1111));
+    CHECK_FALSE(toolkit::ReadSamples(audioFile, 2, strError));
+    CHECK_FALSE(toolkit::ReadSamples(audioFile, 3, strError));
+
+    REQUIRE(toolkit::WriteTextFile(audioFile.path, "shorter", strError));
+    CHECK_FALSE(toolkit::ReadSamples(audioFile, 0, strError));
+    CHECK(strError == "the file has changed since it was opened");
+    std::filesystem::remove(audioFile.path);
+    CHECK_FALSE(toolkit::ReadSamples(audioFile, 0, strError));
+    CHECK(strError == "the file cannot be read");
+}
+
+TEST_CASE("subtitles that are longer than usual are read completely")
+{
+    const amber::tests::CTemporaryFolder folder("sound_list_long");
+    const std::string strLong(5000, 'a');
+    const auto path = folder.Get() / "Long.tpa";
+    std::string strError;
+    REQUIRE(
+        toolkit::WriteWholeFile(path, audio::MakeArchive({audio::MakeBlock({.vecLines = {{1, strLong}}})}), strError));
+    const auto audioFile = toolkit::ReadAudioFile(path, strError);
+    REQUIRE_MESSAGE(audioFile.has_value(), strError);
+    REQUIRE(audioFile->vecSounds[0].has_value());
+    CHECK(audioFile->vecSounds[0]->vecLines[0].strText == strLong);
 }
 
 TEST_CASE("sound rows can be searched and sorted")
@@ -126,7 +161,7 @@ TEST_CASE("sound rows can be searched and sorted")
     const amber::tests::CTemporaryFolder folder("sound_list_rows");
     const toolkit::SAudioFile audioFile = ReadTestArchive(folder);
     const toolkit::SSoundNames names = MakeNames();
-    std::vector<toolkit::SSoundRow> rows = toolkit::BuildSoundRows(audioFile, &names);
+    std::vector<toolkit::SSoundRow> rows = toolkit::BuildSoundRows({&audioFile, 1}, &names);
     REQUIRE(rows.size() == 3);
     CHECK(rows[0].strName == "annecaution1");
     CHECK(rows[0].uUses == 1);
@@ -135,7 +170,7 @@ TEST_CASE("sound rows can be searched and sorted")
     CHECK(rows[1].uChannels == 2);
     CHECK(rows[1].dSeconds == doctest::Approx(2049.0 / 22050.0));
     CHECK_FALSE(rows[2].bReadable);
-    CHECK(toolkit::BuildSoundRows(audioFile, nullptr)[0].strName.empty());
+    CHECK(toolkit::BuildSoundRows({&audioFile, 1}, nullptr)[0].strName.empty());
 
     CHECK(toolkit::FilterSoundRows(rows, "CORNERS") == std::vector<std::size_t>{0});
     CHECK(toolkit::FilterSoundRows(rows, "00000065") == std::vector<std::size_t>{1});
@@ -146,31 +181,33 @@ TEST_CASE("sound rows can be searched and sorted")
     toolkit::SortSoundRows(rows, toolkit::ESoundColumn::NAME, true);
     CHECK(Indexes(rows) == std::vector<std::size_t>{0, 1, 2});
     toolkit::SortSoundRows(rows, toolkit::ESoundColumn::FORMAT, false);
-    CHECK(rows[0].uIndex == 1);
+    CHECK(rows[0].place.uIndex == 1);
 }
 
 TEST_CASE("a sound is described with its subtitles, uses and material pairs")
 {
     const amber::tests::CTemporaryFolder folder("sound_list_details");
-    const toolkit::SAudioFile audioFile = ReadTestArchive(folder);
+    toolkit::CSoundCollection sounds;
+    sounds.Add(ReadTestArchive(folder));
     const toolkit::SSoundNames names = MakeNames();
 
-    const toolkit::SEntryDetails voice = toolkit::DescribeSound(audioFile, 0, &names);
+    const toolkit::SEntryDetails voice = toolkit::DescribeSound(sounds, {0, 0}, &names);
     CHECK(Titles(voice) == std::vector<std::string>{"Sound", "Subtitles", "Used by"});
     CHECK(FieldValue(voice, "Name") == "annecaution1");
+    CHECK(FieldValue(voice, "Archive") == "Test");
     CHECK(FieldValue(voice, "Format") == "22050 Hz mono 16 bit");
     CHECK(FieldValue(voice, "Line 2") == "Watch the corners");
     CHECK(FieldValue(voice, "Durations") == "12, 20");
     CHECK(FieldValue(voice, "jr") == "VocalAnne.A00");
 
-    const toolkit::SEntryDetails contact = toolkit::DescribeSound(audioFile, 1, &names);
+    const toolkit::SEntryDetails contact = toolkit::DescribeSound(sounds, {0, 1}, &names);
     CHECK(Titles(contact) == std::vector<std::string>{"Sound", "Sound materials"});
     CHECK(FieldValue(contact, "Name") == "(no name)");
     CHECK(FieldValue(contact, "Format") == "22050 Hz stereo 16 bit ADPCM");
     REQUIRE(contact.vecTables.size() == 1);
     CHECK(contact.vecTables[0].vecCells == std::vector<std::string>{"metal soft", "00000009", "0"});
 
-    const toolkit::SEntryDetails damaged = toolkit::DescribeSound(audioFile, 2, nullptr);
+    const toolkit::SEntryDetails damaged = toolkit::DescribeSound(sounds, {0, 2}, nullptr);
     CHECK(FieldValue(damaged, "Name") == "(no name)");
     CHECK(damaged.strError == "sound block has an unknown version");
 }

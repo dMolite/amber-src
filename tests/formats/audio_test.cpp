@@ -15,9 +15,11 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -40,19 +42,41 @@ using amber::tests::audio::SBlockSpec;
 namespace
 {
 
+// Each part is parsed from its own bytes of the archive and no more.
+auto ParseArchive(std::span<const std::uint8_t> data, std::string& strError)
+{
+    const std::uint64_t uEnd = std::min<std::uint64_t>(amber::formats::GetAudioDirectoryEnd(data), data.size());
+    return ParseAudioArchive(data.first(static_cast<std::size_t>(uEnd)), data.size(), strError);
+}
+
+auto ParseFirstBlock(std::span<const std::uint8_t> data, const amber::formats::SAudioArchive& archive,
+                     std::string& strError)
+{
+    const SAudioEntry& entry = archive.vecEntries[0];
+    const auto block = data.subspan(entry.uOffset, entry.uLength);
+    return ParseSoundBlock(block.first(std::min(amber::formats::GetSoundHeaderSize(block), block.size())), entry,
+                           strError);
+}
+
+auto ParseMaterials(std::span<const std::uint8_t> data, const amber::formats::SAudioArchive& archive,
+                    std::string& strError)
+{
+    return ParseSoundMaterials(data.subspan(archive.uDataEnd), archive, strError);
+}
+
 std::string ArchiveError(const std::vector<std::uint8_t>& vecData)
 {
     std::string strError;
-    return ParseAudioArchive(vecData, strError) ? "" : strError;
+    return ParseArchive(vecData, strError) ? "" : strError;
 }
 
 std::string BlockError(const SBlockSpec& spec)
 {
     const auto vecData = MakeArchive({MakeBlock(spec)});
     std::string strError;
-    const auto archive = ParseAudioArchive(vecData, strError);
+    const auto archive = ParseArchive(vecData, strError);
     REQUIRE(archive.has_value());
-    return ParseSoundBlock(vecData, archive->vecEntries[0], strError) ? "" : strError;
+    return ParseFirstBlock(vecData, *archive, strError) ? "" : strError;
 }
 
 // Decodes the samples of a block with the spec; the error if that fails.
@@ -60,11 +84,12 @@ std::vector<std::int16_t> Decode(const SBlockSpec& spec, std::string& strError)
 {
     const auto vecData = MakeArchive({MakeBlock(spec)});
     strError.clear();
-    const auto archive = ParseAudioArchive(vecData, strError);
+    const auto archive = ParseArchive(vecData, strError);
     REQUIRE(archive.has_value());
-    const auto sound = ParseSoundBlock(vecData, archive->vecEntries[0], strError);
+    const auto sound = ParseFirstBlock(vecData, *archive, strError);
     REQUIRE(sound.has_value());
-    return DecodeSamples(vecData, *sound, strError).value_or(std::vector<std::int16_t>{});
+    return DecodeSamples(std::span(vecData).subspan(sound->uDataOffset, sound->uDataSize), *sound, strError)
+        .value_or(std::vector<std::int16_t>{});
 }
 
 } // namespace
@@ -73,7 +98,7 @@ TEST_CASE("an audio archive lists its entries with their blocks")
 {
     const auto vecData = MakeArchive({MakeBlock({}), MakeBlock({.uStoredSize = 16, .uUnpackedSize = 16})}, 2);
     std::string strError;
-    const auto archive = ParseAudioArchive(vecData, strError);
+    const auto archive = ParseArchive(vecData, strError);
     REQUIRE(archive.has_value());
     CHECK(archive->uBlockCount == 2);
     CHECK(archive->uMaterialRecordCount == 2);
@@ -118,9 +143,9 @@ TEST_CASE("a sound block gives its format and the place of its data")
     const auto vecData = MakeArchive(
         {MakeBlock({.uSampleRate = 11025, .uBits = 8, .uChannels = 2, .uStoredSize = 4410, .uUnpackedSize = 4410})});
     std::string strError;
-    const auto archive = ParseAudioArchive(vecData, strError);
+    const auto archive = ParseArchive(vecData, strError);
     REQUIRE(archive.has_value());
-    const auto sound = ParseSoundBlock(vecData, archive->vecEntries[0], strError);
+    const auto sound = ParseFirstBlock(vecData, *archive, strError);
     REQUIRE(sound.has_value());
     CHECK(sound->uSampleRate == 11025);
     CHECK(sound->uBitsPerSample == 8);
@@ -138,9 +163,9 @@ TEST_CASE("a compressed sound block counts its unpacked 16 bit samples")
     const auto vecData = MakeArchive(
         {MakeBlock({.uCompression = 0x0808, .uChannels = 2, .uStoredSize = 1028, .uUnpackedSize = 2049 * 4})});
     std::string strError;
-    const auto archive = ParseAudioArchive(vecData, strError);
+    const auto archive = ParseArchive(vecData, strError);
     REQUIRE(archive.has_value());
-    const auto sound = ParseSoundBlock(vecData, archive->vecEntries[0], strError);
+    const auto sound = ParseFirstBlock(vecData, *archive, strError);
     REQUIRE(sound.has_value());
     CHECK(sound->bCompressed);
     CHECK(sound->uDataSize == 1028);
@@ -151,9 +176,9 @@ TEST_CASE("a sound block reads its subtitle lines")
 {
     const auto vecData = MakeArchive({MakeBlock({.vecLines = {{12, "Listen"}, {20, "Watch the corners"}}})});
     std::string strError;
-    const auto archive = ParseAudioArchive(vecData, strError);
+    const auto archive = ParseArchive(vecData, strError);
     REQUIRE(archive.has_value());
-    const auto sound = ParseSoundBlock(vecData, archive->vecEntries[0], strError);
+    const auto sound = ParseFirstBlock(vecData, *archive, strError);
     REQUIRE(sound.has_value());
     REQUIRE(sound->vecLines.size() == 2);
     CHECK(sound->vecLines[0].uDuration == 12);
@@ -183,9 +208,9 @@ TEST_CASE("damaged sound blocks are rejected with a reason")
         auto vecData = vecGood;
         SetU32(vecData, uOffset, uValue);
         std::string strError;
-        const auto archive = ParseAudioArchive(vecData, strError);
+        const auto archive = ParseArchive(vecData, strError);
         REQUIRE(archive.has_value());
-        return ParseSoundBlock(vecData, archive->vecEntries[0], strError) ? "" : strError;
+        return ParseFirstBlock(vecData, *archive, strError) ? "" : strError;
     };
     CHECK(ErrorWith(uBlock, 0x524F4258).find("WBOR") != std::string::npos);
     CHECK(ErrorWith(uBlock + 4, 111) == "sound block has an unknown version");
@@ -199,9 +224,9 @@ TEST_CASE("damaged sound blocks are rejected with a reason")
     auto vecData = vecPlain;
     SetU32(vecData, uBlock + 32, 36);
     std::string strError;
-    const auto archive = ParseAudioArchive(vecData, strError);
+    const auto archive = ParseArchive(vecData, strError);
     REQUIRE(archive.has_value());
-    CHECK_FALSE(ParseSoundBlock(vecData, archive->vecEntries[0], strError));
+    CHECK_FALSE(ParseFirstBlock(vecData, *archive, strError));
     CHECK(strError == "subtitles lie outside the block header");
 }
 
@@ -318,9 +343,9 @@ std::vector<std::uint8_t> MakeMaterialArchive()
 std::string MaterialError(const std::vector<std::uint8_t>& vecData)
 {
     std::string strError;
-    const auto archive = ParseAudioArchive(vecData, strError);
+    const auto archive = ParseArchive(vecData, strError);
     REQUIRE(archive.has_value());
-    return ParseSoundMaterials(vecData, *archive, strError) ? "" : strError;
+    return ParseMaterials(vecData, *archive, strError) ? "" : strError;
 }
 
 } // namespace
@@ -329,9 +354,9 @@ TEST_CASE("the sound material table names the sounds of pairs of materials")
 {
     const auto vecData = MakeMaterialArchive();
     std::string strError;
-    const auto archive = ParseAudioArchive(vecData, strError);
+    const auto archive = ParseArchive(vecData, strError);
     REQUIRE(archive.has_value());
-    const auto records = ParseSoundMaterials(vecData, *archive, strError);
+    const auto records = ParseMaterials(vecData, *archive, strError);
     REQUIRE(records.has_value());
     REQUIRE(records->size() == 2);
 
@@ -357,9 +382,9 @@ TEST_CASE("an archive without a sound material table has no records")
 {
     const auto vecData = MakeArchive({MakeBlock({})});
     std::string strError;
-    const auto archive = ParseAudioArchive(vecData, strError);
+    const auto archive = ParseArchive(vecData, strError);
     REQUIRE(archive.has_value());
-    const auto records = ParseSoundMaterials(vecData, *archive, strError);
+    const auto records = ParseMaterials(vecData, *archive, strError);
     REQUIRE(records.has_value());
     CHECK(records->empty());
 }
@@ -381,6 +406,34 @@ TEST_CASE("damaged sound material records are rejected with a reason")
     CHECK(ErrorWith(uTable + 16, 1) == "sound material record has unknown flags");
     CHECK(ErrorWith(uTable + 20, 102) == "sound material record names a sound which is not in the archive");
     CHECK(ErrorWith(uTable + 24, 100) == "unused slot of a sound material record names a sound");
+}
+
+TEST_CASE("parts of an audio archive that are not complete are rejected")
+{
+    const auto vecData = MakeArchive({MakeBlock({.vecLines = {{5, "One"}}})}, 1);
+    const std::span<const std::uint8_t> data(vecData);
+    const std::size_t uDirectoryEnd = HEADER + ENTRY;
+    CHECK(amber::formats::GetAudioDirectoryEnd(data) == uDirectoryEnd);
+    std::string strError;
+    CHECK_FALSE(ParseAudioArchive(data.first(uDirectoryEnd - 1), vecData.size(), strError));
+    CHECK(strError == "audio directory and sound data do not fit into the file");
+
+    const auto archive = ParseAudioArchive(data.first(uDirectoryEnd), vecData.size(), strError);
+    REQUIRE(archive.has_value());
+    const SAudioEntry& entry = archive->vecEntries[0];
+    const std::size_t uHeaderSize = amber::formats::GetSoundHeaderSize(data.subspan(entry.uOffset));
+    CHECK(uHeaderSize > BLOCK_HEADER);
+    CHECK_FALSE(ParseSoundBlock(data.subspan(entry.uOffset, uHeaderSize - 1), entry, strError));
+    CHECK(strError == "sound block header is not complete");
+    CHECK_FALSE(ParseSoundBlock(data.subspan(entry.uOffset, BLOCK_HEADER - 1), entry, strError));
+    CHECK(strError == "sound block is too small");
+    const auto sound = ParseSoundBlock(data.subspan(entry.uOffset, uHeaderSize), entry, strError);
+    REQUIRE(sound.has_value());
+
+    CHECK_FALSE(DecodeSamples(data.subspan(sound->uDataOffset, sound->uDataSize - 1), *sound, strError));
+    CHECK(strError == "sound data is not complete");
+    CHECK_FALSE(ParseSoundMaterials(data.subspan(archive->uDataEnd, 151), *archive, strError));
+    CHECK(strError == "sound material table is not complete");
 }
 
 TEST_CASE("the subtitle line of a moment follows the durations of the lines")

@@ -64,9 +64,9 @@ void CPropertiesPanel::SetTextures(const toolkit::SLevelTextures* pTextures)
     }
 }
 
-void CPropertiesPanel::SetAudio(const toolkit::SAudioFile* pAudio, const toolkit::SSoundNames* pNames)
+void CPropertiesPanel::SetSounds(const toolkit::CSoundCollection* pSounds, const toolkit::SSoundNames* pNames)
 {
-    m_pAudio = pAudio;
+    m_pSounds = pSounds;
     m_pSoundNames = pNames;
     // The names of the sound shown may have come.
     m_shown.reset();
@@ -82,11 +82,11 @@ SPropertiesLink CPropertiesPanel::Draw(const char* szName, bool* pOpen, const SP
                             subject.uIndex < m_pContainer->GetEntries().size();
         const bool bTexture = subject.eKind == SPropertiesSubject::EKind::TEXTURE && m_pContainer != nullptr &&
                               m_pTextures != nullptr && subject.uIndex < m_pTextures->list.vecTextures.size();
-        const bool bSound = subject.eKind == SPropertiesSubject::EKind::SOUND && m_pAudio != nullptr &&
-                            subject.uIndex < m_pAudio->archive.vecEntries.size();
+        const std::optional<toolkit::SSoundPlace> sound = subject.GetSound();
+        const bool bSound = sound && m_pSounds != nullptr && m_pSounds->Contains(*sound);
         const bool bPlacement = subject.eKind == SPropertiesSubject::EKind::PLACEMENT && m_pContainer != nullptr &&
                                 m_pStructure != nullptr && subject.uIndex < m_pStructure->vecPlacements.size();
-        if ((m_pContainer == nullptr || !m_references) && m_pAudio == nullptr)
+        if ((m_pContainer == nullptr || !m_references) && m_pSounds == nullptr)
         {
             ImGui::TextColored(ui::palette::TEXT_MUTED, "No file open");
         }
@@ -114,16 +114,15 @@ void CPropertiesPanel::UpdateDetails(const SPropertiesSubject& subject, const fo
     m_shown = subject;
     m_bShownWithImage = bWithImage;
     m_view.Reset();
-    if (subject.eKind == SPropertiesSubject::EKind::SOUND)
+    if (const std::optional<toolkit::SSoundPlace> sound = subject.GetSound())
     {
-        m_details = toolkit::DescribeSound(*m_pAudio, subject.uIndex, m_pSoundNames);
+        const std::uint32_t uSoundId = m_pSounds->GetId(*sound);
+        m_details = toolkit::DescribeSound(*m_pSounds, *sound, m_pSoundNames);
         if (m_pStructure != nullptr && m_pTriggers != nullptr)
         {
-            toolkit::AddSoundTriggers(*m_pStructure, *m_pTriggers,
-                                      m_pAudio->archive.vecEntries[subject.uIndex].uSoundId, m_details);
+            toolkit::AddSoundTriggers(*m_pStructure, *m_pTriggers, uSoundId, m_details);
         }
-        LogDebug("Properties of sound {:08X}: {} sections", m_pAudio->archive.vecEntries[subject.uIndex].uSoundId,
-                 m_details.vecSections.size());
+        LogDebug("Properties of sound {:08X}: {} sections", uSoundId, m_details.vecSections.size());
         return;
     }
     if (subject.eKind == SPropertiesSubject::EKind::TEXTURE)

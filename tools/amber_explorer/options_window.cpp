@@ -11,6 +11,7 @@
 
 #include "audio/audio_device.hpp"
 #include "core/log.hpp"
+#include "toolkit/files.hpp"
 #include "ui/theme.hpp"
 #include "widgets.hpp"
 
@@ -54,6 +55,12 @@ constexpr std::array<SCategoryName, 4> CATEGORIES = {{
 constexpr const char* DEFAULT_OUTPUT = "System default";
 constexpr float PERCENT = 100.0F;
 
+// The file dialog may read the filters until it reports the choice.
+constexpr std::array<SDL_DialogFileFilter, 2> ARCHIVE_FILTERS = {{
+    {"Sound archives (*.tpa)", "tpa"},
+    {"All files", "*"},
+}};
+
 // A color 0xRRGGBB with a color picker; returns true if it changed.
 bool ColorSetting(const char* szLabel, std::uint32_t& uColor)
 {
@@ -78,6 +85,28 @@ void Explanation(const char* szText)
     ImGui::TextWrapped("%s", szText);
     ImGui::PopStyleColor();
     ImGui::Spacing();
+}
+
+// The answer of a file dialog; empty if it failed or was cancelled, which is
+// logged.
+std::vector<std::string> TakeDialogAnswer(const char* const* pFiles)
+{
+    std::vector<std::string> vecPaths;
+    if (pFiles == nullptr)
+    {
+        LogError("File dialog failed: {}", SDL_GetError());
+        return vecPaths;
+    }
+    for (; *pFiles != nullptr; ++pFiles)
+    {
+        LogDebug("File dialog chose '{}'", *pFiles);
+        vecPaths.emplace_back(*pFiles);
+    }
+    if (vecPaths.empty())
+    {
+        LogDebug("File dialog cancelled");
+    }
+    return vecPaths;
 }
 
 } // namespace
@@ -118,7 +147,10 @@ bool COptionsWindow::Draw(CConfig& config, SDL_Window* pWindow)
     }
 
     bool bChanged = TakeChosenFolder(config);
-    const float flButtonsHeight = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
+    bChanged |= TakeChosenArchives(config);
+    // The space below the buttons keeps them clear of the resize grip.
+    const float flButtonsHeight =
+        ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y + (ImGui::GetFontSize() * 0.5F);
     auto uCategory = static_cast<std::size_t>(m_eCategory);
     if (CategoryList<SCategoryName>("categories", CATEGORIES, uCategory, ImVec2(CATEGORY_WIDTH, -flButtonsHeight)))
     {
@@ -173,7 +205,7 @@ bool COptionsWindow::DrawCategory(CConfig& config, SDL_Window* pWindow)
         case ECategory::GENERAL:
             return DrawGeneral(config, pWindow);
         case ECategory::AUDIO:
-            return DrawAudio(config);
+            return DrawAudio(config, pWindow);
         case ECategory::COLORS:
             return DrawColors(config);
         case ECategory::CAMERA:
@@ -234,7 +266,7 @@ bool COptionsWindow::DrawGeneral(CConfig& config, SDL_Window* pWindow)
     return bChanged;
 }
 
-bool COptionsWindow::DrawAudio(CConfig& config)
+bool COptionsWindow::DrawAudio(CConfig& config, SDL_Window* pWindow)
 {
     SExplorerSettings settings = config.GetExplorer();
     bool bChanged = false;
@@ -274,11 +306,52 @@ bool COptionsWindow::DrawAudio(CConfig& config)
     }
     Explanation("The volume of the sounds in the Sounds panel.");
 
+    bChanged |= DrawSoundArchives(settings.vecSoundArchives, pWindow);
+
     if (bChanged)
     {
         config.SetExplorer(settings);
     }
     return bChanged;
+}
+
+bool COptionsWindow::DrawSoundArchives(std::vector<std::string>& vecArchives, SDL_Window* pWindow)
+{
+    ImGui::TextUnformatted("Sound archives");
+    if (vecArchives.empty())
+    {
+        ImGui::TextColored(ui::palette::TEXT_DISABLED, "All in the folder of the level");
+    }
+    std::optional<std::size_t> removed;
+    for (std::size_t uArchive = 0; uArchive < vecArchives.size(); ++uArchive)
+    {
+        const std::string& strPath = vecArchives[uArchive];
+        ImGui::PushID(static_cast<int>(uArchive));
+        if (ImGui::Button("X", ImVec2(ImGui::GetFrameHeight(), 0.0F)))
+        {
+            removed = uArchive;
+        }
+        ImGui::SetItemTooltip("Remove from the list; the file stays.");
+        ImGui::SameLine();
+        ImGui::TextUnformatted(toolkit::FileNameOf(strPath).c_str());
+        ImGui::SetItemTooltip("%s", strPath.c_str());
+        ImGui::SameLine();
+        ImGui::TextColored(ui::palette::TEXT_MUTED, "%s",
+                           toolkit::PathToUtf8(toolkit::FolderOf(toolkit::PathFromUtf8(strPath))).c_str());
+        ImGui::PopID();
+    }
+    if (removed)
+    {
+        vecArchives.erase(vecArchives.begin() + static_cast<std::ptrdiff_t>(*removed));
+    }
+    if (ImGui::Button("Add..."))
+    {
+        SDL_ShowOpenFileDialog(&COptionsWindow::OnArchivesChosen, this, pWindow, ARCHIVE_FILTERS.data(),
+                               static_cast<int>(ARCHIVE_FILTERS.size()), nullptr, true);
+    }
+    Explanation("The archives (.tpa) loaded when you open a level (.grf). With an empty list these are all in the "
+                "folder of the level, else exactly those of the list. Applies to the next level you open.");
+    return removed.has_value();
 }
 
 bool COptionsWindow::DrawColors(CConfig& config)
@@ -350,6 +423,7 @@ bool COptionsWindow::ResetCategory(CConfig& config)
         case ECategory::AUDIO:
             settings.strAudioDevice = defaults.strAudioDevice;
             settings.flVolume = defaults.flVolume;
+            settings.vecSoundArchives = defaults.vecSoundArchives;
             break;
         case ECategory::COLORS:
             settings.uHiddenColor = defaults.uHiddenColor;
@@ -371,7 +445,7 @@ bool COptionsWindow::TakeChosenFolder(CConfig& config)
 {
     std::optional<std::string> folder;
     {
-        const std::lock_guard<std::mutex> lock(m_folderMutex);
+        const std::lock_guard<std::mutex> lock(m_chosenMutex);
         folder = std::exchange(m_chosenFolder, std::nullopt);
     }
     if (!folder)
@@ -380,6 +454,30 @@ bool COptionsWindow::TakeChosenFolder(CConfig& config)
     }
     config.SetGameDataPath(*folder);
     CopyDataPath(*folder);
+    return true;
+}
+
+bool COptionsWindow::TakeChosenArchives(CConfig& config)
+{
+    std::vector<std::string> vecChosen;
+    {
+        const std::lock_guard<std::mutex> lock(m_chosenMutex);
+        vecChosen.swap(m_vecChosenArchives);
+    }
+    if (vecChosen.empty())
+    {
+        return false;
+    }
+    SExplorerSettings settings = config.GetExplorer();
+    for (std::string& strPath : vecChosen)
+    {
+        if (std::ranges::none_of(settings.vecSoundArchives, [&strPath](const std::string& strKnown)
+                                 { return toolkit::IsSamePath(strKnown, strPath); }))
+        {
+            settings.vecSoundArchives.push_back(std::move(strPath));
+        }
+    }
+    config.SetExplorer(settings);
     return true;
 }
 
@@ -402,21 +500,22 @@ void COptionsWindow::CopyDataPath(const std::string& strPath)
 
 void SDLCALL COptionsWindow::OnFolderChosen(void* pUserData, const char* const* pFiles, int /*iFilter*/)
 {
+    std::vector<std::string> vecPaths = TakeDialogAnswer(pFiles);
+    if (vecPaths.empty())
+    {
+        return;
+    }
     auto* pWindow = static_cast<COptionsWindow*>(pUserData);
-    if (pFiles == nullptr)
-    {
-        LogError("Folder dialog failed: {}", SDL_GetError());
-        return;
-    }
-    // An empty list means the dialog was cancelled.
-    if (pFiles[0] == nullptr)
-    {
-        LogDebug("Folder dialog cancelled");
-        return;
-    }
-    LogDebug("Folder dialog chose '{}'", pFiles[0]);
-    const std::lock_guard<std::mutex> lock(pWindow->m_folderMutex);
-    pWindow->m_chosenFolder = pFiles[0];
+    const std::lock_guard<std::mutex> lock(pWindow->m_chosenMutex);
+    pWindow->m_chosenFolder = std::move(vecPaths.front());
+}
+
+void SDLCALL COptionsWindow::OnArchivesChosen(void* pUserData, const char* const* pFiles, int /*iFilter*/)
+{
+    std::vector<std::string> vecPaths = TakeDialogAnswer(pFiles);
+    auto* pWindow = static_cast<COptionsWindow*>(pUserData);
+    const std::lock_guard<std::mutex> lock(pWindow->m_chosenMutex);
+    pWindow->m_vecChosenArchives = std::move(vecPaths);
 }
 
 } // namespace amber::explorer

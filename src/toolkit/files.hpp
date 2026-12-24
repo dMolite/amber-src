@@ -14,6 +14,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <span>
 #include <string>
@@ -29,6 +30,13 @@ std::filesystem::path PathFromUtf8(std::string_view strPath);
 // The path as UTF-8 text, the opposite of PathFromUtf8.
 std::string PathToUtf8(const std::filesystem::path& path);
 
+// The name of the file at the end of a UTF-8 path, with its ending.
+std::string FileNameOf(std::string_view strPath);
+
+// True if both UTF-8 paths name the same file as far as their text tells; on
+// Windows neither case nor the kind of the slashes matters.
+bool IsSamePath(std::string_view strA, std::string_view strB);
+
 // The folder of a file, "." for a path without one.
 std::filesystem::path FolderOf(const std::filesystem::path& file);
 
@@ -37,6 +45,27 @@ std::filesystem::path FolderOf(const std::filesystem::path& file);
 // counting the bytes.
 std::optional<std::vector<std::uint8_t>> ReadWholeFile(const std::filesystem::path& path,
                                                        formats::CProgress* pProgress = nullptr);
+
+// Reads single parts of a large file.
+class CFileReader
+{
+public:
+    // Returns false if the file cannot be opened.
+    bool Open(const std::filesystem::path& path);
+
+    std::uint64_t GetSize() const
+    {
+        return m_uSize;
+    }
+
+    // The uSize bytes from uOffset on; nothing if the file does not hold them
+    // or cannot be read.
+    std::optional<std::vector<std::uint8_t>> Read(std::uint64_t uOffset, std::size_t uSize);
+
+private:
+    std::ifstream m_file;
+    std::uint64_t m_uSize = 0;
+};
 
 // Finds a file in the folder whatever its case, as the files of the game differ
 // in it and other systems than Windows tell the cases apart.

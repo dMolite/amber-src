@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <format>
 #include <string_view>
+#include <vector>
 
 namespace amber
 {
@@ -61,6 +62,21 @@ std::string TomlString(std::string_view strText)
         }
     }
     return strResult + "\"";
+}
+
+// A TOML array with one string per line, so that long paths stay readable.
+std::string TomlStrings(const std::vector<std::string>& vecTexts)
+{
+    if (vecTexts.empty())
+    {
+        return "[]";
+    }
+    std::string strResult = "[\n";
+    for (const std::string& strText : vecTexts)
+    {
+        strResult += "    " + TomlString(strText) + ",\n";
+    }
+    return strResult + "]";
 }
 
 std::string BoolText(bool bValue)
@@ -125,6 +141,27 @@ void ReadString(const toml::table& table, std::string_view strKey, std::string& 
     else
     {
         LogWarning("Config: '{}' must be a string", strKey);
+    }
+}
+
+void ReadStrings(const toml::table& table, std::string_view strKey, std::vector<std::string>& vecTarget)
+{
+    const auto node = table.at_path(strKey);
+    if (!node)
+    {
+        return;
+    }
+
+    const toml::array* pArray = node.as_array();
+    if (pArray == nullptr || (!pArray->empty() && !pArray->is_homogeneous<std::string>()))
+    {
+        LogWarning("Config: '{}' must be a list of strings", strKey);
+        return;
+    }
+    vecTarget.clear();
+    for (const toml::node& element : *pArray)
+    {
+        vecTarget.push_back(element.value_or(std::string()));
     }
 }
 
@@ -226,6 +263,7 @@ debug_messages = {}
 background_loading = {}
 audio_device = {}
 volume = {}
+sound_archives = {}
 hidden_color = {}
 trigger_color = {}
 selection_color = {}
@@ -233,7 +271,8 @@ trigger_link_color = {}
 sound_color = {}
 )",
                                BoolText(explorer.bDebugMessages), BoolText(explorer.bBackgroundLoading),
-                               TomlString(explorer.strAudioDevice), explorer.flVolume, ColorText(explorer.uHiddenColor),
+                               TomlString(explorer.strAudioDevice), explorer.flVolume,
+                               TomlStrings(explorer.vecSoundArchives), ColorText(explorer.uHiddenColor),
                                ColorText(explorer.uTriggerColor), ColorText(explorer.uSelectionColor),
                                ColorText(explorer.uTriggerLinkColor), ColorText(explorer.uSoundColor));
         return strText + CameraText(explorer.camera);
@@ -325,6 +364,7 @@ bool CConfig::Read(const std::string& strPath, bool bGameFolderOnly)
         ReadBool(table, "explorer.background_loading", explorer.bBackgroundLoading);
         ReadString(table, "explorer.audio_device", explorer.strAudioDevice);
         ReadFloat(table, "explorer.volume", 0.0F, 1.0F, explorer.flVolume);
+        ReadStrings(table, "explorer.sound_archives", explorer.vecSoundArchives);
         ReadColor(table, "explorer.hidden_color", explorer.uHiddenColor);
         ReadColor(table, "explorer.trigger_color", explorer.uTriggerColor);
         ReadColor(table, "explorer.selection_color", explorer.uSelectionColor);

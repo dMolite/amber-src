@@ -33,6 +33,7 @@
 #include <cstddef>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <utility>
 
@@ -99,10 +100,19 @@ bool IsSceneFile(const std::filesystem::path& path)
     return formats::EqualsIgnoringCase(toolkit::PathToUtf8(path.extension()), ".scn");
 }
 
-// The name of a file without its folder, for titles.
-std::string FileNameOf(const std::string& strPath)
+void LogArchive(const toolkit::SAudioFile& archive)
 {
-    return toolkit::PathToUtf8(toolkit::PathFromUtf8(strPath).filename());
+    LogInfo("Opened '{}': {} sounds, {} sound material records", toolkit::PathToUtf8(archive.path),
+            archive.archive.vecEntries.size(), archive.vecMaterials.size());
+    const auto iDamaged = std::ranges::count_if(archive.vecSounds, [](const auto& sound) { return !sound; });
+    if (iDamaged != 0)
+    {
+        LogWarning("{} sound blocks cannot be read", iDamaged);
+    }
+    if (!archive.strMaterialError.empty())
+    {
+        LogWarning("Cannot read the sound material table: {}", archive.strMaterialError);
+    }
 }
 
 } // namespace
@@ -140,6 +150,18 @@ struct SAudioLoad
     std::string strPath;
     std::optional<toolkit::SAudioFile> audio;
     std::string strError;
+    double dMilliseconds = 0.0;
+};
+
+// What the loading thread reads of the archives of a level.
+struct SLevelArchivesLoad
+{
+    // The archives the level wants and what changes for them.
+    std::vector<std::filesystem::path> vecWanted;
+    toolkit::SArchiveChange change;
+    std::vector<toolkit::SAudioFile> vecArchives;
+    // One line for each archive that cannot be read.
+    std::vector<std::string> vecErrors;
     double dMilliseconds = 0.0;
 };
 
@@ -325,10 +347,11 @@ void CExplorer::DrawFrame()
     // its textures, which must not be in this frame's drawing.
     m_loader.Update();
     m_background.Update();
+    m_archiveLoader.Update();
     OpenChosenFile();
 
     SMenuState menu;
-    menu.bFileOpen = m_level.has_value() || m_audio != nullptr;
+    menu.bFileOpen = m_level.has_value() || !m_sounds.IsEmpty();
     menu.pRecentFiles = &m_recentFiles.Get();
     menu.pPanels = &m_panels;
     HandleMenu(DrawMainMenuBar(menu));
@@ -338,11 +361,11 @@ void CExplorer::DrawFrame()
         status.strPath = m_strLevelPath;
         status.uEntries = m_level->GetEntries().size();
     }
-    if (m_audio)
+    for (const toolkit::SAudioFile& archive : m_sounds.GetArchives())
     {
-        status.strAudioPath = m_strAudioPath;
-        status.uSounds = m_audio->archive.vecEntries.size();
+        status.vecAudioPaths.push_back(toolkit::PathToUtf8(archive.path));
     }
+    status.uSounds = m_sounds.GetSoundCount();
     status.pBackground = &m_background;
     if (DrawStatusBar(status))
     {
@@ -525,9 +548,9 @@ void CExplorer::DrawPanels()
     {
         // The line spoken now, if the sound shown plays.
         std::optional<std::size_t> activeLine;
-        if (m_subject.eKind == SPropertiesSubject::EKind::SOUND && m_playingSound == m_subject.uIndex)
+        if (m_playingSound && m_playingSound == m_subject.GetSound())
         {
-            activeLine = formats::FindSubtitleLine(*m_audio->vecSounds[m_subject.uIndex], m_soundSource.GetPosition());
+            activeLine = formats::FindSubtitleLine(*m_sounds.GetSound(*m_playingSound), m_soundSource.GetPosition());
         }
         const SPropertiesLink link = m_propertiesPanel.Draw(
             panel::PROPERTIES, &m_panels.bProperties, m_subject,
@@ -733,9 +756,13 @@ void CExplorer::ShowOpenDialog(EFileChoice eChoice)
 {
     // Starts in the folder of the open file, else in the game data folder.
     std::string strStart = m_config.GetGameDataPath();
-    if (const std::string& strOpen = m_strLevelPath.empty() ? m_strAudioPath : m_strLevelPath; !strOpen.empty())
+    if (!m_strLevelPath.empty())
     {
-        strStart = toolkit::PathToUtf8(toolkit::FolderOf(toolkit::PathFromUtf8(strOpen)));
+        strStart = toolkit::PathToUtf8(toolkit::FolderOf(toolkit::PathFromUtf8(m_strLevelPath)));
+    }
+    else if (!m_sounds.IsEmpty())
+    {
+        strStart = toolkit::PathToUtf8(toolkit::FolderOf(m_sounds.GetArchives().back().path));
     }
     // SDL takes what follows the last separator as the file name, so a
     // folder needs one at its end.
@@ -818,7 +845,7 @@ void CExplorer::OpenAudio(const std::string& strPath)
     auto load = std::make_shared<SAudioLoad>();
     load->strPath = strPath;
     m_loader.Start(
-        FileNameOf(strPath), 1,
+        toolkit::FileNameOf(strPath), 1,
         [load](formats::CProgress& progress)
         {
             progress.BeginStep("Reading the sound archive");
@@ -845,27 +872,105 @@ void CExplorer::FinishOpenAudio(SAudioLoad& load, bool bCanceled)
         ImGui::MarkIniSettingsDirty();
         return;
     }
-    CloseAudio();
-    m_audio = std::make_unique<toolkit::SAudioFile>(std::move(*load.audio));
-    m_strAudioPath = strPath;
+    // Opened again, the archive replaces the one that may be playing.
+    if (m_playingSound && m_playingSound->uArchive == m_sounds.FindArchive(load.audio->path))
+    {
+        StopSound();
+    }
+    // What the user opens stays open with the next level.
+    std::erase_if(m_vecLevelArchives, [&strPath](const std::filesystem::path& path)
+                  { return toolkit::IsSamePath(toolkit::PathToUtf8(path), strPath); });
+    LogArchive(*load.audio);
+    LogDebug("Read in {:.1f} ms", load.dMilliseconds);
+    m_sounds.Add(std::move(*load.audio));
     m_recentFiles.Add(strPath);
     ImGui::MarkIniSettingsDirty();
-    const std::size_t uDamaged = static_cast<std::size_t>(
-        std::count_if(m_audio->vecSounds.begin(), m_audio->vecSounds.end(), [](const auto& sound) { return !sound; }));
-    LogInfo("Opened '{}': {} sounds, {} sound material records", strPath, m_audio->archive.vecEntries.size(),
-            m_audio->vecMaterials.size());
-    LogDebug("Read in {:.1f} ms", load.dMilliseconds);
-    if (uDamaged != 0)
-    {
-        LogWarning("{} sound blocks cannot be read", uDamaged);
-    }
-    if (!m_audio->strMaterialError.empty())
-    {
-        LogWarning("Cannot read the sound material table: {}", m_audio->strMaterialError);
-    }
     m_panels.bSounds = true;
     m_bFocusSounds = true;
     LoadSoundCache();
+    CacheLevelSounds();
+    UpdateSoundNames();
+}
+
+void CExplorer::StartLevelArchives()
+{
+    // The archives of the level before are not wanted any more.
+    m_archiveLoader.Stop();
+    LoadSoundCache();
+    auto load = std::make_shared<SLevelArchivesLoad>();
+    load->vecWanted =
+        toolkit::FindLevelArchives(toolkit::PathFromUtf8(m_strLevelPath), m_config.GetExplorer().vecSoundArchives);
+    load->change = toolkit::ChangeArchives(m_sounds, m_vecLevelArchives, load->vecWanted);
+    LogDebug("Sound archives of the level: {}, {} to load, {} to close", load->vecWanted.size(),
+             load->change.vecLoad.size(), load->change.vecClose.size());
+    if (load->change.vecLoad.empty())
+    {
+        FinishLevelArchives(*load, false);
+        return;
+    }
+    m_archiveLoader.Start(
+        "the sound archives", load->change.vecLoad.size(),
+        [load](formats::CProgress& progress)
+        {
+            const CStopwatch readTime;
+            for (const std::filesystem::path& path : load->change.vecLoad)
+            {
+                progress.BeginStep("Reading a sound archive");
+                std::string strError;
+                if (auto archive = toolkit::ReadAudioFile(path, strError, &progress))
+                {
+                    load->vecArchives.push_back(std::move(*archive));
+                }
+                else
+                {
+                    load->vecErrors.push_back(std::format("'{}': {}", toolkit::PathToUtf8(path), strError));
+                }
+                if (progress.IsCanceled())
+                {
+                    return;
+                }
+            }
+            load->dMilliseconds = readTime.GetMilliseconds();
+        },
+        [this, load](bool bCanceled) { FinishLevelArchives(*load, bCanceled); });
+}
+
+void CExplorer::FinishLevelArchives(SLevelArchivesLoad& load, bool bCanceled)
+{
+    if (bCanceled)
+    {
+        return;
+    }
+    for (const std::string& strError : load.vecErrors)
+    {
+        LogWarning("Cannot open the sound archive {}", strError);
+    }
+    if (!load.change.vecClose.empty())
+    {
+        DetachSounds();
+        for (const std::filesystem::path& path : load.change.vecClose)
+        {
+            // The user may have opened it meanwhile, then it stays.
+            if (std::erase(m_vecLevelArchives, path) != 0 && m_sounds.Remove(path))
+            {
+                LogInfo("Closed '{}'", toolkit::PathToUtf8(path));
+            }
+        }
+    }
+    for (toolkit::SAudioFile& archive : load.vecArchives)
+    {
+        // The user may have opened it meanwhile.
+        if (!m_sounds.FindArchive(archive.path))
+        {
+            LogArchive(archive);
+            m_vecLevelArchives.push_back(archive.path);
+            m_sounds.Add(std::move(archive));
+        }
+    }
+    if (!load.vecArchives.empty())
+    {
+        LogDebug("Read {} sound archives in {:.1f} ms", load.vecArchives.size(), load.dMilliseconds);
+    }
     CacheLevelSounds();
     UpdateSoundNames();
 }
@@ -953,7 +1058,7 @@ void CExplorer::LoadSoundCache()
 void CExplorer::CacheLevelSounds()
 {
     // A scene holds no value tables.
-    if (!m_level || !m_audio || !m_soundCache || IsSceneFile(toolkit::PathFromUtf8(m_strLevelPath)))
+    if (!m_level || m_sounds.IsEmpty() || !m_soundCache || IsSceneFile(toolkit::PathFromUtf8(m_strLevelPath)))
     {
         return;
     }
@@ -964,12 +1069,13 @@ void CExplorer::CacheLevelSounds()
         return;
     }
     std::string strError;
-    if (!toolkit::AddLevelSoundNames(*m_level, level->strName, toolkit::CollectSoundIds(*m_audio),
-                                     toolkit::CollectMaterialIds(*m_audio), level->names, strError))
+    if (!toolkit::AddLevelSoundNames(*m_level, level->strName, toolkit::CollectSoundIds(m_sounds.GetArchives()),
+                                     toolkit::CollectMaterialIds(m_sounds.GetArchives()), level->names, strError))
     {
         LogWarning("Cannot read the value table for the sound names: {}", strError);
     }
-    LogDebug("'{}' names {} sounds of '{}'", level->strName, level->names.sounds.size(), m_strAudioPath);
+    LogDebug("'{}' names {} sounds of {} archives", level->strName, level->names.sounds.size(),
+             m_sounds.GetArchives().size());
     toolkit::AddToSoundCache(*m_soundCache, std::move(*level));
     if (!toolkit::WriteSoundCache(toolkit::PathFromUtf8(m_strSoundCacheFile), *m_soundCache, strError))
     {
@@ -979,56 +1085,68 @@ void CExplorer::CacheLevelSounds()
 
 void CExplorer::UpdateSoundNames()
 {
-    if (!m_audio || !m_soundCache)
+    if (m_sounds.IsEmpty() || !m_soundCache)
     {
         return;
     }
     m_soundNames = toolkit::MergeSoundCache(*m_soundCache);
-    const std::size_t uNamed = static_cast<std::size_t>(std::count_if(
-        m_audio->archive.vecEntries.begin(), m_audio->archive.vecEntries.end(),
-        [this](const formats::SAudioEntry& entry) { return m_soundNames->sounds.contains(entry.uSoundId); }));
-    LogInfo("Names for {} of {} sounds from {} levels in the sound cache", uNamed, m_audio->archive.vecEntries.size(),
+    std::size_t uNamed = 0;
+    for (const auto& [uSoundId, name] : m_soundNames->sounds)
+    {
+        uNamed += m_sounds.Find(uSoundId).size();
+    }
+    LogInfo("Names for {} of {} sounds from {} levels in the sound cache", uNamed, m_sounds.GetSoundCount(),
             m_soundCache->vecLevels.size());
-    m_soundsPanel.SetAudio(m_audio.get(), &*m_soundNames);
-    m_propertiesPanel.SetAudio(m_audio.get(), &*m_soundNames);
+    m_soundsPanel.SetSounds(&m_sounds, &*m_soundNames);
+    m_propertiesPanel.SetSounds(&m_sounds, &*m_soundNames);
 }
 
 void CExplorer::CloseAudio()
 {
-    if (!m_audio)
+    m_archiveLoader.Stop();
+    m_vecLevelArchives.clear();
+    if (m_sounds.IsEmpty())
     {
         return;
     }
-    LogInfo("Closed '{}'", m_strAudioPath);
+    for (const toolkit::SAudioFile& archive : m_sounds.GetArchives())
+    {
+        LogInfo("Closed '{}'", toolkit::PathToUtf8(archive.path));
+    }
+    DetachSounds();
+    m_sounds.Clear();
+}
+
+void CExplorer::DetachSounds()
+{
     StopSound();
-    m_soundsPanel.SetAudio(nullptr, nullptr);
-    m_propertiesPanel.SetAudio(nullptr, nullptr);
+    m_soundsPanel.SetSounds(nullptr, nullptr);
+    m_propertiesPanel.SetSounds(nullptr, nullptr);
     if (m_subject.eKind == SPropertiesSubject::EKind::SOUND)
     {
         m_subject = {};
     }
     m_soundNames.reset();
-    m_audio.reset();
-    m_strAudioPath.clear();
 }
 
 void CExplorer::PlaySelectedSound()
 {
-    const std::optional<std::size_t> selected = m_soundsPanel.GetSelected();
-    if (!m_audio || !selected || !m_audio->vecSounds[*selected] || !m_platform.GetAudio().HasOutput())
+    const std::optional<toolkit::SSoundPlace> selected = m_soundsPanel.GetSelected();
+    if (!selected || !m_sounds.Contains(*selected) || !m_sounds.GetSound(*selected) ||
+        !m_platform.GetAudio().HasOutput())
     {
         return;
     }
-    const formats::SSoundBlock& sound = *m_audio->vecSounds[*selected];
+    const formats::SSoundBlock& sound = *m_sounds.GetSound(*selected);
     std::string strError;
-    const CStopwatch decodeTime;
-    const auto samples = formats::DecodeSamples(m_audio->vecData, sound, strError);
+    const CStopwatch readTime;
+    const auto samples = toolkit::ReadSamples(m_sounds.GetArchive(*selected), selected->uIndex, strError);
     if (!samples)
     {
-        LogError("Cannot decode sound {:08X}: {}", m_audio->archive.vecEntries[*selected].uSoundId, strError);
+        LogError("Cannot read sound {:08X}: {}", m_sounds.GetId(*selected), strError);
         return;
     }
-    const double dDecodeMilliseconds = decodeTime.GetMilliseconds();
+    const double dReadMilliseconds = readTime.GetMilliseconds();
     // The source must let go of the last sound before the next one is loaded.
     m_soundSource.Stop();
     if (!m_soundBuffer.Load(*samples, sound.uSampleRate, sound.uChannels) || !m_soundSource.Play(m_soundBuffer))
@@ -1037,8 +1155,8 @@ void CExplorer::PlaySelectedSound()
         return;
     }
     m_playingSound = selected;
-    LogDebug("Playing sound {:08X}, {:.2f} s, decoded in {:.1f} ms", m_audio->archive.vecEntries[*selected].uSoundId,
-             m_soundBuffer.GetLength(), dDecodeMilliseconds);
+    LogDebug("Playing sound {:08X}, {:.2f} s, read in {:.1f} ms", m_sounds.GetId(*selected), m_soundBuffer.GetLength(),
+             dReadMilliseconds);
 }
 
 void CExplorer::StopSound()
@@ -1077,7 +1195,7 @@ void CExplorer::OpenLevel(const std::string& strPath)
     // The parts of the open level are not needed any more.
     m_background.Abort();
     m_loader.Start(
-        FileNameOf(strPath), load->bPartsInBackground ? 1 : 3,
+        toolkit::FileNameOf(strPath), load->bPartsInBackground ? 1 : 3,
         [load](formats::CProgress& progress)
         {
             ReadLevelFile(*load, progress);
@@ -1113,7 +1231,7 @@ void CExplorer::FinishOpenLevel(const std::shared_ptr<SLevelLoad>& pLoad, bool b
     m_strLevelPath = strPath;
     m_recentFiles.Add(strPath);
     ImGui::MarkIniSettingsDirty();
-    const std::string strName = FileNameOf(strPath);
+    const std::string strName = toolkit::FileNameOf(strPath);
     m_platform.GetWindow().SetTitle("Amber Explorer - " + strName);
     const CStopwatch listTime;
     m_entriesPanel.SetContainer(&*m_level, strName);
@@ -1133,11 +1251,10 @@ void CExplorer::FinishOpenLevel(const std::shared_ptr<SLevelLoad>& pLoad, bool b
     m_strNameSourcePath.clear();
     m_textures.reset();
     m_bFirstViewShown = false;
-    // With an archive open, the level names its sounds right away.
-    if (m_audio)
+    // A scene names no sounds; the archives that are open stay.
+    if (!load.bScene)
     {
-        CacheLevelSounds();
-        UpdateSoundNames();
+        StartLevelArchives();
     }
     if (load.bPartsInBackground)
     {
@@ -1161,7 +1278,7 @@ void CExplorer::StartLevelParts(const std::shared_ptr<SLevelLoad>& load)
     // opens or closes a file.
     const formats::CContainer* pLevel = &*m_level;
     m_background.Start(
-        FileNameOf(load->strPath), 2,
+        toolkit::FileNameOf(load->strPath), 2,
         [load, pLevel](formats::CProgress& progress) { ReadLevelParts(*load, *pLevel, progress); },
         [this, load](bool bCanceled) { FinishLevelParts(*load, bCanceled); });
 }
@@ -1214,7 +1331,7 @@ void CExplorer::UseNamesFrom(const std::string& strPath)
     // changing the textures.
     const toolkit::SLevelTextures* pTextures = m_textures.get();
     m_loader.Start(
-        FileNameOf(strPath), 2,
+        toolkit::FileNameOf(strPath), 2,
         [load, pTextures](formats::CProgress& progress)
         {
             const CStopwatch loadTime;
@@ -1265,7 +1382,7 @@ void CExplorer::UseTextureFilesFrom(const std::string& strPath)
     // Both stay as they are while the task runs.
     const formats::CContainer* pNames = m_nameSource ? &*m_nameSource : &*m_level;
     m_loader.Start(
-        FileNameOf(strPath), 2,
+        toolkit::FileNameOf(strPath), 2,
         [load, pNames](formats::CProgress& progress)
         {
             const CStopwatch loadTime;
@@ -1470,22 +1587,28 @@ void CExplorer::SelectSoundForProperties()
 {
     if (const auto selected = m_soundsPanel.GetSelected())
     {
-        m_subject = {SPropertiesSubject::EKind::SOUND, *selected};
+        m_subject = {SPropertiesSubject::EKind::SOUND, selected->uIndex, selected->uArchive};
     }
 }
 
 void CExplorer::ShowSound(std::uint32_t uSoundId)
 {
-    if (!m_audio)
+    if (m_sounds.IsEmpty())
     {
-        LogInfo("Open the sound archive (.tpa) to find sound {:08X}", uSoundId);
+        LogInfo("Open a sound archive (.tpa) to find sound {:08X}", uSoundId);
         return;
     }
-    if (!m_soundsPanel.SelectById(uSoundId))
+    const auto places = m_sounds.Find(uSoundId);
+    if (places.empty())
     {
-        LogWarning("Sound {:08X} is not in '{}'", uSoundId, m_strAudioPath);
+        LogWarning("Sound {:08X} is in none of the {} open archives", uSoundId, m_sounds.GetArchives().size());
         return;
     }
+    if (places.size() > 1)
+    {
+        LogInfo("Sound {:08X} is at {} places of the open archives, showing the first", uSoundId, places.size());
+    }
+    m_soundsPanel.Select(places.front());
     // Another sound ends the one that plays.
     if (m_playingSound && m_playingSound != m_soundsPanel.GetSelected())
     {

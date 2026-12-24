@@ -33,6 +33,10 @@ background_loading = false
 audio_device = ''
 # Volume from 0 to 1.
 volume = 1
+# Sound archives (.tpa) loaded when a level (.grf) is opened. Empty for all
+# archives in the folder of the level; with entries exactly these, for example
+# sound_archives = ['C:\Games\Trespasser\Effects.tpa', 'D:\Sounds\Stream.tpa']
+sound_archives = []
 # Colors as '#RRGGBB': objects the game does not draw, triggers, the
 # selection, the lines between triggers and what they name, and the symbols
 # of the triggers that play sounds.

@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace amber
 {
@@ -77,6 +78,9 @@ struct SExplorerSettings
     std::string strAudioDevice;
     // From 0 to 1.
     float flVolume = 1.0F;
+    // UTF-8 paths of the audio archives loaded with a level; empty for all in
+    // the folder of the level.
+    std::vector<std::string> vecSoundArchives;
     std::uint32_t uHiddenColor = 0x40D9FF;
     std::uint32_t uTriggerColor = 0xF24DD9;
     std::uint32_t uSelectionColor = 0xFFA826;

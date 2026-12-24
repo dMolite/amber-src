@@ -106,18 +106,42 @@ struct SSoundMaterialRecord
 // are numbered the same way.
 std::uint32_t SoundNameId(std::string_view strName);
 
-// Checks that the directory and the sound blocks lie within the file; the blocks
-// themselves are read by ParseSoundBlock. Returns nothing and a reason in
-// strError for damaged data.
-std::optional<SAudioArchive> ParseAudioArchive(std::span<const std::uint8_t> data, std::string& strError);
+// The parts of an archive are read one by one, so that the samples, nearly all
+// of a file of up to 150 MB, need not be in memory.
 
-// Reads the block of an entry of the archive in data. Returns nothing and a
-// reason in strError for damaged data.
+// Bytes at the start of an archive that tell where its directory ends.
+inline constexpr std::size_t AUDIO_HEADER_SIZE = 24;
+
+// Where the directory ends, from the first AUDIO_HEADER_SIZE bytes; not checked
+// against the file. AUDIO_HEADER_SIZE if there are fewer.
+std::uint64_t GetAudioDirectoryEnd(std::span<const std::uint8_t> data);
+
+// Reads the header and the directory from the start of an archive, data, which
+// must reach to the end of the directory. Checks that the directory, the sound
+// blocks and the sound material table fit into a file of uFileSize bytes.
+// Returns nothing and a reason in strError for damaged data.
+std::optional<SAudioArchive> ParseAudioArchive(std::span<const std::uint8_t> data, std::uint64_t uFileSize,
+                                               std::string& strError);
+
+// Bytes at the start of a sound block that tell how long its header is.
+inline constexpr std::size_t SOUND_HEADER_SIZE = 36;
+
+// Size of the header of a sound block with its subtitles, from its first
+// SOUND_HEADER_SIZE bytes; not checked against the block. SOUND_HEADER_SIZE if
+// there are fewer.
+std::size_t GetSoundHeaderSize(std::span<const std::uint8_t> data);
+
+// Reads the header of the sound block of an entry. data starts with the block
+// and must reach to the end of its header. Returns nothing and a reason in
+// strError for damaged data.
 std::optional<SSoundBlock> ParseSoundBlock(std::span<const std::uint8_t> data, const SAudioEntry& entry,
                                            std::string& strError);
 
-// Reads the sound material table behind the sound blocks; empty if the archive
-// has none. Returns nothing and a reason in strError for damaged records.
+// Size of the sound material table, which starts at SAudioArchive::uDataEnd.
+std::size_t GetSoundMaterialsSize(const SAudioArchive& archive);
+
+// Reads the sound material table in data; empty if the archive has none.
+// Returns nothing and a reason in strError for damaged records.
 std::optional<std::vector<SSoundMaterialRecord>>
 ParseSoundMaterials(std::span<const std::uint8_t> data, const SAudioArchive& archive, std::string& strError);
 
@@ -136,12 +160,12 @@ inline constexpr double SUBTITLE_SECONDS_PER_UNIT = 0.21;
 // without subtitles.
 std::optional<std::size_t> FindSubtitleLine(const SSoundBlock& sound, double dSeconds);
 
-// Unpacks the samples of the sound from the archive in data into 16 bit
-// samples, GetFrameCount per channel, the channels interleaved. 8 bit samples
+// Unpacks the stored sound data, the bytes at SSoundBlock::uDataOffset, into 16
+// bit samples, GetFrameCount per channel, the channels interleaved. 8 bit samples
 // are widened. The archive does not store the last 1 to 8 samples of
 // compressed sounds; they repeat the last stored one. Returns nothing and a
 // reason in strError for damaged data.
-std::optional<std::vector<std::int16_t>> DecodeSamples(std::span<const std::uint8_t> data, const SSoundBlock& sound,
+std::optional<std::vector<std::int16_t>> DecodeSamples(std::span<const std::uint8_t> stored, const SSoundBlock& sound,
                                                        std::string& strError);
 
 } // namespace amber::formats

@@ -184,6 +184,7 @@ add_library(amber_toolkit STATIC
   src/toolkit/scene_blocks.cpp
   src/toolkit/scene_details.cpp
   src/toolkit/sound_cache.cpp
+  src/toolkit/sound_collection.cpp
   src/toolkit/sound_list.cpp
   src/toolkit/sound_names.cpp
   src/toolkit/texture_list.cpp
