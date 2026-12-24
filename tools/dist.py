@@ -216,7 +216,7 @@ def configure(env, clean):
         print("  First configure: the libraries are downloaded, this takes a while.", flush=True)
         if shutil.which("ninja", path=env.get("PATH")):
             command += ["-G", "Ninja"]
-    code, output = run(command, env)
+    code, output = run(command, env, show=True)
     if code != 0:
         raise DistError("Configuring failed:\n" + "\n".join(output.strip().splitlines()[-20:]))
     return cmake
@@ -235,7 +235,8 @@ def package_version(package):
 
 def build(env, cmake, package):
     print("  Building %s" % ", ".join(package["targets"]), flush=True)
-    code, output = run([cmake, "--build", BUILD_DIR, "--config", "Release", "--target"] + package["targets"], env)
+    code, output = run([cmake, "--build", BUILD_DIR, "--config", "Release", "--target"] + package["targets"], env,
+                       show=True)
     if code != 0:
         raise DistError("Building failed:\n" + "\n".join(output.strip().splitlines()[-30:]))
 

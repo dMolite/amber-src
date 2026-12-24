@@ -228,7 +228,7 @@ def configure(cmake, env):
     command = [cmake, "-S", ".", "-B", BUILD_DIR, "-DCMAKE_BUILD_TYPE=Debug"]
     if shutil.which("ninja", path=env.get("PATH")):
         command += ["-G", "Ninja"]
-    return run(command, env)
+    return run(command, env, show=True)
 
 
 def check_build():
@@ -250,7 +250,8 @@ def check_build():
     code, output = run([cmake, "-S", ".", "-B", BUILD_DIR], env)
     if code != 0:
         return FAILED, output.strip().splitlines()[-20:]
-    code, output = run([cmake, "--build", BUILD_DIR, "--config", "Debug", "--target"] + BUILD_TARGETS, env)
+    code, output = run([cmake, "--build", BUILD_DIR, "--config", "Debug", "--target"] + BUILD_TARGETS, env,
+                       show=True)
 
     own = [os.path.join(ROOT, folder, "").replace("\\", "/").lower() for folder in SOURCE_FOLDERS]
     findings = []
@@ -300,7 +301,8 @@ def check_tidy(files):
     code, output = configure(cmake, env)
     if code != 0:
         return FAILED, output.strip().splitlines()[-20:]
-    code, output = run([cmake, "--build", BUILD_DIR, "--config", "Debug", "--target", GENERATED_TARGET], env)
+    code, output = run([cmake, "--build", BUILD_DIR, "--config", "Debug", "--target", GENERATED_TARGET], env,
+                       show=True)
     if code != 0:
         return FAILED, output.strip().splitlines()[-20:]
     commands = os.path.join(ROOT, BUILD_DIR, "compile_commands.json")

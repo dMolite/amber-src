@@ -73,6 +73,14 @@ def use_safe_output():
         stream.reconfigure(errors="replace")
 
 
-def run(command, env=None):
-    result = subprocess.run(command, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    return result.returncode, result.stdout.decode("utf-8", errors="replace")
+def run(command, env=None, show=False):
+    """Runs a command and returns its code and output. With show, every line is
+    also printed as soon as it arrives, for commands that take long."""
+    lines = []
+    with subprocess.Popen(command, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
+        for data in process.stdout:
+            line = data.decode("utf-8", errors="replace")
+            lines.append(line)
+            if show:
+                print("  " + line.rstrip(), flush=True)
+    return process.returncode, "".join(lines)
