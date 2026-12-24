@@ -86,8 +86,12 @@ contact sound belonged to a spoken line; it was recognized by listening and
 replaced by the name `vc h98 - a180`. Two of the names, `plastic crate metal` and
 `wood hard metal`, are supported by the sound material table: the records which
 use these sounds are pairs of such materials with metal. The names of the
-speech and tutorial sounds below are supported by their texts. The same ID may
-occur in more than one archive.
+speech and tutorial sounds below are supported by their texts.
+
+8 of the 1248 IDs occur in more than one archive. For 6 of them the sound blocks
+are identical. The other two are `F0A07BD9`, see below, and `F3C692B3`
+(`water splash ij`): in `Effects.tpa` it is a sound of 4.8 s with one channel, in
+`ambient.tpa` one of 2.6 s with two channels.
 
 | Pattern                            | Example                       | Sounds                       |
 |------------------------------------|-------------------------------|------------------------------|
@@ -448,3 +452,4 @@ All 2598 table records have the flags, the zero and the slot IDs as described.
   two sound materials without a name.
 - Meaning of the values of the table.
 - Exact unit of the integer of a text line.
+- Which sound the game plays for the two IDs whose blocks differ between archives.
