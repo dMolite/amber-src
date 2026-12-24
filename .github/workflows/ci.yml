@@ -5,7 +5,7 @@
 # Purpose: Runs tools/check.py for every pull request and every push to
 #          develop and main. The first job runs the static checks (file
 #          headers, repository content, layers, formatting) and, for a pull
-#          request, clang-tidy. Only when it passes, the second job builds
+#          request, clang-tidy. At the same time, the second job builds
 #          without own warnings and runs the tests, on Windows with MSVC and
 #          on Linux with GCC alike.
 #
@@ -87,7 +87,6 @@ jobs:
 
   build:
     name: Build and test (${{ matrix.system }}, ${{ matrix.compiler }})
-    needs: tidy
     strategy:
       # A failure on one system does not cancel the other.
       fail-fast: false
