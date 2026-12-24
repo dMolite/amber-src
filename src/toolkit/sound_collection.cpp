@@ -17,6 +17,18 @@
 namespace amber::toolkit
 {
 
+namespace
+{
+
+bool ContainsPath(std::span<const std::filesystem::path> paths, const std::filesystem::path& path)
+{
+    const std::string strPath = PathToUtf8(path);
+    return std::any_of(paths.begin(), paths.end(), [&strPath](const std::filesystem::path& other)
+                       { return IsSamePath(PathToUtf8(other), strPath); });
+}
+
+} // namespace
+
 std::size_t CSoundCollection::Add(SAudioFile archive)
 {
     std::size_t uPosition = m_vecArchives.size();
@@ -31,6 +43,18 @@ std::size_t CSoundCollection::Add(SAudioFile archive)
     }
     BuildIndex();
     return uPosition;
+}
+
+bool CSoundCollection::Remove(const std::filesystem::path& path)
+{
+    const auto uPosition = FindArchive(path);
+    if (!uPosition)
+    {
+        return false;
+    }
+    m_vecArchives.erase(m_vecArchives.begin() + static_cast<std::ptrdiff_t>(*uPosition));
+    BuildIndex();
+    return true;
 }
 
 void CSoundCollection::Clear()
@@ -103,6 +127,43 @@ void CSoundCollection::BuildIndex()
             m_places[vecEntries[uIndex].uSoundId].push_back({uArchive, uIndex});
         }
     }
+}
+
+std::vector<std::filesystem::path> FindLevelArchives(const std::filesystem::path& level,
+                                                     std::span<const std::string> list)
+{
+    if (list.empty())
+    {
+        return FindFilesWithExtension(FolderOf(level), ".tpa");
+    }
+    std::vector<std::filesystem::path> vecPaths;
+    vecPaths.reserve(list.size());
+    for (const std::string& strPath : list)
+    {
+        vecPaths.push_back(PathFromUtf8(strPath).lexically_normal());
+    }
+    return vecPaths;
+}
+
+SArchiveChange ChangeArchives(const CSoundCollection& sounds, std::span<const std::filesystem::path> loaded,
+                              std::span<const std::filesystem::path> wanted)
+{
+    SArchiveChange change;
+    for (const std::filesystem::path& path : loaded)
+    {
+        if (sounds.FindArchive(path) && !ContainsPath(wanted, path))
+        {
+            change.vecClose.push_back(path);
+        }
+    }
+    for (const std::filesystem::path& path : wanted)
+    {
+        if (!sounds.FindArchive(path) && !ContainsPath(change.vecLoad, path))
+        {
+            change.vecLoad.push_back(path);
+        }
+    }
+    return change;
 }
 
 } // namespace amber::toolkit

@@ -39,9 +39,10 @@ protected your PC". Choose **More info**, then **Run anyway**.
 1. Start `amber_explorer.exe`.
 2. Choose **File > Open...** (Ctrl+O) and open a file from the data folder of
    the game:
-   - `.grf`: a level with its objects, terrain and textures
+   - `.grf`: a level with its objects, terrain and textures; the sound archives
+     (`.tpa`) in its folder open with it
    - `.scn`: a scene file
-   - `.tpa`: the audio archive with the sounds of the game
+   - `.tpa`: an archive with sounds of the game, beside those already open
 3. Choose the panels you want under **View**. You can move, dock and stack them
    as you like; **View > Reset Layout** brings back the default arrangement.
 
@@ -52,7 +53,8 @@ You can also give a file on the command line:
 ```
 
 Under **File > Options...** you can set the game data folder, so that file
-dialogs start there, and change the audio output, colors and camera.
+dialogs start there, choose the sound archives that open with a level, and
+change the audio output, colors and camera.
 
 ## Panels
 

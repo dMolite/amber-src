@@ -33,6 +33,7 @@
 #include <cstddef>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <utility>
 
@@ -99,6 +100,21 @@ bool IsSceneFile(const std::filesystem::path& path)
     return formats::EqualsIgnoringCase(toolkit::PathToUtf8(path.extension()), ".scn");
 }
 
+void LogArchive(const toolkit::SAudioFile& archive)
+{
+    LogInfo("Opened '{}': {} sounds, {} sound material records", toolkit::PathToUtf8(archive.path),
+            archive.archive.vecEntries.size(), archive.vecMaterials.size());
+    const auto iDamaged = std::ranges::count_if(archive.vecSounds, [](const auto& sound) { return !sound; });
+    if (iDamaged != 0)
+    {
+        LogWarning("{} sound blocks cannot be read", iDamaged);
+    }
+    if (!archive.strMaterialError.empty())
+    {
+        LogWarning("Cannot read the sound material table: {}", archive.strMaterialError);
+    }
+}
+
 } // namespace
 
 // What the loading thread reads of a level or scene file.
@@ -134,6 +150,18 @@ struct SAudioLoad
     std::string strPath;
     std::optional<toolkit::SAudioFile> audio;
     std::string strError;
+    double dMilliseconds = 0.0;
+};
+
+// What the loading thread reads of the archives of a level.
+struct SLevelArchivesLoad
+{
+    // The archives the level wants and what changes for them.
+    std::vector<std::filesystem::path> vecWanted;
+    toolkit::SArchiveChange change;
+    std::vector<toolkit::SAudioFile> vecArchives;
+    // One line for each archive that cannot be read.
+    std::vector<std::string> vecErrors;
     double dMilliseconds = 0.0;
 };
 
@@ -319,6 +347,7 @@ void CExplorer::DrawFrame()
     // its textures, which must not be in this frame's drawing.
     m_loader.Update();
     m_background.Update();
+    m_archiveLoader.Update();
     OpenChosenFile();
 
     SMenuState menu;
@@ -848,25 +877,100 @@ void CExplorer::FinishOpenAudio(SAudioLoad& load, bool bCanceled)
     {
         StopSound();
     }
-    const toolkit::SAudioFile& archive = m_sounds.GetArchives()[m_sounds.Add(std::move(*load.audio))];
+    // What the user opens stays open with the next level.
+    std::erase_if(m_vecLevelArchives, [&strPath](const std::filesystem::path& path)
+                  { return toolkit::IsSamePath(toolkit::PathToUtf8(path), strPath); });
+    LogArchive(*load.audio);
+    LogDebug("Read in {:.1f} ms", load.dMilliseconds);
+    m_sounds.Add(std::move(*load.audio));
     m_recentFiles.Add(strPath);
     ImGui::MarkIniSettingsDirty();
-    const std::size_t uDamaged = static_cast<std::size_t>(
-        std::count_if(archive.vecSounds.begin(), archive.vecSounds.end(), [](const auto& sound) { return !sound; }));
-    LogInfo("Opened '{}': {} sounds, {} sound material records", strPath, archive.archive.vecEntries.size(),
-            archive.vecMaterials.size());
-    LogDebug("Read in {:.1f} ms", load.dMilliseconds);
-    if (uDamaged != 0)
-    {
-        LogWarning("{} sound blocks cannot be read", uDamaged);
-    }
-    if (!archive.strMaterialError.empty())
-    {
-        LogWarning("Cannot read the sound material table: {}", archive.strMaterialError);
-    }
     m_panels.bSounds = true;
     m_bFocusSounds = true;
     LoadSoundCache();
+    CacheLevelSounds();
+    UpdateSoundNames();
+}
+
+void CExplorer::StartLevelArchives()
+{
+    // The archives of the level before are not wanted any more.
+    m_archiveLoader.Stop();
+    LoadSoundCache();
+    auto load = std::make_shared<SLevelArchivesLoad>();
+    load->vecWanted =
+        toolkit::FindLevelArchives(toolkit::PathFromUtf8(m_strLevelPath), m_config.GetExplorer().vecSoundArchives);
+    load->change = toolkit::ChangeArchives(m_sounds, m_vecLevelArchives, load->vecWanted);
+    LogDebug("Sound archives of the level: {}, {} to load, {} to close", load->vecWanted.size(),
+             load->change.vecLoad.size(), load->change.vecClose.size());
+    if (load->change.vecLoad.empty())
+    {
+        FinishLevelArchives(*load, false);
+        return;
+    }
+    m_archiveLoader.Start(
+        "the sound archives", load->change.vecLoad.size(),
+        [load](formats::CProgress& progress)
+        {
+            const CStopwatch readTime;
+            for (const std::filesystem::path& path : load->change.vecLoad)
+            {
+                progress.BeginStep("Reading a sound archive");
+                std::string strError;
+                if (auto archive = toolkit::ReadAudioFile(path, strError, &progress))
+                {
+                    load->vecArchives.push_back(std::move(*archive));
+                }
+                else
+                {
+                    load->vecErrors.push_back(std::format("'{}': {}", toolkit::PathToUtf8(path), strError));
+                }
+                if (progress.IsCanceled())
+                {
+                    return;
+                }
+            }
+            load->dMilliseconds = readTime.GetMilliseconds();
+        },
+        [this, load](bool bCanceled) { FinishLevelArchives(*load, bCanceled); });
+}
+
+void CExplorer::FinishLevelArchives(SLevelArchivesLoad& load, bool bCanceled)
+{
+    if (bCanceled)
+    {
+        return;
+    }
+    for (const std::string& strError : load.vecErrors)
+    {
+        LogWarning("Cannot open the sound archive {}", strError);
+    }
+    if (!load.change.vecClose.empty())
+    {
+        DetachSounds();
+        for (const std::filesystem::path& path : load.change.vecClose)
+        {
+            // The user may have opened it meanwhile, then it stays.
+            if (std::erase(m_vecLevelArchives, path) != 0 && m_sounds.Remove(path))
+            {
+                LogInfo("Closed '{}'", toolkit::PathToUtf8(path));
+            }
+        }
+    }
+    for (toolkit::SAudioFile& archive : load.vecArchives)
+    {
+        // The user may have opened it meanwhile.
+        if (!m_sounds.FindArchive(archive.path))
+        {
+            LogArchive(archive);
+            m_vecLevelArchives.push_back(archive.path);
+            m_sounds.Add(std::move(archive));
+        }
+    }
+    if (!load.vecArchives.empty())
+    {
+        LogDebug("Read {} sound archives in {:.1f} ms", load.vecArchives.size(), load.dMilliseconds);
+    }
     CacheLevelSounds();
     UpdateSoundNames();
 }
@@ -999,6 +1103,8 @@ void CExplorer::UpdateSoundNames()
 
 void CExplorer::CloseAudio()
 {
+    m_archiveLoader.Stop();
+    m_vecLevelArchives.clear();
     if (m_sounds.IsEmpty())
     {
         return;
@@ -1007,6 +1113,12 @@ void CExplorer::CloseAudio()
     {
         LogInfo("Closed '{}'", toolkit::PathToUtf8(archive.path));
     }
+    DetachSounds();
+    m_sounds.Clear();
+}
+
+void CExplorer::DetachSounds()
+{
     StopSound();
     m_soundsPanel.SetSounds(nullptr, nullptr);
     m_propertiesPanel.SetSounds(nullptr, nullptr);
@@ -1015,7 +1127,6 @@ void CExplorer::CloseAudio()
         m_subject = {};
     }
     m_soundNames.reset();
-    m_sounds.Clear();
 }
 
 void CExplorer::PlaySelectedSound()
@@ -1140,11 +1251,10 @@ void CExplorer::FinishOpenLevel(const std::shared_ptr<SLevelLoad>& pLoad, bool b
     m_strNameSourcePath.clear();
     m_textures.reset();
     m_bFirstViewShown = false;
-    // With an archive open, the level names its sounds right away.
-    if (!m_sounds.IsEmpty())
+    // A scene names no sounds; the archives that are open stay.
+    if (!load.bScene)
     {
-        CacheLevelSounds();
-        UpdateSoundNames();
+        StartLevelArchives();
     }
     if (load.bPartsInBackground)
     {
@@ -1485,7 +1595,7 @@ void CExplorer::ShowSound(std::uint32_t uSoundId)
 {
     if (m_sounds.IsEmpty())
     {
-        LogInfo("Open the sound archive (.tpa) to find sound {:08X}", uSoundId);
+        LogInfo("Open a sound archive (.tpa) to find sound {:08X}", uSoundId);
         return;
     }
     const auto places = m_sounds.Find(uSoundId);

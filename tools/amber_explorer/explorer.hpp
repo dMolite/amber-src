@@ -41,6 +41,7 @@
 #include "ui/imgui_layer.hpp"
 
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -53,6 +54,7 @@ namespace amber::explorer
 struct SMenuRequest;
 struct SLevelLoad;
 struct SAudioLoad;
+struct SLevelArchivesLoad;
 struct STextureLoad;
 
 class CExplorer
@@ -119,6 +121,10 @@ private:
     // the loading thread like a level.
     void OpenAudio(const std::string& strPath);
     void FinishOpenAudio(SAudioLoad& load, bool bCanceled);
+    // Loads the archives of the open level in the background, those of the list
+    // in the options or all beside it, and closes those of the last level.
+    void StartLevelArchives();
+    void FinishLevelArchives(SLevelArchivesLoad& load, bool bCanceled);
     void LoadSoundCache();
     // Takes over the scene with the names of its blocks when the file is a .scn.
     void ApplyScene(SLevelLoad& load);
@@ -131,6 +137,8 @@ private:
     // Takes the names of the sounds from the sound cache.
     void UpdateSoundNames();
     void CloseAudio();
+    // The panels let go of the archives before some are closed.
+    void DetachSounds();
     // Decodes and plays the sound selected in the Sounds panel.
     void PlaySelectedSound();
     void StopSound();
@@ -229,6 +237,8 @@ private:
 
     // The open audio archives.
     toolkit::CSoundCollection m_sounds;
+    // Those a level loaded; the next one closes them if it does not want them.
+    std::vector<std::filesystem::path> m_vecLevelArchives;
     // The names that levels opened before gave, read when the first archive
     // opens; m_strSoundCacheFile keeps them.
     std::optional<toolkit::SSoundCache> m_soundCache;
@@ -260,6 +270,8 @@ private:
     // before anything those threads read goes away.
     // Without a dialog; the status bar shows its task.
     CLoader m_background{false};
+    // Reads the archives of the level; so short that only the log shows it.
+    CLoader m_archiveLoader{false};
     CLoader m_loader;
 };
 

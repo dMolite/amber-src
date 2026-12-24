@@ -33,7 +33,8 @@ std::string PathToUtf8(const std::filesystem::path& path);
 // The name of the file at the end of a UTF-8 path, with its ending.
 std::string FileNameOf(std::string_view strPath);
 
-// True if both UTF-8 paths are written the same; on Windows case does not matter.
+// True if both UTF-8 paths name the same file as far as their text tells; on
+// Windows neither case nor the kind of the slashes matters.
 bool IsSamePath(std::string_view strA, std::string_view strB);
 
 // The folder of a file, "." for a path without one.

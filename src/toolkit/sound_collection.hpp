@@ -2,8 +2,8 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    sound_collection.hpp
- * Purpose: Several audio archives together, and the search for a sound in all
- *          of them.
+ * Purpose: Several audio archives together, the search for a sound in all of
+ *          them, and which archives belong to a level.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <optional>
 #include <span>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -32,6 +33,9 @@ public:
     // Adds the archive at the end; one of the same path is replaced instead and
     // keeps its position. Returns the position.
     std::size_t Add(SAudioFile archive);
+    // Takes out the archive read from path. The archives after it move up, so
+    // places noted before count no more. Returns false if there is none.
+    bool Remove(const std::filesystem::path& path);
     void Clear();
 
     // Position of the archive read from path; nothing if there is none.
@@ -67,5 +71,23 @@ private:
     std::vector<SAudioFile> m_vecArchives;
     std::unordered_map<std::uint32_t, std::vector<SSoundPlace>> m_places;
 };
+
+// The archives for a level: those of the user's list of UTF-8 paths, or, if it
+// is empty, every audio archive (.tpa) in the folder of the level.
+std::vector<std::filesystem::path> FindLevelArchives(const std::filesystem::path& level,
+                                                     std::span<const std::string> list);
+
+// What changes when a level is opened.
+struct SArchiveChange
+{
+    std::vector<std::filesystem::path> vecClose;
+    std::vector<std::filesystem::path> vecLoad;
+};
+
+// Loads the wanted archives that are not open, each once, and closes those that
+// a level before loaded (loaded) and that are not wanted now. An archive the
+// user opened stays.
+SArchiveChange ChangeArchives(const CSoundCollection& sounds, std::span<const std::filesystem::path> loaded,
+                              std::span<const std::filesystem::path> wanted);
 
 } // namespace amber::toolkit

@@ -44,10 +44,12 @@ std::string FileNameOf(std::string_view strPath)
 
 bool IsSamePath(std::string_view strA, std::string_view strB)
 {
+    const std::filesystem::path pathA = PathFromUtf8(strA).lexically_normal();
+    const std::filesystem::path pathB = PathFromUtf8(strB).lexically_normal();
 #ifdef _WIN32
-    return formats::EqualsIgnoringCase(strA, strB);
+    return formats::EqualsIgnoringCase(PathToUtf8(pathA), PathToUtf8(pathB));
 #else
-    return strA == strB;
+    return pathA == pathB;
 #endif
 }
 
