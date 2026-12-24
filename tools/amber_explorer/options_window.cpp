@@ -148,7 +148,9 @@ bool COptionsWindow::Draw(CConfig& config, SDL_Window* pWindow)
 
     bool bChanged = TakeChosenFolder(config);
     bChanged |= TakeChosenArchives(config);
-    const float flButtonsHeight = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
+    // The space below the buttons keeps them clear of the resize grip.
+    const float flButtonsHeight =
+        ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y + (ImGui::GetFontSize() * 0.5F);
     auto uCategory = static_cast<std::size_t>(m_eCategory);
     if (CategoryList<SCategoryName>("categories", CATEGORIES, uCategory, ImVec2(CATEGORY_WIDTH, -flButtonsHeight)))
     {
