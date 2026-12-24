@@ -1,0 +1,195 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    audio_test.cpp
+ * Purpose: Tests of the sound output, buffers and sources with a loopback
+ *          device, which needs no sound card.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#include "audio/audio_device.hpp"
+#include "audio/sound_buffer.hpp"
+#include "audio/sound_source.hpp"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <vector>
+
+namespace
+{
+
+constexpr std::uint32_t SAMPLE_RATE = 48000;
+// A tenth of a second.
+constexpr std::size_t PART = 4800;
+
+// OpenAL adds a noise of this level when it rounds to 16 bits.
+constexpr int NOISE = 1;
+
+// The loudest sample of one side, 0 for left, after the first frames, in which
+// OpenAL fades a sound in.
+int Peak(const std::vector<std::int16_t>& vecSamples, std::size_t uSide)
+{
+    int iPeak = 0;
+    for (std::size_t i = (vecSamples.size() / 2) + uSide; i < vecSamples.size(); i += 2)
+    {
+        iPeak = std::max(iPeak, std::abs(static_cast<int>(vecSamples[i])));
+    }
+    return iPeak;
+}
+
+// One second of a square wave of 100 Hz, uChannels times the same.
+std::vector<std::int16_t> SquareWave(std::uint32_t uChannels, std::int16_t nLevel)
+{
+    std::vector<std::int16_t> vecSamples;
+    for (std::size_t i = 0; i < SAMPLE_RATE; ++i)
+    {
+        const bool bHigh = (i / (SAMPLE_RATE / 200)) % 2 == 0;
+        vecSamples.insert(vecSamples.end(), uChannels, static_cast<std::int16_t>(bHigh ? nLevel : -nLevel));
+    }
+    return vecSamples;
+}
+
+} // namespace
+
+TEST_CASE("CAudioDevice tells about an open device only")
+{
+    amber::CAudioDevice device;
+    CHECK_FALSE(device.IsOpen());
+    CHECK_FALSE(device.HasOutput());
+    CHECK(device.DescribeOutput().empty());
+    CHECK(device.GetVersion().empty());
+
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    CHECK(device.IsOpen());
+    CHECK(device.DescribeOutput().ends_with("48000 Hz"));
+    CHECK_FALSE(device.GetVersion().empty());
+
+    device.Close();
+    CHECK_FALSE(device.IsOpen());
+}
+
+TEST_CASE("CSoundBuffer takes one or two channels")
+{
+    amber::CAudioDevice device;
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    amber::CSoundBuffer buffer;
+    CHECK(buffer.Load(SquareWave(1, 1000), SAMPLE_RATE, 1));
+    CHECK(buffer.GetLength() == doctest::Approx(1.0));
+    CHECK(buffer.Load(SquareWave(2, 1000), SAMPLE_RATE / 2, 2));
+    CHECK(buffer.GetLength() == doctest::Approx(2.0));
+
+    CHECK_FALSE(buffer.Load(SquareWave(1, 1000), SAMPLE_RATE, 3));
+    CHECK(buffer.GetLength() == 0.0);
+    CHECK(buffer.GetName() == 0);
+    CHECK_FALSE(buffer.Load({}, SAMPLE_RATE, 1));
+    CHECK_FALSE(buffer.Load(SquareWave(1, 1000), 0, 1));
+}
+
+TEST_CASE("CSoundSource plays both kinds of sounds as loud as they are")
+{
+    constexpr std::int16_t LEVEL = 8000;
+    amber::CAudioDevice device;
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    for (const std::uint32_t uChannels : {1U, 2U})
+    {
+        CAPTURE(uChannels);
+        amber::CSoundBuffer buffer;
+        REQUIRE(buffer.Load(SquareWave(uChannels, LEVEL), SAMPLE_RATE, uChannels));
+        amber::CSoundSource source;
+        REQUIRE(source.Play(buffer));
+        const std::vector<std::int16_t> vecSamples = device.Render(PART);
+        CHECK(Peak(vecSamples, 0) == doctest::Approx(LEVEL).epsilon(0.02));
+        CHECK(Peak(vecSamples, 1) == doctest::Approx(LEVEL).epsilon(0.02));
+    }
+}
+
+TEST_CASE("CAudioDevice changes the volume, also before it opens")
+{
+    constexpr std::int16_t LEVEL = 8000;
+    amber::CAudioDevice device;
+    device.SetVolume(0.5F);
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    amber::CSoundBuffer buffer;
+    REQUIRE(buffer.Load(SquareWave(2, LEVEL), SAMPLE_RATE, 2));
+    amber::CSoundSource source;
+    REQUIRE(source.Play(buffer));
+    CHECK(Peak(device.Render(PART), 0) == doctest::Approx(LEVEL / 2).epsilon(0.02));
+    device.SetVolume(0.0F);
+    CHECK(Peak(device.Render(PART), 0) <= NOISE);
+}
+
+TEST_CASE("CAudioDevice leaves an output alone that is still there")
+{
+    amber::CAudioDevice device;
+    device.Update();
+    CHECK_FALSE(device.IsOpen());
+
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    amber::CSoundBuffer buffer;
+    REQUIRE(buffer.Load(SquareWave(1, 1000), SAMPLE_RATE, 1));
+    amber::CSoundSource source;
+    REQUIRE(source.Play(buffer));
+    device.Render(PART);
+    device.Update();
+    CHECK(device.HasOutput());
+    CHECK(source.IsPlaying());
+    CHECK(source.GetPosition() == doctest::Approx(0.1).epsilon(0.01));
+}
+
+TEST_CASE("CSoundSource follows the position and ends with the sound")
+{
+    amber::CAudioDevice device;
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    amber::CSoundBuffer buffer;
+    REQUIRE(buffer.Load(SquareWave(1, 1000), SAMPLE_RATE, 1));
+    amber::CSoundSource source;
+    CHECK_FALSE(source.IsPlaying());
+    CHECK(source.GetPosition() == 0.0);
+    CHECK_FALSE(source.Seek(0.5));
+
+    REQUIRE(source.Play(buffer));
+    CHECK(source.IsPlaying());
+    device.Render(PART);
+    CHECK(source.GetPosition() == doctest::Approx(0.1).epsilon(0.01));
+
+    CHECK(source.Seek(0.85));
+    device.Render(PART);
+    CHECK(source.IsPlaying());
+    CHECK(source.GetPosition() == doctest::Approx(0.95).epsilon(0.01));
+    device.Render(PART);
+    CHECK_FALSE(source.IsPlaying());
+    CHECK(source.GetPosition() == 0.0);
+
+    // From the start again; before the start means the start, the end ends it.
+    REQUIRE(source.Play(buffer));
+    CHECK(source.Seek(-1.0));
+    CHECK(source.IsPlaying());
+    CHECK(source.Seek(1.0));
+    CHECK_FALSE(source.IsPlaying());
+}
+
+TEST_CASE("CSoundSource lets go of the sound when it stops")
+{
+    amber::CAudioDevice device;
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    amber::CSoundBuffer buffer;
+    REQUIRE(buffer.Load(SquareWave(1, 1000), SAMPLE_RATE, 1));
+    amber::CSoundSource source;
+    REQUIRE(source.Play(buffer));
+    source.Stop();
+    CHECK_FALSE(source.IsPlaying());
+    device.Render(PART);
+    CHECK(Peak(device.Render(PART), 0) <= NOISE);
+
+    // OpenAL would refuse to change a sound that a source still holds.
+    CHECK(buffer.Load(SquareWave(1, 2000), SAMPLE_RATE, 1));
+    CHECK(source.Play(buffer));
+    source.Stop();
+    buffer.Reset();
+    CHECK_FALSE(source.Play(buffer));
+}

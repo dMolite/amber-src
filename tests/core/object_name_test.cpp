@@ -1,14 +1,14 @@
 /*****************************************************************************
  * Copyright (c) 2026 Isla Sorna Preservation
  *
- * File:    gl_name_test.cpp
- * Purpose: Tests of the ownership of OpenGL names, with a release function
+ * File:    object_name_test.cpp
+ * Purpose: Tests of the ownership of named objects, with a release function
  *          that only records what it was given.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
-#include "render/gl_name.hpp"
+#include "core/object_name.hpp"
 
 #include <doctest/doctest.h>
 
@@ -26,11 +26,11 @@ void RecordRelease(std::uint32_t uName)
     g_vecReleased.push_back(uName);
 }
 
-using CTestName = amber::CGlName<&RecordRelease>;
+using CTestName = amber::CObjectName<&RecordRelease>;
 
 } // namespace
 
-TEST_CASE("CGlName releases its name once")
+TEST_CASE("CObjectName releases its name once")
 {
     g_vecReleased.clear();
     {
@@ -40,7 +40,7 @@ TEST_CASE("CGlName releases its name once")
     CHECK(g_vecReleased == std::vector<std::uint32_t>{7});
 }
 
-TEST_CASE("CGlName releases nothing while empty")
+TEST_CASE("CObjectName releases nothing while empty")
 {
     g_vecReleased.clear();
     {
@@ -51,7 +51,7 @@ TEST_CASE("CGlName releases nothing while empty")
     CHECK(g_vecReleased.empty());
 }
 
-TEST_CASE("CGlName hands its name over when moved")
+TEST_CASE("CObjectName hands its name over when moved")
 {
     g_vecReleased.clear();
     {

@@ -107,6 +107,18 @@ LIBRARIES = {
         "license": "MIT License",
         "licenses": [("LICENSE", None)],
     },
+    "OpenAL": {
+        "title": "OpenAL Soft",
+        "license": "LGPL 2.0 or later",
+        "licenses": [
+            ("COPYING", None),
+            # Parts of OpenAL32.dll with licenses of their own.
+            ("BSD-3Clause", "Parts of OpenAL32.dll under the BSD 3-Clause License"),
+            ("LICENSE-pffft", "PFFFT (part of OpenAL32.dll)"),
+            ("fmt-11.2.0/LICENSE", "{fmt} (part of OpenAL32.dll)"),
+            ("gsl/LICENSE", "Guidelines Support Library (part of OpenAL32.dll)"),
+        ],
+    },
     "tomlplusplus": {
         "title": "toml++",
         "license": "MIT License",
@@ -134,13 +146,14 @@ PACKAGES = {
         "files": [
             ("build", "amber_explorer.exe", "amber_explorer.exe"),
             ("build", "SDL3.dll", "SDL3.dll"),
+            ("build", "OpenAL32.dll", "OpenAL32.dll"),
             ("build", "resources/explorer/amber-explorer.png", "resources/explorer/amber-explorer.png"),
             ("build", "resources/explorer/sound.png", "resources/explorer/sound.png"),
             ("source", "resources/amber_explorer.example.toml", "cfg/amber_explorer.example.toml"),
             ("source", "packaging/explorer/README.md", "README.md"),
             ("source", "LICENSE", "LICENSE.txt"),
         ],
-        "libraries": ["SDL3", "imgui", "JoltPhysics", "tomlplusplus", "stb"],
+        "libraries": ["SDL3", "OpenAL", "imgui", "JoltPhysics", "tomlplusplus", "stb"],
         "tag_prefix": "explorer-v",
     },
 }

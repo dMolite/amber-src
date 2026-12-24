@@ -2,14 +2,15 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    platform.hpp
- * Purpose: Starts SDL with the subsystems a program needs and opens its
- *          window; stops both again in the right order.
+ * Purpose: Starts SDL with the subsystems a program needs, opens its window
+ *          and its sound output; stops all again in the right order.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
 #pragma once
 
+#include "audio/audio_device.hpp"
 #include "platform/window.hpp"
 
 #include <SDL3/SDL.h>
@@ -57,16 +58,22 @@ public:
         return m_window;
     }
 
-    // Whether sound was asked for and could start.
-    bool HasAudio() const
+    // Closed if sound was not asked for or no output could be opened. Its
+    // output and volume can be set before Start; its sounds and sources must be
+    // gone before Stop.
+    CAudioDevice& GetAudio()
     {
-        return m_bAudio;
+        return m_audio;
+    }
+    const CAudioDevice& GetAudio() const
+    {
+        return m_audio;
     }
 
 private:
     CWindow m_window;
+    CAudioDevice m_audio;
     bool m_bStarted = false;
-    bool m_bAudio = false;
 };
 
 } // namespace amber

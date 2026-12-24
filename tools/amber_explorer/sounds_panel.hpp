@@ -27,7 +27,7 @@ struct SSoundPlayback
     std::optional<std::size_t> sound;
     double dPosition = 0.0;
     double dLength = 0.0;
-    // False if the audio device cannot be used.
+    // False while there is no sound output.
     bool bAvailable = true;
 };
 

@@ -18,8 +18,9 @@
 
 namespace amber
 {
+class CAudioDevice;
 class CRenderContext;
-}
+} // namespace amber
 
 namespace amber::ui
 {
@@ -30,8 +31,9 @@ struct SHardwareLine
     std::string strValue;
 };
 
-// Asks the driver and SDL now; needs the created context.
-std::vector<SHardwareLine> DescribeHardware(const CRenderContext& renderContext);
+// Asks the driver, SDL and OpenAL now; needs the created context. Without
+// pAudio, for a program without sound, the list says nothing about it.
+std::vector<SHardwareLine> DescribeHardware(const CRenderContext& renderContext, const CAudioDevice* pAudio = nullptr);
 
 // One line in the log for each, info unless eLevel says otherwise.
 void LogHardware(const std::vector<SHardwareLine>& vecLines, ELogLevel eLevel = ELogLevel::LEVEL_INFO);

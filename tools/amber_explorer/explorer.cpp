@@ -259,7 +259,7 @@ bool CExplorer::Initialize()
         return false;
     }
     // Shown under Help > System Info; the log has it only with the details.
-    ui::LogHardware(ui::DescribeHardware(m_renderContext), ELogLevel::LEVEL_DEBUG);
+    ui::LogHardware(ui::DescribeHardware(m_renderContext, &m_platform.GetAudio()), ELogLevel::LEVEL_DEBUG);
 
     if (!m_imgui.Start(m_platform.GetWindow(), m_strLayoutFile.c_str(), true))
     {
@@ -319,6 +319,7 @@ void CExplorer::ProcessEvents()
 
 void CExplorer::DrawFrame()
 {
+    m_platform.GetAudio().Update();
     m_imgui.BeginFrame();
     // Before the panels: a task that ends replaces what they show and frees
     // its textures, which must not be in this frame's drawing.
@@ -351,7 +352,7 @@ void CExplorer::DrawFrame()
     DrawDockSpace(m_bResetLayout);
     m_bResetLayout = false;
     DrawPanels();
-    DrawHelpWindows(m_renderContext);
+    DrawHelpWindows(m_renderContext, m_platform.GetAudio());
     if (m_options.Draw(m_config, m_platform.GetWindow().GetSdlWindow()))
     {
         ApplySettings();
@@ -412,7 +413,7 @@ void CExplorer::DrawPanels()
         }
         if (request.seek && m_playingSound)
         {
-            m_soundPlayer.Seek(*request.seek);
+            m_soundSource.Seek(*request.seek);
         }
     }
     if (m_panels.bStart)
@@ -526,7 +527,7 @@ void CExplorer::DrawPanels()
         std::optional<std::size_t> activeLine;
         if (m_subject.eKind == SPropertiesSubject::EKind::SOUND && m_playingSound == m_subject.uIndex)
         {
-            activeLine = formats::FindSubtitleLine(*m_audio->vecSounds[m_subject.uIndex], m_soundPlayer.GetPosition());
+            activeLine = formats::FindSubtitleLine(*m_audio->vecSounds[m_subject.uIndex], m_soundSource.GetPosition());
         }
         const SPropertiesLink link = m_propertiesPanel.Draw(
             panel::PROPERTIES, &m_panels.bProperties, m_subject,
@@ -663,8 +664,8 @@ void CExplorer::ApplySettings()
 {
     const SExplorerSettings& settings = m_config.GetExplorer();
     SetDebugLogging(settings.bDebugMessages);
-    m_soundPlayer.SetOutput(settings.strAudioDevice);
-    m_soundPlayer.SetVolume(settings.flVolume);
+    m_platform.GetAudio().SetOutput(settings.strAudioDevice);
+    m_platform.GetAudio().SetVolume(settings.flVolume);
     const auto Color = [](std::uint32_t uRgb)
     {
         const ImVec4 color = ui::palette::FromRgb(uRgb);
@@ -1014,7 +1015,7 @@ void CExplorer::CloseAudio()
 void CExplorer::PlaySelectedSound()
 {
     const std::optional<std::size_t> selected = m_soundsPanel.GetSelected();
-    if (!m_audio || !selected || !m_audio->vecSounds[*selected] || !m_platform.HasAudio())
+    if (!m_audio || !selected || !m_audio->vecSounds[*selected] || !m_platform.GetAudio().HasOutput())
     {
         return;
     }
@@ -1028,38 +1029,42 @@ void CExplorer::PlaySelectedSound()
         return;
     }
     const double dDecodeMilliseconds = decodeTime.GetMilliseconds();
-    if (!m_soundPlayer.Play(*samples, sound.uSampleRate, sound.uChannels))
+    // The source must let go of the last sound before the next one is loaded.
+    m_soundSource.Stop();
+    if (!m_soundBuffer.Load(*samples, sound.uSampleRate, sound.uChannels) || !m_soundSource.Play(m_soundBuffer))
     {
         m_playingSound.reset();
         return;
     }
     m_playingSound = selected;
     LogDebug("Playing sound {:08X}, {:.2f} s, decoded in {:.1f} ms", m_audio->archive.vecEntries[*selected].uSoundId,
-             m_soundPlayer.GetLength(), dDecodeMilliseconds);
+             m_soundBuffer.GetLength(), dDecodeMilliseconds);
 }
 
 void CExplorer::StopSound()
 {
     if (m_playingSound)
     {
-        LogDebug("Stopped sound at {:.2f} s", m_soundPlayer.GetPosition());
+        LogDebug("Stopped sound at {:.2f} s", m_soundSource.GetPosition());
     }
-    m_soundPlayer.Stop();
+    m_soundSource.Stop();
+    m_soundBuffer.Reset();
     m_playingSound.reset();
 }
 
 SSoundPlayback CExplorer::UpdatePlayback()
 {
-    if (m_playingSound && !m_soundPlayer.IsPlaying())
+    if (m_playingSound && !m_soundSource.IsPlaying())
     {
-        m_soundPlayer.Stop();
+        m_soundSource.Stop();
+        m_soundBuffer.Reset();
         m_playingSound.reset();
     }
     SSoundPlayback playback;
     playback.sound = m_playingSound;
-    playback.dPosition = m_soundPlayer.GetPosition();
-    playback.dLength = m_soundPlayer.GetLength();
-    playback.bAvailable = m_platform.HasAudio();
+    playback.dPosition = m_soundSource.GetPosition();
+    playback.dLength = m_soundBuffer.GetLength();
+    playback.bAvailable = m_platform.GetAudio().HasOutput();
     return playback;
 }
 

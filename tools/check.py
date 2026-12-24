@@ -12,7 +12,8 @@
 
 Usage (from the repository root):
   python tools/check.py            file headers, formatting, repository content,
-                                   OpenGL only in src/render, layers of src
+                                   OpenGL only in src/render, OpenAL only in
+                                   src/audio, layers of src
   python tools/check.py --build    also build, report own warnings, run tests
   python tools/check.py --tidy     also run clang-tidy (slow, implies --build)
   python tools/check.py --fix      apply clang-format before checking
@@ -68,15 +69,21 @@ OPENGL_FOLDER = "src/render/"
 OPENGL_PATTERN = re.compile(r"\bgl::|\bGL_[A-Z0-9_]+|\bGL(?:u?int|enum|sizei|float|boolean|bitfield|char)\b"
                             r"|\bSDL_GL_|SDL_opengl|ImGui_ImplOpenGL3|imgui_impl_opengl3|render/gl/")
 
+# OpenAL likewise only inside src/audio.
+OPENAL_FOLDER = "src/audio/"
+OPENAL_PATTERN = re.compile(r"<AL/|\bALC?_[A-Z0-9_]+|\balc?[A-Z]\w*\(|\bALC?(?:u?int|enum|sizei|float|boolean|char)\b"
+                            r"|audio/openal\.hpp")
+
 # Which folders of src a folder may include from, so that the layers of the
-# engine stay apart. core is the lowest; platform wraps SDL;
-# world holds the level data without OpenGL and SDL, which the renderer, the
-# game and the tools share; render draws it; viewer holds the development
-# views of the engine on top of both; engine puts them all together for
-# amber_render. Folders not listed are not checked.
+# engine stay apart. core is the lowest; audio plays sounds; platform wraps SDL
+# and holds the sound output; world holds the level data without OpenGL and
+# SDL, which the renderer, the game and the tools share; render draws it;
+# viewer holds the development views of the engine on top of both; engine puts
+# them all together for amber_render. Folders not listed are not checked.
 LAYER_INCLUDES = {
     "core": {"core", "formats", "toolkit"},
-    "platform": {"core", "formats", "toolkit", "platform"},
+    "audio": {"core", "audio"},
+    "platform": {"core", "formats", "toolkit", "audio", "platform"},
     "world": {"core", "math", "formats", "toolkit", "world"},
     "render": {"core", "math", "formats", "toolkit", "world", "render"},
     "viewer": {"core", "math", "formats", "toolkit", "world", "render", "input", "game", "viewer"},
@@ -156,17 +163,18 @@ def check_content(files):
     return (FAILED if problems else PASSED), problems
 
 
-def check_opengl(files):
+def check_library(files, pattern, home):
+    """Finds what pattern matches in source files outside the folder home."""
     problems = []
     for name in files:
-        if (os.path.splitext(name)[1] not in CPP_EXTENSIONS or name.startswith(OPENGL_FOLDER)
+        if (os.path.splitext(name)[1] not in CPP_EXTENSIONS or name.startswith(home)
                 or not name.startswith(tuple(folder + "/" for folder in SOURCE_FOLDERS))):
             continue
         with open(os.path.join(ROOT, name), encoding="utf-8", errors="replace") as f:
             for number, line in enumerate(f, 1):
-                found = OPENGL_PATTERN.search(line)
+                found = pattern.search(line)
                 if found:
-                    problems.append("%s:%d: '%s' outside %s" % (name, number, found.group(0), OPENGL_FOLDER))
+                    problems.append("%s:%d: '%s' outside %s" % (name, number, found.group(0), home))
     return (FAILED if problems else PASSED), problems
 
 
@@ -330,7 +338,8 @@ def main():
     files = repository_files()
     parts = {"static": [("File headers", lambda: check_headers(files)),
                         ("Repository content", lambda: check_content(files)),
-                        ("OpenGL in src/render", lambda: check_opengl(files)),
+                        ("OpenGL in src/render", lambda: check_library(files, OPENGL_PATTERN, OPENGL_FOLDER)),
+                        ("OpenAL in src/audio", lambda: check_library(files, OPENAL_PATTERN, OPENAL_FOLDER)),
                         ("Layers", lambda: check_layers(files)),
                         ("Formatting", lambda: check_format(files, arguments.fix))],
              "build": [("Build", check_build)],

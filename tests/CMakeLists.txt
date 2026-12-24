@@ -9,6 +9,7 @@
 #*****************************************************************************
 
 add_executable(amber_tests EXCLUDE_FROM_ALL
+  audio/audio_test.cpp
   core/config_test.cpp
   core/console_line_test.cpp
   core/console_test.cpp
@@ -18,6 +19,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   core/log_history_test.cpp
   core/log_test.cpp
   core/measure_run_test.cpp
+  core/object_name_test.cpp
   core/stopwatch_test.cpp
   engine/debug_overlay_test.cpp
   formats/audio_test.cpp
@@ -42,7 +44,6 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   math/matrix_test.cpp
   math/placement_test.cpp
   platform/system_info_test.cpp
-  render/gl_name_test.cpp
   render/view_settings_test.cpp
   toolkit/entry_details_test.cpp
   toolkit/entry_list_test.cpp
