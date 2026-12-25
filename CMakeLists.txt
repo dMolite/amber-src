@@ -287,8 +287,7 @@ add_dependencies(amber_engine amber_generated)
 target_include_directories(amber_engine PRIVATE "${AMBER_GENERATED_DIR}")
 
 # The engine. Its version is raised for every release of the engine, apart
-# from the version of the explorer; tools/dist.py reads such versions from the
-# cache.
+# from the version of the explorer.
 set(AMBER_RENDER_VERSION 0.0.1 CACHE INTERNAL "Version of Amber Render")
 add_executable(amber_render
   src/main.cpp
@@ -321,8 +320,7 @@ add_custom_command(TARGET amber_render POST_BUILD
 # The graphical tool to look into the files of the game, built with Dear
 # ImGui. It writes files only when the user asks for it.
 # It is released on its own, so it has its own version, apart from the version
-# of the project. Raise it for every release of the explorer; tools/dist.py
-# reads it from the cache.
+# of the project. Raise it for every release of the explorer.
 set(AMBER_EXPLORER_VERSION 0.0.1 CACHE INTERNAL "Version of the Amber Explorer")
 add_executable(amber_explorer
   tools/amber_explorer/entries_panel.cpp
