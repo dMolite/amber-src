@@ -18,6 +18,22 @@
 namespace amber
 {
 
+namespace
+{
+
+// Both are assumptions. In the original game a sound at an object has hardly a
+// direction when standing close to it, and is quieter at 5 m than beside it; how
+// much was not measured, nor what its "Attenuation" means.
+
+// In meters. Up to here a sound in space keeps its full volume, beyond it the
+// volume falls as 1 / distance, as for a point in the open air.
+constexpr float FULL_VOLUME_DISTANCE = 1.0F;
+// In meters. The size of the sound itself: within it, the sound comes from all
+// around rather than from a point.
+constexpr float SOUND_RADIUS = 1.0F;
+
+} // namespace
+
 void DeleteAlSource(std::uint32_t uName)
 {
     alDeleteSources(1, &uName);
@@ -27,20 +43,55 @@ void DeleteAlSource(std::uint32_t uName)
 bool CSoundSource::Play(const CSoundBuffer& buffer)
 {
     Stop();
+    if (buffer.GetUse() != ESoundUse::FLAT)
+    {
+        LogError("Cannot play a sound in space without a place");
+        return false;
+    }
+    return Create() && Start(buffer);
+}
+
+bool CSoundSource::PlayAt(const CSoundBuffer& buffer, const SVector3& position)
+{
+    Stop();
+    if (buffer.GetName() != 0 && buffer.GetUse() != ESoundUse::IN_SPACE)
+    {
+        LogError("Cannot play a flat sound at a place");
+        return false;
+    }
+    if (!Create())
+    {
+        return false;
+    }
+    // Flat sounds ignore all of these, so Play does not have to reset them.
+    alSource3f(m_name.Get(), AL_POSITION, position.flX, position.flY, position.flZ);
+    alSourcef(m_name.Get(), AL_REFERENCE_DISTANCE, FULL_VOLUME_DISTANCE);
+    alSourcef(m_name.Get(), AL_SOURCE_RADIUS, SOUND_RADIUS);
+    return LogAlError("place the sound") && Start(buffer);
+}
+
+bool CSoundSource::Create()
+{
+    if (m_name.Get() != 0)
+    {
+        return true;
+    }
+    ALuint uName = 0;
+    alGenSources(1, &uName);
+    if (!LogAlError("create a sound source"))
+    {
+        return false;
+    }
+    m_name = CObjectName<&DeleteAlSource>(uName);
+    return true;
+}
+
+bool CSoundSource::Start(const CSoundBuffer& buffer)
+{
     if (buffer.GetName() == 0)
     {
         LogError("Cannot play a sound that is not loaded");
         return false;
-    }
-    if (m_name.Get() == 0)
-    {
-        ALuint uName = 0;
-        alGenSources(1, &uName);
-        if (!LogAlError("create a sound source"))
-        {
-            return false;
-        }
-        m_name = CObjectName<&DeleteAlSource>(uName);
     }
     alSourcei(m_name.Get(), AL_BUFFER, static_cast<ALint>(buffer.GetName()));
     alSourcePlay(m_name.Get());

@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Isla Sorna Preservation
  *
  * File:    sound_source.hpp
- * Purpose: Plays one sound at a time, without a place in the room.
+ * Purpose: Plays one sound at a time, flat or at a place in the world.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
@@ -10,6 +10,7 @@
 #pragma once
 
 #include "core/object_name.hpp"
+#include "math/vector.hpp"
 
 #include <cstdint>
 
@@ -24,9 +25,14 @@ void DeleteAlSource(std::uint32_t uName);
 class CSoundSource
 {
 public:
-    // Plays the sound from its start; what played stops. The buffer must stay
-    // until Stop. Returns false and logs the reason.
+    // Plays a flat sound from its start; what played stops. The buffer must
+    // stay until Stop. Returns false and logs the reason.
     bool Play(const CSoundBuffer& buffer);
+
+    // The same for a sound in space, at this place in the world. It gets
+    // quieter with the distance from the listener of CAudioDevice, and loses its
+    // direction close by.
+    bool PlayAt(const CSoundBuffer& buffer, const SVector3& position);
 
     // Safe to call when nothing plays. Lets go of the buffer.
     void Stop();
@@ -42,6 +48,11 @@ public:
     double GetPosition() const;
 
 private:
+    // Creates the source if there is none yet.
+    bool Create();
+    // What Play and PlayAt share, for a buffer of the right kind.
+    bool Start(const CSoundBuffer& buffer);
+
     CObjectName<&DeleteAlSource> m_name;
     // Of the sound given to Play, in seconds.
     double m_dLength = 0.0;
