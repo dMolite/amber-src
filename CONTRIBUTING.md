@@ -1,6 +1,7 @@
 # Contributing to Amber Render
 
 Thanks for your interest. Amber Render is built by Isla Sorna Preservation.
+Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Clean-room rules
 
@@ -210,6 +211,9 @@ of this repository, tagged as `explorer-v<version>` for the Amber Explorer.
 publishing it.
 
 ## Reporting bugs
+
+Report vulnerabilities privately instead, as described in
+[SECURITY.md](SECURITY.md).
 
 Open an issue with your operating system, GPU, driver version, steps to
 reproduce and the `amber.log` file next to the executable. If the problem
