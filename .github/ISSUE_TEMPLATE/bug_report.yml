@@ -1,0 +1,67 @@
+name: Bug report
+description: Something crashes, looks wrong, sounds wrong or does not work
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not attach original game files or parts of them. Naming the
+        level and the object is enough.
+
+        Report vulnerabilities [privately](https://github.com/dMolite/amber-src/security/advisories/new) instead.
+  - type: dropdown
+    id: program
+    attributes:
+      label: Program
+      options:
+        - Amber Explorer
+        - Amber Render
+        - Command line tools
+        - Building the project
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The first line of the log names it. For your own build, add the branch.
+      placeholder: 0.0.1 (982ce0a)
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens?
+      description: Also say what you expected instead. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open be.grf
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system
+      placeholder: Windows 11
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: Graphics card and driver version
+      placeholder: NVIDIA GeForce RTX 3060, 566.36
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Attach or paste `amber.log` or `amber_explorer.log`, found next to the
+        program. Logs of earlier runs are in `logs/`. The log contains folder
+        paths, so check it first. For a build problem, paste the output of the
+        build.
