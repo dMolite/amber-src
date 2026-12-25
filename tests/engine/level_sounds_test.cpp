@@ -1,0 +1,135 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    level_sounds_test.cpp
+ * Purpose: Tests of the sounds of a level with a loopback device and archives
+ *          of their own.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#include "audio/audio_device.hpp"
+#include "engine/level_sounds.hpp"
+#include "formats/audio.hpp"
+#include "support/audio_archive.hpp"
+#include "support/temporary_folder.hpp"
+#include "toolkit/files.hpp"
+
+#include <doctest/doctest.h>
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace audio = amber::tests::audio;
+namespace toolkit = amber::toolkit;
+
+namespace
+{
+
+constexpr std::uint32_t SAMPLE_RATE = 48000;
+
+// An archive with one short sound of this name.
+void WriteArchive(const amber::tests::CTemporaryFolder& folder, const std::string& strFile, const std::string& strSound)
+{
+    std::vector<std::uint8_t> vecData = audio::MakeArchive({audio::MakeBlock({})});
+    const std::uint32_t uId = amber::formats::SoundNameId(strSound);
+    for (std::size_t i = 0; i < 4; ++i)
+    {
+        vecData[audio::HEADER + i] = static_cast<std::uint8_t>(uId >> (8 * i));
+    }
+    std::string strError;
+    REQUIRE(toolkit::WriteWholeFile(folder.Get() / strFile, vecData, strError));
+}
+
+void WaitUntilLoaded(amber::CLevelSounds& sounds)
+{
+    for (int i = 0; i < 1000 && sounds.IsLoading(); ++i)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        sounds.Update();
+    }
+    REQUIRE_FALSE(sounds.IsLoading());
+}
+
+std::string LevelIn(const amber::tests::CTemporaryFolder& folder)
+{
+    return toolkit::PathToUtf8(folder.Get() / "level.grf");
+}
+
+} // namespace
+
+TEST_CASE("CLevelSounds plays the sounds of the archives beside the level")
+{
+    const amber::tests::CTemporaryFolder folder("level_sounds_play");
+    WriteArchive(folder, "First.tpa", "Hello");
+    WriteArchive(folder, "Second.tpa", "Other");
+    amber::CAudioDevice device;
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    amber::CLevelSounds sounds(device);
+    sounds.Open(LevelIn(folder));
+    CHECK(sounds.IsLoading());
+    CHECK_FALSE(sounds.Play("Hello"));
+    WaitUntilLoaded(sounds);
+    CHECK(sounds.GetSounds().GetSoundCount() == 2);
+
+    // The case does not matter, and sounds play side by side.
+    CHECK(sounds.Play("HELLO"));
+    CHECK(sounds.Play("other", amber::SVector3{1.0F, 2.0F, 3.0F}));
+    CHECK_FALSE(sounds.Play("missing"));
+    CHECK(sounds.GetPlayingCount() == 2);
+    sounds.Update();
+    CHECK(sounds.GetPlayingCount() == 2);
+    // Both are over after a second.
+    device.Render(SAMPLE_RATE);
+    sounds.Update();
+    CHECK(sounds.GetPlayingCount() == 0);
+
+    CHECK(sounds.Play("Hello"));
+    sounds.StopAll();
+    CHECK(sounds.GetPlayingCount() == 0);
+}
+
+TEST_CASE("CLevelSounds keeps the archives of the same folder and closes others")
+{
+    const amber::tests::CTemporaryFolder folder("level_sounds_first");
+    WriteArchive(folder, "First.tpa", "Hello");
+    const amber::tests::CTemporaryFolder other("level_sounds_second");
+    WriteArchive(other, "Second.tpa", "Other");
+    amber::CAudioDevice device;
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    amber::CLevelSounds sounds(device);
+    sounds.Open(LevelIn(folder));
+    WaitUntilLoaded(sounds);
+    REQUIRE(sounds.Play("Hello"));
+
+    // The next level stops what plays.
+    sounds.Open(LevelIn(folder));
+    CHECK_FALSE(sounds.IsLoading());
+    CHECK(sounds.GetPlayingCount() == 0);
+    CHECK(sounds.Play("Hello"));
+
+    // The second one replaces the first, also when it opens during the loading.
+    sounds.Open(LevelIn(other));
+    sounds.Open(LevelIn(other));
+    WaitUntilLoaded(sounds);
+    CHECK(sounds.Play("Other"));
+    CHECK_FALSE(sounds.Play("Hello"));
+}
+
+TEST_CASE("CLevelSounds stays silent without an output or a damaged archive")
+{
+    const amber::tests::CTemporaryFolder folder("level_sounds_silent");
+    WriteArchive(folder, "Good.tpa", "Hello");
+    std::string strError;
+    REQUIRE(toolkit::WriteTextFile(folder.Get() / "Bad.tpa", "no archive", strError));
+    amber::CAudioDevice device;
+    amber::CLevelSounds sounds(device);
+    sounds.Open(LevelIn(folder));
+    WaitUntilLoaded(sounds);
+    CHECK(sounds.GetSounds().GetSoundCount() == 1);
+    CHECK_FALSE(sounds.Play("Hello"));
+}

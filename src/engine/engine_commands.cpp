@@ -19,6 +19,7 @@
 #include "viewer/model_viewer.hpp"
 #include "viewer/world_viewer.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -74,6 +75,35 @@ void SetPosition(CWorldViewer& world, ConsoleArguments arguments)
     ShowPosition(world.GetCamera());
 }
 
+// The sounds that the triggers of the level name, in order, each once.
+std::vector<std::string> ListTriggerSounds(const CWorldViewer& world)
+{
+    std::vector<std::string> vecNames;
+    for (const toolkit::SLevelTrigger& trigger : world.GetTriggers().vecTriggers)
+    {
+        for (const toolkit::STriggerSound& sound : trigger.vecSounds)
+        {
+            vecNames.push_back(sound.strName);
+        }
+    }
+    std::ranges::sort(vecNames, formats::LessIgnoringCase);
+    const auto repeated = std::ranges::unique(vecNames, formats::EqualsIgnoringCase);
+    vecNames.erase(repeated.begin(), repeated.end());
+    return vecNames;
+}
+
+// Where the selected placement stands; nothing without one.
+std::optional<SVector3> GetSelectedPosition(const CWorldViewer& world)
+{
+    const auto selected = world.GetSelectedPlacement();
+    const toolkit::SLevelStructure* pStructure = world.GetStructure();
+    if (!selected || pStructure == nullptr || *selected >= pStructure->vecPlacements.size())
+    {
+        return std::nullopt;
+    }
+    return pStructure->vecPlacements[*selected].placement.position;
+}
+
 // Selects the next placement of this name; false if there is none.
 bool SelectByName(CWorldViewer& world, const std::string& strName)
 {
@@ -97,7 +127,9 @@ void CEngine::AddConsoleCommands()
 {
     AddProgramCommands();
     AddViewVariables();
+    AddSoundVariables();
     AddLevelCommands();
+    AddSoundCommands();
 }
 
 void CEngine::AddProgramCommands()
@@ -109,15 +141,15 @@ void CEngine::AddProgramCommands()
                          [this](ConsoleArguments) { m_consoleView.GetLog().Clear(); });
     m_console.AddCommand("stats", "Shows the frame rate and the times of the last second",
                          [this](ConsoleArguments) { ShowStatistics(); });
-    m_console.AddCommand("hardware", "Shows the graphics card and the computer",
-                         [this](ConsoleArguments) { ui::LogHardware(ui::DescribeHardware(m_renderContext)); });
+    m_console.AddCommand("hardware", "Shows the graphics card and the computer", [this](ConsoleArguments)
+                         { ui::LogHardware(ui::DescribeHardware(m_renderContext, &m_platform.GetAudio())); });
     m_console.AddSwitch(
         "developer",
         "Shows debug messages, also in the log file, and with r_triggers a loudspeaker at triggers with sounds",
         {.defaultValue = m_consoleView.GetLog().AreDebugMessagesShown(),
          .get = [this] { return m_consoleView.GetLog().AreDebugMessagesShown(); },
          .set = [this](bool bShow) { ShowDebugMessages(bShow); }});
-    m_console.AddCommand("saveconfig", "Keeps developer, r_vsync and all cl_ variables for the next start",
+    m_console.AddCommand("saveconfig", "Keeps developer, r_vsync and all cl_ and s_ variables for the next start",
                          [this](ConsoleArguments) { SaveSettings(); });
 }
 
@@ -150,6 +182,30 @@ void CEngine::AddViewVariables()
     m_console.AddNumber("cl_sensitivity", "Speed of the mouse, times the usual one", m_cameraSettings.flMouseFactor,
                         SCameraSettings::MIN_MOUSE_FACTOR, SCameraSettings::MAX_MOUSE_FACTOR);
     m_console.AddSwitch("cl_invertmouse", "Moving the mouse up looks down", m_cameraSettings.bInvertMouseY);
+}
+
+void CEngine::AddSoundVariables()
+{
+    CAudioDevice& audio = m_platform.GetAudio();
+    m_console.AddNumber("s_volume", "Volume of everything that plays",
+                        {.defaultValue = m_soundSettings.flVolume,
+                         .get = [this] { return m_soundSettings.flVolume; },
+                         .set =
+                             [this, &audio](float flVolume)
+                         {
+                             m_soundSettings.flVolume = flVolume;
+                             audio.SetVolume(flVolume);
+                         }},
+                        0.0F, 1.0F);
+    m_console.AddText("s_output", "The sound output by its name, see outputs; empty for the one of the system",
+                      {.defaultValue = m_soundSettings.strOutput,
+                       .get = [this] { return m_soundSettings.strOutput; },
+                       .set =
+                           [this, &audio](const std::string& strOutput)
+                       {
+                           m_soundSettings.strOutput = strOutput;
+                           audio.SetOutput(strOutput);
+                       }});
 }
 
 void CEngine::AddLevelCommand(std::string strUsage, std::string strHelp,
@@ -216,8 +272,37 @@ void CEngine::AddLevelCommands()
         suggestPlacements);
 }
 
+void CEngine::AddSoundCommands()
+{
+    m_console.AddCommand("outputs", "Lists the sound outputs for s_output",
+                         [this](ConsoleArguments) { ListOutputs(); });
+    m_console.AddCommand("stopsound", "Stops all sounds", [this](ConsoleArguments) { m_sounds.StopAll(); });
+    const CConsole::Suggest suggestSounds = [this]
+    { return m_upWorld ? ListTriggerSounds(*m_upWorld) : std::vector<std::string>(); };
+    AddLevelCommand(
+        "play <sound>", "Plays a sound by its name, without a place",
+        [this](CWorldViewer&, ConsoleArguments arguments) { m_sounds.Play(arguments[0]); }, suggestSounds);
+    AddLevelCommand(
+        "playat <sound>", "Plays a sound by its name at the selected placement",
+        [this](CWorldViewer& world, ConsoleArguments arguments)
+        {
+            if (const std::optional<SVector3> position = GetSelectedPosition(world))
+            {
+                m_sounds.Play(arguments[0], position);
+            }
+            else
+            {
+                LogWarning("Nothing is selected, select <name> does it");
+            }
+        },
+        suggestSounds);
+}
+
 void CEngine::ApplySettings()
 {
+    m_soundSettings = m_config.GetSound();
+    m_platform.GetAudio().SetVolume(m_soundSettings.flVolume);
+    m_platform.GetAudio().SetOutput(m_soundSettings.strOutput);
     const SViewerSettings& settings = m_config.GetViewer();
     m_cameraSettings = settings.camera;
     m_bShowFps = settings.bShowFps;
@@ -240,6 +325,7 @@ void CEngine::SaveSettings()
         settings.bDebugMessages = m_consoleView.GetLog().AreDebugMessagesShown();
     }
     m_config.SetViewer(settings);
+    m_config.SetSound(m_soundSettings);
     m_config.SetVSync(m_renderContext.IsVSync());
     m_config.Save();
 }
@@ -264,6 +350,17 @@ void CEngine::ListLevels() const
         LogInfo("  {}", strName);
     }
     LogInfo("{} levels in '{}'", vecNames.size(), strFolder);
+}
+
+void CEngine::ListOutputs() const
+{
+    const std::vector<std::string> vecNames = ListAudioOutputs();
+    for (const std::string& strName : vecNames)
+    {
+        LogInfo("  {}", strName);
+    }
+    const CAudioDevice& audio = m_platform.GetAudio();
+    LogInfo("{} sound outputs, in use: {}", vecNames.size(), audio.HasOutput() ? audio.DescribeOutput() : "none");
 }
 
 void CEngine::ShowStatistics() const

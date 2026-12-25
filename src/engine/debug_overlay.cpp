@@ -243,9 +243,9 @@ std::string DescribeDrawCounts(const SDrawCounts& counts)
                        counts.uCopies, counts.uTriangles);
 }
 
-CDebugOverlay::CDebugOverlay(CRenderContext& renderContext, SViewSettings& viewSettings, const SFrameReport& report,
-                             std::string strVersion)
-    : m_renderContext(renderContext), m_viewSettings(viewSettings), m_report(report),
+CDebugOverlay::CDebugOverlay(CRenderContext& renderContext, const CAudioDevice& audio, SViewSettings& viewSettings,
+                             const SFrameReport& report, std::string strVersion)
+    : m_renderContext(renderContext), m_audio(audio), m_viewSettings(viewSettings), m_report(report),
       m_strVersion(std::move(strVersion))
 {
 }
@@ -456,7 +456,7 @@ void CDebugOverlay::DrawHardware()
     PlaceNextWindow(1.0F, 1.0F);
     if (ImGui::Begin("Hardware", &m_bHardware, ImGuiWindowFlags_AlwaysAutoResize))
     {
-        ui::DrawHardware(ui::DescribeHardware(m_renderContext));
+        ui::DrawHardware(ui::DescribeHardware(m_renderContext, &m_audio));
     }
     ImGui::End();
 }

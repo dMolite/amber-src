@@ -76,14 +76,26 @@ These commands open levels and move through them:
 | `setpos <x> <y> <z> [yaw] [pitch]`| puts the camera there, with angles in degrees           |
 | `select <name>`                   | selects a placement by its name or a part of it         |
 | `goto [name]`                     | flies to a placement, without a name to the selected one|
+| `play <sound>`                    | plays a sound of the archives by its name               |
+| `playat <sound>`                  | plays it at the selected placement                      |
+| `stopsound`                       | stops all sounds                                        |
+| `outputs`                         | lists the sound outputs                                 |
 | `stats`                           | shows the frame rate and the times of the last second   |
 | `hardware`                        | shows the graphics card and the computer                |
 
 If several placements fit the name, typing the line again goes to the next one.
 
+The sound archives (`.tpa`) beside the level are read in the background once it
+is open. `play` plays a sound the same everywhere, as the game does with speech.
+`playat` lets it come from the placement and get quieter with the distance; how
+fast is an estimate, not measured in the game. Several sounds can play at once,
+and nothing plays by itself yet. While a line is typed, the sounds of the
+triggers are suggested; others work too.
+
 These variables change the view. They hold for all levels until the program
-ends. `saveconfig` keeps `r_vsync`, the `cl_` variables and `developer` in
-`cfg/amber.toml`; the others always start with the normal picture:
+ends. `saveconfig` keeps `r_vsync`, the `cl_` and `s_` variables and
+`developer` in `cfg/amber.toml`; the others always start with the normal
+picture:
 
 | Variable         | Values                    | Effect                                     |
 |------------------|---------------------------|--------------------------------------------|
@@ -102,6 +114,8 @@ ends. `saveconfig` keeps `r_vsync`, the `cl_` variables and `developer` in
 | `cl_speed`       | 1 to 500                  | flying speed in meters per second          |
 | `cl_sensitivity` | 0.1 to 10                 | speed of the mouse, times the usual one    |
 | `cl_invertmouse` | `0`, `1`                  | moving the mouse up looks down             |
+| `s_volume`       | 0 to 1                    | volume of everything that plays            |
+| `s_output`       | a name from `outputs`     | the sound output, `""` for the default one |
 
 While a line is typed, the names that fit are shown below it. Without any,
 the arrow keys bring back earlier lines; an empty line has none.

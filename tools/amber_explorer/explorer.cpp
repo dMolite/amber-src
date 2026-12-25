@@ -158,9 +158,7 @@ struct SLevelArchivesLoad
     // The archives the level wants and what changes for them.
     std::vector<std::filesystem::path> vecWanted;
     toolkit::SArchiveChange change;
-    std::vector<toolkit::SAudioFile> vecArchives;
-    // One line for each archive that cannot be read.
-    std::vector<std::string> vecErrors;
+    toolkit::SAudioFilesRead read;
     double dMilliseconds = 0.0;
 };
 
@@ -902,23 +900,7 @@ void CExplorer::StartLevelArchives()
         [load](formats::CProgress& progress)
         {
             const CStopwatch readTime;
-            for (const std::filesystem::path& path : load->change.vecLoad)
-            {
-                progress.BeginStep("Reading a sound archive");
-                std::string strError;
-                if (auto archive = toolkit::ReadAudioFile(path, strError, &progress))
-                {
-                    load->vecArchives.push_back(std::move(*archive));
-                }
-                else
-                {
-                    load->vecErrors.push_back(std::format("'{}': {}", toolkit::PathToUtf8(path), strError));
-                }
-                if (progress.IsCanceled())
-                {
-                    return;
-                }
-            }
+            load->read = toolkit::ReadAudioFiles(load->change.vecLoad, progress);
             load->dMilliseconds = readTime.GetMilliseconds();
         },
         [this, load](bool bCanceled) { FinishLevelArchives(*load, bCanceled); });
@@ -930,7 +912,7 @@ void CExplorer::FinishLevelArchives(SLevelArchivesLoad& load, bool bCanceled)
     {
         return;
     }
-    for (const std::string& strError : load.vecErrors)
+    for (const std::string& strError : load.read.vecErrors)
     {
         LogWarning("Cannot open the sound archive {}", strError);
     }
@@ -946,7 +928,7 @@ void CExplorer::FinishLevelArchives(SLevelArchivesLoad& load, bool bCanceled)
             }
         }
     }
-    for (toolkit::SAudioFile& archive : load.vecArchives)
+    for (toolkit::SAudioFile& archive : load.read.vecArchives)
     {
         // The user may have opened it meanwhile.
         if (!m_sounds.FindArchive(archive.path))
@@ -956,9 +938,9 @@ void CExplorer::FinishLevelArchives(SLevelArchivesLoad& load, bool bCanceled)
             m_sounds.Add(std::move(archive));
         }
     }
-    if (!load.vecArchives.empty())
+    if (!load.read.vecArchives.empty())
     {
-        LogDebug("Read {} sound archives in {:.1f} ms", load.vecArchives.size(), load.dMilliseconds);
+        LogDebug("Read {} sound archives in {:.1f} ms", load.read.vecArchives.size(), load.dMilliseconds);
     }
     CacheLevelSounds();
     UpdateSoundNames();

@@ -1,0 +1,160 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    level_sounds.cpp
+ * Purpose: Archives and playing sounds of a level, see level_sounds.hpp.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#include "engine/level_sounds.hpp"
+
+#include "audio/audio_device.hpp"
+#include "core/log.hpp"
+#include "toolkit/files.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <format>
+#include <span>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace amber
+{
+
+CLevelSounds::~CLevelSounds()
+{
+    Close();
+}
+
+void CLevelSounds::Open(const std::string& strLevelPath)
+{
+    Close();
+    const std::vector<std::filesystem::path> vecWanted =
+        toolkit::FindLevelArchives(toolkit::PathFromUtf8(strLevelPath), {});
+    std::vector<std::filesystem::path> vecOpen;
+    for (const toolkit::SAudioFile& archive : m_sounds.GetArchives())
+    {
+        vecOpen.push_back(archive.path);
+    }
+    toolkit::SArchiveChange change = toolkit::ChangeArchives(m_sounds, vecOpen, vecWanted);
+    for (const std::filesystem::path& path : change.vecClose)
+    {
+        m_sounds.Remove(path);
+    }
+    if (vecWanted.empty())
+    {
+        LogWarning("There are no sound archives (.tpa) beside the level");
+    }
+    if (change.vecLoad.empty())
+    {
+        return;
+    }
+    m_progress.Start(change.vecLoad.size());
+    m_loadTime = CStopwatch();
+    m_loading = std::async(std::launch::async, [this, vecPaths = std::move(change.vecLoad)]
+                           { return toolkit::ReadAudioFiles(vecPaths, m_progress); });
+}
+
+void CLevelSounds::Close()
+{
+    StopAll();
+    StopLoading();
+}
+
+void CLevelSounds::StopLoading()
+{
+    if (IsLoading())
+    {
+        m_progress.Cancel();
+        // Waits for the thread; what it has read so far is not wanted.
+        m_loading.get();
+    }
+}
+
+void CLevelSounds::Update()
+{
+    std::erase_if(m_playing, [](const SPlaying& playing) { return !playing.source.IsPlaying(); });
+    if (!IsLoading() || m_loading.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+    {
+        return;
+    }
+    toolkit::SAudioFilesRead read = m_loading.get();
+    for (const std::string& strError : read.vecErrors)
+    {
+        LogWarning("Cannot open the sound archive {}", strError);
+    }
+    for (toolkit::SAudioFile& archive : read.vecArchives)
+    {
+        m_sounds.Add(std::move(archive));
+    }
+    LogInfo("{} sounds from {} archives, read in {:.0f} ms", m_sounds.GetSoundCount(), m_sounds.GetArchives().size(),
+            m_loadTime.GetMilliseconds());
+}
+
+bool CLevelSounds::Play(const std::string& strName, const std::optional<SVector3>& position)
+{
+    if (!m_audio.HasOutput())
+    {
+        LogWarning("There is no sound output");
+        return false;
+    }
+    if (IsLoading())
+    {
+        LogWarning("The sound archives are still loading");
+        return false;
+    }
+    const std::span<const toolkit::SSoundPlace> places = m_sounds.Find(formats::SoundNameId(strName));
+    if (places.empty())
+    {
+        LogWarning("No archive has a sound '{}'", strName);
+        return false;
+    }
+    // Which of several archives the game takes is not known, see
+    // docs/formats/audio.md; the first that can be read plays here.
+    const auto place = std::ranges::find_if(places, [this](const toolkit::SSoundPlace& candidate)
+                                            { return m_sounds.GetSound(candidate).has_value(); });
+    if (place == places.end())
+    {
+        LogWarning("Sound '{}' is damaged", strName);
+        return false;
+    }
+    const toolkit::SAudioFile& archive = m_sounds.GetArchive(*place);
+    std::string strError;
+    const auto samples = toolkit::ReadSamples(archive, place->uIndex, strError);
+    if (!samples)
+    {
+        LogWarning("Cannot read sound '{}': {}", strName, strError);
+        return false;
+    }
+    const formats::SSoundBlock& sound = *m_sounds.GetSound(*place);
+    SPlaying& playing = m_playing.emplace_back();
+    const bool bPlays =
+        playing.buffer.Load(*samples, sound.uSampleRate, sound.uChannels,
+                            position ? ESoundUse::IN_SPACE : ESoundUse::FLAT) &&
+        (position ? playing.source.PlayAt(playing.buffer, *position) : playing.source.Play(playing.buffer));
+    if (!bPlays)
+    {
+        m_playing.pop_back();
+        return false;
+    }
+    LogInfo("Playing '{}' from {}, {:.2f} s, {}{}", strName, toolkit::GetArchiveName(archive),
+            playing.buffer.GetLength(), toolkit::DescribeSoundFormat(sound),
+            position ? std::format(", at {:.2f} {:.2f} {:.2f}", position->flX, position->flY, position->flZ) : "");
+    if (places.size() > 1)
+    {
+        LogInfo("  {} archives have a sound of this name", places.size());
+    }
+    return true;
+}
+
+void CLevelSounds::StopAll()
+{
+    m_playing.clear();
+}
+
+} // namespace amber

@@ -15,6 +15,7 @@
 #include "core/frame_statistics.hpp"
 #include "core/frame_timer.hpp"
 #include "engine/debug_overlay.hpp"
+#include "engine/level_sounds.hpp"
 #include "input/input.hpp"
 #include "platform/platform.hpp"
 #include "render/framebuffer.hpp"
@@ -74,6 +75,8 @@ private:
     bool OpenLevel(const std::string& strFile, const std::string& strObject);
     bool Initialize();
     void ProcessEvents();
+    // Once per frame: the listener goes with the camera of the level.
+    void UpdateSound();
     void Update();
     void Render(double dAlpha);
     // Adds the times of the graphics card that are ready by now.
@@ -104,7 +107,9 @@ private:
     void AddConsoleCommands();
     void AddProgramCommands();
     void AddViewVariables();
+    void AddSoundVariables();
     void AddLevelCommands();
+    void AddSoundCommands();
     // Adds a command that works on the level shown and refuses without one.
     void AddLevelCommand(std::string strUsage, std::string strHelp,
                          std::function<void(CWorldViewer&, ConsoleArguments)> run, CConsole::Suggest suggest = {});
@@ -116,6 +121,8 @@ private:
     // In the console and in the log file.
     void ShowDebugMessages(bool bShow);
     void ListLevels() const;
+    // The sound outputs of the system and the one in use.
+    void ListOutputs() const;
     void ShowStatistics() const;
     // Opens or closes the developer console, which takes the keyboard and frees
     // the mouse while it is open. Stays closed while measuring.
@@ -137,6 +144,9 @@ private:
     CPlatform m_platform;
     // After the platform, so that it goes before the window.
     CRenderContext m_renderContext;
+    // Of the level open; after the platform, so that they go before the sound
+    // output.
+    CLevelSounds m_sounds{m_platform.GetAudio()};
     // Closes the gamepads before SDL stops.
     CInput m_input;
     CFrameTimer m_frameTimer;
@@ -146,6 +156,7 @@ private:
     // and the console change them.
     SViewSettings m_viewSettings;
     SCameraSettings m_cameraSettings;
+    SSoundSettings m_soundSettings;
     // A level the console asked for. The window stands still while it loads, so
     // it is opened only after a few more pictures, which show the console
     // scrolled to the line that says so.

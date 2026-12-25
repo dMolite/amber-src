@@ -25,6 +25,7 @@ namespace amber
 {
 
 class CModelViewer;
+class CAudioDevice;
 class CRenderContext;
 class CTexture;
 class CWorldViewer;
@@ -61,10 +62,10 @@ std::string DescribeDrawCounts(const SDrawCounts& counts);
 class CDebugOverlay
 {
 public:
-    // The first three must outlive the overlay; it switches V-Sync and changes
+    // The first four must outlive the overlay; it switches V-Sync and changes
     // the settings of the view.
-    CDebugOverlay(CRenderContext& renderContext, SViewSettings& viewSettings, const SFrameReport& report,
-                  std::string strVersion);
+    CDebugOverlay(CRenderContext& renderContext, const CAudioDevice& audio, SViewSettings& viewSettings,
+                  const SFrameReport& report, std::string strVersion);
 
     // Forgets what it knows of the level; call it before another one opens.
     void Reset();
@@ -132,6 +133,7 @@ private:
     void DrawHelp(bool bModels);
 
     CRenderContext& m_renderContext;
+    const CAudioDevice& m_audio;
     SViewSettings& m_viewSettings;
     const SFrameReport& m_report;
     std::string m_strVersion;

@@ -8,6 +8,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *****************************************************************************/
 
+#include "audio/audio_device.hpp"
 #include "engine/debug_overlay.hpp"
 
 #include "render/render_context.hpp"
@@ -104,10 +105,11 @@ public:
 
     amber::tests::CImGuiFrames m_frames{ImVec2(1280.0F, 720.0F)};
     amber::CRenderContext m_renderContext;
+    amber::CAudioDevice m_audio;
     amber::SViewSettings m_viewSettings;
     amber::SFrameReport m_report;
     bool m_bFrameRateAlone = false;
-    amber::CDebugOverlay m_overlay{m_renderContext, m_viewSettings, m_report, "1.2.3"};
+    amber::CDebugOverlay m_overlay{m_renderContext, m_audio, m_viewSettings, m_report, "1.2.3"};
 };
 
 } // namespace
