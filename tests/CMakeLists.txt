@@ -71,6 +71,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   world/mesh_data_test.cpp
   world/picking_test.cpp
   world/terrain_surface_test.cpp
+  world/trigger_volume_test.cpp
   world/world_test.cpp
   # Not in a library, only the program uses it.
   ${PROJECT_SOURCE_DIR}/src/engine/debug_overlay.cpp)

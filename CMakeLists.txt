@@ -249,6 +249,7 @@ add_library(amber_engine STATIC
   src/world/mesh_data.cpp
   src/world/picking.cpp
   src/world/terrain_surface.cpp
+  src/world/trigger_volume.cpp
   src/world/world.cpp)
 
 target_include_directories(amber_engine PUBLIC src)

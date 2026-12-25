@@ -52,7 +52,7 @@ std::vector<STriggerAction> FindTriggerActions(const formats::SValueTable& table
 // for an unknown number.
 std::string_view DescribeTriggerAction(std::int32_t iType);
 
-// A name of a placement in a property of a trigger.
+// A name of a placement, or of a sound material, in a property of a trigger.
 struct STriggerReference
 {
     // The property that holds the name, for example Target or FireExpression.
@@ -64,6 +64,9 @@ struct STriggerReference
     // the name.
     std::optional<std::size_t> placement;
     bool bPlayer = false;
+    // The name is the one of a sound material: SoundMaterial1 or SoundMaterial2
+    // says so for Element1 or Element2.
+    bool bSoundMaterial = false;
 };
 
 // A sound named by a property of a trigger.
@@ -97,10 +100,21 @@ struct SExpressionTerm
     std::optional<std::size_t> placement;
 };
 
+// The shape in which a location trigger reacts.
+enum class ETriggerVolume
+{
+    // Around the position, with the scale of the placement as its radius.
+    SPHERE,
+    // The box of the model, for a trigger with the property BoundVol.
+    BOX
+};
+
 struct SLevelTrigger
 {
     // Position in SLevelStructure::vecPlacements.
     std::size_t uPlacement = 0;
+    // Only for the class CLocationTrigger.
+    std::optional<ETriggerVolume> volume;
     std::vector<STriggerAction> vecActions;
     // In the order of the properties, the terms of the FireExpression too.
     std::vector<STriggerReference> vecReferences;
