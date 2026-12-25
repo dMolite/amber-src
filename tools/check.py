@@ -60,6 +60,9 @@ ASSET_FOLDERS = ("images/", "resources/")
 # The workflows of the CI on GitHub, with a file header like the sources.
 WORKFLOW_FOLDER = ".github/workflows/"
 WORKFLOW_EXTENSION = ".yml"
+# The forms for new issues on GitHub, without a file header.
+ISSUE_FORM_FOLDER = ".github/ISSUE_TEMPLATE/"
+ISSUE_FORM_EXTENSION = ".yml"
 MAX_FILE_BYTES = 1024 * 1024
 
 # OpenGL is used only inside src/render; everything else goes through its
@@ -154,7 +157,8 @@ def check_content(files):
         extension = os.path.splitext(base)[1].lower()
         allowed = (base in ALLOWED_NAMES or extension in ALLOWED_EXTENSIONS
                    or (extension in ASSET_EXTENSIONS and name.startswith(ASSET_FOLDERS))
-                   or is_workflow(name))
+                   or is_workflow(name)
+                   or (extension == ISSUE_FORM_EXTENSION and name.startswith(ISSUE_FORM_FOLDER)))
         if not allowed:
             problems.append("%s: unexpected file type or location" % name)
         size = os.path.getsize(os.path.join(ROOT, name))

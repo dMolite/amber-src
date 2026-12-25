@@ -1,0 +1,33 @@
+name: Suggestion
+description: An idea for a new feature or an improvement
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not use leaked source code or third-party descriptions of the
+        game's file formats or internals, and do not link to them. See the
+        [clean-room rules](https://github.com/dMolite/amber-src/blob/develop/CONTRIBUTING.md#clean-room-rules).
+  - type: dropdown
+    id: program
+    attributes:
+      label: Program
+      options:
+        - Amber Explorer
+        - Amber Render
+        - Command line tools
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: What would you like to do?
+      description: Describe the goal or the problem, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: Your idea, and other ways you have thought of.

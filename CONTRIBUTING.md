@@ -1,6 +1,7 @@
 # Contributing to Amber Render
 
 Thanks for your interest. Amber Render is built by Isla Sorna Preservation.
+Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Clean-room rules
 
@@ -211,10 +212,14 @@ publishing it.
 
 ## Reporting bugs
 
+Report vulnerabilities privately instead, as described in
+[SECURITY.md](SECURITY.md).
+
 Open an issue with your operating system, GPU, driver version, steps to
-reproduce and the `amber.log` file next to the executable. If the problem
-happened in an earlier run, its log is in `logs/`, named by date and time. The
-log contains folder paths, so check it before you attach it.
+reproduce and the log file next to the executable, `amber.log` or
+`amber_explorer.log`. If the problem happened in an earlier run, its log is in
+`logs/`, named by date and time. The log contains folder paths, so check it
+before you attach it.
 
 ## License
 
