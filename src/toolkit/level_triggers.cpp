@@ -304,6 +304,17 @@ std::vector<STriggerAction> FindTriggerActions(const formats::SValueTable& table
     return vecActions;
 }
 
+std::optional<ETriggerVolume> ReadTriggerVolume(const formats::SValueTable& table, std::uint32_t uSet,
+                                                std::string_view strClass)
+{
+    if (strClass != LOCATION_TRIGGER)
+    {
+        return std::nullopt;
+    }
+    const auto* pBox = formats::FindMemberAs<std::int32_t>(table, uSet, "BoundVol");
+    return pBox != nullptr && *pBox != 0 ? ETriggerVolume::BOX : ETriggerVolume::SPHERE;
+}
+
 std::string_view DescribeTriggerAction(std::int32_t iType)
 {
     const auto it = std::ranges::find(ACTION_MEANINGS, iType, &SActionMeaning::iType);
@@ -364,11 +375,7 @@ SLevelTriggers ReadLevelTriggers(const SLevelStructure& structure)
         }
         SLevelTrigger trigger;
         trigger.uPlacement = i;
-        if (placement.strClass == LOCATION_TRIGGER)
-        {
-            const auto* pBox = formats::FindMemberAs<std::int32_t>(structure.table, uSet, "BoundVol");
-            trigger.volume = pBox != nullptr && *pBox != 0 ? ETriggerVolume::BOX : ETriggerVolume::SPHERE;
-        }
+        trigger.volume = ReadTriggerVolume(structure.table, uSet, placement.strClass);
         trigger.vecActions = FindTriggerActions(structure.table, uSet);
         CReferenceReader(structure.table, names, trigger).Read(uSet, {});
 

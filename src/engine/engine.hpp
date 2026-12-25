@@ -21,6 +21,7 @@
 #include "render/gpu_timer.hpp"
 #include "render/render_context.hpp"
 #include "render/scene_renderer.hpp"
+#include "render/texture.hpp"
 #include "render/view_settings.hpp"
 #include "ui/console_view.hpp"
 #include "ui/imgui_layer.hpp"
@@ -121,6 +122,9 @@ private:
     void SetConsole(bool bOpen);
     // Opens or closes the debug overlay; while it is open the mouse is free.
     void SetOverlay(bool bOpen);
+    // Whether the loudspeakers at the triggers are drawn: with the triggers,
+    // for developers.
+    bool AreSoundsShown();
     // Selects what lies under the mouse in the level and shows it.
     void SelectAtMouse();
 
@@ -160,6 +164,8 @@ private:
     // console.
     SFrameReport m_report;
     ui::CImGuiLayer m_imgui;
+    // The loudspeaker at the triggers with sounds.
+    CTexture m_soundPicture;
     // Switched with F1.
     CDebugOverlay m_debugOverlay;
     bool m_bOverlay = false;

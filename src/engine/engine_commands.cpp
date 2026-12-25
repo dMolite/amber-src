@@ -111,10 +111,12 @@ void CEngine::AddProgramCommands()
                          [this](ConsoleArguments) { ShowStatistics(); });
     m_console.AddCommand("hardware", "Shows the graphics card and the computer",
                          [this](ConsoleArguments) { ui::LogHardware(ui::DescribeHardware(m_renderContext)); });
-    m_console.AddSwitch("developer", "Shows debug messages in the console and writes them into the log file",
-                        {.defaultValue = m_consoleView.GetLog().AreDebugMessagesShown(),
-                         .get = [this] { return m_consoleView.GetLog().AreDebugMessagesShown(); },
-                         .set = [this](bool bShow) { ShowDebugMessages(bShow); }});
+    m_console.AddSwitch(
+        "developer",
+        "Shows debug messages, also in the log file, and with r_triggers a loudspeaker at triggers with sounds",
+        {.defaultValue = m_consoleView.GetLog().AreDebugMessagesShown(),
+         .get = [this] { return m_consoleView.GetLog().AreDebugMessagesShown(); },
+         .set = [this](bool bShow) { ShowDebugMessages(bShow); }});
     m_console.AddCommand("saveconfig", "Keeps developer, r_vsync and all cl_ variables for the next start",
                          [this](ConsoleArguments) { SaveSettings(); });
 }

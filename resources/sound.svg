@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Loudspeaker for the triggers that play sounds in the Level panel of the
-     explorer. White, so that the color of the options tints it; the black
+<!-- Loudspeaker for the triggers that play sounds in the views
+     of a level. White, so that the color of the options tints it; the black
      outline stays dark on any ground. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
   <g transform="translate(3 0)" stroke-linejoin="round" stroke-linecap="round">

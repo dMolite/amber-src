@@ -238,6 +238,7 @@ add_library(amber_engine STATIC
   src/ui/details_view.cpp
   src/ui/hardware_view.cpp
   src/ui/imgui_layer.cpp
+  src/ui/sound_triggers.cpp
   src/ui/theme.cpp
   src/ui/toggle_button.cpp
   src/ui/view_choices.cpp
@@ -307,14 +308,17 @@ amber_add_resources(amber_render "Amber Render"
   "${AMBER_RENDER_VERSION}")
 
 # Place SDL3 and OpenAL Soft next to the executables so they start without
-# PATH changes, and the example settings into the folder of the amber.toml they
-# explain.
+# PATH changes, the example settings into the folder of the amber.toml they
+# explain, and the loudspeaker of the debug view.
 add_custom_command(TARGET amber_render POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE:OpenAL::OpenAL> $<TARGET_FILE_DIR:amber_render>
   COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_render>/cfg"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
-          "${CMAKE_CURRENT_SOURCE_DIR}/resources/amber.example.toml" "$<TARGET_FILE_DIR:amber_render>/cfg")
+          "${CMAKE_CURRENT_SOURCE_DIR}/resources/amber.example.toml" "$<TARGET_FILE_DIR:amber_render>/cfg"
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_render>/resources"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          "${CMAKE_CURRENT_SOURCE_DIR}/resources/sound.png" "$<TARGET_FILE_DIR:amber_render>/resources")
 
 # amber_explorer [file.grf|file.scn]
 # The graphical tool to look into the files of the game, built with Dear
@@ -363,13 +367,12 @@ add_custom_command(TARGET amber_explorer POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_explorer>/cfg"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/amber_explorer.example.toml" "$<TARGET_FILE_DIR:amber_explorer>/cfg"
-  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_explorer>/resources/explorer"
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_explorer>/resources"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/png/amber-explorer_256.png"
-    "$<TARGET_FILE_DIR:amber_explorer>/resources/explorer/amber-explorer.png"
+    "$<TARGET_FILE_DIR:amber_explorer>/resources/amber-explorer.png"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
-    "${CMAKE_CURRENT_SOURCE_DIR}/resources/explorer/sound.png"
-    "$<TARGET_FILE_DIR:amber_explorer>/resources/explorer/sound.png")
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/sound.png" "$<TARGET_FILE_DIR:amber_explorer>/resources")
 
 if(AMBER_BUILD_TOOLS)
   add_executable(amber_container_list EXCLUDE_FROM_ALL

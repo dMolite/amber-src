@@ -15,6 +15,7 @@
 #include "render/view_settings.hpp"
 #include "toolkit/level_triggers.hpp"
 #include "ui/hardware_view.hpp"
+#include "ui/sound_triggers.hpp"
 #include "ui/theme.hpp"
 #include "ui/toggle_button.hpp"
 #include "ui/view_choices.hpp"
@@ -256,7 +257,21 @@ void CDebugOverlay::Reset()
         m_shownSelection.reset();
         m_bSelection = false;
     }
+    m_pointedSound.reset();
     m_bFoundValid = false;
+}
+
+void CDebugOverlay::DrawSounds(const CWorldViewer& world, const CTexture& picture, bool bPoint)
+{
+    m_pointedSound.reset();
+    const ImGuiIO& io = ImGui::GetIO();
+    if (io.DisplaySize.x <= 0.0F || io.DisplaySize.y <= 0.0F)
+    {
+        return;
+    }
+    const ui::SSoundTriggerScene scene{world.GetWorld(), world.GetTriggers(), world.GetStructure(), world.GetCamera()};
+    m_pointedSound = ui::DrawSoundTriggers(*ImGui::GetBackgroundDrawList(), ImVec2(0.0F, 0.0F), io.DisplaySize, scene,
+                                           ui::palette::SOUND, picture, bPoint && !io.WantCaptureMouse);
 }
 
 void CDebugOverlay::Draw(CWorldViewer* pWorld, const CModelViewer* pViewer)
@@ -563,6 +578,12 @@ void CDebugOverlay::DrawSelection(CWorldViewer* pWorld)
         ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::AMBER);
         ImGui::TextWrapped("%s", pWorld->GetSelectedLine().c_str());
         ImGui::PopStyleColor();
+        if (const std::optional<CWorldViewer::SEdge> edge = pWorld->GetSelectedEdge())
+        {
+            ImGui::TextColored(edge->bInside ? ui::palette::SOUND : ui::palette::TEXT_MUTED,
+                               "The camera is %s, %.2f m from the edge", edge->bInside ? "inside" : "outside",
+                               edge->flDistance);
+        }
         if (ImGui::SmallButton("Fly There"))
         {
             pWorld->FlyToSelection();

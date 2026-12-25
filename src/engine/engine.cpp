@@ -18,6 +18,7 @@
 #include "render/render_state.hpp"
 #include "toolkit/files.hpp"
 #include "ui/hardware_view.hpp"
+#include "ui/sound_triggers.hpp"
 #include "ui/theme.hpp"
 #include "viewer/model_viewer.hpp"
 #include "viewer/world_viewer.hpp"
@@ -148,6 +149,7 @@ bool CEngine::Initialize()
         // So that the title of a window cannot get lost behind the bar.
         ImGui::GetIO().ConfigWindowsMoveFromTitleBarOnly = true;
         m_consoleView.SetFont(ui::LoadMonospaceFont().pFont);
+        m_soundPicture = ui::LoadSoundPicture(GetBaseDirectory());
     }
 
     if (m_viewOptions.bMeasure)
@@ -329,9 +331,18 @@ void CEngine::Render(double dAlpha)
     m_worldGpuTimer.End();
     UpdateTitle();
     const bool bFrameRateAlone = m_bShowFps && !m_bOverlay && !m_upMeasure && m_imgui.IsStarted();
-    if (m_bOverlay || bFrameRateAlone || m_consoleView.IsVisible())
+    const bool bSounds = AreSoundsShown();
+    if (!bSounds)
+    {
+        m_debugOverlay.ForgetPointedSound();
+    }
+    if (m_bOverlay || bFrameRateAlone || bSounds || m_consoleView.IsVisible())
     {
         m_imgui.BeginFrame();
+        if (bSounds)
+        {
+            m_debugOverlay.DrawSounds(*m_upWorld, m_soundPicture, m_bOverlay);
+        }
         if (m_bOverlay)
         {
             m_debugOverlay.Draw(m_upWorld.get(), m_upViewer.get());
@@ -552,10 +563,22 @@ void CEngine::SetOverlay(bool bOpen)
     LogInfo("Debug overlay {}", bOpen ? "open" : "closed");
 }
 
+bool CEngine::AreSoundsShown()
+{
+    return m_upWorld && m_viewSettings.bTriggers && m_consoleView.GetLog().AreDebugMessagesShown() && !m_upMeasure &&
+           m_imgui.IsStarted();
+}
+
 void CEngine::SelectAtMouse()
 {
     if (!m_upWorld)
     {
+        return;
+    }
+    if (const std::optional<std::size_t> sound = m_debugOverlay.GetPointedSound())
+    {
+        m_upWorld->SelectPlacement(*sound);
+        m_debugOverlay.ShowSelection();
         return;
     }
     float flMouseX = 0.0F;

@@ -150,6 +150,33 @@ public:
     // flAspect.
     std::vector<SViewLine> GetTriggerLines(float flAspect) const;
 
+    // Whether the camera is in the volume of the selected trigger, and the
+    // meters to its edge.
+    struct SEdge
+    {
+        bool bInside = false;
+        float flDistance = 0.0F;
+    };
+
+    // Nothing unless a location trigger is selected.
+    std::optional<SEdge> GetSelectedEdge() const;
+
+    const CWorld& GetWorld() const
+    {
+        return m_worldRenderer.GetWorld();
+    }
+
+    const toolkit::SLevelTriggers& GetTriggers() const
+    {
+        return m_triggers;
+    }
+
+    // nullptr if it could not be read.
+    const toolkit::SLevelStructure* GetStructure() const
+    {
+        return m_structure ? &*m_structure : nullptr;
+    }
+
     // The placements in the order of the level structure; empty without it.
     const std::vector<SPlacementRow>& GetPlacementRows() const
     {

@@ -44,6 +44,8 @@ struct SWorldColors
 {
     SVector3 hidden = {0.25F, 0.85F, 1.0F};
     SVector3 trigger = {0.95F, 0.3F, 0.85F};
+    // Over the triggers in which the camera is.
+    SVector3 entered = {0.35F, 1.0F, 0.45F};
     // The see-through copy over the selected placement.
     SVector3 selection = {1.0F, 0.66F, 0.15F};
 };
@@ -145,6 +147,11 @@ public:
         return m_selected;
     }
 
+    // Lays see-through copies over these triggers while triggers are shown, as
+    // the camera is in them; positions in SLevel::vecPlacements. Cheap if
+    // nothing changed, so it can be called for every picture.
+    void SetEntered(std::vector<std::size_t> vecPlacements);
+
     // Placements drawn with the current settings.
     std::size_t GetShownPlacements() const
     {
@@ -167,6 +174,10 @@ private:
     // Appends the lines of the box view around the level model uModel, placed
     // by transform.
     void AppendBox(std::size_t uModel, const SMatrix4& transform, std::vector<SVector3>& vecLines) const;
+    // Shows the copies of the triggers in which the camera is.
+    void UpdateEntered();
+    // Adds a see-through copy that is drawn over the model itself.
+    std::size_t AddOverlayModel(const SMesh& mesh, const SVector3& color, float flOpacity);
     // Shows the copy of the selected placement, if it is shown itself.
     void UpdateSelection();
     // A model that gets a see-through copy for its placements that are not
@@ -234,6 +245,10 @@ private:
     // laid onto the surface. Made the first time they are needed.
     std::unordered_map<std::size_t, std::size_t> m_selectionModels;
     std::unordered_map<std::size_t, std::size_t> m_laidSelectionModels;
+    // The triggers in which the camera is, and the renderer models of their
+    // copies per model, made the first time they are needed.
+    std::vector<std::size_t> m_vecEntered;
+    std::unordered_map<std::size_t, std::size_t> m_enteredModels;
     // The renderer model of the copy shown now.
     std::optional<std::size_t> m_shownSelection;
     std::size_t m_uShownPlacements = 0;

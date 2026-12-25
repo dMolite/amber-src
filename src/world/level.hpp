@@ -16,6 +16,7 @@
 #include "formats/region.hpp"
 #include "formats/terrain.hpp"
 #include "formats/value_table.hpp"
+#include "toolkit/level_triggers.hpp"
 #include "toolkit/textures.hpp"
 #include "world/mesh_data.hpp"
 
@@ -75,6 +76,8 @@ struct SLevelPlacement
     // True for the class CTerrainObj: flat objects which, by our
     // interpretation, are laid onto the terrain.
     bool bTerrainObject = false;
+    // Where a location trigger reacts; nothing for all others.
+    std::optional<toolkit::ETriggerVolume> volume{};
 };
 
 // Fog as a start trigger of the level sets it.

@@ -23,6 +23,7 @@
 #include "toolkit/level_tree.hpp"
 #include "toolkit/scene_blocks.hpp"
 #include "ui/hardware_view.hpp"
+#include "ui/sound_triggers.hpp"
 #include "ui/theme.hpp"
 
 #include <imgui.h>
@@ -62,10 +63,8 @@ constexpr std::array<SDL_DialogFileFilter, 2> TEXTURE_FILTERS = {{
 
 // The picture of the Start panel, beside the program (copied there by CMake),
 // and its size on the screen at 100 %.
-constexpr const char* START_PICTURE = "resources/explorer/amber-explorer.png";
+constexpr const char* START_PICTURE = "resources/amber-explorer.png";
 constexpr float START_PICTURE_SIZE = 160.0F;
-// The loudspeaker at the triggers that play sounds, beside the program too.
-constexpr const char* SOUND_PICTURE = "resources/explorer/sound.png";
 
 // The steps on the Start panel: a word and what it means.
 constexpr std::array<std::array<const char*, 2>, 3> START_STEPS = {{
@@ -310,17 +309,7 @@ bool CExplorer::Initialize()
     {
         LogWarning("No picture for the Start panel: {} ({})", toolkit::PathToUtf8(picturePath), strError);
     }
-    std::filesystem::path soundPath = toolkit::PathFromUtf8(m_strBaseDirectory + SOUND_PICTURE);
-    soundPath.make_preferred();
-    if (std::string strError; m_soundPicture.LoadPng(soundPath, strError))
-    {
-        m_levelPanel.SetSoundPicture(ToImGuiTexture(m_soundPicture));
-    }
-    else
-    {
-        LogWarning("No picture for the sound symbols, the Level panel draws its own: {} ({})",
-                   toolkit::PathToUtf8(soundPath), strError);
-    }
+    m_levelPanel.SetSoundPicture(ui::LoadSoundPicture(m_strBaseDirectory));
     return true;
 }
 

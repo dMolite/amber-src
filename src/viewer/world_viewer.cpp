@@ -22,6 +22,7 @@
 #include "world/picking.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 
 namespace amber
@@ -195,6 +196,18 @@ std::optional<SViewCircle> CWorldViewer::GetSelectionCircle(float flAspect) cons
         return std::nullopt;
     }
     return ProjectSphere(m_camera, sphere->center, sphere->flRadius, flAspect);
+}
+
+std::optional<CWorldViewer::SEdge> CWorldViewer::GetSelectedEdge() const
+{
+    const std::optional<std::size_t> selected = m_worldRenderer.GetSelected();
+    const STriggerVolume* pVolume = selected ? GetWorld().FindVolume(*selected) : nullptr;
+    if (pVolume == nullptr)
+    {
+        return std::nullopt;
+    }
+    return SEdge{.bInside = Contains(*pVolume, m_camera.position),
+                 .flDistance = std::abs(GetEdgeDistance(*pVolume, m_camera.position))};
 }
 
 std::vector<SViewLine> CWorldViewer::GetTriggerLines(float flAspect) const
@@ -423,6 +436,8 @@ void CWorldViewer::MoveCamera(const CInput& input, float flSeconds)
 SDrawCounts CWorldViewer::Render(int iWidth, int iHeight, double dAlpha)
 {
     ApplySettings();
+    m_worldRenderer.SetEntered(m_viewSettings.bTriggers ? GetWorld().FindVolumesAround(m_camera.position)
+                                                        : std::vector<std::size_t>());
     // Between the last two steps, so that the movement is smooth.
     const auto flAlpha = static_cast<float>(dAlpha);
     SFlyCamera camera = m_camera;

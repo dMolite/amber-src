@@ -26,6 +26,7 @@ namespace amber
 
 class CModelViewer;
 class CRenderContext;
+class CTexture;
 class CWorldViewer;
 struct SViewSettings;
 
@@ -71,6 +72,23 @@ public:
     // With the level or the model shown, nullptr for none. Choosing a placement
     // selects it in the level and flies there.
     void Draw(CWorldViewer* pWorld, const CModelViewer* pViewer);
+
+    // A loudspeaker at each trigger with sounds, behind all windows; picture
+    // may be empty. With bPoint the mouse can point at them.
+    void DrawSounds(const CWorldViewer& world, const CTexture& picture, bool bPoint);
+
+    // The trigger of the loudspeaker under the mouse in the last frame, as a
+    // position in the level structure.
+    std::optional<std::size_t> GetPointedSound() const
+    {
+        return m_pointedSound;
+    }
+
+    // Call it for a frame without loudspeakers.
+    void ForgetPointedSound()
+    {
+        m_pointedSound.reset();
+    }
 
     // The frame rate at the top right, behind all windows. Draw shows it too;
     // this is for a closed overlay.
@@ -128,6 +146,7 @@ private:
     bool m_bHelp = false;
     ui::CDetailsView m_detailsView;
     std::optional<std::size_t> m_shownSelection;
+    std::optional<std::size_t> m_pointedSound;
     // The search text of the Placements window and the rows it finds,
     // positions in CWorldViewer::GetPlacementRows.
     std::array<char, SEARCH_SIZE> m_szSearch{};

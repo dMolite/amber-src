@@ -109,6 +109,11 @@ enum class ETriggerVolume
     BOX
 };
 
+// The shape of the trigger of the class strClass with the property set at uSet
+// of the table; nothing for a trigger that does not react to a place.
+std::optional<ETriggerVolume> ReadTriggerVolume(const formats::SValueTable& table, std::uint32_t uSet,
+                                                std::string_view strClass);
+
 struct SLevelTrigger
 {
     // Position in SLevelStructure::vecPlacements.

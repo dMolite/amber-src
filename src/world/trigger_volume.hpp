@@ -13,7 +13,10 @@
 
 #include "math/vector.hpp"
 #include "toolkit/level_triggers.hpp"
+#include "world/level.hpp"
 #include "world/mesh_data.hpp"
+
+#include <optional>
 
 namespace amber
 {
@@ -36,7 +39,18 @@ struct STriggerVolume
 // center, 1 at the edge, more outside. A volume without a size has no inside.
 float GetEdgeShare(const STriggerVolume& volume, const SVector3& point);
 
+// Meters from the point to the edge, negative inside.
+float GetEdgeDistance(const STriggerVolume& volume, const SVector3& point);
+
 // The game tests the eyes of the player, not the feet.
 bool Contains(const STriggerVolume& volume, const SVector3& point);
+
+// The volume of a placement that shows model; nothing if it has none.
+std::optional<STriggerVolume> GetTriggerVolume(const SLevelPlacement& placement, const SLevelModel& model);
+
+// Shows the triggers that react in a sphere as one: their placements get a
+// model of radius 1, which is added to the level, as their scale is the
+// radius. Their own models are only roughly round.
+void UseSphereModels(SLevel& level);
 
 } // namespace amber

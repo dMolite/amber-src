@@ -58,11 +58,12 @@ quotation marks.
 | `clear`             | empties the console, but not the log file             |
 | `version`           | shows the version                                     |
 | `quit`              | ends the program                                      |
-| `developer 0\|1`    | hides or shows debug messages                         |
+| `developer 0\|1`    | hides or shows debug messages and loudspeakers        |
 | `saveconfig`        | keeps some variables for the next start, see below    |
 
 In debug builds `developer` always starts with 1, else with 0 or what was
-saved.
+saved. With 1, `r_triggers 1` also shows a loudspeaker at every trigger that
+plays sounds; with the bar open, a click on it selects the trigger.
 
 These commands open levels and move through them:
 
@@ -143,7 +144,9 @@ The result of `I` is shown in the window title and written to the log.
 `H` shows the objects which the game does not draw: volumes such as water areas,
 invisible bodies for collisions and hidden surfaces. They appear as translucent
 blue shapes, whatever their material says. `K` shows the volumes of the
-triggers in translucent magenta. Grey surfaces are those
+triggers in translucent magenta, as the sphere or box in which they react, and
+in green those the camera is in. The window of the selection tells how far the
+camera is from the edge of the volume. Grey surfaces are those
 whose texture is missing in the files.
 
 `T` switches between the textures and their colors: every texture is then shown

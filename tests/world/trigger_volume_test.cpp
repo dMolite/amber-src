@@ -9,10 +9,15 @@
  *****************************************************************************/
 
 #include "world/trigger_volume.hpp"
+#include "world/world.hpp"
 
 #include <doctest/doctest.h>
 
+#include <cstddef>
 #include <numbers>
+#include <optional>
+#include <utility>
+#include <vector>
 
 using amber::toolkit::ETriggerVolume;
 
@@ -72,4 +77,64 @@ TEST_CASE("a trigger volume without a size contains nothing")
     CHECK_FALSE(amber::Contains({}, {}));
     // A flat box.
     CHECK_FALSE(amber::Contains({ETriggerVolume::BOX, {}, {}, 1.0F, {{-1.0F, -1.0F, 0.0F}, {1.0F, 1.0F, 0.0F}}}, {}));
+}
+
+TEST_CASE("the distance to the edge of a trigger volume is in meters")
+{
+    const amber::STriggerVolume sphere{ETriggerVolume::SPHERE, {10.0F, 0.0F, 0.0F}, {}, 4.0F, {}};
+    CHECK(amber::GetEdgeDistance(sphere, {13.0F, 0.0F, 0.0F}) == doctest::Approx(-1.0F));
+    CHECK(amber::GetEdgeDistance(sphere, {16.0F, 0.0F, 0.0F}) == doctest::Approx(2.0F));
+
+    // 8 long and 4 wide and high.
+    const amber::STriggerVolume box{ETriggerVolume::BOX, {}, {}, 2.0F, {{-2.0F, -1.0F, -1.0F}, {2.0F, 1.0F, 1.0F}}};
+    CHECK(amber::GetEdgeDistance(box, {3.5F, 0.0F, 0.0F}) == doctest::Approx(-0.5F));
+    CHECK(amber::GetEdgeDistance(box, {6.0F, 0.0F, 0.0F}) == doctest::Approx(2.0F));
+    // Beside an edge of the box: 3 and 4 away from its sides.
+    CHECK(amber::GetEdgeDistance(box, {7.0F, 6.0F, 0.0F}) == doctest::Approx(5.0F));
+}
+
+TEST_CASE("a level shows its sphere triggers as spheres and finds those around a point")
+{
+    // A flat model, so that nothing but the new model can be a sphere.
+    amber::SLevel level;
+    amber::SLevelModel& model = level.vecModels.emplace_back();
+    model.strName = "Trigger";
+    model.mesh.vecVertices = {{{-1.0F, -1.0F, -1.0F}, {0.0F, 0.0F, 1.0F}, {0.0F, 0.0F}},
+                              {{1.0F, -1.0F, 1.0F}, {0.0F, 0.0F, 1.0F}, {0.0F, 0.0F}},
+                              {{1.0F, 1.0F, -1.0F}, {0.0F, 0.0F, 1.0F}, {0.0F, 0.0F}}};
+    model.mesh.vecParts = {{0, 0, 3}};
+    const auto Add = [&level](const amber::SVector3& position, float flScale, std::optional<ETriggerVolume> volume)
+    {
+        level.vecPlacements.push_back({.uModel = 0,
+                                       .position = position,
+                                       .rotation = {},
+                                       .flScale = flScale,
+                                       .bHidden = true,
+                                       .uPlacement = level.vecPlacements.size(),
+                                       .bTrigger = true,
+                                       .volume = volume});
+    };
+    Add({0.0F, 0.0F, 0.0F}, 5.0F, std::nullopt);
+    Add({0.0F, 0.0F, 0.0F}, 5.0F, ETriggerVolume::SPHERE);
+    Add({3.0F, 0.0F, 0.0F}, 2.0F, ETriggerVolume::BOX);
+
+    const amber::CWorld world(std::move(level), std::nullopt, {});
+    REQUIRE(world.GetLevel().vecModels.size() == 2);
+    CHECK(world.GetLevel().vecPlacements[0].uModel == 0);
+    CHECK(world.GetLevel().vecPlacements[1].uModel == 1);
+    CHECK(world.GetLevel().vecPlacements[2].uModel == 0);
+    // Placed, the model has the radius of the trigger on all sides.
+    CHECK(world.GetPlacementSphere(1).flRadius == doctest::Approx(5.0F));
+    for (const amber::SMeshVertex& vertex : world.GetLevel().vecModels[1].mesh.vecVertices)
+    {
+        CHECK(amber::Length(vertex.position) == doctest::Approx(1.0F));
+    }
+
+    CHECK(world.FindVolume(0) == nullptr);
+    REQUIRE(world.FindVolume(2) != nullptr);
+    CHECK(world.FindVolume(2)->eShape == ETriggerVolume::BOX);
+    CHECK(world.FindVolumesAround({4.0F, 0.0F, 0.0F}) == std::vector<std::size_t>{1, 2});
+    CHECK(world.FindVolumesAround({4.5F, 1.5F, 1.5F}) == std::vector<std::size_t>{1, 2});
+    CHECK(world.FindVolumesAround({-4.5F, 0.0F, 0.0F}) == std::vector<std::size_t>{1});
+    CHECK(world.FindVolumesAround({4.8F, 1.9F, 1.9F}) == std::vector<std::size_t>{2});
 }
