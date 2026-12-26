@@ -71,8 +71,9 @@ void CLevelSounds::StopLoading()
     if (IsLoading())
     {
         m_progress.Cancel();
-        // Waits for the thread; what it has read so far is not wanted.
-        m_loading.get();
+        // Waits for the thread, because it comes from std::async. Not get: that
+        // would throw an error of the thread, also in the destructor.
+        m_loading = {};
     }
 }
 
