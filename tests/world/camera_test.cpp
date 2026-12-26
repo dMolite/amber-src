@@ -8,8 +8,11 @@
  *****************************************************************************/
 
 #include "world/camera.hpp"
+#include "world/ground.hpp"
 
 #include <doctest/doctest.h>
+
+#include <optional>
 
 using amber::COrbitCamera;
 
@@ -121,4 +124,31 @@ TEST_CASE("the fly camera takes over speed and field of view")
     camera.Apply(settings);
     CHECK(camera.flMoveSpeed == doctest::Approx(40.0F));
     CHECK(camera.flVerticalFov == doctest::Approx(1.5708F));
+}
+
+TEST_CASE("the camera enters a sphere above the ground")
+{
+    class CFlatGround : public amber::IGround
+    {
+    public:
+        std::optional<float> Find(float flX, float) const override
+        {
+            return flX < 100.0F ? std::optional(6.0F) : std::nullopt;
+        }
+    };
+    const CFlatGround ground;
+    amber::SFlyCamera camera;
+    camera.flYaw = 1.0F;
+    camera.flPitch = -0.5F;
+    // The middle lies below the ground.
+    const amber::SFlyCamera raised = amber::EnterSphere(camera, {{10.0F, 20.0F, 5.0F}, 50.0F}, &ground, 1.5F);
+    CHECK(raised.position.flX == 10.0F);
+    CHECK(raised.position.flY == 20.0F);
+    CHECK(raised.position.flZ == doctest::Approx(7.5F));
+    CHECK(raised.flYaw == 1.0F);
+    CHECK(raised.flPitch == 0.0F);
+
+    CHECK(amber::EnterSphere(camera, {{10.0F, 20.0F, 30.0F}, 50.0F}, &ground, 1.5F).position.flZ == 30.0F);
+    CHECK(amber::EnterSphere(camera, {{200.0F, 20.0F, 5.0F}, 50.0F}, &ground, 1.5F).position.flZ == 5.0F);
+    CHECK(amber::EnterSphere(camera, {{10.0F, 20.0F, 5.0F}, 50.0F}, nullptr, 1.5F).position.flZ == 5.0F);
 }

@@ -13,6 +13,7 @@
 #include "core/stopwatch.hpp"
 #include "render/imgui_renderer.hpp"
 #include "toolkit/files.hpp"
+#include "ui/sound_triggers.hpp"
 #include "ui/theme.hpp"
 #include "ui/toggle_button.hpp"
 #include "ui/view_choices.hpp"
@@ -554,55 +555,12 @@ void CLevelPanel::DrawSoundSymbols(const ImVec2& min, const ImVec2& size)
     {
         return;
     }
-    ImDrawList& drawList = *ImGui::GetWindowDrawList();
-    const ImVec2 mouse = ImGui::GetMousePos();
     // Also while the button of the view is held, so that a click finds the
     // loudspeaker under the mouse.
     const bool bHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
-    const toolkit::SLevelTrigger* pPointed = nullptr;
-    float flPointedDistance = 0.0F;
-    for (const toolkit::SLevelTrigger& trigger : m_pTriggers->vecTriggers)
-    {
-        if (trigger.vecSounds.empty())
-        {
-            continue;
-        }
-        const std::optional<SViewCircle> circle =
-            m_upWorldRenderer->GetWorld().ProjectPlacement(m_camera, trigger.uPlacement, size.x / size.y);
-        if (!circle)
-        {
-            continue;
-        }
-        const ImVec2 at(circle->flX, circle->flY);
-        const float flHalf = ui::DrawSoundSymbol(drawList, min, size, at, m_soundColor, m_soundPicture);
-        const ImVec2 screen = ui::ViewToScreen(min, size, at);
-        // The nearest of the symbols under the mouse.
-        if (bHovered && std::abs(mouse.x - screen.x) <= flHalf && std::abs(mouse.y - screen.y) <= flHalf &&
-            (pPointed == nullptr || circle->flDistance < flPointedDistance))
-        {
-            pPointed = &trigger;
-            flPointedDistance = circle->flDistance;
-        }
-    }
-    if (pPointed != nullptr)
-    {
-        m_pointedSound = pPointed->uPlacement;
-    }
-    // No names while the camera is turned.
-    if (pPointed != nullptr && !ImGui::IsAnyItemActive() && ImGui::BeginTooltip())
-    {
-        if (m_pStructure != nullptr)
-        {
-            ImGui::TextColored(ui::palette::AMBER, "%s",
-                               m_pStructure->vecPlacements[pPointed->uPlacement].strName.c_str());
-        }
-        for (const toolkit::STriggerSound& sound : pPointed->vecSounds)
-        {
-            ImGui::Text("%s  %08X", sound.strName.c_str(), sound.uSoundId);
-        }
-        ImGui::TextColored(ui::palette::TEXT_DISABLED, "Click selects the trigger");
-        ImGui::EndTooltip();
-    }
+    m_pointedSound = ui::DrawSoundTriggers(*ImGui::GetWindowDrawList(), min, size,
+                                           {m_upWorldRenderer->GetWorld(), *m_pTriggers, m_pStructure, m_camera},
+                                           m_soundColor, m_soundPicture, bHovered);
 }
 
 void CLevelPanel::DrawSelectionMarker(const ImVec2& min, const ImVec2& size) const

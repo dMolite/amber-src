@@ -203,12 +203,8 @@ failed there instead of being skipped.
 
 ## Releases
 
-A program is released from `main` under Actions > Release > Run workflow.
-Raise its version in `CMakeLists.txt` first. The workflow builds and packs it
-with `tools/dist.py` and publishes the ZIP file and its checksum as a release
-of this repository, tagged as `explorer-v<version>` for the Amber Explorer.
-`python tools/dist.py explorer` makes the same package locally, without
-publishing it.
+No releases are made at the moment. The script that packs them will be written
+anew when the next one is due.
 
 ## Reporting bugs
 

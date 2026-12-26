@@ -24,6 +24,7 @@
 #include "world/picking.hpp"
 #include "world/terrain_object.hpp"
 #include "world/terrain_surface.hpp"
+#include "world/trigger_volume.hpp"
 
 #include <cstddef>
 #include <memory>
@@ -68,6 +69,7 @@ class CWorld
 public:
     // An empty world, before a level is loaded.
     CWorld() = default;
+    // Triggers that react in a sphere are shown as one, see UseSphereModels.
     // surface is the terrain surface, if one could be built; vecDraped marks
     // per placement the flat objects laid onto it.
     CWorld(SLevel level, std::optional<SMesh> surface, std::vector<bool> vecDraped);
@@ -133,6 +135,14 @@ public:
     // The sphere around the placement at uPlacement of SLevel::vecPlacements.
     SBounds GetPlacementSphere(std::size_t uPlacement) const;
 
+    // The volume of the location trigger at uPlacement of
+    // SLevel::vecPlacements; nullptr for all others.
+    const STriggerVolume* FindVolume(std::size_t uPlacement) const;
+
+    // The location triggers in whose volume the point lies, as positions in
+    // SLevel::vecPlacements in rising order.
+    std::vector<std::size_t> FindVolumesAround(const SVector3& point) const;
+
     // The position in SLevel::vecPlacements of the placement at uPlacement of
     // the region (toolkit::SLevelStructure::vecPlacements); nothing if it has
     // no model to draw.
@@ -172,6 +182,9 @@ private:
     std::vector<bool> m_vecDraped;
     // Per level model: the sphere around it before it is placed.
     std::vector<SBounds> m_vecModelBounds;
+    // The location triggers by their position in SLevel::vecPlacements, in
+    // rising order.
+    std::vector<std::pair<std::size_t, STriggerVolume>> m_vecVolumes;
     std::size_t m_uConvention = 0;
 };
 

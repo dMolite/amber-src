@@ -30,8 +30,7 @@ if(GIT_EXECUTABLE)
 endif()
 
 if(commit)
-  # Any change counts, new files too, as for the release packages of
-  # tools/dist.py: the program may contain it.
+  # Any change counts, new files too: the program may contain it.
   execute_process(
     COMMAND "${GIT_EXECUTABLE}" status --porcelain
     WORKING_DIRECTORY "${SOURCE_DIR}"

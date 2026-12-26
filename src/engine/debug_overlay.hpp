@@ -25,7 +25,10 @@ namespace amber
 {
 
 class CModelViewer;
+class CAudioDevice;
 class CRenderContext;
+class CTexture;
+class CTriggerSounds;
 class CWorldViewer;
 struct SViewSettings;
 
@@ -60,10 +63,10 @@ std::string DescribeDrawCounts(const SDrawCounts& counts);
 class CDebugOverlay
 {
 public:
-    // The first three must outlive the overlay; it switches V-Sync and changes
-    // the settings of the view.
-    CDebugOverlay(CRenderContext& renderContext, SViewSettings& viewSettings, const SFrameReport& report,
-                  std::string strVersion);
+    // The first five must outlive the overlay; it switches V-Sync, changes the
+    // settings of the view and plays the sounds of triggers.
+    CDebugOverlay(CRenderContext& renderContext, const CAudioDevice& audio, CTriggerSounds& triggerSounds,
+                  SViewSettings& viewSettings, const SFrameReport& report, std::string strVersion);
 
     // Forgets what it knows of the level; call it before another one opens.
     void Reset();
@@ -71,6 +74,23 @@ public:
     // With the level or the model shown, nullptr for none. Choosing a placement
     // selects it in the level and flies there.
     void Draw(CWorldViewer* pWorld, const CModelViewer* pViewer);
+
+    // A loudspeaker at each trigger with sounds, behind all windows; picture
+    // may be empty. With bPoint the mouse can point at them.
+    void DrawSounds(const CWorldViewer& world, const CTexture& picture, bool bPoint);
+
+    // The trigger of the loudspeaker under the mouse in the last frame, as a
+    // position in the level structure.
+    std::optional<std::size_t> GetPointedSound() const
+    {
+        return m_pointedSound;
+    }
+
+    // Call it for a frame without loudspeakers.
+    void ForgetPointedSound()
+    {
+        m_pointedSound.reset();
+    }
 
     // The frame rate at the top right, behind all windows. Draw shows it too;
     // this is for a closed overlay.
@@ -109,11 +129,16 @@ private:
     void DrawPlacementList(CWorldViewer& world);
     // The placement selected in the level.
     void DrawSelection(CWorldViewer* pWorld);
+    // The button that plays the sounds of the selected trigger; nothing for a
+    // placement without sounds.
+    void DrawTriggerSounds(const CWorldViewer& world);
     void DrawHardware();
     // With the keys of the model viewer or those of a level.
     void DrawHelp(bool bModels);
 
     CRenderContext& m_renderContext;
+    const CAudioDevice& m_audio;
+    CTriggerSounds& m_triggerSounds;
     SViewSettings& m_viewSettings;
     const SFrameReport& m_report;
     std::string m_strVersion;
@@ -128,6 +153,7 @@ private:
     bool m_bHelp = false;
     ui::CDetailsView m_detailsView;
     std::optional<std::size_t> m_shownSelection;
+    std::optional<std::size_t> m_pointedSound;
     // The search text of the Placements window and the rows it finds,
     // positions in CWorldViewer::GetPlacementRows.
     std::array<char, SEARCH_SIZE> m_szSearch{};

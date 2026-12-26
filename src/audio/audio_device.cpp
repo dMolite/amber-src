@@ -338,6 +338,19 @@ void CAudioDevice::SetVolume(float flVolume)
     }
 }
 
+void CAudioDevice::SetListener(const SVector3& position, const SVector3& forward)
+{
+    if (!IsOpen())
+    {
+        return;
+    }
+    // The world and OpenAL are both right-handed, so nothing is converted.
+    const std::array<ALfloat, 6> orientation{forward.flX, forward.flY, forward.flZ, 0.0F, 0.0F, 1.0F};
+    alListener3f(AL_POSITION, position.flX, position.flY, position.flZ);
+    alListenerfv(AL_ORIENTATION, orientation.data());
+    LogAlError("move the listener");
+}
+
 std::vector<std::int16_t> CAudioDevice::Render(std::size_t uFrames)
 {
     constexpr std::size_t CHANNELS = 2;

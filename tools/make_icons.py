@@ -26,7 +26,7 @@ Usage (from the repository root):
   python tools/make_icons.py                       all SVGs in resources/icons/svg
   python tools/make_icons.py --svg amber-explorer      one SVG, by name or path
   python tools/make_icons.py --svg other.svg --out build/icons --name test --header
-  python tools/make_icons.py --svg resources/explorer/svg/sound.svg --out resources/explorer --png 64
+  python tools/make_icons.py --svg resources/sound.svg --out resources --png 64
                                                    only <out>/sound.png, 64 x 64
 
 The SVG is rendered once at high resolution and scaled down with Lanczos,

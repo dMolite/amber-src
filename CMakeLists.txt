@@ -238,6 +238,7 @@ add_library(amber_engine STATIC
   src/ui/details_view.cpp
   src/ui/hardware_view.cpp
   src/ui/imgui_layer.cpp
+  src/ui/sound_triggers.cpp
   src/ui/theme.cpp
   src/ui/toggle_button.cpp
   src/ui/view_choices.cpp
@@ -249,6 +250,7 @@ add_library(amber_engine STATIC
   src/world/mesh_data.cpp
   src/world/picking.cpp
   src/world/terrain_surface.cpp
+  src/world/trigger_volume.cpp
   src/world/world.cpp)
 
 target_include_directories(amber_engine PUBLIC src)
@@ -286,15 +288,16 @@ add_dependencies(amber_engine amber_generated)
 target_include_directories(amber_engine PRIVATE "${AMBER_GENERATED_DIR}")
 
 # The engine. Its version is raised for every release of the engine, apart
-# from the version of the explorer; tools/dist.py reads such versions from the
-# cache.
+# from the version of the explorer.
 set(AMBER_RENDER_VERSION 0.0.1 CACHE INTERNAL "Version of Amber Render")
 add_executable(amber_render
   src/main.cpp
   src/core/version.cpp
   src/engine/debug_overlay.cpp
   src/engine/engine.cpp
-  src/engine/engine_commands.cpp)
+  src/engine/engine_commands.cpp
+  src/engine/level_sounds.cpp
+  src/engine/trigger_sounds.cpp)
 target_link_libraries(amber_render PRIVATE amber_engine)
 amber_use_git_version(amber_render)
 target_compile_definitions(amber_render PRIVATE
@@ -307,21 +310,23 @@ amber_add_resources(amber_render "Amber Render"
   "${AMBER_RENDER_VERSION}")
 
 # Place SDL3 and OpenAL Soft next to the executables so they start without
-# PATH changes, and the example settings into the folder of the amber.toml they
-# explain.
+# PATH changes, the example settings into the folder of the amber.toml they
+# explain, and the loudspeaker of the debug view.
 add_custom_command(TARGET amber_render POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE:OpenAL::OpenAL> $<TARGET_FILE_DIR:amber_render>
   COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_render>/cfg"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
-          "${CMAKE_CURRENT_SOURCE_DIR}/resources/amber.example.toml" "$<TARGET_FILE_DIR:amber_render>/cfg")
+          "${CMAKE_CURRENT_SOURCE_DIR}/resources/amber.example.toml" "$<TARGET_FILE_DIR:amber_render>/cfg"
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_render>/resources"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          "${CMAKE_CURRENT_SOURCE_DIR}/resources/sound.png" "$<TARGET_FILE_DIR:amber_render>/resources")
 
 # amber_explorer [file.grf|file.scn]
 # The graphical tool to look into the files of the game, built with Dear
 # ImGui. It writes files only when the user asks for it.
 # It is released on its own, so it has its own version, apart from the version
-# of the project. Raise it for every release of the explorer; tools/dist.py
-# reads it from the cache.
+# of the project. Raise it for every release of the explorer.
 set(AMBER_EXPLORER_VERSION 0.0.1 CACHE INTERNAL "Version of the Amber Explorer")
 add_executable(amber_explorer
   tools/amber_explorer/entries_panel.cpp
@@ -364,13 +369,12 @@ add_custom_command(TARGET amber_explorer POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_explorer>/cfg"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/amber_explorer.example.toml" "$<TARGET_FILE_DIR:amber_explorer>/cfg"
-  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_explorer>/resources/explorer"
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:amber_explorer>/resources"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/png/amber-explorer_256.png"
-    "$<TARGET_FILE_DIR:amber_explorer>/resources/explorer/amber-explorer.png"
+    "$<TARGET_FILE_DIR:amber_explorer>/resources/amber-explorer.png"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
-    "${CMAKE_CURRENT_SOURCE_DIR}/resources/explorer/sound.png"
-    "$<TARGET_FILE_DIR:amber_explorer>/resources/explorer/sound.png")
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/sound.png" "$<TARGET_FILE_DIR:amber_explorer>/resources")
 
 if(AMBER_BUILD_TOOLS)
   add_executable(amber_container_list EXCLUDE_FROM_ALL

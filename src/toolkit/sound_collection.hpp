@@ -77,6 +77,17 @@ private:
 std::vector<std::filesystem::path> FindLevelArchives(const std::filesystem::path& level,
                                                      std::span<const std::string> list);
 
+struct SAudioFilesRead
+{
+    std::vector<SAudioFile> vecArchives;
+    // One line for each archive that cannot be read, with its path.
+    std::vector<std::string> vecErrors;
+};
+
+// Reads the archives one after the other, each as a step of progress. Returns
+// early with those read so far if it is canceled.
+SAudioFilesRead ReadAudioFiles(std::span<const std::filesystem::path> paths, formats::CProgress& progress);
+
 // What changes when a level is opened.
 struct SArchiveChange
 {

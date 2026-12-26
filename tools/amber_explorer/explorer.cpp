@@ -23,6 +23,7 @@
 #include "toolkit/level_tree.hpp"
 #include "toolkit/scene_blocks.hpp"
 #include "ui/hardware_view.hpp"
+#include "ui/sound_triggers.hpp"
 #include "ui/theme.hpp"
 
 #include <imgui.h>
@@ -62,10 +63,8 @@ constexpr std::array<SDL_DialogFileFilter, 2> TEXTURE_FILTERS = {{
 
 // The picture of the Start panel, beside the program (copied there by CMake),
 // and its size on the screen at 100 %.
-constexpr const char* START_PICTURE = "resources/explorer/amber-explorer.png";
+constexpr const char* START_PICTURE = "resources/amber-explorer.png";
 constexpr float START_PICTURE_SIZE = 160.0F;
-// The loudspeaker at the triggers that play sounds, beside the program too.
-constexpr const char* SOUND_PICTURE = "resources/explorer/sound.png";
 
 // The steps on the Start panel: a word and what it means.
 constexpr std::array<std::array<const char*, 2>, 3> START_STEPS = {{
@@ -159,9 +158,7 @@ struct SLevelArchivesLoad
     // The archives the level wants and what changes for them.
     std::vector<std::filesystem::path> vecWanted;
     toolkit::SArchiveChange change;
-    std::vector<toolkit::SAudioFile> vecArchives;
-    // One line for each archive that cannot be read.
-    std::vector<std::string> vecErrors;
+    toolkit::SAudioFilesRead read;
     double dMilliseconds = 0.0;
 };
 
@@ -310,17 +307,7 @@ bool CExplorer::Initialize()
     {
         LogWarning("No picture for the Start panel: {} ({})", toolkit::PathToUtf8(picturePath), strError);
     }
-    std::filesystem::path soundPath = toolkit::PathFromUtf8(m_strBaseDirectory + SOUND_PICTURE);
-    soundPath.make_preferred();
-    if (std::string strError; m_soundPicture.LoadPng(soundPath, strError))
-    {
-        m_levelPanel.SetSoundPicture(ToImGuiTexture(m_soundPicture));
-    }
-    else
-    {
-        LogWarning("No picture for the sound symbols, the Level panel draws its own: {} ({})",
-                   toolkit::PathToUtf8(soundPath), strError);
-    }
+    m_levelPanel.SetSoundPicture(ui::LoadSoundPicture(m_strBaseDirectory));
     return true;
 }
 
@@ -913,23 +900,7 @@ void CExplorer::StartLevelArchives()
         [load](formats::CProgress& progress)
         {
             const CStopwatch readTime;
-            for (const std::filesystem::path& path : load->change.vecLoad)
-            {
-                progress.BeginStep("Reading a sound archive");
-                std::string strError;
-                if (auto archive = toolkit::ReadAudioFile(path, strError, &progress))
-                {
-                    load->vecArchives.push_back(std::move(*archive));
-                }
-                else
-                {
-                    load->vecErrors.push_back(std::format("'{}': {}", toolkit::PathToUtf8(path), strError));
-                }
-                if (progress.IsCanceled())
-                {
-                    return;
-                }
-            }
+            load->read = toolkit::ReadAudioFiles(load->change.vecLoad, progress);
             load->dMilliseconds = readTime.GetMilliseconds();
         },
         [this, load](bool bCanceled) { FinishLevelArchives(*load, bCanceled); });
@@ -941,7 +912,7 @@ void CExplorer::FinishLevelArchives(SLevelArchivesLoad& load, bool bCanceled)
     {
         return;
     }
-    for (const std::string& strError : load.vecErrors)
+    for (const std::string& strError : load.read.vecErrors)
     {
         LogWarning("Cannot open the sound archive {}", strError);
     }
@@ -957,7 +928,7 @@ void CExplorer::FinishLevelArchives(SLevelArchivesLoad& load, bool bCanceled)
             }
         }
     }
-    for (toolkit::SAudioFile& archive : load.vecArchives)
+    for (toolkit::SAudioFile& archive : load.read.vecArchives)
     {
         // The user may have opened it meanwhile.
         if (!m_sounds.FindArchive(archive.path))
@@ -967,9 +938,9 @@ void CExplorer::FinishLevelArchives(SLevelArchivesLoad& load, bool bCanceled)
             m_sounds.Add(std::move(archive));
         }
     }
-    if (!load.vecArchives.empty())
+    if (!load.read.vecArchives.empty())
     {
-        LogDebug("Read {} sound archives in {:.1f} ms", load.vecArchives.size(), load.dMilliseconds);
+        LogDebug("Read {} sound archives in {:.1f} ms", load.read.vecArchives.size(), load.dMilliseconds);
     }
     CacheLevelSounds();
     UpdateSoundNames();

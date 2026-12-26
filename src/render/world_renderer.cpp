@@ -62,6 +62,8 @@ constexpr float HULL_CROSS_SIZE = 0.1F;
 constexpr float HELPER_OPACITY = 0.35F;
 constexpr float TRIGGER_OPACITY = 0.3F;
 constexpr float SELECTION_OPACITY = 0.5F;
+// Weak, as the camera looks through it from inside.
+constexpr float ENTERED_OPACITY = 0.2F;
 constexpr std::size_t NO_MODEL = static_cast<std::size_t>(-1);
 constexpr SVector3 TERRAIN_COLOR = {0.42F, 0.40F, 0.28F};
 
@@ -347,6 +349,10 @@ void CWorldRenderer::SetColors(const SWorldColors& colors)
     {
         m_upRenderer->SetColor(uModel, colors.trigger);
     }
+    for (const auto& [uKey, uModel] : m_enteredModels)
+    {
+        m_upRenderer->SetColor(uModel, colors.entered);
+    }
     for (const auto* pModels : {&m_selectionModels, &m_laidSelectionModels})
     {
         for (const auto& [uKey, uModel] : *pModels)
@@ -412,6 +418,48 @@ void CWorldRenderer::SetSelected(std::optional<std::size_t> uPlacement)
     UpdateSelection();
 }
 
+std::size_t CWorldRenderer::AddOverlayModel(const SMesh& mesh, const SVector3& color, float flOpacity)
+{
+    const std::vector<SSurface> vecSurfaces(mesh.vecParts.size(), {color, NO_TEXTURE, flOpacity});
+    return m_upRenderer->AddModel(mesh, vecSurfaces, true);
+}
+
+void CWorldRenderer::SetEntered(std::vector<std::size_t> vecPlacements)
+{
+    if (vecPlacements == m_vecEntered)
+    {
+        return;
+    }
+    m_vecEntered = std::move(vecPlacements);
+    UpdateEntered();
+}
+
+void CWorldRenderer::UpdateEntered()
+{
+    std::unordered_map<std::size_t, std::vector<SMatrix4>> transforms;
+    for (const std::size_t uPlacement : m_vecEntered)
+    {
+        if (m_upWorld->IsShown(uPlacement, GetShown()))
+        {
+            transforms[m_upWorld->GetLevel().vecPlacements[uPlacement].uModel].push_back(
+                m_upWorld->GetPlacementTransform(uPlacement));
+        }
+    }
+    for (const auto& [uModel, vecTransforms] : transforms)
+    {
+        if (!m_enteredModels.contains(uModel))
+        {
+            m_enteredModels.emplace(uModel, AddOverlayModel(m_upWorld->GetLevel().vecModels[uModel].mesh,
+                                                            m_colors.entered, ENTERED_OPACITY));
+        }
+    }
+    // Also those left again, which then have no copy.
+    for (const auto& [uModel, uRendererModel] : m_enteredModels)
+    {
+        m_upRenderer->SetInstances(uRendererModel, transforms[uModel]);
+    }
+}
+
 void CWorldRenderer::UpdateSelection()
 {
     if (m_shownSelection)
@@ -430,12 +478,6 @@ void CWorldRenderer::UpdateSelection()
         return;
     }
     const SMesh& mesh = m_upWorld->GetLevel().vecModels[placement.uModel].mesh;
-    const auto Add = [this](const SMesh& copy)
-    {
-        const std::vector<SSurface> vecSurfaces(copy.vecParts.size(),
-                                                {m_colors.selection, NO_TEXTURE, SELECTION_OPACITY});
-        return m_upRenderer->AddModel(copy, vecSurfaces, true);
-    };
     const bool bLaid = m_settings.eTerrainView != ETerrainView::OFF && m_upWorld->IsDraped(uPlacement) &&
                        m_upWorld->GetGround() != nullptr;
     if (bLaid)
@@ -447,7 +489,9 @@ void CWorldRenderer::UpdateSelection()
             const SMatrix4 transform = PlacementMatrix(placement.position, placement.rotation, placement.flScale,
                                                        ROTATION_CONVENTIONS.front());
             const std::vector<SDrapedInstance> vecInstance = {{transform, TERRAIN_OBJECT_LIFT}};
-            it = m_laidSelectionModels.emplace(uPlacement, Add(DrapeMesh(mesh, vecInstance, *m_upWorld->GetGround())))
+            it = m_laidSelectionModels
+                     .emplace(uPlacement, AddOverlayModel(DrapeMesh(mesh, vecInstance, *m_upWorld->GetGround()),
+                                                          m_colors.selection, SELECTION_OPACITY))
                      .first;
         }
         m_shownSelection = it->second;
@@ -457,7 +501,8 @@ void CWorldRenderer::UpdateSelection()
     auto it = m_selectionModels.find(placement.uModel);
     if (it == m_selectionModels.end())
     {
-        it = m_selectionModels.emplace(placement.uModel, Add(mesh)).first;
+        it = m_selectionModels.emplace(placement.uModel, AddOverlayModel(mesh, m_colors.selection, SELECTION_OPACITY))
+                 .first;
     }
     m_shownSelection = it->second;
     m_upRenderer->SetInstances(it->second, {m_upWorld->GetPlacementTransform(uPlacement)});
@@ -605,6 +650,7 @@ void CWorldRenderer::UpdateInstances()
     }
     m_upRenderer->SetLines(m_uBoxLines, vecBoxLines);
     UpdateSelection();
+    UpdateEntered();
 }
 
 void CWorldRenderer::AppendBox(std::size_t uModel, const SMatrix4& transform, std::vector<SVector3>& vecLines) const

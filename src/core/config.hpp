@@ -64,6 +64,19 @@ struct SViewerSettings
     bool operator==(const SViewerSettings&) const = default;
 };
 
+// The sound of the engine, in the section [sound]. The developer console
+// changes it.
+struct SSoundSettings
+{
+    // The name of the output as the system gives it; empty for the default
+    // output of the system.
+    std::string strOutput;
+    // From 0 to 1.
+    float flVolume = 1.0F;
+
+    bool operator==(const SSoundSettings&) const = default;
+};
+
 // The settings of the explorer, in the section [explorer]. Colors are
 // 0xRRGGBB and written as "#RRGGBB".
 struct SExplorerSettings
@@ -97,7 +110,8 @@ class CConfig
 {
 public:
     // Both programs have the settings of the game folder and the window, only
-    // the engine those of [viewer] and only the explorer those of [explorer].
+    // the engine those of [viewer] and [sound] and only the explorer those of
+    // [explorer].
     explicit CConfig(EProgram eProgram = EProgram::ENGINE) : m_eProgram(eProgram)
     {
     }
@@ -134,6 +148,16 @@ public:
     void SetViewer(const SViewerSettings& settings)
     {
         m_viewer = settings;
+    }
+
+    const SSoundSettings& GetSound() const
+    {
+        return m_sound;
+    }
+
+    void SetSound(const SSoundSettings& settings)
+    {
+        m_sound = settings;
     }
 
     const SExplorerSettings& GetExplorer() const
@@ -186,6 +210,7 @@ private:
     bool m_bFullscreen = false;
     bool m_bVSync = true;
     SViewerSettings m_viewer;
+    SSoundSettings m_sound;
     SExplorerSettings m_explorer;
 };
 

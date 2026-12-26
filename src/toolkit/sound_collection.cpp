@@ -12,6 +12,7 @@
 #include "toolkit/files.hpp"
 
 #include <algorithm>
+#include <format>
 #include <utility>
 
 namespace amber::toolkit
@@ -143,6 +144,30 @@ std::vector<std::filesystem::path> FindLevelArchives(const std::filesystem::path
         vecPaths.push_back(PathFromUtf8(strPath).lexically_normal());
     }
     return vecPaths;
+}
+
+SAudioFilesRead ReadAudioFiles(std::span<const std::filesystem::path> paths, formats::CProgress& progress)
+{
+    SAudioFilesRead read;
+    for (const std::filesystem::path& path : paths)
+    {
+        progress.BeginStep("Reading a sound archive");
+        std::string strError;
+        auto archive = ReadAudioFile(path, strError, &progress);
+        if (progress.IsCanceled())
+        {
+            break;
+        }
+        if (archive)
+        {
+            read.vecArchives.push_back(std::move(*archive));
+        }
+        else
+        {
+            read.vecErrors.push_back(std::format("'{}': {}", PathToUtf8(path), strError));
+        }
+    }
+    return read;
 }
 
 SArchiveChange ChangeArchives(const CSoundCollection& sounds, std::span<const std::filesystem::path> loaded,

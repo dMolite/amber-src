@@ -167,12 +167,19 @@ void AddSharingPlacements(const SLevelStructure& structure, const SLevelObject& 
 }
 
 // Properties that are true when the trigger fires for them, and their reading.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 5> FIRE_FLAGS = {{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 12> FIRE_FLAGS = {{
     {"PlayerEnterTrigger", "the player enters"},
+    {"PlayerInTrigger", "the player is inside"},
     {"PlayerLeaveTrigger", "the player leaves"},
     {"CreatureEnterTrigger", "a creature enters"},
+    {"CreatureInTrigger", "a creature is inside"},
+    {"CreatureDie", "a creature dies"},
     {"ObjectEnterTrigger", "an object enters"},
+    {"ObjectInTrigger", "an object is inside"},
     {"ObjectLeaveTrigger", "an object leaves"},
+    {"PickUpObject", "an object is picked up"},
+    {"PutDownObject", "an object is put down"},
+    {"UseObject", "an object is used"},
 }};
 
 // Readings by class for triggers that no flag fires.
@@ -270,6 +277,25 @@ void AddExpression(const SLevelStructure& structure, const SLevelTrigger& trigge
     section.vecFields.push_back(std::move(field));
 }
 
+// What a name stands for that no placement has.
+std::string_view UnmatchedNameText(const STriggerReference& reference)
+{
+    if (reference.bPlayer)
+    {
+        return "the player";
+    }
+    if (reference.bSoundMaterial)
+    {
+        return "a sound material";
+    }
+    // Such as "$AnneHand+Anne": the part, then the one it belongs to.
+    if (reference.strName.starts_with('$') && reference.strName.find('+') != std::string::npos)
+    {
+        return "a body part";
+    }
+    return "no placement has the name";
+}
+
 // The placements the trigger names, linked; the terms of the fire expression
 // have a table of their own.
 void AddReferences(const SLevelStructure& structure, const SLevelTrigger& trigger, SEntrySection& section,
@@ -303,7 +329,7 @@ void AddReferences(const SLevelStructure& structure, const SLevelTrigger& trigge
             }
             else
             {
-                pRows->vecCells.push_back(reference.bPlayer ? "the player" : "no placement has the name");
+                pRows->vecCells.emplace_back(UnmatchedNameText(reference));
                 pRows->vecTargets.emplace_back(std::nullopt);
             }
         }
@@ -347,6 +373,13 @@ void AddTrigger(const SLevelStructure& structure, const SLevelTrigger& trigger, 
     SEntrySection& section = details.vecSections.emplace_back();
     section.strTitle = "Trigger";
     AddField(section, "Fires when", FireText(structure.table, placement));
+    if (trigger.volume)
+    {
+        AddField(section, "Volume",
+                 *trigger.volume == ETriggerVolume::BOX
+                     ? std::string("the box of the model")
+                     : std::format("a sphere with a radius of {:.2f}", placement.placement.flScale));
+    }
     if (const auto* pCount = formats::FindMemberAs<std::int32_t>(structure.table, uSet, "FireCount"))
     {
         AddField(section, "Fire count", *pCount < 0 ? "always" : std::to_string(*pCount));

@@ -193,3 +193,104 @@ TEST_CASE("CSoundSource lets go of the sound when it stops")
     buffer.Reset();
     CHECK_FALSE(source.Play(buffer));
 }
+
+namespace
+{
+
+constexpr std::int16_t SPACE_LEVEL = 8000;
+
+struct SPeaks
+{
+    int iLeft;
+    int iRight;
+};
+
+// How loud a sound at this place is for a listener at `listener` who looks
+// along +y, so that +x is on the right.
+SPeaks HearAt(const amber::SVector3& position, const amber::SVector3& listener = {0.0F, 0.0F, 0.0F},
+              const amber::SVector3& forward = {0.0F, 1.0F, 0.0F}, std::uint32_t uChannels = 1)
+{
+    amber::CAudioDevice device;
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    device.SetListener(listener, forward);
+    amber::CSoundBuffer buffer;
+    REQUIRE(buffer.Load(SquareWave(uChannels, SPACE_LEVEL), SAMPLE_RATE, uChannels, amber::ESoundUse::IN_SPACE));
+    CHECK(buffer.GetLength() == doctest::Approx(1.0));
+    amber::CSoundSource source;
+    REQUIRE(source.PlayAt(buffer, position));
+    const std::vector<std::int16_t> vecSamples = device.Render(PART);
+    return {Peak(vecSamples, 0), Peak(vecSamples, 1)};
+}
+
+} // namespace
+
+TEST_CASE("A sound in space comes from its side")
+{
+    const SPeaks right = HearAt({5.0F, 0.0F, 0.0F});
+    CHECK(right.iRight > 3 * right.iLeft);
+    const SPeaks left = HearAt({-5.0F, 0.0F, 0.0F});
+    CHECK(left.iLeft > 3 * left.iRight);
+    const SPeaks front = HearAt({0.0F, 5.0F, 0.0F});
+    CHECK(front.iLeft == doctest::Approx(front.iRight).epsilon(0.02));
+
+    // Seen from the other direction the sides change, and only the way from the
+    // listener to the sound counts.
+    const SPeaks turned = HearAt({5.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 0.0F}, {0.0F, -1.0F, 0.0F});
+    CHECK(turned.iLeft > 3 * turned.iRight);
+    const SPeaks moved = HearAt({105.0F, 20.0F, 3.0F}, {100.0F, 20.0F, 3.0F});
+    CHECK(moved.iLeft == doctest::Approx(right.iLeft).epsilon(0.02));
+    CHECK(moved.iRight == doctest::Approx(right.iRight).epsilon(0.02));
+}
+
+TEST_CASE("A sound in space gets quieter with the distance, but not close by")
+{
+    const int iAtHalf = HearAt({0.0F, 0.5F, 0.0F}).iLeft;
+    const int iAtOne = HearAt({0.0F, 1.0F, 0.0F}).iLeft;
+    const int iAtFive = HearAt({0.0F, 5.0F, 0.0F}).iLeft;
+    const int iAtTen = HearAt({0.0F, 10.0F, 0.0F}).iLeft;
+    CHECK(iAtHalf == doctest::Approx(iAtOne).epsilon(0.1));
+    CHECK(iAtOne > 3 * iAtFive);
+    CHECK(iAtFive == doctest::Approx(2 * iAtTen).epsilon(0.05));
+    CHECK(iAtTen > NOISE);
+}
+
+TEST_CASE("A sound in space has hardly a direction close by")
+{
+    const SPeaks at = HearAt({0.0F, 0.0F, 0.0F});
+    CHECK(at.iLeft == doctest::Approx(at.iRight).epsilon(0.02));
+    CHECK(at.iLeft > SPACE_LEVEL / 2);
+    const SPeaks beside = HearAt({0.2F, 0.0F, 0.0F});
+    CHECK(beside.iRight >= beside.iLeft);
+    CHECK(beside.iRight < beside.iLeft * 3 / 2);
+}
+
+TEST_CASE("A sound in space takes the average of two channels")
+{
+    const SPeaks mono = HearAt({3.0F, 3.0F, 0.0F});
+    const SPeaks stereo = HearAt({3.0F, 3.0F, 0.0F}, {0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F}, 2);
+    CHECK(stereo.iLeft == doctest::Approx(mono.iLeft).epsilon(0.02));
+    CHECK(stereo.iRight == doctest::Approx(mono.iRight).epsilon(0.02));
+}
+
+TEST_CASE("CSoundSource plays flat sounds and sounds in space in turn")
+{
+    amber::CAudioDevice device;
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    amber::CSoundBuffer flat;
+    REQUIRE(flat.Load(SquareWave(1, SPACE_LEVEL), SAMPLE_RATE, 1));
+    amber::CSoundBuffer inSpace;
+    REQUIRE(inSpace.Load(SquareWave(1, SPACE_LEVEL), SAMPLE_RATE, 1, amber::ESoundUse::IN_SPACE));
+    amber::CSoundSource source;
+    CHECK_FALSE(source.Play(inSpace));
+    CHECK_FALSE(source.PlayAt(flat, {0.0F, 0.0F, 0.0F}));
+    CHECK_FALSE(source.PlayAt(amber::CSoundBuffer(), {0.0F, 0.0F, 0.0F}));
+
+    REQUIRE(source.PlayAt(inSpace, {50.0F, 0.0F, 0.0F}));
+    device.Render(PART);
+    // The place of the sound before must not change it.
+    REQUIRE(source.Play(flat));
+    device.Render(PART);
+    const std::vector<std::int16_t> vecSamples = device.Render(PART);
+    CHECK(Peak(vecSamples, 0) == doctest::Approx(SPACE_LEVEL).epsilon(0.02));
+    CHECK(Peak(vecSamples, 1) == doctest::Approx(SPACE_LEVEL).epsilon(0.02));
+}

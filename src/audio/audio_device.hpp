@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include "math/vector.hpp"
+
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -76,6 +78,11 @@ public:
 
     // From 0 to 1, for everything that plays. Kept while closed.
     void SetVolume(float flVolume);
+
+    // Where the sounds in space are heard from, in the world of the game with z
+    // up. forward must not point straight up or down. To be called once per
+    // frame; does nothing while closed.
+    void SetListener(const SVector3& position, const SVector3& forward);
 
     // The next uFrames frames of a loopback device, left and right in turn.
     std::vector<std::int16_t> Render(std::size_t uFrames);

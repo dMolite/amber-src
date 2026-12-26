@@ -283,7 +283,13 @@ debug_messages = {}
 show_fps = {}
 )",
                            BoolText(m_viewer.bDebugMessages), BoolText(m_viewer.bShowFps));
-    return strText + CameraText(m_viewer.camera);
+    strText += CameraText(m_viewer.camera);
+    return strText + std::format(R"(
+[sound]
+output = {}
+volume = {}
+)",
+                                 TomlString(m_sound.strOutput), m_sound.flVolume);
 }
 
 bool CConfig::Save() const
@@ -357,6 +363,8 @@ bool CConfig::Read(const std::string& strPath, bool bGameFolderOnly)
             ReadBool(table, "viewer.debug_messages", m_viewer.bDebugMessages);
             ReadBool(table, "viewer.show_fps", m_viewer.bShowFps);
             ReadCamera(table, "viewer", m_viewer.camera);
+            ReadString(table, "sound.output", m_sound.strOutput);
+            ReadFloat(table, "sound.volume", 0.0F, 1.0F, m_sound.flVolume);
             return true;
         }
         SExplorerSettings& explorer = m_explorer;

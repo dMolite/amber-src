@@ -184,9 +184,6 @@ private:
     std::string m_strSoundCacheFile;
     // The picture on the Start panel; empty if it could not be loaded.
     CTexture m_startPicture;
-    // The loudspeaker at the triggers in the Level panel; empty if it could
-    // not be loaded, then the panel draws a simple one.
-    CTexture m_soundPicture;
     bool m_bRunning = false;
     // Before Dear ImGui, which writes them into the layout file when it stops.
     toolkit::CRecentFiles m_recentFiles;

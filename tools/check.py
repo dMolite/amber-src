@@ -85,7 +85,7 @@ OPENAL_PATTERN = re.compile(r"<AL/|\bALC?_[A-Z0-9_]+|\balc?[A-Z]\w*\(|\bALC?(?:u
 # them all together for amber_render. Folders not listed are not checked.
 LAYER_INCLUDES = {
     "core": {"core", "formats", "toolkit"},
-    "audio": {"core", "audio"},
+    "audio": {"core", "math", "audio"},
     "platform": {"core", "formats", "toolkit", "audio", "platform"},
     "world": {"core", "math", "formats", "toolkit", "world"},
     "render": {"core", "math", "formats", "toolkit", "world", "render"},

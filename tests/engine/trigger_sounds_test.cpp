@@ -1,0 +1,273 @@
+/*****************************************************************************
+ * Copyright (c) 2026 Isla Sorna Preservation
+ *
+ * File:    trigger_sounds_test.cpp
+ * Purpose: Tests of playing the sounds of triggers with a loopback device, an
+ *          archive and a level of their own.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *****************************************************************************/
+
+#include "engine/trigger_sounds.hpp"
+
+#include "audio/audio_device.hpp"
+#include "formats/audio.hpp"
+#include "support/audio_archive.hpp"
+#include "support/temporary_folder.hpp"
+#include "toolkit/files.hpp"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <string>
+#include <thread>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace audio = amber::tests::audio;
+namespace formats = amber::formats;
+namespace toolkit = amber::toolkit;
+
+namespace
+{
+
+constexpr std::uint32_t SAMPLE_RATE = 48000;
+constexpr amber::SVector3 CENTER{0.0F, 0.0F, 0.0F};
+constexpr amber::SVector3 OUTSIDE{20.0F, 0.0F, 0.0F};
+constexpr float RADIUS = 10.0F;
+
+using Content = decltype(formats::SValue::content);
+using Properties = std::vector<std::pair<std::string, Content>>;
+
+// Adds the values to the table and returns their numbers.
+formats::ValueGroup AddValues(formats::SValueTable& table, const Properties& properties)
+{
+    formats::ValueGroup group;
+    for (const auto& [strName, content] : properties)
+    {
+        table.vecStrings.push_back({strName, 1});
+        group.push_back(static_cast<std::uint32_t>(table.vecValues.size()));
+        table.vecValues.push_back({static_cast<std::uint32_t>(table.vecStrings.size() - 1), 0, content});
+    }
+    return group;
+}
+
+// A level with one trigger at 0 and an object named Horn beside it.
+class CTriggerFixture
+{
+public:
+    // The groups Action00 and so on, in the wrong order as in the files.
+    explicit CTriggerFixture(const std::vector<Properties>& vecActions)
+    {
+        std::vector<std::uint8_t> vecData = audio::MakeArchive({MakeSecond(), MakeSecond()});
+        SetId(vecData, 0, "One");
+        SetId(vecData, 1, "Two");
+        std::string strError;
+        REQUIRE(toolkit::WriteWholeFile(m_folder.Get() / "Sounds.tpa", vecData, strError));
+        REQUIRE(m_device.OpenLoopback(SAMPLE_RATE));
+        m_device.SetListener(CENTER, {0.0F, 1.0F, 0.0F});
+        m_sounds.Open(toolkit::PathToUtf8(m_folder.Get() / "level.grf"));
+        for (int i = 0; i < 1000 && m_sounds.IsLoading(); ++i)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            m_sounds.Update();
+        }
+        REQUIRE_FALSE(m_sounds.IsLoading());
+
+        formats::SValueTable& table = m_structure.table;
+        AddValues(table, {{"unused", false}});
+        Properties groups;
+        for (std::size_t i = vecActions.size(); i-- > 0;)
+        {
+            groups.emplace_back("Action0" + std::to_string(i), AddValues(table, vecActions[i]));
+        }
+        const formats::ValueGroup set = AddValues(table, {{"Set", AddValues(table, groups)}});
+        toolkit::SLevelPlacement trigger;
+        trigger.strClass = "CLocationTrigger";
+        trigger.placement.uPropertySet = set[0];
+        toolkit::SLevelPlacement horn;
+        horn.strName = "Horn";
+        horn.bNamed = true;
+        horn.placement.position = {-3.0F, 0.0F, 0.0F};
+        m_structure.vecPlacements = {trigger, horn};
+        m_triggers = toolkit::ReadLevelTriggers(m_structure);
+    }
+
+    bool Play()
+    {
+        return m_player.Play(m_structure, m_triggers, 0, &m_volume);
+    }
+
+    // The loudest sample of each side after so many seconds in small steps.
+    std::pair<int, int> Hear(double dSeconds, const amber::SVector3& listener = CENTER)
+    {
+        constexpr double STEP = 0.05;
+        std::pair<int, int> peaks(0, 0);
+        for (double dTime = 0.0; dTime < dSeconds - (STEP / 2.0); dTime += STEP)
+        {
+            m_sounds.Update();
+            m_player.Update(listener, STEP);
+            const std::vector<std::int16_t> vecSamples = m_device.Render(static_cast<std::size_t>(SAMPLE_RATE * STEP));
+            peaks = {0, 0};
+            for (std::size_t i = 0; i + 1 < vecSamples.size(); i += 2)
+            {
+                peaks.first = std::max(peaks.first, std::abs(static_cast<int>(vecSamples[i])));
+                peaks.second = std::max(peaks.second, std::abs(static_cast<int>(vecSamples[i + 1])));
+            }
+        }
+        return peaks;
+    }
+
+    amber::tests::CTemporaryFolder m_folder{"trigger_sounds"};
+    amber::CAudioDevice m_device;
+    amber::CLevelSounds m_sounds{m_device};
+    amber::CTriggerSounds m_player{m_sounds};
+    toolkit::SLevelStructure m_structure;
+    toolkit::SLevelTriggers m_triggers;
+    amber::STriggerVolume m_volume{.flScale = RADIUS};
+
+private:
+    // One second of a constant level.
+    static std::vector<std::uint8_t> MakeSecond()
+    {
+        constexpr std::uint32_t RATE = 22050;
+        return audio::MakeBlock({.uSampleRate = RATE, .uStoredSize = RATE * 2, .uUnpackedSize = RATE * 2});
+    }
+
+    static void SetId(std::vector<std::uint8_t>& vecData, std::size_t uEntry, const std::string& strName)
+    {
+        amber::tests::SetU32(vecData, audio::HEADER + (uEntry * audio::ENTRY), formats::SoundNameId(strName));
+    }
+};
+
+Properties Speech(const std::string& strSound)
+{
+    return {{"ActionType", std::int32_t{0}}, {"Sample", strSound}};
+}
+
+} // namespace
+
+TEST_CASE("an ambient sound is full in the middle and silent from the edge on")
+{
+    CHECK(amber::GetAmbientVolume(0.0F, 0.8F) == 1.0F);
+    CHECK(amber::GetAmbientVolume(0.8F, 0.8F) == 1.0F);
+    CHECK(amber::GetAmbientVolume(0.9F, 0.8F) == doctest::Approx(0.5F));
+    CHECK(amber::GetAmbientVolume(1.0F, 0.8F) == 0.0F);
+    CHECK(amber::GetAmbientVolume(5.0F, 0.8F) == 0.0F);
+    // Values that no level has.
+    CHECK(amber::GetAmbientVolume(0.99F, 1.0F) == 1.0F);
+    CHECK(amber::GetAmbientVolume(1.0F, 2.0F) == 0.0F);
+}
+
+TEST_CASE("a looped ambient sound follows the listener until it is stopped")
+{
+    CTriggerFixture fixture({{{"ActionType", std::int32_t{1}},
+                              {"Sample", std::string("One")},
+                              {"Looped", true},
+                              {"MaxVolDistance", 0.5F}}});
+    REQUIRE(fixture.Play());
+    CHECK(fixture.m_player.IsPlaying(0));
+    const auto middle = fixture.Hear(0.5);
+    CHECK(middle.first > 1000);
+    CHECK(middle.first == middle.second);
+    CHECK(fixture.m_player.GetVolume(0) == 1.0F);
+
+    const auto edge = fixture.Hear(0.5, {7.5F, 0.0F, 0.0F});
+    CHECK(edge.first == doctest::Approx(middle.first / 2.0).epsilon(0.02));
+    CHECK(edge.first == edge.second);
+    // It goes on outside, unheard.
+    CHECK(fixture.Hear(2.0, OUTSIDE).first <= 1);
+    CHECK(fixture.m_player.GetVolume(0) == 0.0F);
+    CHECK(fixture.Hear(0.5).first == doctest::Approx(middle.first).epsilon(0.02));
+
+    fixture.m_player.Stop(0);
+    CHECK_FALSE(fixture.m_player.IsPlaying(0));
+    CHECK(fixture.m_sounds.GetPlayingCount() == 0);
+}
+
+TEST_CASE("a sequence of ambient sounds goes on after its pause")
+{
+    CTriggerFixture fixture({{{"ActionType", std::int32_t{1}},
+                              {"A00", std::string("One")},
+                              {"A01", std::string("missing")},
+                              {"SequenceDelayMin", 1.0F},
+                              {"SequenceDelayMax", 1.0F}}});
+    REQUIRE(fixture.Play());
+    CHECK(fixture.Hear(0.5).first > 1000);
+    CHECK(fixture.Hear(1.0).first <= 1);
+    CHECK(fixture.Hear(1.0).first > 1000);
+    CHECK(fixture.m_player.IsPlaying(0));
+}
+
+TEST_CASE("the lines of a conversation wait for each other and are loud everywhere")
+{
+    CTriggerFixture fixture(
+        {Speech("One"), Speech("Two"), {{"ActionType", std::int32_t{25}}, {"Delay", 3.0F}}, Speech("One")});
+    REQUIRE(fixture.Play());
+    CHECK(fixture.Hear(0.5, OUTSIDE).first > 1000);
+    CHECK(fixture.m_sounds.GetPlayingCount() == 1);
+    CHECK_FALSE(fixture.m_player.GetVolume(0));
+    CHECK(fixture.Hear(1.0, OUTSIDE).first > 1000);
+    CHECK(fixture.m_sounds.GetPlayingCount() == 1);
+    // The third waits 3 seconds from the start, not from the second line.
+    CHECK(fixture.Hear(1.0, OUTSIDE).first <= 1);
+    CHECK(fixture.Hear(1.0, OUTSIDE).first > 1000);
+    fixture.Hear(1.0, OUTSIDE);
+    CHECK_FALSE(fixture.m_player.IsPlaying(0));
+}
+
+TEST_CASE("a sound at an object comes from there")
+{
+    CTriggerFixture fixture(
+        {{{"ActionType", std::int32_t{23}}, {"Sample", std::string("One")}, {"Emitter", std::string("horn")}}});
+    REQUIRE(fixture.Play());
+    const auto peaks = fixture.Hear(0.5);
+    CHECK(peaks.first > 2 * peaks.second);
+}
+
+TEST_CASE("actions with the same name keep their own sounds")
+{
+    CTriggerFixture fixture({Speech("One"), Speech("Two")});
+    // As in three triggers of the game.
+    for (formats::STableString& name : fixture.m_structure.table.vecStrings)
+    {
+        if (name.strText == "Action01")
+        {
+            name.strText = "Action00";
+        }
+    }
+    const toolkit::SLevelTriggers triggers = toolkit::ReadLevelTriggers(fixture.m_structure);
+    const std::vector<toolkit::SSoundAction> vecActions =
+        toolkit::FindSoundActions(fixture.m_structure.table, triggers.vecTriggers.at(0));
+    REQUIRE(vecActions.size() == 2);
+    CHECK(vecActions[0].vecSounds.size() == 1);
+    CHECK(vecActions[1].vecSounds.size() == 1);
+    CHECK(vecActions[0].vecSounds != vecActions[1].vecSounds);
+}
+
+TEST_CASE("triggers without sounds, sounds that are missing and playing again")
+{
+    CTriggerFixture silent({{{"ActionType", std::int32_t{22}}, {"Sample", std::string("One")}}});
+    CHECK_FALSE(silent.Play());
+    CHECK_FALSE(silent.m_player.Play(silent.m_structure, silent.m_triggers, 1, nullptr));
+
+    CTriggerFixture missing({Speech("missing")});
+    CHECK(missing.Play());
+    missing.Hear(0.1);
+    CHECK_FALSE(missing.m_player.IsPlaying(0));
+
+    CTriggerFixture twice({Speech("One")});
+    REQUIRE(twice.Play());
+    twice.Hear(0.5);
+    REQUIRE(twice.Play());
+    twice.Hear(0.1);
+    CHECK(twice.m_sounds.GetPlayingCount() == 1);
+    twice.m_player.StopAll();
+    CHECK(twice.m_sounds.GetPlayingCount() == 0);
+    CHECK_FALSE(twice.m_player.IsPlaying(0));
+}

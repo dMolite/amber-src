@@ -42,6 +42,7 @@ void CheckDefaults(const amber::CConfig& config)
     CHECK_FALSE(config.IsFullscreen());
     CHECK(config.IsVSyncEnabled());
     CHECK(config.GetViewer() == amber::SViewerSettings{});
+    CHECK(config.GetSound() == amber::SSoundSettings{});
     CHECK(config.GetExplorer() == amber::SExplorerSettings{});
 }
 
@@ -248,7 +249,19 @@ TEST_CASE("invalid settings of the explorer fall back to the default")
     CHECK(config.GetExplorer() == amber::SExplorerSettings{});
 }
 
-TEST_CASE("saved settings of the viewer load again unchanged")
+TEST_CASE("the settings of the sound are read, and wrong ones fall back to the default")
+{
+    const CTemporaryFolder folder("config_sound");
+    amber::CConfig config;
+    CHECK(LoadText(folder, "[sound]\noutput = 'Speakers'\nvolume = 0.5\n", config));
+    CHECK(config.GetSound() == amber::SSoundSettings{.strOutput = "Speakers", .flVolume = 0.5F});
+
+    amber::CConfig wrong;
+    CHECK(LoadText(folder, "[sound]\noutput = 3\nvolume = 1.5\n", wrong));
+    CheckDefaults(wrong);
+}
+
+TEST_CASE("saved settings of the viewer and the sound load again unchanged")
 {
     const CTemporaryFolder folder("config_save_viewer");
     amber::CConfig config;
@@ -258,12 +271,15 @@ TEST_CASE("saved settings of the viewer load again unchanged")
         .bShowFps = true,
         .camera = {.flMouseFactor = 0.7F, .bInvertMouseY = true, .flFlySpeed = 33.3F, .flFieldOfView = 75.5F}};
     config.SetViewer(viewer);
+    const amber::SSoundSettings sound{.strOutput = "Tom's \"USB\" headset", .flVolume = 0.25F};
+    config.SetSound(sound);
     config.SetVSync(false);
     REQUIRE(config.Save());
 
     amber::CConfig again;
     REQUIRE(again.Load(PathToUtf8(folder.Get() / "amber.toml")));
     CHECK(again.GetViewer() == viewer);
+    CHECK(again.GetSound() == sound);
     CHECK_FALSE(again.IsVSyncEnabled());
     // What the viewer does not change stays.
     CHECK(again.GetGameDataPath() == "D:\\Game");
@@ -355,7 +371,7 @@ TEST_CASE("the example files explain every setting with its default")
         amber::CConfig created(eProgram);
         REQUIRE(created.Load(PathToUtf8(path)));
         const std::string strWritten = ReadText(path);
-        CHECK(SettingNames(strWritten).size() == (eProgram == amber::EProgram::EXPLORER ? 19 : 11));
+        CHECK(SettingNames(strWritten).size() == (eProgram == amber::EProgram::EXPLORER ? 19 : 13));
         CHECK(SettingNames(ReadText(example)) == SettingNames(strWritten));
         CHECK(strWritten.find(strExample) != std::string::npos);
     }

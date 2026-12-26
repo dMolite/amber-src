@@ -15,6 +15,7 @@
 #include "core/config.hpp"
 #include "math/matrix.hpp"
 #include "math/vector.hpp"
+#include "world/ground.hpp"
 #include "world/mesh_data.hpp"
 #include "world/picking.hpp"
 
@@ -176,6 +177,11 @@ SFlyCamera FrameSphere(SFlyCamera camera, const SBounds& sphere);
 
 // The same after turning camera towards the sphere, as when flying there.
 SFlyCamera FaceSphere(SFlyCamera camera, const SBounds& sphere);
+
+// camera, put into the middle of sphere, but at least flEyeHeight above the
+// ground; it looks straight ahead in the direction it had. pGround may be
+// nullptr.
+SFlyCamera EnterSphere(SFlyCamera camera, const SBounds& sphere, const IGround* pGround, float flEyeHeight);
 
 // Moves a fly camera smoothly to another place and direction, so that the
 // user keeps the bearings when the view jumps to an object.

@@ -160,6 +160,9 @@ TEST_CASE("a trigger shows what fires it, its actions and the placements it name
     CHECK(trigger.vecSections[1].strTitle == "Trigger");
     CHECK(FieldValue(trigger, "Fires when") == "the player enters");
     CHECK(FieldValue(trigger, "Fire count") == "always");
+    structure.vecPlacements[1].placement.flScale = 2.5F;
+    CHECK(FieldValue(toolkit::DescribePlacement(level, structure, 1, &triggers), "Volume") ==
+          "a sphere with a radius of 2.50");
 
     // The terms of the expression are a table of their own, not in Names.
     const toolkit::SEntryField* pExpression = FindField(trigger, "Fire expression");
@@ -201,6 +204,38 @@ TEST_CASE("a trigger shows what fires it, its actions and the placements it name
     const toolkit::SEntryTable& by = rock.vecTables[*pTriggers->table];
     CHECK(by.vecCells == std::vector<std::string>{"1", "Trig-00", "CLocationTrigger"});
     CHECK(by.vecTargets == std::vector<std::optional<std::uint32_t>>{1U});
+}
+
+TEST_CASE("names of sound materials and body parts are told from missing placements")
+{
+    const formats::CContainer level = amber::tests::MakeObjectContainer();
+    toolkit::SLevelStructure structure = toolkit::BuildLevelStructure(level, amber::tests::MakeLevelRegion());
+    structure.table.vecStrings = {{"Set", 1},    {"Element1", 1}, {"SoundMaterial1", 1}, {"TriggerActivate", 1},
+                                  {"Target", 1}, {"BoundVol", 1}};
+    structure.table.vecValues = {
+        {0, 0, std::string("unused")},
+        {0, 0, formats::ValueGroup{2, 3, 4, 5, 6}},
+        {1, 0, std::string("Fence")},
+        {2, 0, true},
+        {3, 0, std::string("$AnneHand+Anne")},
+        {4, 0, std::string("Gone")},
+        {5, 0, std::int32_t{1}},
+    };
+    structure.vecPlacements[0].placement.uPropertySet = 0;
+    structure.vecPlacements[1].strClass = "CLocationTrigger";
+    structure.vecPlacements[1].placement.uPropertySet = 1;
+    structure.vecPlacements[2].placement.uPropertySet = 0;
+    const toolkit::SLevelTriggers triggers = toolkit::ReadLevelTriggers(structure);
+
+    const toolkit::SEntryDetails trigger = toolkit::DescribePlacement(level, structure, 1, &triggers);
+    CHECK(FieldValue(trigger, "Volume") == "the box of the model");
+    const toolkit::SEntryField* pNames = FindField(trigger, "Names");
+    REQUIRE(pNames != nullptr);
+    REQUIRE(pNames->table.has_value());
+    CHECK(trigger.vecTables[*pNames->table].vecCells ==
+          std::vector<std::string>{"Element1", "-", "Fence", "a sound material", "TriggerActivate", "-",
+                                   "$AnneHand+Anne", "a body part", "Target", "-", "Gone",
+                                   "no placement has the name"});
 }
 
 TEST_CASE("a trigger links to its sounds, and a sound to the triggers that play it")
