@@ -13,6 +13,7 @@
 #include "formats/container.hpp"
 #include "loader.hpp"
 #include "render/framebuffer.hpp"
+#include "render/texture.hpp"
 #include "render/world_renderer.hpp"
 #include "toolkit/level_structure.hpp"
 #include "toolkit/level_triggers.hpp"
@@ -26,6 +27,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace amber::explorer
 {
@@ -77,11 +79,10 @@ public:
     // what is shown.
     void SetColors(const SWorldColors& colors, const ImVec4& linkColor, const ImVec4& soundColor);
 
-    // The picture of the sound symbols, 0 to draw a simple one; it must stay
-    // valid while it is set.
-    void SetSoundPicture(ImTextureID picture)
+    // The picture of the sound symbols; empty to draw a simple one.
+    void SetSoundPicture(CTexture picture)
     {
-        m_soundPicture = picture;
+        m_soundPicture = std::move(picture);
     }
 
     void SetCameraSettings(const SCameraSettings& settings)
@@ -144,7 +145,7 @@ private:
     SWorldColors m_colors;
     ImVec4 m_linkColor = ui::palette::TRIGGER;
     ImVec4 m_soundColor = ui::palette::SOUND;
-    ImTextureID m_soundPicture = 0;
+    CTexture m_soundPicture;
     // The trigger whose loudspeaker was under the mouse in the frame before,
     // as a position in toolkit::SLevelStructure::vecPlacements; a click
     // selects it instead of what lies behind it.

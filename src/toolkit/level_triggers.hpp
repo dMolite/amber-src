@@ -52,7 +52,7 @@ std::vector<STriggerAction> FindTriggerActions(const formats::SValueTable& table
 // for an unknown number.
 std::string_view DescribeTriggerAction(std::int32_t iType);
 
-// A name of a placement in a property of a trigger.
+// A name of a placement, or of a sound material, in a property of a trigger.
 struct STriggerReference
 {
     // The property that holds the name, for example Target or FireExpression.
@@ -64,6 +64,12 @@ struct STriggerReference
     // the name.
     std::optional<std::size_t> placement;
     bool bPlayer = false;
+    // The name is the one of a sound material: SoundMaterial1 or SoundMaterial2
+    // says so for Element1 or Element2.
+    bool bSoundMaterial = false;
+    // The group that holds the property; two groups of a trigger can have the
+    // same name.
+    std::uint32_t uGroup = 0;
 };
 
 // A sound named by a property of a trigger.
@@ -77,6 +83,8 @@ struct STriggerSound
     std::string strName;
     // formats::SoundNameId of the name, the ID in the sound archive.
     std::uint32_t uSoundId = 0;
+    // See STriggerReference.
+    std::uint32_t uGroup = 0;
 };
 
 // True for the properties that name a sound: Sample and A00 to A15.
@@ -97,10 +105,26 @@ struct SExpressionTerm
     std::optional<std::size_t> placement;
 };
 
+// The shape in which a location trigger reacts.
+enum class ETriggerVolume
+{
+    // Around the position, with the scale of the placement as its radius.
+    SPHERE,
+    // The box of the model, for a trigger with the property BoundVol.
+    BOX
+};
+
+// The shape of the trigger of the class strClass with the property set at uSet
+// of the table; nothing for a trigger that does not react to a place.
+std::optional<ETriggerVolume> ReadTriggerVolume(const formats::SValueTable& table, std::uint32_t uSet,
+                                                std::string_view strClass);
+
 struct SLevelTrigger
 {
     // Position in SLevelStructure::vecPlacements.
     std::size_t uPlacement = 0;
+    // Only for the class CLocationTrigger.
+    std::optional<ETriggerVolume> volume;
     std::vector<STriggerAction> vecActions;
     // In the order of the properties, the terms of the FireExpression too.
     std::vector<STriggerReference> vecReferences;
@@ -108,6 +132,47 @@ struct SLevelTrigger
     // In the order of the properties.
     std::vector<STriggerSound> vecSounds;
 };
+
+// An action of a trigger that plays sounds, with what the properties say about
+// the playing. Volume, Attenuation and the like are left out, as their effect
+// is not known.
+struct SSoundAction
+{
+    enum class EKind
+    {
+        // Action 0, the lines of Anne and Hammond.
+        SPEECH,
+        // Action 1.
+        AMBIENT,
+        // Action 2.
+        MUSIC,
+        // Action 23.
+        AT_OBJECT
+    };
+
+    EKind eKind = EKind::SPEECH;
+    // One, or for a sequence of ambient sounds several to choose from.
+    std::vector<std::string> vecSounds;
+    // The seconds that the actions before it wait, together.
+    float flDelay = 0.0F;
+    // The sound starts over when it is at its end.
+    bool bLooped = false;
+    // The next sound follows after a pause of so many seconds.
+    bool bSequence = false;
+    float flMinPause = 0.0F;
+    float flMaxPause = 0.0F;
+    // The part of the way from the center of the volume to its edge up to which
+    // an ambient sound has its full volume; nothing if it does not say.
+    std::optional<float> fullVolumeShare;
+    // The placement the sound comes from, as a position in
+    // SLevelStructure::vecPlacements, if the action names one.
+    std::optional<std::size_t> emitter;
+    // It comes from the player.
+    bool bFromPlayer = false;
+};
+
+// The actions of the trigger that play sounds, in the order of their numbers.
+std::vector<SSoundAction> FindSoundActions(const formats::SValueTable& table, const SLevelTrigger& trigger);
 
 struct SLevelTriggers
 {

@@ -18,6 +18,7 @@
 #include "render/render_state.hpp"
 #include "toolkit/files.hpp"
 #include "ui/hardware_view.hpp"
+#include "ui/sound_triggers.hpp"
 #include "ui/theme.hpp"
 #include "viewer/model_viewer.hpp"
 #include "viewer/world_viewer.hpp"
@@ -55,7 +56,7 @@ constexpr float CLICK_DISTANCE = 4.0F;
 CEngine::CEngine(CApplication& application, std::string strVersion, SViewOptions viewOptions)
     : m_config(application.GetConfig()), m_strLayoutFile(application.GetConfigDirectory() + "amber_render.ini"),
       m_strVersion(std::move(strVersion)), m_viewOptions(std::move(viewOptions)),
-      m_debugOverlay(m_renderContext, m_viewSettings, m_report, m_strVersion),
+      m_debugOverlay(m_renderContext, m_platform.GetAudio(), m_triggerSounds, m_viewSettings, m_report, m_strVersion),
       m_consoleView(m_console, *application.GetLogHistory())
 {
     AddConsoleCommands();
@@ -89,6 +90,7 @@ int CEngine::Run()
             Update();
             m_input.ConsumePresses();
         }
+        UpdateSound(dFrameSeconds);
         const Uint64 uUpdated = SDL_GetTicksNS();
 
         if (m_platform.GetWindow().IsMinimized())
@@ -130,13 +132,14 @@ int CEngine::Run()
 
 bool CEngine::Initialize()
 {
-    const SPlatformSettings platform{.strTitle = "Amber Render", .bGamepads = true, .bAudio = false};
+    // A measuring run plays nothing, and loading sounds would disturb its times.
+    const SPlatformSettings platform{.strTitle = "Amber Render", .bGamepads = true, .bAudio = !m_viewOptions.bMeasure};
     if (!m_platform.Start(m_config, platform, CRenderContext::PrepareWindow()) ||
         !m_renderContext.Create(m_platform.GetWindow().GetSdlWindow(), m_config.IsVSyncEnabled()))
     {
         return false;
     }
-    ui::LogHardware(ui::DescribeHardware(m_renderContext));
+    ui::LogHardware(ui::DescribeHardware(m_renderContext, &m_platform.GetAudio()));
     // Without Dear ImGui the engine runs on, only without the overlay.
     if (!m_imgui.Start(m_platform.GetWindow(), m_strLayoutFile.c_str(), false))
     {
@@ -148,6 +151,7 @@ bool CEngine::Initialize()
         // So that the title of a window cannot get lost behind the bar.
         ImGui::GetIO().ConfigWindowsMoveFromTitleBarOnly = true;
         m_consoleView.SetFont(ui::LoadMonospaceFont().pFont);
+        m_soundPicture = ui::LoadSoundPicture(GetBaseDirectory());
     }
 
     if (m_viewOptions.bMeasure)
@@ -177,6 +181,8 @@ bool CEngine::OpenLevel(const std::string& strFile, const std::string& strObject
     // The old one goes first, so that two never fill the memory at once.
     m_upViewer.reset();
     m_upWorld.reset();
+    m_triggerSounds.StopAll();
+    m_sounds.Close();
     m_debugOverlay.Reset();
     auto upWorld = std::make_unique<CWorldViewer>(m_viewSettings, m_cameraSettings);
     if (!upWorld->Load(strFile, strObject))
@@ -184,7 +190,23 @@ bool CEngine::OpenLevel(const std::string& strFile, const std::string& strObject
         return false;
     }
     m_upWorld = std::move(upWorld);
+    if (!m_upMeasure)
+    {
+        m_sounds.Open(strFile);
+    }
     return true;
+}
+
+void CEngine::UpdateSound(double dFrameSeconds)
+{
+    m_platform.GetAudio().Update();
+    m_sounds.Update();
+    if (m_upWorld)
+    {
+        const SFlyCamera& camera = m_upWorld->GetCamera();
+        m_platform.GetAudio().SetListener(camera.position, camera.GetForward());
+        m_triggerSounds.Update(camera.position, dFrameSeconds);
+    }
 }
 
 void CEngine::ProcessEvents()
@@ -329,9 +351,18 @@ void CEngine::Render(double dAlpha)
     m_worldGpuTimer.End();
     UpdateTitle();
     const bool bFrameRateAlone = m_bShowFps && !m_bOverlay && !m_upMeasure && m_imgui.IsStarted();
-    if (m_bOverlay || bFrameRateAlone || m_consoleView.IsVisible())
+    const bool bSounds = AreSoundsShown();
+    if (!bSounds)
+    {
+        m_debugOverlay.ForgetPointedSound();
+    }
+    if (m_bOverlay || bFrameRateAlone || bSounds || m_consoleView.IsVisible())
     {
         m_imgui.BeginFrame();
+        if (bSounds)
+        {
+            m_debugOverlay.DrawSounds(*m_upWorld, m_soundPicture, m_bOverlay);
+        }
         if (m_bOverlay)
         {
             m_debugOverlay.Draw(m_upWorld.get(), m_upViewer.get());
@@ -552,10 +583,22 @@ void CEngine::SetOverlay(bool bOpen)
     LogInfo("Debug overlay {}", bOpen ? "open" : "closed");
 }
 
+bool CEngine::AreSoundsShown()
+{
+    return m_upWorld && m_viewSettings.bTriggers && m_consoleView.GetLog().AreDebugMessagesShown() && !m_upMeasure &&
+           m_imgui.IsStarted();
+}
+
 void CEngine::SelectAtMouse()
 {
     if (!m_upWorld)
     {
+        return;
+    }
+    if (const std::optional<std::size_t> sound = m_debugOverlay.GetPointedSound())
+    {
+        m_upWorld->SelectPlacement(*sound);
+        m_debugOverlay.ShowSelection();
         return;
     }
     float flMouseX = 0.0F;

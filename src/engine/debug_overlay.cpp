@@ -10,11 +10,13 @@
 #include "engine/debug_overlay.hpp"
 
 #include "core/log.hpp"
+#include "engine/trigger_sounds.hpp"
 #include "formats/text.hpp"
 #include "render/render_context.hpp"
 #include "render/view_settings.hpp"
 #include "toolkit/level_triggers.hpp"
 #include "ui/hardware_view.hpp"
+#include "ui/sound_triggers.hpp"
 #include "ui/theme.hpp"
 #include "ui/toggle_button.hpp"
 #include "ui/view_choices.hpp"
@@ -242,10 +244,10 @@ std::string DescribeDrawCounts(const SDrawCounts& counts)
                        counts.uCopies, counts.uTriangles);
 }
 
-CDebugOverlay::CDebugOverlay(CRenderContext& renderContext, SViewSettings& viewSettings, const SFrameReport& report,
-                             std::string strVersion)
-    : m_renderContext(renderContext), m_viewSettings(viewSettings), m_report(report),
-      m_strVersion(std::move(strVersion))
+CDebugOverlay::CDebugOverlay(CRenderContext& renderContext, const CAudioDevice& audio, CTriggerSounds& triggerSounds,
+                             SViewSettings& viewSettings, const SFrameReport& report, std::string strVersion)
+    : m_renderContext(renderContext), m_audio(audio), m_triggerSounds(triggerSounds), m_viewSettings(viewSettings),
+      m_report(report), m_strVersion(std::move(strVersion))
 {
 }
 
@@ -256,7 +258,21 @@ void CDebugOverlay::Reset()
         m_shownSelection.reset();
         m_bSelection = false;
     }
+    m_pointedSound.reset();
     m_bFoundValid = false;
+}
+
+void CDebugOverlay::DrawSounds(const CWorldViewer& world, const CTexture& picture, bool bPoint)
+{
+    m_pointedSound.reset();
+    const ImGuiIO& io = ImGui::GetIO();
+    if (io.DisplaySize.x <= 0.0F || io.DisplaySize.y <= 0.0F)
+    {
+        return;
+    }
+    const ui::SSoundTriggerScene scene{world.GetWorld(), world.GetTriggers(), world.GetStructure(), world.GetCamera()};
+    m_pointedSound = ui::DrawSoundTriggers(*ImGui::GetBackgroundDrawList(), ImVec2(0.0F, 0.0F), io.DisplaySize, scene,
+                                           ui::palette::SOUND, picture, bPoint && !io.WantCaptureMouse);
 }
 
 void CDebugOverlay::Draw(CWorldViewer* pWorld, const CModelViewer* pViewer)
@@ -441,7 +457,7 @@ void CDebugOverlay::DrawHardware()
     PlaceNextWindow(1.0F, 1.0F);
     if (ImGui::Begin("Hardware", &m_bHardware, ImGuiWindowFlags_AlwaysAutoResize))
     {
-        ui::DrawHardware(ui::DescribeHardware(m_renderContext));
+        ui::DrawHardware(ui::DescribeHardware(m_renderContext, &m_audio));
     }
     ImGui::End();
 }
@@ -544,6 +560,42 @@ void CDebugOverlay::DrawPlacementList(CWorldViewer& world)
     }
 }
 
+void CDebugOverlay::DrawTriggerSounds(const CWorldViewer& world)
+{
+    const std::size_t uSelected = world.GetSelectedPlacement().value_or(0);
+    const toolkit::SLevelTriggers& triggers = world.GetTriggers();
+    const auto it = triggers.byPlacement.find(uSelected);
+    if (it == triggers.byPlacement.end() || world.GetStructure() == nullptr ||
+        toolkit::FindSoundActions(world.GetStructure()->table, triggers.vecTriggers[it->second]).empty())
+    {
+        return;
+    }
+    ImGui::SameLine();
+    if (!m_triggerSounds.IsPlaying(uSelected))
+    {
+        if (ImGui::SmallButton("Play"))
+        {
+            m_triggerSounds.PlaySelected(world);
+        }
+        ImGui::SetItemTooltip("Plays the sounds of the trigger as if it fired");
+        return;
+    }
+    const std::optional<float> volume = m_triggerSounds.GetVolume(uSelected);
+    if (ImGui::SmallButton("Stop"))
+    {
+        m_triggerSounds.Stop(uSelected);
+    }
+    ImGui::SameLine();
+    if (volume)
+    {
+        ImGui::TextColored(ui::palette::SOUND, "Playing, %.0f %% of its volume here", *volume * 100.0F);
+    }
+    else
+    {
+        ImGui::TextColored(ui::palette::SOUND, "Playing");
+    }
+}
+
 void CDebugOverlay::DrawSelection(CWorldViewer* pWorld)
 {
     PlaceNextWindow(1.0F, 0.0F);
@@ -563,10 +615,17 @@ void CDebugOverlay::DrawSelection(CWorldViewer* pWorld)
         ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::AMBER);
         ImGui::TextWrapped("%s", pWorld->GetSelectedLine().c_str());
         ImGui::PopStyleColor();
+        if (const std::optional<CWorldViewer::SEdge> edge = pWorld->GetSelectedEdge())
+        {
+            ImGui::TextColored(edge->bInside ? ui::palette::SOUND : ui::palette::TEXT_MUTED,
+                               "The camera is %s, %.2f m from the edge", edge->bInside ? "inside" : "outside",
+                               edge->flDistance);
+        }
         if (ImGui::SmallButton("Fly There"))
         {
             pWorld->FlyToSelection();
         }
+        DrawTriggerSounds(*pWorld);
         if (const toolkit::SEntryDetails* pDetails = pWorld->GetSelectedDetails(); pDetails != nullptr)
         {
             // Of the links the engine follows only those to placements: it

@@ -277,6 +277,15 @@ CWorld::CWorld(SLevel level, std::optional<SMesh> surface, std::vector<bool> vec
     {
         m_ground.emplace(*m_surface);
     }
+    UseSphereModels(m_level);
+    for (std::size_t i = 0; i < m_level.vecPlacements.size(); ++i)
+    {
+        const SLevelPlacement& placement = m_level.vecPlacements[i];
+        if (const auto volume = GetTriggerVolume(placement, m_level.vecModels[placement.uModel]))
+        {
+            m_vecVolumes.emplace_back(i, *volume);
+        }
+    }
     m_vecModelBounds.reserve(m_level.vecModels.size());
     for (const SLevelModel& model : m_level.vecModels)
     {
@@ -391,6 +400,26 @@ std::vector<std::size_t> CWorld::FindLaid(const SVector3& point) const
         vecLaid.push_back(found.second);
     }
     return vecLaid;
+}
+
+const STriggerVolume* CWorld::FindVolume(std::size_t uPlacement) const
+{
+    const auto it =
+        std::ranges::lower_bound(m_vecVolumes, uPlacement, {}, [](const auto& volume) { return volume.first; });
+    return it != m_vecVolumes.end() && it->first == uPlacement ? &it->second : nullptr;
+}
+
+std::vector<std::size_t> CWorld::FindVolumesAround(const SVector3& point) const
+{
+    std::vector<std::size_t> vecFound;
+    for (const auto& [uPlacement, volume] : m_vecVolumes)
+    {
+        if (Contains(volume, point))
+        {
+            vecFound.push_back(uPlacement);
+        }
+    }
+    return vecFound;
 }
 
 std::optional<std::size_t> CWorld::FindPlacement(std::size_t uPlacement) const

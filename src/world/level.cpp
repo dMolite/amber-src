@@ -52,6 +52,8 @@ struct SProperties
     std::vector<bool> vecNotDrawn;
     // Per placement: its class is one of the triggers.
     std::vector<bool> vecTrigger;
+    // Per placement: the shape in which a location trigger reacts.
+    std::vector<std::optional<toolkit::ETriggerVolume>> vecVolumes;
     // Per placement: its class is CTerrainObj.
     std::vector<bool> vecTerrainObject;
     // Values of the property "Diffuse" by the block ID of the object. They take
@@ -123,6 +125,10 @@ void ReadPropertyValues(const formats::SValueTable& table, const std::vector<for
         // Our interpretation: besides invisible placements, triggers are not drawn.
         const std::string* pClassName = formats::FindMemberAs<std::string>(table, placement.uPropertySet, "Class");
         properties.vecTrigger[i] = pClassName != nullptr && toolkit::IsTriggerClass(*pClassName);
+        if (pClassName != nullptr)
+        {
+            properties.vecVolumes[i] = toolkit::ReadTriggerVolume(table, placement.uPropertySet, *pClassName);
+        }
         properties.vecNotDrawn[i] = (pValue != nullptr && !*pValue) || properties.vecTrigger[i];
         properties.vecTerrainObject[i] = pClassName != nullptr && *pClassName == "CTerrainObj";
         // The sky object only names the texture of the sky.
@@ -316,6 +322,7 @@ std::optional<SLevel> BuildLevel(const formats::CContainer& container,
     SProperties properties;
     properties.vecNotDrawn.assign(vecPlacements.size(), false);
     properties.vecTrigger.assign(vecPlacements.size(), false);
+    properties.vecVolumes.assign(vecPlacements.size(), std::nullopt);
     properties.vecTerrainObject.assign(vecPlacements.size(), false);
     if (pTable != nullptr)
     {
@@ -367,7 +374,8 @@ std::optional<SLevel> BuildLevel(const formats::CContainer& container,
         const SLevelModel& model = level.vecModels[it->second];
         const bool bHidden = !model.bHasMapping || model.bOccluder || properties.vecNotDrawn[i];
         level.vecPlacements.push_back({it->second, placement.position, placement.rotation, placement.flScale, bHidden,
-                                       i, properties.vecTrigger[i], properties.vecTerrainObject[i]});
+                                       i, properties.vecTrigger[i], properties.vecTerrainObject[i],
+                                       properties.vecVolumes[i]});
     }
     level.fog = properties.fog;
     level.sky = properties.sky;

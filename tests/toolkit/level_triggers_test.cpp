@@ -322,3 +322,51 @@ TEST_CASE("the names of a sequence trigger are no sounds")
     CHECK(triggers.vecTriggers[2].vecSounds.empty());
     CHECK(triggers.playedBy.empty());
 }
+
+TEST_CASE("location triggers are spheres, or boxes with BoundVol")
+{
+    toolkit::SLevelStructure structure;
+    structure.table.vecStrings = {{"Set", 1}, {"BoundVol", 1}, {"BoundBol", 1}};
+    structure.table.vecValues = {
+        {0, 0, std::string("unused")},  {0, 0, formats::ValueGroup{}},  {0, 0, formats::ValueGroup{3}},
+        {1, 0, std::int32_t{1}},        {0, 0, formats::ValueGroup{5}}, {2, 0, std::int32_t{1}},
+        {0, 0, formats::ValueGroup{7}}, {1, 0, std::int32_t{1}},
+    };
+    AddPlacement(structure, "Trig-Sphere", "CLocationTrigger", 1);
+    AddPlacement(structure, "Trig-Box", "CLocationTrigger", 2);
+    AddPlacement(structure, "Trig-Typo", "CLocationTrigger", 4);
+    AddPlacement(structure, "Trig-Boolean", "CBooleanTrigger", 6);
+    const toolkit::SLevelTriggers triggers = toolkit::ReadLevelTriggers(structure);
+    REQUIRE(triggers.vecTriggers.size() == 4);
+    CHECK((triggers.vecTriggers[0].volume == toolkit::ETriggerVolume::SPHERE));
+    CHECK((triggers.vecTriggers[1].volume == toolkit::ETriggerVolume::BOX));
+    // A typing error in the files of the game.
+    CHECK((triggers.vecTriggers[2].volume == toolkit::ETriggerVolume::SPHERE));
+    CHECK_FALSE(triggers.vecTriggers[3].volume.has_value());
+}
+
+TEST_CASE("an element of a collision trigger can name a sound material")
+{
+    toolkit::SLevelStructure structure;
+    structure.table.vecStrings = {{"Set", 1},      {"Element1", 1},       {"SoundMaterial1", 1},
+                                  {"Element2", 1}, {"SoundMaterial2", 1}, {"TriggerActivate", 1}};
+    structure.table.vecValues = {
+        {0, 0, std::string("unused")}, {0, 0, formats::ValueGroup{2, 3, 4, 5, 6}},
+        {1, 0, std::string("Fence")},  {2, 0, true},
+        {3, 0, std::string("fence")},  {4, 0, false},
+        {5, 0, std::string("Fence")},
+    };
+    // A placement with the name of the material must not be taken for it.
+    AddPlacement(structure, "Fence", "CInstance", 0);
+    AddPlacement(structure, "Trig-Fence", "CCollisionTrigger", 1);
+    const toolkit::SLevelTriggers triggers = toolkit::ReadLevelTriggers(structure);
+    REQUIRE(triggers.vecTriggers.size() == 1);
+    const std::vector<toolkit::STriggerReference>& vecReferences = triggers.vecTriggers[0].vecReferences;
+    REQUIRE(vecReferences.size() == 3);
+    CHECK(vecReferences[0].bSoundMaterial);
+    CHECK_FALSE(vecReferences[0].placement);
+    CHECK_FALSE(vecReferences[1].bSoundMaterial);
+    CHECK(vecReferences[1].placement == 0U);
+    CHECK(vecReferences[2].strProperty == "TriggerActivate");
+    CHECK(vecReferences[2].placement == 0U);
+}

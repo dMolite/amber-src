@@ -15,12 +15,15 @@
 #include "core/frame_statistics.hpp"
 #include "core/frame_timer.hpp"
 #include "engine/debug_overlay.hpp"
+#include "engine/level_sounds.hpp"
+#include "engine/trigger_sounds.hpp"
 #include "input/input.hpp"
 #include "platform/platform.hpp"
 #include "render/framebuffer.hpp"
 #include "render/gpu_timer.hpp"
 #include "render/render_context.hpp"
 #include "render/scene_renderer.hpp"
+#include "render/texture.hpp"
 #include "render/view_settings.hpp"
 #include "ui/console_view.hpp"
 #include "ui/imgui_layer.hpp"
@@ -73,6 +76,8 @@ private:
     bool OpenLevel(const std::string& strFile, const std::string& strObject);
     bool Initialize();
     void ProcessEvents();
+    // Once per frame: the listener goes with the camera of the level.
+    void UpdateSound(double dFrameSeconds);
     void Update();
     void Render(double dAlpha);
     // Adds the times of the graphics card that are ready by now.
@@ -103,7 +108,9 @@ private:
     void AddConsoleCommands();
     void AddProgramCommands();
     void AddViewVariables();
+    void AddSoundVariables();
     void AddLevelCommands();
+    void AddSoundCommands();
     // Adds a command that works on the level shown and refuses without one.
     void AddLevelCommand(std::string strUsage, std::string strHelp,
                          std::function<void(CWorldViewer&, ConsoleArguments)> run, CConsole::Suggest suggest = {});
@@ -115,12 +122,17 @@ private:
     // In the console and in the log file.
     void ShowDebugMessages(bool bShow);
     void ListLevels() const;
+    // The sound outputs of the system and the one in use.
+    void ListOutputs() const;
     void ShowStatistics() const;
     // Opens or closes the developer console, which takes the keyboard and frees
     // the mouse while it is open. Stays closed while measuring.
     void SetConsole(bool bOpen);
     // Opens or closes the debug overlay; while it is open the mouse is free.
     void SetOverlay(bool bOpen);
+    // Whether the loudspeakers at the triggers are drawn: with the triggers,
+    // for developers.
+    bool AreSoundsShown();
     // Selects what lies under the mouse in the level and shows it.
     void SelectAtMouse();
 
@@ -133,6 +145,10 @@ private:
     CPlatform m_platform;
     // After the platform, so that it goes before the window.
     CRenderContext m_renderContext;
+    // Of the level open; after the platform, so that they go before the sound
+    // output.
+    CLevelSounds m_sounds{m_platform.GetAudio()};
+    CTriggerSounds m_triggerSounds{m_sounds};
     // Closes the gamepads before SDL stops.
     CInput m_input;
     CFrameTimer m_frameTimer;
@@ -142,6 +158,7 @@ private:
     // and the console change them.
     SViewSettings m_viewSettings;
     SCameraSettings m_cameraSettings;
+    SSoundSettings m_soundSettings;
     // A level the console asked for. The window stands still while it loads, so
     // it is opened only after a few more pictures, which show the console
     // scrolled to the line that says so.
@@ -160,6 +177,8 @@ private:
     // console.
     SFrameReport m_report;
     ui::CImGuiLayer m_imgui;
+    // The loudspeaker at the triggers with sounds.
+    CTexture m_soundPicture;
     // Switched with F1.
     CDebugOverlay m_debugOverlay;
     bool m_bOverlay = false;
