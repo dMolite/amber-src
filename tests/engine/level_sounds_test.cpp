@@ -104,7 +104,7 @@ TEST_CASE("CLevelSounds loops, fades and stops single sounds")
     sounds.Open(LevelIn(folder));
     WaitUntilLoaded(sounds);
 
-    const auto uLooped = sounds.Play("Hello", {.flVolume = 0.0F, .bLooped = true});
+    const auto uLooped = sounds.Play("Hello", {.position = {}, .flVolume = 0.0F, .bLooped = true});
     const auto uOnce = sounds.Play("Hello");
     REQUIRE(uLooped != 0);
     REQUIRE(uOnce != 0);

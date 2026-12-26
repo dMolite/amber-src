@@ -352,7 +352,9 @@ std::vector<SSoundAction> FindSoundActions(const formats::SValueTable& table, co
         {
             continue;
         }
-        SSoundAction found{.eKind = kind->second, .flDelay = flDelay};
+        SSoundAction found;
+        found.eKind = kind->second;
+        found.flDelay = flDelay;
         for (const STriggerSound& sound : trigger.vecSounds)
         {
             // In other actions A00 names an object.
