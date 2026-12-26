@@ -10,6 +10,8 @@
 
 #include "audio/audio_device.hpp"
 #include "engine/debug_overlay.hpp"
+#include "engine/level_sounds.hpp"
+#include "engine/trigger_sounds.hpp"
 
 #include "render/render_context.hpp"
 #include "render/view_settings.hpp"
@@ -106,10 +108,12 @@ public:
     amber::tests::CImGuiFrames m_frames{ImVec2(1280.0F, 720.0F)};
     amber::CRenderContext m_renderContext;
     amber::CAudioDevice m_audio;
+    amber::CLevelSounds m_sounds{m_audio};
+    amber::CTriggerSounds m_triggerSounds{m_sounds};
     amber::SViewSettings m_viewSettings;
     amber::SFrameReport m_report;
     bool m_bFrameRateAlone = false;
-    amber::CDebugOverlay m_overlay{m_renderContext, m_audio, m_viewSettings, m_report, "1.2.3"};
+    amber::CDebugOverlay m_overlay{m_renderContext, m_audio, m_triggerSounds, m_viewSettings, m_report, "1.2.3"};
 };
 
 } // namespace

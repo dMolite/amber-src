@@ -70,6 +70,26 @@ bool CSoundSource::PlayAt(const CSoundBuffer& buffer, const SVector3& position)
     return LogAlError("place the sound") && Start(buffer);
 }
 
+bool CSoundSource::SetVolume(float flVolume)
+{
+    if (!Create())
+    {
+        return false;
+    }
+    alSourcef(m_name.Get(), AL_GAIN, std::clamp(flVolume, 0.0F, 1.0F));
+    return LogAlError("set the volume of a sound");
+}
+
+bool CSoundSource::SetLooped(bool bLooped)
+{
+    if (!Create())
+    {
+        return false;
+    }
+    alSourcei(m_name.Get(), AL_LOOPING, bLooped ? AL_TRUE : AL_FALSE);
+    return LogAlError("loop a sound");
+}
+
 bool CSoundSource::Create()
 {
     if (m_name.Get() != 0)

@@ -18,6 +18,7 @@
 #include "toolkit/sound_collection.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <future>
 #include <list>
 #include <optional>
@@ -28,9 +29,23 @@ namespace amber
 
 class CAudioDevice;
 
+// How CLevelSounds plays a sound.
+struct SSoundOptions
+{
+    // The place in the world it comes from; nothing for a flat sound.
+    std::optional<SVector3> position;
+    // From 0 to 1.
+    float flVolume = 1.0F;
+    // It starts over at its end until it is stopped.
+    bool bLooped = false;
+};
+
 class CLevelSounds
 {
 public:
+    // Names a sound that plays, never used twice; 0 is none.
+    using SoundId = std::uint64_t;
+
     // The device must outlive this object and stay open until it is gone.
     explicit CLevelSounds(const CAudioDevice& audio) : m_audio(audio)
     {
@@ -55,9 +70,22 @@ public:
     // and lets go of the sounds that are over.
     void Update();
 
-    // Plays the sound of this name beside those that play already, flat or, with
-    // a position, at this place in the world. Returns false and logs the reason.
-    bool Play(const std::string& strName, const std::optional<SVector3>& position = std::nullopt);
+    // Whether there is an output and the archives are read; logs the reason if
+    // not.
+    bool CanPlay() const;
+
+    // Plays the sound of this name beside those that play already. Returns 0
+    // and logs the reason if it cannot.
+    SoundId Play(const std::string& strName, const SSoundOptions& options = {});
+
+    // False once the sound is over.
+    bool IsPlaying(SoundId uId) const;
+
+    // From 0 to 1. Does nothing for a sound that is over.
+    void SetVolume(SoundId uId, float flVolume);
+
+    // Safe to call for a sound that is over.
+    void Stop(SoundId uId);
 
     void StopAll();
 
@@ -79,7 +107,8 @@ public:
 private:
     struct SPlaying
     {
-        // First, so that it goes after the source, which holds it.
+        SoundId uId = 0;
+        // Before the source, so that it goes it, which holds the buffer.
         CSoundBuffer buffer;
         CSoundSource source;
     };
@@ -95,6 +124,7 @@ private:
     std::future<toolkit::SAudioFilesRead> m_loading;
     // A list, because a sound must not move while it plays.
     std::list<SPlaying> m_playing;
+    SoundId m_uLastId = 0;
 };
 
 } // namespace amber

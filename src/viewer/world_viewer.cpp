@@ -33,6 +33,9 @@ namespace
 
 constexpr float MOUSE_SENSITIVITY = 0.003F; // radians per pixel
 constexpr float STICK_TURN_SPEED = 2.0F;    // radians per second
+// In meters. The camera flies into trigger volumes with a larger radius: to see
+// all of one it would end hundreds of meters away, where its sounds are silent.
+constexpr float MAX_VOLUME_TO_FACE = 10.0F;
 
 } // namespace
 
@@ -185,6 +188,12 @@ void CWorldViewer::FlyToSelection()
         return;
     }
     StopWalking();
+    if (GetSelectedVolume() != nullptr && sphere->flRadius > MAX_VOLUME_TO_FACE)
+    {
+        const CMeshHeights* pGround = m_worldRenderer.GetWorld().GetGround();
+        m_flight.Start(m_camera, EnterSphere(m_camera, *sphere, pGround, SPlayerSettings().flEyeHeight));
+        return;
+    }
     m_flight.Start(m_camera, FaceSphere(m_camera, *sphere));
 }
 
@@ -198,10 +207,15 @@ std::optional<SViewCircle> CWorldViewer::GetSelectionCircle(float flAspect) cons
     return ProjectSphere(m_camera, sphere->center, sphere->flRadius, flAspect);
 }
 
-std::optional<CWorldViewer::SEdge> CWorldViewer::GetSelectedEdge() const
+const STriggerVolume* CWorldViewer::GetSelectedVolume() const
 {
     const std::optional<std::size_t> selected = m_worldRenderer.GetSelected();
-    const STriggerVolume* pVolume = selected ? GetWorld().FindVolume(*selected) : nullptr;
+    return selected ? GetWorld().FindVolume(*selected) : nullptr;
+}
+
+std::optional<CWorldViewer::SEdge> CWorldViewer::GetSelectedEdge() const
+{
+    const STriggerVolume* pVolume = GetSelectedVolume();
     if (pVolume == nullptr)
     {
         return std::nullopt;

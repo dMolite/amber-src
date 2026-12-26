@@ -17,6 +17,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -78,7 +79,7 @@ TEST_CASE("CLevelSounds plays the sounds of the archives beside the level")
 
     // The case does not matter, and sounds play side by side.
     CHECK(sounds.Play("HELLO"));
-    CHECK(sounds.Play("other", amber::SVector3{1.0F, 2.0F, 3.0F}));
+    CHECK(sounds.Play("other", {.position = amber::SVector3{1.0F, 2.0F, 3.0F}}));
     CHECK_FALSE(sounds.Play("missing"));
     CHECK(sounds.GetPlayingCount() == 2);
     sounds.Update();
@@ -91,6 +92,37 @@ TEST_CASE("CLevelSounds plays the sounds of the archives beside the level")
     CHECK(sounds.Play("Hello"));
     sounds.StopAll();
     CHECK(sounds.GetPlayingCount() == 0);
+}
+
+TEST_CASE("CLevelSounds loops, fades and stops single sounds")
+{
+    const amber::tests::CTemporaryFolder folder("level_sounds_single");
+    WriteArchive(folder, "First.tpa", "Hello");
+    amber::CAudioDevice device;
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    amber::CLevelSounds sounds(device);
+    sounds.Open(LevelIn(folder));
+    WaitUntilLoaded(sounds);
+
+    const auto uLooped = sounds.Play("Hello", {.flVolume = 0.0F, .bLooped = true});
+    const auto uOnce = sounds.Play("Hello");
+    REQUIRE(uLooped != 0);
+    REQUIRE(uOnce != 0);
+    CHECK(uLooped != uOnce);
+    device.Render(SAMPLE_RATE);
+    CHECK(sounds.IsPlaying(uLooped));
+    CHECK_FALSE(sounds.IsPlaying(uOnce));
+    const auto isLoud = [](std::int16_t nSample) { return nSample > 100; };
+    CHECK(std::ranges::none_of(device.Render(SAMPLE_RATE), isLoud));
+    sounds.SetVolume(uLooped, 1.0F);
+    CHECK(std::ranges::any_of(device.Render(SAMPLE_RATE), isLoud));
+
+    sounds.Update();
+    sounds.Stop(uOnce);
+    CHECK(sounds.GetPlayingCount() == 1);
+    sounds.Stop(uLooped);
+    CHECK(sounds.GetPlayingCount() == 0);
+    CHECK_FALSE(sounds.IsPlaying(uLooped));
 }
 
 TEST_CASE("CLevelSounds keeps the archives of the same folder and closes others")

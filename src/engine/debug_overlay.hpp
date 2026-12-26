@@ -28,6 +28,7 @@ class CModelViewer;
 class CAudioDevice;
 class CRenderContext;
 class CTexture;
+class CTriggerSounds;
 class CWorldViewer;
 struct SViewSettings;
 
@@ -62,10 +63,10 @@ std::string DescribeDrawCounts(const SDrawCounts& counts);
 class CDebugOverlay
 {
 public:
-    // The first four must outlive the overlay; it switches V-Sync and changes
-    // the settings of the view.
-    CDebugOverlay(CRenderContext& renderContext, const CAudioDevice& audio, SViewSettings& viewSettings,
-                  const SFrameReport& report, std::string strVersion);
+    // The first five must outlive the overlay; it switches V-Sync, changes the
+    // settings of the view and plays the sounds of triggers.
+    CDebugOverlay(CRenderContext& renderContext, const CAudioDevice& audio, CTriggerSounds& triggerSounds,
+                  SViewSettings& viewSettings, const SFrameReport& report, std::string strVersion);
 
     // Forgets what it knows of the level; call it before another one opens.
     void Reset();
@@ -128,12 +129,16 @@ private:
     void DrawPlacementList(CWorldViewer& world);
     // The placement selected in the level.
     void DrawSelection(CWorldViewer* pWorld);
+    // The button that plays the sounds of the selected trigger; nothing for a
+    // placement without sounds.
+    void DrawTriggerSounds(const CWorldViewer& world);
     void DrawHardware();
     // With the keys of the model viewer or those of a level.
     void DrawHelp(bool bModels);
 
     CRenderContext& m_renderContext;
     const CAudioDevice& m_audio;
+    CTriggerSounds& m_triggerSounds;
     SViewSettings& m_viewSettings;
     const SFrameReport& m_report;
     std::string m_strVersion;

@@ -97,7 +97,7 @@ void CLevelSounds::Update()
             m_loadTime.GetMilliseconds());
 }
 
-bool CLevelSounds::Play(const std::string& strName, const std::optional<SVector3>& position)
+bool CLevelSounds::CanPlay() const
 {
     if (!m_audio.HasOutput())
     {
@@ -109,11 +109,20 @@ bool CLevelSounds::Play(const std::string& strName, const std::optional<SVector3
         LogWarning("The sound archives are still loading");
         return false;
     }
+    return true;
+}
+
+CLevelSounds::SoundId CLevelSounds::Play(const std::string& strName, const SSoundOptions& options)
+{
+    if (!CanPlay())
+    {
+        return 0;
+    }
     const std::span<const toolkit::SSoundPlace> places = m_sounds.Find(formats::SoundNameId(strName));
     if (places.empty())
     {
         LogWarning("No archive has a sound '{}'", strName);
-        return false;
+        return 0;
     }
     // Which of several archives the game takes is not known, see
     // docs/formats/audio.md; the first that can be read plays here.
@@ -122,7 +131,7 @@ bool CLevelSounds::Play(const std::string& strName, const std::optional<SVector3
     if (place == places.end())
     {
         LogWarning("Sound '{}' is damaged", strName);
-        return false;
+        return 0;
     }
     const toolkit::SAudioFile& archive = m_sounds.GetArchive(*place);
     std::string strError;
@@ -130,18 +139,21 @@ bool CLevelSounds::Play(const std::string& strName, const std::optional<SVector3
     if (!samples)
     {
         LogWarning("Cannot read sound '{}': {}", strName, strError);
-        return false;
+        return 0;
     }
     const formats::SSoundBlock& sound = *m_sounds.GetSound(*place);
+    const std::optional<SVector3>& position = options.position;
     SPlaying& playing = m_playing.emplace_back();
     const bool bPlays =
         playing.buffer.Load(*samples, sound.uSampleRate, sound.uChannels,
                             position ? ESoundUse::IN_SPACE : ESoundUse::FLAT) &&
+        // First, so that a quiet sound does not start loud.
+        playing.source.SetVolume(options.flVolume) && playing.source.SetLooped(options.bLooped) &&
         (position ? playing.source.PlayAt(playing.buffer, *position) : playing.source.Play(playing.buffer));
     if (!bPlays)
     {
         m_playing.pop_back();
-        return false;
+        return 0;
     }
     LogInfo("Playing '{}' from {}, {:.2f} s, {}{}", strName, toolkit::GetArchiveName(archive),
             playing.buffer.GetLength(), toolkit::DescribeSoundFormat(sound),
@@ -150,7 +162,27 @@ bool CLevelSounds::Play(const std::string& strName, const std::optional<SVector3
     {
         LogInfo("  {} archives have a sound of this name", places.size());
     }
-    return true;
+    playing.uId = ++m_uLastId;
+    return playing.uId;
+}
+
+bool CLevelSounds::IsPlaying(SoundId uId) const
+{
+    const auto it = std::ranges::find(m_playing, uId, &SPlaying::uId);
+    return it != m_playing.end() && it->source.IsPlaying();
+}
+
+void CLevelSounds::SetVolume(SoundId uId, float flVolume)
+{
+    if (const auto it = std::ranges::find(m_playing, uId, &SPlaying::uId); it != m_playing.end())
+    {
+        it->source.SetVolume(flVolume);
+    }
+}
+
+void CLevelSounds::Stop(SoundId uId)
+{
+    std::erase_if(m_playing, [uId](const SPlaying& playing) { return playing.uId == uId; });
 }
 
 void CLevelSounds::StopAll()

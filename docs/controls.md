@@ -78,10 +78,15 @@ These commands open levels and move through them:
 | `goto [name]`                     | flies to a placement, without a name to the selected one|
 | `play <sound>`                    | plays a sound of the archives by its name               |
 | `playat <sound>`                  | plays it at the selected placement                      |
+| `playtrigger`                     | plays the sounds of the selected trigger                |
 | `stopsound`                       | stops all sounds                                        |
 | `outputs`                         | lists the sound outputs                                 |
 | `stats`                           | shows the frame rate and the times of the last second   |
 | `hardware`                        | shows the graphics card and the computer                |
+
+`goto`, like `Fly There` in the window of the selection, stops where all of the
+object is in view. Into the volume of a trigger with a radius above 10 meters
+the camera flies instead, to its middle.
 
 If several placements fit the name, typing the line again goes to the next one.
 
@@ -91,6 +96,22 @@ is open. `play` plays a sound the same everywhere, as the game does with speech.
 fast is an estimate, not measured in the game. Several sounds can play at once,
 and nothing plays by itself yet. While a line is typed, the sounds of the
 triggers are suggested; others work too.
+
+`Play` in the window of the selection, or `playtrigger`, plays the sounds of a
+trigger as if it fired, whatever it waits for and however often it already did.
+`Stop` beside it ends them, and several triggers can play at once. What they
+sound like follows our tests of the game, see
+[triggers.md](formats/triggers.md):
+
+- Ambient sounds have no direction. They fade towards the edge of the volume and
+  are silent outside; the window tells how loud they are at the camera. A
+  sequence goes on with a random sound after each pause until it is stopped.
+- Speech is equally loud everywhere, and the lines of one trigger follow each
+  other. Music plays the same way.
+- A sound at an object comes from there, as with `playat`.
+
+What was not tested is an estimate, for example the course of the fading. The
+volumes in the properties of the trigger do not count yet.
 
 These variables change the view. They hold for all levels until the program
 ends. `saveconfig` keeps `r_vsync`, the `cl_` and `s_` variables and

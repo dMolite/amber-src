@@ -34,6 +34,14 @@ public:
     // direction close by.
     bool PlayAt(const CSoundBuffer& buffer, const SVector3& position);
 
+    // From 0 to 1, for what plays and all sounds after it. Returns false and
+    // logs the reason.
+    bool SetVolume(float flVolume);
+
+    // Whether what plays and all sounds after it start over at their end.
+    // Returns false and logs the reason.
+    bool SetLooped(bool bLooped);
+
     // Safe to call when nothing plays. Lets go of the buffer.
     void Stop();
 

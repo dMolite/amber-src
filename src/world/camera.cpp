@@ -107,6 +107,20 @@ SVector3 SFlyCamera::GetRight() const
     return {std::cos(flYaw), std::sin(flYaw), 0.0F};
 }
 
+SFlyCamera EnterSphere(SFlyCamera camera, const SBounds& sphere, const IGround* pGround, float flEyeHeight)
+{
+    camera.position = sphere.center;
+    camera.flPitch = 0.0F;
+    if (pGround != nullptr)
+    {
+        if (const std::optional<float> ground = pGround->Find(sphere.center.flX, sphere.center.flY))
+        {
+            camera.position.flZ = std::max(camera.position.flZ, *ground + flEyeHeight);
+        }
+    }
+    return camera;
+}
+
 void CCameraFlight::Start(const SFlyCamera& from, const SFlyCamera& to)
 {
     m_from = from;

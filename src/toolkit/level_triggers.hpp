@@ -67,6 +67,9 @@ struct STriggerReference
     // The name is the one of a sound material: SoundMaterial1 or SoundMaterial2
     // says so for Element1 or Element2.
     bool bSoundMaterial = false;
+    // The group that holds the property; two groups of a trigger can have the
+    // same name.
+    std::uint32_t uGroup = 0;
 };
 
 // A sound named by a property of a trigger.
@@ -80,6 +83,8 @@ struct STriggerSound
     std::string strName;
     // formats::SoundNameId of the name, the ID in the sound archive.
     std::uint32_t uSoundId = 0;
+    // See STriggerReference.
+    std::uint32_t uGroup = 0;
 };
 
 // True for the properties that name a sound: Sample and A00 to A15.
@@ -127,6 +132,47 @@ struct SLevelTrigger
     // In the order of the properties.
     std::vector<STriggerSound> vecSounds;
 };
+
+// An action of a trigger that plays sounds, with what the properties say about
+// the playing. Volume, Attenuation and the like are left out, as their effect
+// is not known.
+struct SSoundAction
+{
+    enum class EKind
+    {
+        // Action 0, the lines of Anne and Hammond.
+        SPEECH,
+        // Action 1.
+        AMBIENT,
+        // Action 2.
+        MUSIC,
+        // Action 23.
+        AT_OBJECT
+    };
+
+    EKind eKind = EKind::SPEECH;
+    // One, or for a sequence of ambient sounds several to choose from.
+    std::vector<std::string> vecSounds;
+    // The seconds that the actions before it wait, together.
+    float flDelay = 0.0F;
+    // The sound starts over when it is at its end.
+    bool bLooped = false;
+    // The next sound follows after a pause of so many seconds.
+    bool bSequence = false;
+    float flMinPause = 0.0F;
+    float flMaxPause = 0.0F;
+    // The part of the way from the center of the volume to its edge up to which
+    // an ambient sound has its full volume; nothing if it does not say.
+    std::optional<float> fullVolumeShare;
+    // The placement the sound comes from, as a position in
+    // SLevelStructure::vecPlacements, if the action names one.
+    std::optional<std::size_t> emitter;
+    // It comes from the player.
+    bool bFromPlayer = false;
+};
+
+// The actions of the trigger that play sounds, in the order of their numbers.
+std::vector<SSoundAction> FindSoundActions(const formats::SValueTable& table, const SLevelTrigger& trigger);
 
 struct SLevelTriggers
 {

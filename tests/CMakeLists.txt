@@ -23,6 +23,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   core/stopwatch_test.cpp
   engine/debug_overlay_test.cpp
   engine/level_sounds_test.cpp
+  engine/trigger_sounds_test.cpp
   formats/audio_test.cpp
   formats/container_test.cpp
   formats/geometry_test.cpp
@@ -76,7 +77,8 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   world/world_test.cpp
   # Not in a library, only the program uses them.
   ${PROJECT_SOURCE_DIR}/src/engine/debug_overlay.cpp
-  ${PROJECT_SOURCE_DIR}/src/engine/level_sounds.cpp)
+  ${PROJECT_SOURCE_DIR}/src/engine/level_sounds.cpp
+  ${PROJECT_SOURCE_DIR}/src/engine/trigger_sounds.cpp)
 
 target_include_directories(amber_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # The example settings are checked against what the config writes.

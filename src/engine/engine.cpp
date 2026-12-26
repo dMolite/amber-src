@@ -56,7 +56,7 @@ constexpr float CLICK_DISTANCE = 4.0F;
 CEngine::CEngine(CApplication& application, std::string strVersion, SViewOptions viewOptions)
     : m_config(application.GetConfig()), m_strLayoutFile(application.GetConfigDirectory() + "amber_render.ini"),
       m_strVersion(std::move(strVersion)), m_viewOptions(std::move(viewOptions)),
-      m_debugOverlay(m_renderContext, m_platform.GetAudio(), m_viewSettings, m_report, m_strVersion),
+      m_debugOverlay(m_renderContext, m_platform.GetAudio(), m_triggerSounds, m_viewSettings, m_report, m_strVersion),
       m_consoleView(m_console, *application.GetLogHistory())
 {
     AddConsoleCommands();
@@ -90,7 +90,7 @@ int CEngine::Run()
             Update();
             m_input.ConsumePresses();
         }
-        UpdateSound();
+        UpdateSound(dFrameSeconds);
         const Uint64 uUpdated = SDL_GetTicksNS();
 
         if (m_platform.GetWindow().IsMinimized())
@@ -181,6 +181,7 @@ bool CEngine::OpenLevel(const std::string& strFile, const std::string& strObject
     // The old one goes first, so that two never fill the memory at once.
     m_upViewer.reset();
     m_upWorld.reset();
+    m_triggerSounds.StopAll();
     m_sounds.Close();
     m_debugOverlay.Reset();
     auto upWorld = std::make_unique<CWorldViewer>(m_viewSettings, m_cameraSettings);
@@ -196,7 +197,7 @@ bool CEngine::OpenLevel(const std::string& strFile, const std::string& strObject
     return true;
 }
 
-void CEngine::UpdateSound()
+void CEngine::UpdateSound(double dFrameSeconds)
 {
     m_platform.GetAudio().Update();
     m_sounds.Update();
@@ -204,6 +205,7 @@ void CEngine::UpdateSound()
     {
         const SFlyCamera& camera = m_upWorld->GetCamera();
         m_platform.GetAudio().SetListener(camera.position, camera.GetForward());
+        m_triggerSounds.Update(camera.position, dFrameSeconds);
     }
 }
 

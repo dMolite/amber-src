@@ -276,7 +276,14 @@ void CEngine::AddSoundCommands()
 {
     m_console.AddCommand("outputs", "Lists the sound outputs for s_output",
                          [this](ConsoleArguments) { ListOutputs(); });
-    m_console.AddCommand("stopsound", "Stops all sounds", [this](ConsoleArguments) { m_sounds.StopAll(); });
+    m_console.AddCommand("stopsound", "Stops all sounds",
+                         [this](ConsoleArguments)
+                         {
+                             m_triggerSounds.StopAll();
+                             m_sounds.StopAll();
+                         });
+    AddLevelCommand("playtrigger", "Plays the sounds of the selected trigger as if it fired",
+                    [this](CWorldViewer& world, ConsoleArguments) { m_triggerSounds.PlaySelected(world); });
     const CConsole::Suggest suggestSounds = [this]
     { return m_upWorld ? ListTriggerSounds(*m_upWorld) : std::vector<std::string>(); };
     AddLevelCommand(
@@ -288,7 +295,7 @@ void CEngine::AddSoundCommands()
         {
             if (const std::optional<SVector3> position = GetSelectedPosition(world))
             {
-                m_sounds.Play(arguments[0], position);
+                m_sounds.Play(arguments[0], {.position = position});
             }
             else
             {

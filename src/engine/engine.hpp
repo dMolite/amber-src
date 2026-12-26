@@ -16,6 +16,7 @@
 #include "core/frame_timer.hpp"
 #include "engine/debug_overlay.hpp"
 #include "engine/level_sounds.hpp"
+#include "engine/trigger_sounds.hpp"
 #include "input/input.hpp"
 #include "platform/platform.hpp"
 #include "render/framebuffer.hpp"
@@ -76,7 +77,7 @@ private:
     bool Initialize();
     void ProcessEvents();
     // Once per frame: the listener goes with the camera of the level.
-    void UpdateSound();
+    void UpdateSound(double dFrameSeconds);
     void Update();
     void Render(double dAlpha);
     // Adds the times of the graphics card that are ready by now.
@@ -147,6 +148,7 @@ private:
     // Of the level open; after the platform, so that they go before the sound
     // output.
     CLevelSounds m_sounds{m_platform.GetAudio()};
+    CTriggerSounds m_triggerSounds{m_sounds};
     // Closes the gamepads before SDL stops.
     CInput m_input;
     CFrameTimer m_frameTimer;

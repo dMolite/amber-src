@@ -10,6 +10,7 @@
 #include "engine/debug_overlay.hpp"
 
 #include "core/log.hpp"
+#include "engine/trigger_sounds.hpp"
 #include "formats/text.hpp"
 #include "render/render_context.hpp"
 #include "render/view_settings.hpp"
@@ -243,10 +244,10 @@ std::string DescribeDrawCounts(const SDrawCounts& counts)
                        counts.uCopies, counts.uTriangles);
 }
 
-CDebugOverlay::CDebugOverlay(CRenderContext& renderContext, const CAudioDevice& audio, SViewSettings& viewSettings,
-                             const SFrameReport& report, std::string strVersion)
-    : m_renderContext(renderContext), m_audio(audio), m_viewSettings(viewSettings), m_report(report),
-      m_strVersion(std::move(strVersion))
+CDebugOverlay::CDebugOverlay(CRenderContext& renderContext, const CAudioDevice& audio, CTriggerSounds& triggerSounds,
+                             SViewSettings& viewSettings, const SFrameReport& report, std::string strVersion)
+    : m_renderContext(renderContext), m_audio(audio), m_triggerSounds(triggerSounds), m_viewSettings(viewSettings),
+      m_report(report), m_strVersion(std::move(strVersion))
 {
 }
 
@@ -559,6 +560,42 @@ void CDebugOverlay::DrawPlacementList(CWorldViewer& world)
     }
 }
 
+void CDebugOverlay::DrawTriggerSounds(const CWorldViewer& world)
+{
+    const std::size_t uSelected = world.GetSelectedPlacement().value_or(0);
+    const toolkit::SLevelTriggers& triggers = world.GetTriggers();
+    const auto it = triggers.byPlacement.find(uSelected);
+    if (it == triggers.byPlacement.end() || world.GetStructure() == nullptr ||
+        toolkit::FindSoundActions(world.GetStructure()->table, triggers.vecTriggers[it->second]).empty())
+    {
+        return;
+    }
+    ImGui::SameLine();
+    if (!m_triggerSounds.IsPlaying(uSelected))
+    {
+        if (ImGui::SmallButton("Play"))
+        {
+            m_triggerSounds.PlaySelected(world);
+        }
+        ImGui::SetItemTooltip("Plays the sounds of the trigger as if it fired");
+        return;
+    }
+    const std::optional<float> volume = m_triggerSounds.GetVolume(uSelected);
+    if (ImGui::SmallButton("Stop"))
+    {
+        m_triggerSounds.Stop(uSelected);
+    }
+    ImGui::SameLine();
+    if (volume)
+    {
+        ImGui::TextColored(ui::palette::SOUND, "Playing, %.0f %% of its volume here", *volume * 100.0F);
+    }
+    else
+    {
+        ImGui::TextColored(ui::palette::SOUND, "Playing");
+    }
+}
+
 void CDebugOverlay::DrawSelection(CWorldViewer* pWorld)
 {
     PlaceNextWindow(1.0F, 0.0F);
@@ -588,6 +625,7 @@ void CDebugOverlay::DrawSelection(CWorldViewer* pWorld)
         {
             pWorld->FlyToSelection();
         }
+        DrawTriggerSounds(*pWorld);
         if (const toolkit::SEntryDetails* pDetails = pWorld->GetSelectedDetails(); pDetails != nullptr)
         {
             // Of the links the engine follows only those to placements: it

@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <utility>
 #include <variant>
 
@@ -77,9 +78,23 @@ constexpr std::string_view LOCATION_TRIGGER = "CLocationTrigger";
 constexpr std::string_view FIRE_EXPRESSION = "FireExpression";
 
 constexpr std::string_view SAMPLE = "Sample";
+// The numbers of actions, see ACTION_MEANINGS.
+constexpr std::int32_t ACTION_WAIT = 25;
+constexpr std::array<std::pair<std::int32_t, SSoundAction::EKind>, 4> SOUND_ACTIONS = {
+    {{0, SSoundAction::EKind::SPEECH},
+     {1, SSoundAction::EKind::AMBIENT},
+     {2, SSoundAction::EKind::MUSIC},
+     {23, SSoundAction::EKind::AT_OBJECT}}};
+
 // A00 to A15: the sounds of a sequence of ambient sounds.
 constexpr int SEQUENCE_SOUNDS = 16;
 constexpr int DECIMAL = 10;
+
+float ReadSeconds(const formats::SValueTable& table, std::uint32_t uGroup, std::string_view strName)
+{
+    const float* pSeconds = formats::FindMemberAs<float>(table, uGroup, strName);
+    return pSeconds != nullptr && std::isfinite(*pSeconds) ? std::max(*pSeconds, 0.0F) : 0.0F;
+}
 
 bool IsActionGroup(const formats::SValueTable& table, const formats::SValue& value)
 {
@@ -143,7 +158,7 @@ public:
             }
             else if (std::ranges::find(NAME_LIST_PROPERTIES, strProperty) != NAME_LIST_PROPERTIES.end())
             {
-                ReadList(strProperty, strAction, std::get_if<formats::ValueGroup>(&value.content));
+                ReadList(uGroup, strProperty, strAction, std::get_if<formats::ValueGroup>(&value.content));
             }
         }
     }
@@ -154,7 +169,7 @@ private:
     {
         if (strProperty == FIRE_EXPRESSION)
         {
-            ReadExpression(strAction, strText);
+            ReadExpression(uGroup, strAction, strText);
         }
         else if (std::ranges::find(NAME_PROPERTIES, strProperty) != NAME_PROPERTIES.end())
         {
@@ -164,14 +179,15 @@ private:
                                                    .strAction = strAction,
                                                    .strName = strText,
                                                    .placement = std::nullopt,
-                                                   .bSoundMaterial = true});
+                                                   .bSoundMaterial = true,
+                                                   .uGroup = uGroup});
                 return;
             }
-            Add(strProperty, strAction, strText);
+            Add(uGroup, strProperty, strAction, strText);
         }
         else if (IsSoundProperty(strProperty) && !strText.empty())
         {
-            m_trigger.vecSounds.push_back({strProperty, strAction, strText, formats::SoundNameId(strText)});
+            m_trigger.vecSounds.push_back({strProperty, strAction, strText, formats::SoundNameId(strText), uGroup});
         }
     }
 
@@ -187,7 +203,8 @@ private:
         return pFlag != nullptr && *pFlag;
     }
 
-    void ReadList(const std::string& strProperty, const std::string& strAction, const formats::ValueGroup* pGroup)
+    void ReadList(std::uint32_t uGroup, const std::string& strProperty, const std::string& strAction,
+                  const formats::ValueGroup* pGroup)
     {
         if (pGroup == nullptr)
         {
@@ -197,13 +214,13 @@ private:
         {
             if (const auto* pText = std::get_if<std::string>(&m_table.vecValues[uMember].content))
             {
-                Add(strProperty, strAction, *pText);
+                Add(uGroup, strProperty, strAction, *pText);
             }
         }
     }
 
     // Terms such as "!@Name", joined by & or |.
-    void ReadExpression(const std::string& strAction, const std::string& strText)
+    void ReadExpression(std::uint32_t uGroup, const std::string& strAction, const std::string& strText)
     {
         SExpressionTerm term;
         std::string strName;
@@ -218,7 +235,7 @@ private:
             {
                 term.strName = std::move(strName);
                 term.placement = Find(term.strName);
-                Add(std::string(FIRE_EXPRESSION), strAction, term.strName);
+                Add(uGroup, std::string(FIRE_EXPRESSION), strAction, term.strName);
                 m_trigger.vecExpression.push_back(std::move(term));
             }
             term = {};
@@ -247,9 +264,11 @@ private:
         Finish();
     }
 
-    void Add(const std::string& strProperty, const std::string& strAction, const std::string& strName)
+    void Add(std::uint32_t uGroup, const std::string& strProperty, const std::string& strAction,
+             const std::string& strName)
     {
         STriggerReference reference;
+        reference.uGroup = uGroup;
         reference.strProperty = strProperty;
         reference.strAction = strAction;
         reference.strName = strName;
@@ -313,6 +332,60 @@ std::optional<ETriggerVolume> ReadTriggerVolume(const formats::SValueTable& tabl
     }
     const auto* pBox = formats::FindMemberAs<std::int32_t>(table, uSet, "BoundVol");
     return pBox != nullptr && *pBox != 0 ? ETriggerVolume::BOX : ETriggerVolume::SPHERE;
+}
+
+std::vector<SSoundAction> FindSoundActions(const formats::SValueTable& table, const SLevelTrigger& trigger)
+{
+    // The files hold the groups in any order; their names number them.
+    std::vector<STriggerAction> vecActions = trigger.vecActions;
+    std::ranges::stable_sort(vecActions, {}, &STriggerAction::strGroup);
+    std::vector<SSoundAction> vecFound;
+    float flDelay = 0.0F;
+    for (const STriggerAction& action : vecActions)
+    {
+        if (action.iType == ACTION_WAIT)
+        {
+            flDelay += ReadSeconds(table, action.uGroup, "Delay");
+        }
+        const auto kind = std::ranges::find(SOUND_ACTIONS, action.iType, [](const auto& entry) { return entry.first; });
+        if (kind == SOUND_ACTIONS.end())
+        {
+            continue;
+        }
+        SSoundAction found{.eKind = kind->second, .flDelay = flDelay};
+        for (const STriggerSound& sound : trigger.vecSounds)
+        {
+            // In other actions A00 names an object.
+            const bool bSample = sound.strProperty == SAMPLE;
+            if (sound.uGroup == action.uGroup && (bSample || found.eKind == SSoundAction::EKind::AMBIENT))
+            {
+                found.vecSounds.push_back(sound.strName);
+                found.bSequence = found.bSequence || !bSample;
+            }
+        }
+        if (found.vecSounds.empty())
+        {
+            continue;
+        }
+        const bool* pLooped = formats::FindMemberAs<bool>(table, action.uGroup, "Looped");
+        found.bLooped = pLooped != nullptr && *pLooped && !found.bSequence;
+        found.flMinPause = ReadSeconds(table, action.uGroup, "SequenceDelayMin");
+        found.flMaxPause = std::max(ReadSeconds(table, action.uGroup, "SequenceDelayMax"), found.flMinPause);
+        if (const float* pShare = formats::FindMemberAs<float>(table, action.uGroup, "MaxVolDistance"))
+        {
+            found.fullVolumeShare = *pShare;
+        }
+        const auto emitter =
+            std::ranges::find_if(trigger.vecReferences, [&action](const STriggerReference& reference)
+                                 { return reference.strProperty == "Emitter" && reference.uGroup == action.uGroup; });
+        if (emitter != trigger.vecReferences.end())
+        {
+            found.emitter = emitter->placement;
+            found.bFromPlayer = emitter->bPlayer;
+        }
+        vecFound.push_back(std::move(found));
+    }
+    return vecFound;
 }
 
 std::string_view DescribeTriggerAction(std::int32_t iType)
