@@ -73,6 +73,8 @@ struct SSoundSettings
     std::string strOutput;
     // From 0 to 1.
     float flVolume = 1.0F;
+    // See CAudioDevice::SetOriginalPanning.
+    bool bOriginalPanning = true;
 
     bool operator==(const SSoundSettings&) const = default;
 };

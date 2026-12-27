@@ -10,6 +10,7 @@
 
 #include "engine/engine.hpp"
 
+#include "audio/audio_device.hpp"
 #include "core/log.hpp"
 #include "core/log_archive.hpp"
 #include "core/measure_run.hpp"
@@ -199,13 +200,17 @@ bool CEngine::OpenLevel(const std::string& strFile, const std::string& strObject
 
 void CEngine::UpdateSound(double dFrameSeconds)
 {
-    m_platform.GetAudio().Update();
-    m_sounds.Update();
+    CAudioDevice& audio = m_platform.GetAudio();
+    audio.Update();
     if (m_upWorld)
     {
         const SFlyCamera& camera = m_upWorld->GetCamera();
-        m_platform.GetAudio().SetListener(camera.position, camera.GetForward());
-        m_triggerSounds.Update(camera.position, dFrameSeconds);
+        audio.SetListener(camera.position, camera.GetForward());
+    }
+    m_sounds.Update();
+    if (m_upWorld)
+    {
+        m_triggerSounds.Update(m_upWorld->GetCamera().position, dFrameSeconds);
     }
 }
 

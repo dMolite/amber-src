@@ -81,6 +81,11 @@ void CLevelSounds::StopLoading()
 void CLevelSounds::Update()
 {
     std::erase_if(m_playing, [](const SPlaying& playing) { return !playing.source.IsPlaying(); });
+    const bool bOriginalPanning = m_audio.HasOriginalPanning();
+    for (SPlaying& playing : m_playing)
+    {
+        playing.source.UpdatePanning(bOriginalPanning);
+    }
     if (!IsLoading() || m_loading.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
     {
         return;
@@ -156,7 +161,8 @@ CLevelSounds::SoundId CLevelSounds::Play(const std::string& strName, const SSoun
                                             position ? ESoundUse::IN_SPACE : ESoundUse::FLAT) &&
                         // First, so that a quiet sound does not start loud.
                         playing.source.SetVolume(options.flVolume) && playing.source.SetLooped(options.bLooped) &&
-                        (position ? playing.source.PlayAt(playing.buffer, *position, options.flAttenuation)
+                        (position ? playing.source.PlayAt(playing.buffer, *position, options.flAttenuation,
+                                                          m_audio.HasOriginalPanning())
                                   : playing.source.Play(playing.buffer));
     if (!bPlays)
     {

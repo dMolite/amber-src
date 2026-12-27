@@ -72,8 +72,9 @@ public:
     // for the next level.
     void Close();
 
-    // To be called once per frame: takes over the archives once they are read
-    // and lets go of the sounds that are over.
+    // To be called once per frame, after the listener of the device has moved:
+    // takes over the archives once they are read, lets go of the sounds that are
+    // over and pans the others.
     void Update();
 
     // Whether there is an output and the archives are read; logs the reason if

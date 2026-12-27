@@ -79,6 +79,18 @@ public:
     // From 0 to 1, for everything that plays. Kept while closed.
     void SetVolume(float flVolume);
 
+    // Whether sounds in space are to be shared between left and right as in the
+    // original game, where in front and behind sound the same. Otherwise OpenAL
+    // does it, which makes sounds behind the listener quieter. Kept while closed.
+    void SetOriginalPanning(bool bOriginalPanning)
+    {
+        m_bOriginalPanning = bOriginalPanning;
+    }
+
+    // Whether that is chosen and the output can do it, for CSoundSource. Only
+    // stereo can: with more speakers, OpenAL places the sounds better.
+    bool HasOriginalPanning() const;
+
     // Where the sounds in space are heard from, in the world of the game with z
     // up. forward must not point straight up or down. To be called once per
     // frame; does nothing while closed.
@@ -108,6 +120,7 @@ private:
     ALCcontext* m_pContext = nullptr;
     std::string m_strOutput;
     float m_flVolume = 1.0F;
+    bool m_bOriginalPanning = true;
 
     // Set by a thread of OpenAL.
     std::atomic<bool> m_bOutputsChanged = false;
