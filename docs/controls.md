@@ -154,7 +154,8 @@ the arrow keys bring back earlier lines; an empty line has none.
 
 ## World viewer
 
-Started with `--world` or with `map` in the console.
+Started with `--world` or with `map` in the console. The camera begins, flying,
+at the eyes of the player at the start of the level.
 
 | Action                            | Keyboard        | Gamepad            |
 |-----------------------------------|-----------------|--------------------|

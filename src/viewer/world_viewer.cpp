@@ -20,6 +20,7 @@
 #include "toolkit/level.hpp"
 #include "toolkit/placement_details.hpp"
 #include "world/picking.hpp"
+#include "world/player_start.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -94,7 +95,9 @@ bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject
         LogWarning("Cannot read the placements of the level: {}", strError);
     }
     BuildPlacementRows();
-    m_camera = m_worldRenderer.GetWorld().GetStartCamera(strObject);
+    const std::optional<SFlyCamera> playerStart =
+        strObject.empty() && m_structure ? GetPlayerStart(*m_structure) : std::nullopt;
+    m_camera = playerStart ? *playerStart : m_worldRenderer.GetWorld().GetStartCamera(strObject);
     m_previousPosition = m_camera.position;
     m_bWalking = false;
     ApplySettings();

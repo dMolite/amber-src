@@ -462,6 +462,9 @@ bool CEngine::StepMeasuring(double dFrameSeconds, const SWorkTimes& work)
         {
             // As the game shows it.
             m_viewSettings.eTerrainView = m_upWorld->HasSurface() ? ETerrainView::SURFACE : ETerrainView::OFF;
+            // From above, so that the times stay comparable with earlier runs.
+            const SFlyCamera overview = m_upWorld->GetWorld().GetStartCamera({});
+            m_upWorld->PlaceCamera(overview.position, overview.flYaw, overview.flPitch);
             m_flMeasureStartYaw = m_upWorld->GetCameraYaw();
             break;
         }
@@ -501,7 +504,7 @@ void CEngine::WriteMeasureTable() const
     strText += std::format("Version {}, measured {}{}.\n\n", m_strVersion, FormatDateTime(now),
                            m_upMeasure->IsDone() ? "" : ", stopped early");
     strText += std::format("Window {} x {} pixels. Each level waits {:.0f} s after loading and after switching "
-                           "V-Sync, then the camera turns once around in {:.0f} s from where the level starts it, with "
+                           "V-Sync, then the camera turns once around in {:.0f} s above the middle of the level, with "
                            "the surface of the terrain shown where the level has one. "
                            "Times in milliseconds as average / 99 % / maximum over that turn; draw calls and "
                            "triangles are the most of one frame.\n\n",

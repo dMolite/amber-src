@@ -9,6 +9,8 @@
 
 #include "world/trigger_states.hpp"
 
+#include "world/player_start.hpp"
+
 #include <algorithm>
 #include <iterator>
 #include <utility>
@@ -20,9 +22,6 @@ namespace
 {
 
 using toolkit::ETriggerCondition;
-
-// From the scene files, which store the player and the camera.
-constexpr float EYES_ABOVE_PLAYER = 0.6F;
 
 } // namespace
 

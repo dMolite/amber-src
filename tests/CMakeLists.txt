@@ -73,6 +73,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   world/level_test.cpp
   world/mesh_data_test.cpp
   world/picking_test.cpp
+  world/player_start_test.cpp
   world/terrain_surface_test.cpp
   world/trigger_states_test.cpp
   world/trigger_volume_test.cpp

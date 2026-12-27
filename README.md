@@ -100,7 +100,8 @@ amber_render [--view|--world <level.grf> [object]]
 | `--world <level.grf> [object]` | a whole level, flying or walking        |
 
 `object` is part of a model name, the case does not matter. The model viewer
-starts with that model, the world viewer places the camera at it.
+starts with that model, the world viewer places the camera at it; without it,
+the camera begins where the player does.
 
 Examples in PowerShell, with the game files in `C:\Games\Trespasser`:
 

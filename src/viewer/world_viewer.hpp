@@ -72,7 +72,8 @@ public:
 
     // Reads a .grf file (UTF-8 path) and the textures beside it. If strObject is
     // not empty, the camera starts at the first placement of a model whose name
-    // contains it (ignoring case). Returns false and logs the reason.
+    // contains it (ignoring case), else where the player begins the level.
+    // Returns false and logs the reason.
     bool Load(const std::string& strPath, const std::string& strObject);
 
     // One simulation step. The mouse turns the camera while it is captured.

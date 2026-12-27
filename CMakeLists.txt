@@ -250,6 +250,7 @@ add_library(amber_engine STATIC
   src/world/level.cpp
   src/world/mesh_data.cpp
   src/world/picking.cpp
+  src/world/player_start.cpp
   src/world/terrain_surface.cpp
   src/world/trigger_states.cpp
   src/world/trigger_volume.cpp
