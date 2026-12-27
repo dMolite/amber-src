@@ -288,8 +288,9 @@ show_fps = {}
 [sound]
 output = {}
 volume = {}
+original_panning = {}
 )",
-                                 TomlString(m_sound.strOutput), m_sound.flVolume);
+                                 TomlString(m_sound.strOutput), m_sound.flVolume, BoolText(m_sound.bOriginalPanning));
 }
 
 bool CConfig::Save() const
@@ -365,6 +366,7 @@ bool CConfig::Read(const std::string& strPath, bool bGameFolderOnly)
             ReadCamera(table, "viewer", m_viewer.camera);
             ReadString(table, "sound.output", m_sound.strOutput);
             ReadFloat(table, "sound.volume", 0.0F, 1.0F, m_sound.flVolume);
+            ReadBool(table, "sound.original_panning", m_sound.bOriginalPanning);
             return true;
         }
         SExplorerSettings& explorer = m_explorer;

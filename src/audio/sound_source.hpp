@@ -13,6 +13,7 @@
 #include "math/vector.hpp"
 
 #include <cstdint>
+#include <optional>
 
 namespace amber
 {
@@ -33,7 +34,15 @@ public:
     // direction close to the listener of CAudioDevice, and gets quieter with the
     // distance: its volume is 3 m / (flAttenuation * distance), but at most the
     // full one. With an attenuation of 0 it is the same everywhere.
-    bool PlayAt(const CSoundBuffer& buffer, const SVector3& position, float flAttenuation = 1.0F);
+    // bOriginalPanning: see UpdatePanning and CAudioDevice::HasOriginalPanning.
+    bool PlayAt(const CSoundBuffer& buffer, const SVector3& position, float flAttenuation = 1.0F,
+                bool bOriginalPanning = false);
+
+    // To be called once per frame, after the listener has moved. For a sound in
+    // space with bOriginalPanning, sets how loud each side is as the original
+    // game does; without, OpenAL does it on its own. Does nothing for a flat
+    // sound.
+    void UpdatePanning(bool bOriginalPanning);
 
     // From 0 to 1, for what plays and all sounds after it. Returns false and
     // logs the reason.
@@ -61,10 +70,23 @@ private:
     bool Create();
     // What Play and PlayAt share, for a buffer of the right kind.
     bool Start(const CSoundBuffer& buffer);
+    // Lets OpenAL place the sound, as it does with a new source.
+    void ResetPanning();
+    // Hands m_flVolume and m_flPlaceVolume to OpenAL.
+    void ApplyVolume();
 
     CObjectName<&DeleteAlSource> m_name;
     // Of the sound given to Play, in seconds.
     double m_dLength = 0.0;
+    // Of the sound given to PlayAt; nothing for a flat one.
+    std::optional<SVector3> m_position;
+    float m_flVolume = 1.0F;
+    // Up to where it has its full volume.
+    float m_flFullDistance = 0.0F;
+    // With the panning of the original game: how loud the louder side is because
+    // of the place of the sound.
+    float m_flPlaceVolume = 1.0F;
+    bool m_bOriginalPanning = false;
 };
 
 } // namespace amber

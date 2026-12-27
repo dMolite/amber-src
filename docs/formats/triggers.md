@@ -151,9 +151,23 @@ best, so the number in the game may differ slightly.
 
 These values were measured with the sound `SPEC-TOUR GUIDE`. A second sound,
 `water splash ij`, agrees at 41.8 with an `Attenuation` of 1. Without the property,
-as in 48 of the 56 actions 23 in the 10 files, it is 1. When the player turns, the
-volume moves between the sides and their power stays the same together. On one side
-alone, a sound with its full volume is 4.9 dB quieter than speech without a
+as in 48 of the 56 actions 23 in the 10 files, it is 1.
+
+When the player turns, the volume moves between the sides. The power of both
+together stays the same to 0.09 dB, and the share of the right one grows evenly with
+the angle:
+
+    share of the right side = 1/2 + angle / 180
+
+where the angle in degrees goes from -90 for a sound on the left to 90 for one on the
+right. It is 0 for a sound in front and for one behind, which sound the same.
+Measured in a recording with `SPEC-TOUR GUIDE` at a distance of 46 while the player
+turned almost once around, 2.2 degrees off on average; the game shows the direction of
+view only to a tenth. Two other places where the player stood still agree: 67 degrees
+measured and expected, and 8 instead of 7. How the game treats sounds far above or below
+the player was not measured.
+
+On one side alone, a sound with its full volume is 4.9 dB quieter than speech without a
 `Volume`.
 `MasterVolumeMin` and `MasterVolumeMax` of -20, which only ambient sounds have in
 the files, did not change a sound at an object.

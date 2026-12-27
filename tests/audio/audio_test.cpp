@@ -15,6 +15,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -273,6 +274,94 @@ TEST_CASE("A sound in space has hardly a direction close by")
     const SPeaks beside = HearAt({0.2F, 0.0F, 0.0F});
     CHECK(beside.iRight >= beside.iLeft);
     CHECK(beside.iRight < beside.iLeft * 3 / 2);
+}
+
+TEST_CASE("CSoundSource shares a sound between the sides as the original game does")
+{
+    amber::CAudioDevice device;
+    device.SetOriginalPanning(false);
+    CHECK_FALSE(device.HasOriginalPanning());
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    CHECK_FALSE(device.HasOriginalPanning());
+    device.SetOriginalPanning(true);
+    REQUIRE(device.HasOriginalPanning());
+    device.SetListener({100.0F, 20.0F, 3.0F}, {0.0F, 1.0F, 0.0F});
+    amber::CSoundBuffer buffer;
+    REQUIRE(buffer.Load(SquareWave(1, SPACE_LEVEL), SAMPLE_RATE, 1, amber::ESoundUse::IN_SPACE));
+    amber::CSoundSource source;
+    REQUIRE(source.SetLooped(true));
+
+    // The angle from the front to the right, in degrees, and the share of the
+    // right side in the power.
+    const auto CheckShare = [&](float flDegrees, float flDistance, float flShare, float flVolume)
+    {
+        CAPTURE(flDegrees);
+        const float flAngle = flDegrees * amber::RADIANS_PER_DEGREE;
+        const amber::SVector3 position{100.0F + (flDistance * std::sin(flAngle)),
+                                       20.0F + (flDistance * std::cos(flAngle)), 3.0F};
+        REQUIRE(source.PlayAt(buffer, position, 1.0F, true));
+        const std::vector<std::int16_t> vecSamples = device.Render(PART);
+        const double dFull = SPACE_LEVEL * static_cast<double>(flVolume);
+        CHECK(std::abs(Peak(vecSamples, 0) - (dFull * std::sqrt(1.0 - flShare))) < dFull * 0.02);
+        CHECK(std::abs(Peak(vecSamples, 1) - (dFull * std::sqrt(flShare))) < dFull * 0.02);
+    };
+    CheckShare(0.0F, 2.0F, 0.5F, 1.0F);
+    CheckShare(45.0F, 2.0F, 0.75F, 1.0F);
+    CheckShare(90.0F, 2.0F, 1.0F, 1.0F);
+    CheckShare(135.0F, 2.0F, 0.75F, 1.0F);
+    CheckShare(180.0F, 2.0F, 0.5F, 1.0F);
+    CheckShare(-30.0F, 2.0F, 1.0F / 3.0F, 1.0F);
+    CheckShare(-90.0F, 2.0F, 0.0F, 1.0F);
+    // Less of a direction within a meter, and quieter beyond 3.
+    CheckShare(90.0F, 0.5F, 0.75F, 1.0F);
+    CheckShare(90.0F, 0.0F, 0.5F, 1.0F);
+    CheckShare(45.0F, 12.0F, 0.75F, 0.25F);
+}
+
+TEST_CASE("CSoundSource follows the listener and the choice of the panning while it plays")
+{
+    amber::CAudioDevice device;
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    device.SetListener({0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F});
+    amber::CSoundBuffer buffer;
+    REQUIRE(buffer.Load(SquareWave(1, SPACE_LEVEL), SAMPLE_RATE, 1, amber::ESoundUse::IN_SPACE));
+    amber::CSoundBuffer flat;
+    REQUIRE(flat.Load(SquareWave(1, SPACE_LEVEL), SAMPLE_RATE, 1));
+    amber::CSoundSource source;
+    REQUIRE(source.SetVolume(0.5F));
+    source.UpdatePanning(true);
+    REQUIRE(source.PlayAt(buffer, {2.0F, 0.0F, 0.0F}, 1.0F, true));
+    std::vector<std::int16_t> vecSamples = device.Render(PART);
+    CHECK(Peak(vecSamples, 0) <= NOISE);
+    CHECK(Peak(vecSamples, 1) == doctest::Approx(SPACE_LEVEL / 2).epsilon(0.02));
+
+    device.SetListener({0.0F, 0.0F, 0.0F}, {0.0F, -1.0F, 0.0F});
+    source.UpdatePanning(true);
+    vecSamples = device.Render(PART);
+    CHECK(Peak(vecSamples, 0) == doctest::Approx(SPACE_LEVEL / 2).epsilon(0.02));
+    CHECK(Peak(vecSamples, 1) <= NOISE);
+
+    // As if it had been OpenAL from the start.
+    source.UpdatePanning(false);
+    vecSamples = device.Render(PART);
+    amber::CSoundSource other;
+    source.Stop();
+    REQUIRE(other.SetVolume(0.5F));
+    REQUIRE(other.PlayAt(buffer, {2.0F, 0.0F, 0.0F}));
+    const std::vector<std::int16_t> vecOther = device.Render(PART);
+    CHECK(Peak(vecSamples, 0) == doctest::Approx(Peak(vecOther, 0)).epsilon(0.02));
+    CHECK(std::abs(Peak(vecSamples, 1) - Peak(vecOther, 1)) < SPACE_LEVEL / 50);
+    other.Stop();
+
+    // A flat sound after it has both sides again.
+    REQUIRE(source.PlayAt(buffer, {2.0F, 0.0F, 0.0F}, 1.0F, true));
+    device.Render(PART);
+    REQUIRE(source.Play(flat));
+    source.UpdatePanning(true);
+    device.Render(PART);
+    vecSamples = device.Render(PART);
+    CHECK(Peak(vecSamples, 0) == doctest::Approx(SPACE_LEVEL / 2).epsilon(0.02));
+    CHECK(Peak(vecSamples, 1) == doctest::Approx(SPACE_LEVEL / 2).epsilon(0.02));
 }
 
 TEST_CASE("A sound in space takes the average of two channels")

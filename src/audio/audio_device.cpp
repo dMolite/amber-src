@@ -338,6 +338,18 @@ void CAudioDevice::SetVolume(float flVolume)
     }
 }
 
+bool CAudioDevice::HasOriginalPanning() const
+{
+    if (!m_bOriginalPanning || !IsOpen() || alIsExtensionPresent("AL_SOFTX_source_panning") == AL_FALSE ||
+        alcIsExtensionPresent(m_pDevice, "ALC_SOFT_output_mode") == ALC_FALSE)
+    {
+        return false;
+    }
+    ALCint iMode = ALC_ANY_SOFT;
+    alcGetIntegerv(m_pDevice, ALC_OUTPUT_MODE_SOFT, 1, &iMode);
+    return iMode == ALC_STEREO_SOFT || iMode == ALC_STEREO_BASIC_SOFT;
+}
+
 void CAudioDevice::SetListener(const SVector3& position, const SVector3& forward)
 {
     if (!IsOpen())

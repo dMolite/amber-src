@@ -19,6 +19,13 @@
 
 #include <string>
 
+// The extension AL_SOFTX_source_panning of OpenAL Soft is still in progress, so
+// its headers do not have it. Only to be used if it is present.
+#ifndef AL_PANNING_ENABLED_SOFT
+#define AL_PANNING_ENABLED_SOFT 0x19EC
+#define AL_PAN_SOFT 0x19ED
+#endif
+
 namespace amber
 {
 

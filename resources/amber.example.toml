@@ -46,3 +46,7 @@ field_of_view = 57.3
 output = ''
 # From 0 to 1, for everything that plays. In the console s_volume.
 volume = 1
+# Shares sounds between left and right as the original game does. Without it,
+# sounds behind are quieter than in front. Only for stereo: with more speakers,
+# the sounds come from all of them. In the console s_originalpanning.
+original_panning = true

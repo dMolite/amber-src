@@ -206,6 +206,17 @@ void CEngine::AddSoundVariables()
                            m_soundSettings.strOutput = strOutput;
                            audio.SetOutput(strOutput);
                        }});
+    m_console.AddSwitch("s_originalpanning",
+                        "Shares sounds between left and right as the original game does, for stereo; without it, "
+                        "sounds behind are quieter than in front",
+                        {.defaultValue = m_soundSettings.bOriginalPanning,
+                         .get = [this] { return m_soundSettings.bOriginalPanning; },
+                         .set =
+                             [this, &audio](bool bOriginal)
+                         {
+                             m_soundSettings.bOriginalPanning = bOriginal;
+                             audio.SetOriginalPanning(bOriginal);
+                         }});
 }
 
 void CEngine::AddLevelCommand(std::string strUsage, std::string strHelp,
@@ -310,6 +321,7 @@ void CEngine::ApplySettings()
     m_soundSettings = m_config.GetSound();
     m_platform.GetAudio().SetVolume(m_soundSettings.flVolume);
     m_platform.GetAudio().SetOutput(m_soundSettings.strOutput);
+    m_platform.GetAudio().SetOriginalPanning(m_soundSettings.bOriginalPanning);
     const SViewerSettings& settings = m_config.GetViewer();
     m_cameraSettings = settings.camera;
     m_bShowFps = settings.bShowFps;

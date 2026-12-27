@@ -137,6 +137,7 @@ picture:
 | `cl_invertmouse` | `0`, `1`                  | moving the mouse up looks down             |
 | `s_volume`       | 0 to 1                    | volume of everything that plays            |
 | `s_output`       | a name from `outputs`     | the sound output, `""` for the default one |
+| `s_originalpanning` | `0`, `1`               | left and right as in the original game, for stereo |
 
 While a line is typed, the names that fit are shown below it. Without any,
 the arrow keys bring back earlier lines; an empty line has none.
