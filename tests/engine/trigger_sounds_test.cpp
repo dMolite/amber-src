@@ -68,7 +68,10 @@ public:
         SetId(vecData, 0, "One");
         SetId(vecData, 1, "Two");
         std::string strError;
-        REQUIRE(toolkit::WriteWholeFile(m_folder.Get() / "Sounds.tpa", vecData, strError));
+        for (const char* pArchive : {"ambient.tpa", "Effects.tpa", "Stream.tpa"})
+        {
+            REQUIRE(toolkit::WriteWholeFile(m_folder.Get() / pArchive, vecData, strError));
+        }
         REQUIRE(m_device.OpenLoopback(SAMPLE_RATE));
         m_device.SetListener(CENTER, {0.0F, 1.0F, 0.0F});
         m_sounds.Open(toolkit::PathToUtf8(m_folder.Get() / "level.grf"));
@@ -90,6 +93,7 @@ public:
         toolkit::SLevelPlacement trigger;
         trigger.strClass = "CLocationTrigger";
         trigger.placement.uPropertySet = set[0];
+        trigger.placement.position = CENTER;
         toolkit::SLevelPlacement horn;
         horn.strName = "Horn";
         horn.bNamed = true;
@@ -156,7 +160,9 @@ TEST_CASE("an ambient sound is full in the middle and silent from the edge on")
 {
     CHECK(amber::GetAmbientVolume(0.0F, 0.8F) == 1.0F);
     CHECK(amber::GetAmbientVolume(0.8F, 0.8F) == 1.0F);
-    CHECK(amber::GetAmbientVolume(0.9F, 0.8F) == doctest::Approx(0.5F));
+    // 40 dB from there to the edge.
+    CHECK(amber::GetAmbientVolume(0.9F, 0.8F) == doctest::Approx(0.1F));
+    CHECK(amber::GetAmbientVolume(0.999F, 0.8F) == doctest::Approx(0.01F).epsilon(0.05));
     CHECK(amber::GetAmbientVolume(1.0F, 0.8F) == 0.0F);
     CHECK(amber::GetAmbientVolume(5.0F, 0.8F) == 0.0F);
     // Values that no level has.
@@ -178,7 +184,7 @@ TEST_CASE("a looped ambient sound follows the listener until it is stopped")
     CHECK(fixture.m_player.GetVolume(0) == 1.0F);
 
     const auto edge = fixture.Hear(0.5, {7.5F, 0.0F, 0.0F});
-    CHECK(edge.first == doctest::Approx(middle.first / 2.0).epsilon(0.02));
+    CHECK(edge.first == doctest::Approx(middle.first / 10.0).epsilon(0.02));
     CHECK(edge.first == edge.second);
     // It goes on outside, unheard.
     CHECK(fixture.Hear(2.0, OUTSIDE).first <= 1);
@@ -228,6 +234,63 @@ TEST_CASE("a sound at an object comes from there")
     REQUIRE(fixture.Play());
     const auto peaks = fixture.Hear(0.5);
     CHECK(peaks.first > 2 * peaks.second);
+}
+
+TEST_CASE("the attenuation of a sound at an object says how far it is heard")
+{
+    const auto HearFar = [](float flAttenuation)
+    {
+        CTriggerFixture fixture(
+            {{{"ActionType", std::int32_t{23}}, {"Sample", std::string("One")}, {"Attenuation", flAttenuation}}});
+        REQUIRE(fixture.Play());
+        // The listener of the device, not the one that moves for ambient sounds.
+        fixture.m_device.SetListener({0.0F, -30.0F, 0.0F}, {0.0F, 1.0F, 0.0F});
+        return fixture.Hear(0.5).first;
+    };
+    // 3 / (attenuation * 30)
+    const int iFull = HearFar(0.0F);
+    CHECK(iFull > 1000);
+    CHECK(HearFar(1.0F) == doctest::Approx(iFull / 10.0).epsilon(0.05));
+    CHECK(HearFar(2.0F) == doctest::Approx(iFull / 20.0).epsilon(0.05));
+}
+
+TEST_CASE("a looped ambient sound without MaxVolDistance is full up to the edge")
+{
+    CTriggerFixture fixture({{{"ActionType", std::int32_t{1}}, {"Sample", std::string("One")}, {"Looped", true}}});
+    REQUIRE(fixture.Play());
+    const int iMiddle = fixture.Hear(0.5).first;
+    CHECK(iMiddle > 1000);
+    CHECK(fixture.Hear(0.5, {9.9F, 0.0F, 0.0F}).first == doctest::Approx(iMiddle).epsilon(0.02));
+    CHECK(fixture.Hear(0.5, OUTSIDE).first <= 1);
+}
+
+TEST_CASE("the volumes of speech and ambient sounds are decibels")
+{
+    const auto HearAction = [](const Properties& properties)
+    {
+        CTriggerFixture fixture({properties});
+        REQUIRE(fixture.Play());
+        return fixture.Hear(0.5).first;
+    };
+    const auto Ambient = [](float flMin, float flMax)
+    {
+        return Properties{{"ActionType", std::int32_t{1}},
+                          {"Sample", std::string("One")},
+                          {"MasterVolumeMin", flMin},
+                          {"MasterVolumeMax", flMax}};
+    };
+    const int iFull = HearAction(Speech("One"));
+    CHECK(HearAction({{"ActionType", std::int32_t{0}}, {"Sample", std::string("One")}, {"Volume", -20.0F}}) ==
+          doctest::Approx(iFull / 10.0).epsilon(0.02));
+    CHECK(HearAction(Ambient(-20.0F, -20.0F)) == doctest::Approx(iFull / 10.0).epsilon(0.02));
+    const int iBetween = HearAction(Ambient(-20.0F, -6.0F));
+    CHECK(iBetween > iFull / 11);
+    CHECK(iBetween < iFull * 0.52);
+    // Only ambient sounds have a MasterVolume.
+    CHECK(HearAction({{"ActionType", std::int32_t{0}},
+                      {"Sample", std::string("One")},
+                      {"MasterVolumeMin", -20.0F},
+                      {"MasterVolumeMax", -20.0F}}) == doctest::Approx(iFull).epsilon(0.02));
 }
 
 TEST_CASE("actions with the same name keep their own sounds")

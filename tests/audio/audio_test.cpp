@@ -208,7 +208,8 @@ struct SPeaks
 // How loud a sound at this place is for a listener at `listener` who looks
 // along +y, so that +x is on the right.
 SPeaks HearAt(const amber::SVector3& position, const amber::SVector3& listener = {0.0F, 0.0F, 0.0F},
-              const amber::SVector3& forward = {0.0F, 1.0F, 0.0F}, std::uint32_t uChannels = 1)
+              const amber::SVector3& forward = {0.0F, 1.0F, 0.0F}, std::uint32_t uChannels = 1,
+              float flAttenuation = 1.0F)
 {
     amber::CAudioDevice device;
     REQUIRE(device.OpenLoopback(SAMPLE_RATE));
@@ -217,7 +218,7 @@ SPeaks HearAt(const amber::SVector3& position, const amber::SVector3& listener =
     REQUIRE(buffer.Load(SquareWave(uChannels, SPACE_LEVEL), SAMPLE_RATE, uChannels, amber::ESoundUse::IN_SPACE));
     CHECK(buffer.GetLength() == doctest::Approx(1.0));
     amber::CSoundSource source;
-    REQUIRE(source.PlayAt(buffer, position));
+    REQUIRE(source.PlayAt(buffer, position, flAttenuation));
     const std::vector<std::int16_t> vecSamples = device.Render(PART);
     return {Peak(vecSamples, 0), Peak(vecSamples, 1)};
 }
@@ -244,14 +245,24 @@ TEST_CASE("A sound in space comes from its side")
 
 TEST_CASE("A sound in space gets quieter with the distance, but not close by")
 {
-    const int iAtHalf = HearAt({0.0F, 0.5F, 0.0F}).iLeft;
-    const int iAtOne = HearAt({0.0F, 1.0F, 0.0F}).iLeft;
-    const int iAtFive = HearAt({0.0F, 5.0F, 0.0F}).iLeft;
-    const int iAtTen = HearAt({0.0F, 10.0F, 0.0F}).iLeft;
-    CHECK(iAtHalf == doctest::Approx(iAtOne).epsilon(0.1));
-    CHECK(iAtOne > 3 * iAtFive);
-    CHECK(iAtFive == doctest::Approx(2 * iAtTen).epsilon(0.05));
-    CHECK(iAtTen > NOISE);
+    const auto HearInFront = [](float flDistance, float flAttenuation)
+    { return HearAt({0.0F, flDistance, 0.0F}, {0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F}, 1, flAttenuation).iLeft; };
+    // Close by, the sound comes from more directions, which changes its volume
+    // a little.
+    const int iClose = HearInFront(1.5F, 2.0F);
+    CHECK(iClose > SPACE_LEVEL / 2);
+    CHECK(HearInFront(1.5F, 1.0F) == iClose);
+    CHECK(HearInFront(1.5F, 0.0F) == iClose);
+    const int iFull = HearInFront(46.0F, 0.0F);
+    CHECK(iFull == doctest::Approx(iClose).epsilon(0.1));
+    CHECK(HearInFront(3.0F, 1.0F) == doctest::Approx(iFull).epsilon(0.05));
+    CHECK(HearInFront(3.0F, 2.0F) == doctest::Approx(iFull / 2.0).epsilon(0.05));
+
+    // The other two places measured in the original game: -28.9 and -25.1 dB.
+    CHECK(HearInFront(41.8F, 2.0F) == doctest::Approx(iFull * 0.0359).epsilon(0.05));
+    CHECK(HearInFront(54.9F, 1.0F) == doctest::Approx(iFull * 0.0556).epsilon(0.05));
+    // A value that no level has.
+    CHECK(HearInFront(46.0F, -1.0F) == iFull);
 }
 
 TEST_CASE("A sound in space has hardly a direction close by")

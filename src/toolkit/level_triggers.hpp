@@ -134,8 +134,7 @@ struct SLevelTrigger
 };
 
 // An action of a trigger that plays sounds, with what the properties say about
-// the playing. Volume, Attenuation and the like are left out, as their effect
-// is not known.
+// the playing.
 struct SSoundAction
 {
     enum class EKind
@@ -162,13 +161,20 @@ struct SSoundAction
     float flMinPause = 0.0F;
     float flMaxPause = 0.0F;
     // The part of the way from the center of the volume to its edge up to which
-    // an ambient sound has its full volume; nothing if it does not say.
+    // an ambient sound has its full volume; nothing if it does not fade.
     std::optional<float> fullVolumeShare;
     // The placement the sound comes from, as a position in
     // SLevelStructure::vecPlacements, if the action names one.
     std::optional<std::size_t> emitter;
     // It comes from the player.
     bool bFromPlayer = false;
+    // How fast a sound at an object gets quieter with the distance, see
+    // docs/formats/triggers.md.
+    float flAttenuation = 1.0F;
+    // In decibels, 0 for the full volume: Volume of speech, MasterVolumeMin and
+    // MasterVolumeMax of ambient sounds. They do not count for other sounds.
+    float flMinVolume = 0.0F;
+    float flMaxVolume = 0.0F;
 };
 
 // The actions of the trigger that play sounds, in the order of their numbers.

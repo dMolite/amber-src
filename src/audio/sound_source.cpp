@@ -21,15 +21,12 @@ namespace amber
 namespace
 {
 
-// Both are assumptions. In the original game a sound at an object has hardly a
-// direction when standing close to it, and is quieter at 5 m than beside it; how
-// much was not measured, nor what its "Attenuation" means.
-
-// In meters. Up to here a sound in space keeps its full volume, beyond it the
-// volume falls as 1 / distance, as for a point in the open air.
-constexpr float FULL_VOLUME_DISTANCE = 1.0F;
+// In meters. Up to here a sound in space with an attenuation of 1 keeps its full
+// volume, see docs/formats/triggers.md for the measurement in the original game.
+constexpr float FULL_VOLUME_DISTANCE = 3.0F;
 // In meters. The size of the sound itself: within it, the sound comes from all
-// around rather than from a point.
+// around rather than from a point. An assumption: in the original game a sound
+// has hardly a direction when standing close to it.
 constexpr float SOUND_RADIUS = 1.0F;
 
 } // namespace
@@ -51,7 +48,7 @@ bool CSoundSource::Play(const CSoundBuffer& buffer)
     return Create() && Start(buffer);
 }
 
-bool CSoundSource::PlayAt(const CSoundBuffer& buffer, const SVector3& position)
+bool CSoundSource::PlayAt(const CSoundBuffer& buffer, const SVector3& position, float flAttenuation)
 {
     Stop();
     if (buffer.GetName() != 0 && buffer.GetUse() != ESoundUse::IN_SPACE)
@@ -65,7 +62,12 @@ bool CSoundSource::PlayAt(const CSoundBuffer& buffer, const SVector3& position)
     }
     // Flat sounds ignore all of these, so Play does not have to reset them.
     alSource3f(m_name.Get(), AL_POSITION, position.flX, position.flY, position.flZ);
-    alSourcef(m_name.Get(), AL_REFERENCE_DISTANCE, FULL_VOLUME_DISTANCE);
+    // With the model of OpenAL that is on by default, AL_INVERSE_DISTANCE_CLAMPED,
+    // and a factor of 1, the volume is the reference distance / distance.
+    const bool bFalls = flAttenuation > 0.0F;
+    alSourcef(m_name.Get(), AL_ROLLOFF_FACTOR, bFalls ? 1.0F : 0.0F);
+    alSourcef(m_name.Get(), AL_REFERENCE_DISTANCE,
+              bFalls ? FULL_VOLUME_DISTANCE / flAttenuation : FULL_VOLUME_DISTANCE);
     alSourcef(m_name.Get(), AL_SOURCE_RADIUS, SOUND_RADIUS);
     return LogAlError("place the sound") && Start(buffer);
 }

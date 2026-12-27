@@ -103,7 +103,25 @@ a box was not measured. Whether the game treats the two triggers with the typing
 error as boxes was not tested.
 
 Ambient sounds (action 1) get quieter towards the edge of the sphere and are
-silent there, also while a sound is playing.
+silent outside, also while a sound is playing. `MaxVolDistance` is the part m of
+the radius within which the sound has its full volume. Beyond it, the volume falls
+evenly in decibels, by 40 dB up to the edge:
+
+    volume in dB = -40 * (s - m) / (1 - m)
+
+where s is the distance from the center as a part of the radius. Measured in a
+recording with a radius of 7.84 and an m of 0.5 while walking out of the sphere. A
+looped sound without `MaxVolDistance` has its full volume up to the edge and stops
+there at once.
+
+The volumes are in decibels: speech with a `Volume` of -20 was 20.0 dB quieter than
+without it, an ambient sound with a `MasterVolumeMin` and `MasterVolumeMax` of -20
+was 19.9 dB quieter. Interpretation: when the two differ, the game chooses a value
+between them.
+
+The game looks for the sound of an action in one archive only: for ambient sounds
+in `ambient.tpa`, for speech in `Stream.tpa` and for sounds at an object in
+`Effects.tpa`. A sound that is only in another archive stays silent.
 
 Neither ambient sounds nor the speech of Anne and Hammond (action 0, several
 triggers in `be`) have a direction: they do not change when the player turns.
@@ -111,13 +129,37 @@ triggers in `be`) have a direction: they do not change when the player turns.
 A sound at an object (action 23) does. It was tested with `TrigVTourGuide-00` in
 `be`, which has an `Attenuation` of 2 and the button it belongs to as its
 `Emitter`: the sound moves between left and right when the player turns, clearly
-from some distance and hardly when standing close to the button. It is quieter at a
-distance of 5 than beside the button. The distance at which it becomes silent was
-not reached.
+from some distance and hardly when standing close to the button. Without an
+`Emitter` the sound comes from the place of the trigger.
 
-Interpretation, not measured: `MaxVolDistance` is the part of the radius within
-which the sound has its full volume. With 0.85 the sound was about as loud at
-0.61 of the radius as near the center, and clearly fading at 0.92.
+`Attenuation` says how far such a sound is heard. Measured in recordings of the
+original game with changed triggers in `testscene`:
+
+    volume = min(1, 3 / (Attenuation * d))
+
+where d is the distance in meters. So the sound has its full volume up to a distance
+of 3 / `Attenuation` and gets 6 dB quieter with each doubling of the distance beyond.
+With 0 it has its full volume everywhere. The 3 is measured: 3.02 fits the recordings
+best, so the number in the game may differ slightly.
+
+| `Attenuation` | d         | Measured              | Formula  |
+|---------------|-----------|-----------------------|----------|
+| 0             | 46.0      | 0 dB                  | 0 dB     |
+| 1             | 54.9      | -25.1 dB              | -25.2 dB |
+| 2             | 41.8      | -28.9 dB              | -28.9 dB |
+| 2             | 0.2 to 44 | 0.2 dB off on average |          |
+
+These values were measured with the sound `SPEC-TOUR GUIDE`. A second sound,
+`water splash ij`, agrees at 41.8 with an `Attenuation` of 1. Without the property,
+as in 48 of the 56 actions 23 in the 10 files, it is 1. When the player turns, the
+volume moves between the sides and their power stays the same together. On one side
+alone, a sound with its full volume is 4.9 dB quieter than speech without a
+`Volume`.
+`MasterVolumeMin` and `MasterVolumeMax` of -20, which only ambient sounds have in
+the files, did not change a sound at an object.
+
+Two triggers can play the same sound at the same time; the second does not replace
+the first.
 
 ## Names of placements
 
@@ -150,6 +192,21 @@ A test in the original game agrees for `@`: in `testscene`,
 `Trig_VABoxesStacked-00` has the expression `!@Trig_VAPlayerNotNear-00`. The
 player has to enter the volume of that trigger to stack the boxes, which fires
 it, and the gold bar was still released.
+
+`RepeatPeriod` is in seconds and counts from the start of a sound. With
+`PlayerInTrigger` and a `RepeatPeriod` of 3, a sound of 1.1 s was heard 11 times in
+the first 30 s inside the volume, the first one at once.
+
+A condition with the value `false` still worked: ambient sounds with
+`PlayerEnterTrigger` set to `false` were heard as before. No file has that value.
+
+No reverb (action 29) was heard with an `AudioEnvironment` of 8. Interpretation: the
+game leaves it to the sound card (EAX), which Windows no longer allows since Vista.
+The names of all 120 such triggers contain `EAX`.
+
+The `FireCount` that counts is the one in the scene file, see
+[scene.md](scene.md). With -1 in the property set and 1 there, a sound came only
+once; with -1 in both it came each time.
 
 ## Open questions
 
