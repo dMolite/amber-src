@@ -66,6 +66,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   toolkit/sound_list_test.cpp
   toolkit/sound_names_test.cpp
   toolkit/texture_list_test.cpp
+  toolkit/trigger_rules_test.cpp
   ui/console_view_test.cpp
   viewer/world_viewer_test.cpp
   world/camera_test.cpp
@@ -73,6 +74,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   world/mesh_data_test.cpp
   world/picking_test.cpp
   world/terrain_surface_test.cpp
+  world/trigger_states_test.cpp
   world/trigger_volume_test.cpp
   world/world_test.cpp
   # Not in a library, only the program uses them.

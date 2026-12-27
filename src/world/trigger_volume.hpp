@@ -42,7 +42,7 @@ float GetEdgeShare(const STriggerVolume& volume, const SVector3& point);
 // Meters from the point to the edge, negative inside.
 float GetEdgeDistance(const STriggerVolume& volume, const SVector3& point);
 
-// The game tests the eyes of the player, not the feet.
+// Which point of the player the game tests: see trigger_states.hpp.
 bool Contains(const STriggerVolume& volume, const SVector3& point);
 
 // The volume of a placement that shows model; nothing if it has none.

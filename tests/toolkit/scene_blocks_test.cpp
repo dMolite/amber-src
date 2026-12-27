@@ -258,3 +258,21 @@ TEST_CASE("the level file of a scene lies next to it")
     CHECK_FALSE(toolkit::FindSceneLevel(folder.Get() / "be.scn", "M:\\Island\\be.grf", strError));
     CHECK(strError == "'be.grf' is not next to the scene file");
 }
+
+TEST_CASE("the fire counts of the triggers come from their scene blocks")
+{
+    const toolkit::SScenePlacements placements = MakePlacements();
+    // 64 bytes of the expression, 28 common ones, 72 of the class and 4 of the
+    // action.
+    const SSceneData data = MakeScene({{Crc("Rock"), 36}, {Crc("TrigDoor"), 168}});
+    const auto vecInfos = toolkit::NameSceneBlocks(data.container, data.scene, &placements);
+    const auto counts = toolkit::ReadFireCounts(data.container, vecInfos, formats::SCENE_VERSION_NEW);
+    REQUIRE(counts.size() == 1);
+    CHECK(counts.at(Crc("TrigDoor")) == 0);
+
+    const SSceneData broken = MakeScene({{Crc("TrigDoor"), 100}});
+    CHECK(toolkit::ReadFireCounts(broken.container,
+                                  toolkit::NameSceneBlocks(broken.container, broken.scene, &placements),
+                                  formats::SCENE_VERSION_NEW)
+              .empty());
+}
