@@ -132,19 +132,22 @@ A sound at an object (action 23) does. It was tested with `TrigVTourGuide-00` in
 from some distance and hardly when standing close to the button. Without an
 `Emitter` the sound comes from the place of the trigger.
 
-`Attenuation` says how fast such a sound gets quieter. Measured in recordings of
-the original game with changed triggers in `testscene`:
+`Attenuation` says how far such a sound is heard. Measured in recordings of the
+original game with changed triggers in `testscene`:
 
-    volume = 3 / (3 + Attenuation * (d - 3))
+    volume = min(1, 3 / (Attenuation * d))
 
-where d is the distance in meters. Up to 3 the sound has its full volume.
+where d is the distance in meters. So the sound has its full volume up to a distance
+of 3 / `Attenuation` and gets 6 dB quieter with each doubling of the distance beyond.
+With 0 it has its full volume everywhere. The 3 is measured: 3.02 fits the recordings
+best, so the number in the game may differ slightly.
 
 | `Attenuation` | d         | Measured              | Formula  |
 |---------------|-----------|-----------------------|----------|
 | 0             | 46.0      | 0 dB                  | 0 dB     |
 | 1             | 54.9      | -25.1 dB              | -25.2 dB |
-| 2             | 41.8      | -28.9 dB              | -28.6 dB |
-| 2             | 0 to 44   | 0.2 dB off on average |          |
+| 2             | 41.8      | -28.9 dB              | -28.9 dB |
+| 2             | 0.2 to 44 | 0.2 dB off on average |          |
 
 These values were measured with the sound `SPEC-TOUR GUIDE`. A second sound,
 `water splash ij`, agrees at 41.8 with an `Attenuation` of 1. Without the property,

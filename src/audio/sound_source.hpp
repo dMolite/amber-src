@@ -30,9 +30,9 @@ public:
     bool Play(const CSoundBuffer& buffer);
 
     // The same for a sound in space, at this place in the world. It loses its
-    // direction close to the listener of CAudioDevice, and has its full volume up
-    // to a distance of 3 m. Beyond, flAttenuation says how fast it gets quieter:
-    // 3 / (3 + flAttenuation * (distance - 3)), so not at all with 0.
+    // direction close to the listener of CAudioDevice, and gets quieter with the
+    // distance: its volume is 3 m / (flAttenuation * distance), but at most the
+    // full one. With an attenuation of 0 it is the same everywhere.
     bool PlayAt(const CSoundBuffer& buffer, const SVector3& position, float flAttenuation = 1.0F);
 
     // From 0 to 1, for what plays and all sounds after it. Returns false and

@@ -247,11 +247,11 @@ TEST_CASE("the attenuation of a sound at an object says how far it is heard")
         fixture.m_device.SetListener({0.0F, -30.0F, 0.0F}, {0.0F, 1.0F, 0.0F});
         return fixture.Hear(0.5).first;
     };
-    // 3 / (3 + attenuation * 27)
+    // 3 / (attenuation * 30)
     const int iFull = HearFar(0.0F);
     CHECK(iFull > 1000);
     CHECK(HearFar(1.0F) == doctest::Approx(iFull / 10.0).epsilon(0.05));
-    CHECK(HearFar(2.0F) == doctest::Approx(iFull / 19.0).epsilon(0.05));
+    CHECK(HearFar(2.0F) == doctest::Approx(iFull / 20.0).epsilon(0.05));
 }
 
 TEST_CASE("a looped ambient sound without MaxVolDistance is full up to the edge")

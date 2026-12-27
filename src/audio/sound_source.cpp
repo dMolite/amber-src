@@ -21,8 +21,8 @@ namespace amber
 namespace
 {
 
-// In meters. Up to here a sound in space keeps its full volume, see
-// docs/formats/triggers.md for the measurement in the original game.
+// In meters. Up to here a sound in space with an attenuation of 1 keeps its full
+// volume, see docs/formats/triggers.md for the measurement in the original game.
 constexpr float FULL_VOLUME_DISTANCE = 3.0F;
 // In meters. The size of the sound itself: within it, the sound comes from all
 // around rather than from a point. An assumption: in the original game a sound
@@ -62,10 +62,12 @@ bool CSoundSource::PlayAt(const CSoundBuffer& buffer, const SVector3& position, 
     }
     // Flat sounds ignore all of these, so Play does not have to reset them.
     alSource3f(m_name.Get(), AL_POSITION, position.flX, position.flY, position.flZ);
-    alSourcef(m_name.Get(), AL_REFERENCE_DISTANCE, FULL_VOLUME_DISTANCE);
-    // The model of OpenAL that is on by default, AL_INVERSE_DISTANCE_CLAMPED, is
-    // the one of the original game.
-    alSourcef(m_name.Get(), AL_ROLLOFF_FACTOR, std::max(flAttenuation, 0.0F));
+    // With the model of OpenAL that is on by default, AL_INVERSE_DISTANCE_CLAMPED,
+    // and a factor of 1, the volume is the reference distance / distance.
+    const bool bFalls = flAttenuation > 0.0F;
+    alSourcef(m_name.Get(), AL_ROLLOFF_FACTOR, bFalls ? 1.0F : 0.0F);
+    alSourcef(m_name.Get(), AL_REFERENCE_DISTANCE,
+              bFalls ? FULL_VOLUME_DISTANCE / flAttenuation : FULL_VOLUME_DISTANCE);
     alSourcef(m_name.Get(), AL_SOURCE_RADIUS, SOUND_RADIUS);
     return LogAlError("place the sound") && Start(buffer);
 }

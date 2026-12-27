@@ -252,9 +252,11 @@ TEST_CASE("A sound in space gets quieter with the distance, but not close by")
     const int iClose = HearInFront(1.5F, 2.0F);
     CHECK(iClose > SPACE_LEVEL / 2);
     CHECK(HearInFront(1.5F, 1.0F) == iClose);
+    CHECK(HearInFront(1.5F, 0.0F) == iClose);
     const int iFull = HearInFront(46.0F, 0.0F);
     CHECK(iFull == doctest::Approx(iClose).epsilon(0.1));
-    CHECK(HearInFront(3.0F, 2.0F) == doctest::Approx(iFull).epsilon(0.05));
+    CHECK(HearInFront(3.0F, 1.0F) == doctest::Approx(iFull).epsilon(0.05));
+    CHECK(HearInFront(3.0F, 2.0F) == doctest::Approx(iFull / 2.0).epsilon(0.05));
 
     // The other two places measured in the original game: -28.9 and -25.1 dB.
     CHECK(HearInFront(41.8F, 2.0F) == doctest::Approx(iFull * 0.0359).epsilon(0.05));
