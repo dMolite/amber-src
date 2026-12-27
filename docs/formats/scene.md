@@ -409,6 +409,9 @@ Common part:
 | 12     | float   | -1.0                                                   |
 | 16     | 3 x 4   | 0, with one exception                                  |
 
+The `FireCount` of this block counts in the game, not the one of the property set: a
+trigger with -1 there and 1 here fired only once.
+
 The first four values fit all 945 trigger blocks of the files of version 22 and 25
 of the 30 in version 16. The other 5, all of the class `CStartTrigger`, differ.
 

@@ -22,6 +22,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -33,10 +34,17 @@ namespace
 
 constexpr std::uint32_t SAMPLE_RATE = 48000;
 
-// An archive with one short sound of this name.
-void WriteArchive(const amber::tests::CTemporaryFolder& folder, const std::string& strFile, const std::string& strSound)
+// An archive with one sound of this name, by default a short one.
+void WriteArchive(const amber::tests::CTemporaryFolder& folder, const std::string& strFile, const std::string& strSound,
+                  std::uint32_t uSeconds = 0)
 {
-    std::vector<std::uint8_t> vecData = audio::MakeArchive({audio::MakeBlock({})});
+    audio::SBlockSpec spec;
+    if (uSeconds > 0)
+    {
+        spec.uStoredSize = spec.uSampleRate * 2 * uSeconds;
+        spec.uUnpackedSize = spec.uStoredSize;
+    }
+    std::vector<std::uint8_t> vecData = audio::MakeArchive({audio::MakeBlock(spec)});
     const std::uint32_t uId = amber::formats::SoundNameId(strSound);
     for (std::size_t i = 0; i < 4; ++i)
     {
@@ -92,6 +100,33 @@ TEST_CASE("CLevelSounds plays the sounds of the archives beside the level")
     CHECK(sounds.Play("Hello"));
     sounds.StopAll();
     CHECK(sounds.GetPlayingCount() == 0);
+}
+
+TEST_CASE("CLevelSounds looks only in the wanted archive")
+{
+    const amber::tests::CTemporaryFolder folder("level_sounds_archive");
+    WriteArchive(folder, "First.tpa", "Hello");
+    WriteArchive(folder, "Second.tpa", "Hello", 2);
+    amber::CAudioDevice device;
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    amber::CLevelSounds sounds(device);
+    sounds.Open(LevelIn(folder));
+    WaitUntilLoaded(sounds);
+
+    // The one of the second archive is longer.
+    const auto PlaysLong = [&](std::string_view strArchive)
+    {
+        REQUIRE(sounds.Play("Hello", {.strArchive = strArchive}));
+        device.Render(SAMPLE_RATE * 3 / 2);
+        sounds.Update();
+        const bool bPlaying = sounds.GetPlayingCount() == 1;
+        sounds.StopAll();
+        return bPlaying;
+    };
+    CHECK_FALSE(PlaysLong(""));
+    CHECK_FALSE(PlaysLong("first"));
+    CHECK(PlaysLong("second"));
+    CHECK_FALSE(sounds.Play("Hello", {.strArchive = "missing"}));
 }
 
 TEST_CASE("CLevelSounds loops, fades and stops single sounds")

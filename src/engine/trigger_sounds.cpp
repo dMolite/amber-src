@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace amber
@@ -25,6 +26,34 @@ namespace
 {
 
 using EKind = toolkit::SSoundAction::EKind;
+
+// In decibels. By so much an ambient sound is quieter at the edge of its volume.
+// This and all below was measured in the game, see docs/formats/triggers.md.
+constexpr float EDGE_FALL = 40.0F;
+// In decibels. A sound at an object is quieter than speech, even close by.
+constexpr float OBJECT_VOLUME = -4.9F;
+
+float FromDecibels(float flDecibels)
+{
+    return std::pow(10.0F, flDecibels / 20.0F);
+}
+
+// The game looks for the sounds of an action in one archive only. That music
+// comes from Stream was not tested, but all of it is there.
+std::string_view FindArchive(EKind eKind)
+{
+    switch (eKind)
+    {
+        case EKind::AMBIENT:
+            return "ambient";
+        case EKind::AT_OBJECT:
+            return "Effects";
+        case EKind::SPEECH:
+        case EKind::MUSIC:
+            break;
+    }
+    return "Stream";
+}
 
 // Where the sound of the action comes from; nothing for a flat one.
 std::optional<SVector3> FindPosition(const toolkit::SLevelStructure& structure, const toolkit::SSoundAction& action,
@@ -42,7 +71,7 @@ std::optional<SVector3> FindPosition(const toolkit::SLevelStructure& structure, 
     }
     if (action.eKind == EKind::AT_OBJECT)
     {
-        // An assumption: without an emitter it comes from the trigger.
+        // Without an emitter it comes from the trigger, also in the game.
         return structure.vecPlacements[uTrigger].placement.position;
     }
     // Speech and ambient sounds have no direction in the game. For music that
@@ -62,9 +91,7 @@ float GetAmbientVolume(float flShare, float flFullShare)
     {
         return 1.0F;
     }
-    // The game was only heard to fade evenly between the two; that it falls in
-    // a straight line is an assumption.
-    return (1.0F - flShare) / (1.0F - flFullShare);
+    return FromDecibels(-EDGE_FALL * (flShare - flFullShare) / (1.0F - flFullShare));
 }
 
 bool CTriggerSounds::Play(const toolkit::SLevelStructure& structure, const toolkit::SLevelTriggers& triggers,
@@ -130,8 +157,9 @@ void CTriggerSounds::Update(const SVector3& listener, double dSeconds)
             }
             if (Fades(trigger, part))
             {
-                part.flVolume = GetAmbientVolume(GetEdgeShare(*trigger.volume, listener), *part.action.fullVolumeShare);
-                m_sounds.SetVolume(part.uSound, part.flVolume);
+                part.flVolume = GetAmbientVolume(GetEdgeShare(*trigger.volume, listener),
+                                                 part.action.fullVolumeShare.value_or(1.0F));
+                m_sounds.SetVolume(part.uSound, part.flVolume * part.flLoudness);
             }
             if (part.uSound != 0 && !m_sounds.IsPlaying(part.uSound))
             {
@@ -155,22 +183,35 @@ void CTriggerSounds::Update(const SVector3& listener, double dSeconds)
 
 bool CTriggerSounds::Fades(const STrigger& trigger, const SPart& part)
 {
-    // Those without MaxVolDistance mostly play once in a volume of a few
-    // meters. That they do not fade is an assumption.
-    return part.action.eKind == EKind::AMBIENT && trigger.volume && part.action.fullVolumeShare;
+    // Without MaxVolDistance a looped sound keeps its volume up to the edge and
+    // is silent outside. The others mostly play once in a volume of a few meters;
+    // that they go on outside is an assumption.
+    return part.action.eKind == EKind::AMBIENT && trigger.volume &&
+           (part.action.fullVolumeShare || part.action.bLooped);
 }
 
 void CTriggerSounds::StartSound(SPart& part)
 {
     std::vector<std::string>& vecSounds = part.action.vecSounds;
+    // That the game chooses between the two by chance is an assumption.
+    const float flShare = std::uniform_real_distribution<float>(0.0F, 1.0F)(m_random);
+    float flDecibels = std::lerp(part.action.flMinVolume, part.action.flMaxVolume, flShare);
+    if (part.action.eKind == EKind::AT_OBJECT)
+    {
+        flDecibels += OBJECT_VOLUME;
+    }
+    part.flLoudness = FromDecibels(flDecibels);
     while (!vecSounds.empty())
     {
         // By chance: whether the game goes through a sequence in its order is
         // not known.
         std::uniform_int_distribution<std::size_t> choice(0, vecSounds.size() - 1);
         const auto sound = vecSounds.begin() + static_cast<std::ptrdiff_t>(choice(m_random));
-        part.uSound = m_sounds.Play(
-            *sound, {.position = part.position, .flVolume = part.flVolume, .bLooped = part.action.bLooped});
+        part.uSound = m_sounds.Play(*sound, {.position = part.position,
+                                             .flAttenuation = part.action.flAttenuation,
+                                             .strArchive = FindArchive(part.action.eKind),
+                                             .flVolume = part.flVolume * part.flLoudness,
+                                             .bLooped = part.action.bLooped});
         if (part.uSound != 0)
         {
             return;

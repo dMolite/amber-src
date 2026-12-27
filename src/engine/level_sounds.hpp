@@ -23,6 +23,7 @@
 #include <list>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace amber
 {
@@ -33,7 +34,12 @@ class CAudioDevice;
 struct SSoundOptions
 {
     // The place in the world it comes from; nothing for a flat sound.
-    std::optional<SVector3> position;
+    std::optional<SVector3> position{};
+    // How fast it gets quieter with the distance, see CSoundSource::PlayAt.
+    float flAttenuation = 1.0F;
+    // The name of the only archive to look in, without regard to case; empty for
+    // the first archive that has the sound.
+    std::string_view strArchive{};
     // From 0 to 1.
     float flVolume = 1.0F;
     // It starts over at its end until it is stopped.

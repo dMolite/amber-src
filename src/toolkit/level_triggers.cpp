@@ -377,6 +377,26 @@ std::vector<SSoundAction> FindSoundActions(const formats::SValueTable& table, co
         {
             found.fullVolumeShare = *pShare;
         }
+        // Without these properties the defaults count, also in the game.
+        const auto ReadInto = [&table, &action](std::string_view strName, float& flValue)
+        {
+            const float* pValue = formats::FindMemberAs<float>(table, action.uGroup, strName);
+            if (pValue != nullptr && std::isfinite(*pValue))
+            {
+                flValue = *pValue;
+            }
+        };
+        ReadInto("Attenuation", found.flAttenuation);
+        if (found.eKind == SSoundAction::EKind::SPEECH)
+        {
+            ReadInto("Volume", found.flMinVolume);
+            found.flMaxVolume = found.flMinVolume;
+        }
+        else if (found.eKind == SSoundAction::EKind::AMBIENT)
+        {
+            ReadInto("MasterVolumeMin", found.flMinVolume);
+            ReadInto("MasterVolumeMax", found.flMaxVolume);
+        }
         const auto emitter =
             std::ranges::find_if(trigger.vecReferences, [&action](const STriggerReference& reference)
                                  { return reference.strProperty == "Emitter" && reference.uGroup == action.uGroup; });

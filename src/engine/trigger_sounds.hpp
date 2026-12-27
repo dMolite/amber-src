@@ -75,7 +75,10 @@ private:
         // Until the next sound.
         double dWait = 0.0;
         CLevelSounds::SoundId uSound = 0;
+        // By the place of the listener.
         float flVolume = 1.0F;
+        // Of the sound that plays, by the properties of the action.
+        float flLoudness = 1.0F;
         bool bDone = false;
     };
 

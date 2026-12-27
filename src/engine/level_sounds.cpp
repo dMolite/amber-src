@@ -11,6 +11,7 @@
 
 #include "audio/audio_device.hpp"
 #include "core/log.hpp"
+#include "formats/text.hpp"
 #include "toolkit/files.hpp"
 
 #include <algorithm>
@@ -18,7 +19,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
-#include <span>
+#include <iterator>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -118,14 +119,21 @@ CLevelSounds::SoundId CLevelSounds::Play(const std::string& strName, const SSoun
     {
         return 0;
     }
-    const std::span<const toolkit::SSoundPlace> places = m_sounds.Find(formats::SoundNameId(strName));
+    std::vector<toolkit::SSoundPlace> places;
+    std::ranges::copy_if(m_sounds.Find(formats::SoundNameId(strName)), std::back_inserter(places),
+                         [&](const toolkit::SSoundPlace& candidate)
+                         {
+                             return options.strArchive.empty() ||
+                                    formats::EqualsIgnoringCase(toolkit::GetArchiveName(m_sounds.GetArchive(candidate)),
+                                                                options.strArchive);
+                         });
     if (places.empty())
     {
-        LogWarning("No archive has a sound '{}'", strName);
+        LogWarning("{} has a sound '{}'",
+                   options.strArchive.empty() ? "No archive" : std::format("No archive {}", options.strArchive),
+                   strName);
         return 0;
     }
-    // Which of several archives the game takes is not known, see
-    // docs/formats/audio.md; the first that can be read plays here.
     const auto place = std::ranges::find_if(places, [this](const toolkit::SSoundPlace& candidate)
                                             { return m_sounds.GetSound(candidate).has_value(); });
     if (place == places.end())
@@ -144,12 +152,12 @@ CLevelSounds::SoundId CLevelSounds::Play(const std::string& strName, const SSoun
     const formats::SSoundBlock& sound = *m_sounds.GetSound(*place);
     const std::optional<SVector3>& position = options.position;
     SPlaying& playing = m_playing.emplace_back();
-    const bool bPlays =
-        playing.buffer.Load(*samples, sound.uSampleRate, sound.uChannels,
-                            position ? ESoundUse::IN_SPACE : ESoundUse::FLAT) &&
-        // First, so that a quiet sound does not start loud.
-        playing.source.SetVolume(options.flVolume) && playing.source.SetLooped(options.bLooped) &&
-        (position ? playing.source.PlayAt(playing.buffer, *position) : playing.source.Play(playing.buffer));
+    const bool bPlays = playing.buffer.Load(*samples, sound.uSampleRate, sound.uChannels,
+                                            position ? ESoundUse::IN_SPACE : ESoundUse::FLAT) &&
+                        // First, so that a quiet sound does not start loud.
+                        playing.source.SetVolume(options.flVolume) && playing.source.SetLooped(options.bLooped) &&
+                        (position ? playing.source.PlayAt(playing.buffer, *position, options.flAttenuation)
+                                  : playing.source.Play(playing.buffer));
     if (!bPlays)
     {
         m_playing.pop_back();

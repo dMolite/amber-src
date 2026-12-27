@@ -29,10 +29,11 @@ public:
     // stay until Stop. Returns false and logs the reason.
     bool Play(const CSoundBuffer& buffer);
 
-    // The same for a sound in space, at this place in the world. It gets
-    // quieter with the distance from the listener of CAudioDevice, and loses its
-    // direction close by.
-    bool PlayAt(const CSoundBuffer& buffer, const SVector3& position);
+    // The same for a sound in space, at this place in the world. It loses its
+    // direction close to the listener of CAudioDevice, and has its full volume up
+    // to a distance of 3 m. Beyond, flAttenuation says how fast it gets quieter:
+    // 3 / (3 + flAttenuation * (distance - 3)), so not at all with 0.
+    bool PlayAt(const CSoundBuffer& buffer, const SVector3& position, float flAttenuation = 1.0F);
 
     // From 0 to 1, for what plays and all sounds after it. Returns false and
     // logs the reason.
