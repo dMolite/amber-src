@@ -176,6 +176,12 @@ public:
         return m_triggers;
     }
 
+    // The open level file, nullptr before Load.
+    const formats::CContainer* GetContainer() const
+    {
+        return m_container ? &*m_container : nullptr;
+    }
+
     // nullptr if it could not be read.
     const toolkit::SLevelStructure* GetStructure() const
     {

@@ -276,3 +276,18 @@ TEST_CASE("the fire counts of the triggers come from their scene blocks")
                                   formats::SCENE_VERSION_NEW)
               .empty());
 }
+
+TEST_CASE("the fire counts of a level need the scene file beside it")
+{
+    const amber::tests::CTemporaryFolder folder("fire_counts");
+    std::string strError;
+    CHECK_FALSE(toolkit::ReadLevelFireCounts(folder.Get() / "as.grf", MakeLevel(), strError));
+    CHECK(strError == "'as.scn' is not next to the level file");
+
+    // Found whatever its case, but no scene.
+    amber::tests::WriteText(folder.Get() / "AS.SCN", "nothing");
+    strError.clear();
+    CHECK_FALSE(toolkit::ReadLevelFireCounts(folder.Get() / "as.grf", MakeLevel(), strError));
+    CHECK_FALSE(strError.empty());
+    CHECK(strError != "'as.scn' is not next to the level file");
+}

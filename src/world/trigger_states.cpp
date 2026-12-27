@@ -9,6 +9,7 @@
 
 #include "world/trigger_states.hpp"
 
+#include "formats/crc32.hpp"
 #include "world/player_start.hpp"
 
 #include <algorithm>
@@ -33,6 +34,42 @@ STriggerPlayer GetTriggerPlayer(const SVector3& eyes)
 bool IsInside(const STriggerVolume& volume, const STriggerPlayer& player, bool bWholeBody)
 {
     return bWholeBody ? GetEdgeDistance(volume, player.position) <= player.flRadius : Contains(volume, player.position);
+}
+
+std::vector<SWatchedTrigger> FindWatchedTriggers(const toolkit::SLevelStructure& structure, const SLevel& level,
+                                                 const std::unordered_map<std::uint32_t, std::int32_t>& fireCounts)
+{
+    std::unordered_map<std::size_t, STriggerVolume> volumes;
+    for (const SLevelPlacement& placement : level.vecPlacements)
+    {
+        if (const auto volume = GetTriggerVolume(placement, level.vecModels[placement.uModel]))
+        {
+            volumes.emplace(placement.uPlacement, *volume);
+        }
+    }
+    std::vector<SWatchedTrigger> vecTriggers;
+    for (std::size_t i = 0; i < structure.vecPlacements.size(); ++i)
+    {
+        const toolkit::SLevelPlacement& placement = structure.vecPlacements[i];
+        const std::uint32_t uSet = placement.placement.uPropertySet;
+        // 0 stands for none.
+        const auto rule =
+            uSet != 0 ? toolkit::ReadTriggerRule(structure.table, uSet, placement.strClass) : std::nullopt;
+        if (!rule)
+        {
+            continue;
+        }
+        SWatchedTrigger& trigger = vecTriggers.emplace_back(SWatchedTrigger{.uPlacement = i, .rule = *rule});
+        if (const auto count = fireCounts.find(formats::Crc32OfText(placement.strName)); count != fireCounts.end())
+        {
+            trigger.rule.iFireCount = count->second;
+        }
+        if (const auto volume = volumes.find(i); volume != volumes.end())
+        {
+            trigger.volume = volume->second;
+        }
+    }
+    return vecTriggers;
 }
 
 CTriggerStates::CTriggerStates(std::vector<SWatchedTrigger> vecTriggers) : m_vecTriggers(std::move(vecTriggers))

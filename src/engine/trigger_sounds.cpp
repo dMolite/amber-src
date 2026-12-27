@@ -114,9 +114,41 @@ bool CTriggerSounds::Play(const toolkit::SLevelStructure& structure, const toolk
     {
         return false;
     }
+    Start(structure, std::move(vecActions), uPlacement, pVolume, false);
+    return true;
+}
+
+void CTriggerSounds::Fire(const toolkit::SLevelStructure& structure, const toolkit::SLevelTriggers& triggers,
+                          std::size_t uPlacement, const STriggerVolume* pVolume)
+{
+    const auto it = triggers.byPlacement.find(uPlacement);
+    if (it == triggers.byPlacement.end() || !m_sounds.HasOutput() || m_sounds.IsLoading())
+    {
+        return;
+    }
+    std::vector<toolkit::SSoundAction> vecActions =
+        toolkit::FindSoundActions(structure.table, triggers.vecTriggers[it->second]);
+    const bool bEndless = std::ranges::any_of(vecActions, [](const toolkit::SSoundAction& action)
+                                              { return action.bLooped || action.bSequence; });
+    if (vecActions.empty() || (bEndless && IsPlaying(uPlacement)))
+    {
+        return;
+    }
+    Start(structure, std::move(vecActions), uPlacement, pVolume, true);
+}
+
+void CTriggerSounds::Start(const toolkit::SLevelStructure& structure, std::vector<toolkit::SSoundAction> vecActions,
+                           std::size_t uPlacement, const STriggerVolume* pVolume, bool bByLevel)
+{
     Stop(uPlacement);
+    if (std::ranges::find(vecActions, EKind::MUSIC, &toolkit::SSoundAction::eKind) != vecActions.end())
+    {
+        // That new music ends the music before it is an assumption.
+        StopMusic();
+    }
     STrigger& trigger = m_vecTriggers.emplace_back();
     trigger.uPlacement = uPlacement;
+    trigger.bByLevel = bByLevel;
     if (pVolume != nullptr)
     {
         trigger.volume = *pVolume;
@@ -127,7 +159,22 @@ bool CTriggerSounds::Play(const toolkit::SLevelStructure& structure, const toolk
         const std::optional<SVector3> position = FindPosition(structure, action, uPlacement);
         trigger.vecParts.push_back({.action = std::move(action), .position = position, .dWait = dDelay});
     }
-    return true;
+}
+
+void CTriggerSounds::StopMusic()
+{
+    for (STrigger& trigger : m_vecTriggers)
+    {
+        for (SPart& part : trigger.vecParts)
+        {
+            if (part.action.eKind == EKind::MUSIC)
+            {
+                m_sounds.Stop(part.uSound);
+                part.uSound = 0;
+                part.bDone = true;
+            }
+        }
+    }
 }
 
 bool CTriggerSounds::PlaySelected(const CWorldViewer& world)
@@ -172,7 +219,7 @@ void CTriggerSounds::Update(const SVector3& listener, double dSeconds)
             const bool bSpeech = part.action.eKind == EKind::SPEECH;
             if (!part.bDone && part.uSound == 0 && part.dWait <= 0.0 && !(bSpeech && bSpeaking))
             {
-                StartSound(part);
+                StartSound(part, trigger.bByLevel);
             }
             bSpeaking = bSpeaking || (bSpeech && !part.bDone);
         }
@@ -190,7 +237,7 @@ bool CTriggerSounds::Fades(const STrigger& trigger, const SPart& part)
            (part.action.fullVolumeShare || part.action.bLooped);
 }
 
-void CTriggerSounds::StartSound(SPart& part)
+void CTriggerSounds::StartSound(SPart& part, bool bByLevel)
 {
     std::vector<std::string>& vecSounds = part.action.vecSounds;
     // That the game chooses between the two by chance is an assumption.
@@ -211,7 +258,8 @@ void CTriggerSounds::StartSound(SPart& part)
                                              .flAttenuation = part.action.flAttenuation,
                                              .strArchive = FindArchive(part.action.eKind),
                                              .flVolume = part.flVolume * part.flLoudness,
-                                             .bLooped = part.action.bLooped});
+                                             .bLooped = part.action.bLooped,
+                                             .bByLevel = bByLevel});
         if (part.uSound != 0)
         {
             return;

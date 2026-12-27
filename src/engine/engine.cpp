@@ -182,6 +182,7 @@ bool CEngine::OpenLevel(const std::string& strFile, const std::string& strObject
     // The old one goes first, so that two never fill the memory at once.
     m_upViewer.reset();
     m_upWorld.reset();
+    m_levelTriggers.Close();
     m_triggerSounds.StopAll();
     m_sounds.Close();
     m_debugOverlay.Reset();
@@ -194,6 +195,7 @@ bool CEngine::OpenLevel(const std::string& strFile, const std::string& strObject
     if (!m_upMeasure)
     {
         m_sounds.Open(strFile);
+        m_levelTriggers.Open(*m_upWorld, strFile);
     }
     return true;
 }
@@ -210,6 +212,7 @@ void CEngine::UpdateSound(double dFrameSeconds)
     m_sounds.Update();
     if (m_upWorld)
     {
+        m_levelTriggers.Update(*m_upWorld, dFrameSeconds);
         m_triggerSounds.Update(m_upWorld->GetCamera().position, dFrameSeconds);
     }
 }

@@ -300,6 +300,7 @@ add_executable(amber_render
   src/engine/engine.cpp
   src/engine/engine_commands.cpp
   src/engine/level_sounds.cpp
+  src/engine/level_triggers.cpp
   src/engine/trigger_sounds.cpp)
 target_link_libraries(amber_render PRIVATE amber_engine)
 amber_use_git_version(amber_render)

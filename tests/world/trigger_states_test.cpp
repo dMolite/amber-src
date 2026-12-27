@@ -9,11 +9,16 @@
 
 #include "world/trigger_states.hpp"
 
+#include "formats/crc32.hpp"
+#include "formats/value_table.hpp"
+#include "toolkit/level_structure.hpp"
+
 #include <doctest/doctest.h>
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 using amber::toolkit::ETriggerCondition;
@@ -150,4 +155,52 @@ TEST_CASE("a trigger with an expression does not fire but knows whether the play
     amber::CTriggerStates states = Watch({.eCondition = ETriggerCondition::PLAYER_ENTERS, .bExpression = true});
     CHECK_FALSE(Fires(states, INSIDE));
     CHECK(states.Find(PLACEMENT)->bInside);
+}
+
+TEST_CASE("the watched triggers of a level know their volumes and the fire counts of the scene file")
+{
+    namespace formats = amber::formats;
+    amber::toolkit::SLevelStructure structure;
+    formats::SValueTable& table = structure.table;
+    table.vecStrings = {{"Set", 1}, {"PlayerEnterTrigger", 1}, {"FireCount", 1}};
+    table.vecValues = {{0, 0, false},
+                       {1, 0, true},
+                       {2, 0, std::int32_t{2}},
+                       {0, 0, formats::ValueGroup{1, 2}},
+                       {0, 0, formats::ValueGroup{2}}};
+    const auto Add = [&structure](const std::string& strName, const std::string& strClass, std::uint32_t uSet)
+    {
+        amber::toolkit::SLevelPlacement& placement = structure.vecPlacements.emplace_back();
+        placement.strName = strName;
+        placement.strClass = strClass;
+        placement.placement.uPropertySet = uSet;
+    };
+    Add("Rock", "", 0);
+    Add("Fresh", "CLocationTrigger", 3);
+    Add("Used", "CLocationTrigger", 3);
+    Add("Never", "CLocationTrigger", 4);
+    Add("Start", "CStartTrigger", 4);
+
+    amber::SLevel level;
+    level.vecModels.emplace_back().mesh.vecVertices = {{{-1.0F, -1.0F, -1.0F}, {}, {}}, {{1.0F, 1.0F, 1.0F}, {}, {}}};
+    level.vecPlacements.push_back({.uModel = 0,
+                                   .position = {5.0F, 0.0F, 0.0F},
+                                   .rotation = {},
+                                   .flScale = 3.0F,
+                                   .bHidden = true,
+                                   .uPlacement = 1});
+    level.vecPlacements.back().volume = ETriggerVolume::SPHERE;
+
+    const std::vector<amber::SWatchedTrigger> vecWatched =
+        amber::FindWatchedTriggers(structure, level, {{formats::Crc32OfText("Used"), 0}});
+    REQUIRE(vecWatched.size() == 3);
+    CHECK(vecWatched[0].uPlacement == 1);
+    CHECK(vecWatched[0].rule.iFireCount == 2);
+    REQUIRE(vecWatched[0].volume.has_value());
+    CHECK(vecWatched[0].volume->position.flX == 5.0F);
+    CHECK(vecWatched[1].uPlacement == 2);
+    CHECK(vecWatched[1].rule.iFireCount == 0);
+    CHECK_FALSE(vecWatched[1].volume.has_value());
+    CHECK(vecWatched[2].uPlacement == 4);
+    CHECK(vecWatched[2].rule.eCondition == ETriggerCondition::START);
 }

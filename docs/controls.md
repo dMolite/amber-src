@@ -79,7 +79,7 @@ These commands open levels and move through them:
 | `play <sound>`                    | plays a sound of the archives by its name               |
 | `playat <sound>`                  | plays it at the selected placement                      |
 | `playtrigger`                     | plays the sounds of the selected trigger                |
-| `stopsound`                       | stops all sounds                                        |
+| `stopsound`                       | stops the sounds that play now                          |
 | `outputs`                         | lists the sound outputs                                 |
 | `stats`                           | shows the frame rate and the times of the last second   |
 | `hardware`                        | shows the graphics card and the computer                |
@@ -93,9 +93,18 @@ If several placements fit the name, typing the line again goes to the next one.
 The sound archives (`.tpa`) beside the level are read in the background once it
 is open. `play` plays a sound the same everywhere, as the game does with speech.
 `playat` lets it come from the placement and get quieter with the distance; how
-fast is an estimate, not measured in the game. Several sounds can play at once,
-and nothing plays by itself yet. While a line is typed, the sounds of the
-triggers are suggested; others work too.
+fast is an estimate, not measured in the game. Several sounds can play at once.
+While a line is typed, the sounds of the triggers are suggested; others work
+too.
+
+Triggers that wait for the player or for the start of the level fire by
+themselves and play their sounds, with the camera as the eyes of the player,
+also while it flies. How often each fires comes from the scene file (`.scn`)
+beside the level. `g_triggers 0` turns this off and stops the sounds of the
+triggers; with `g_triggers 1` the level starts over for them, so that each can
+fire again. With `developer 1` the log names each trigger that fires. Triggers
+that wait for creatures, objects or other triggers do not fire yet, and actions
+other than sounds are left out.
 
 `Play` in the window of the selection, or `playtrigger`, plays the sounds of a
 trigger as if it fired, whatever it waits for and however often it already did.
@@ -135,6 +144,7 @@ picture:
 | `cl_speed`       | 1 to 500                  | flying speed in meters per second          |
 | `cl_sensitivity` | 0.1 to 10                 | speed of the mouse, times the usual one    |
 | `cl_invertmouse` | `0`, `1`                  | moving the mouse up looks down             |
+| `g_triggers`     | `0`, `1`                  | triggers fire by themselves                |
 | `s_volume`       | 0 to 1                    | volume of everything that plays            |
 | `s_output`       | a name from `outputs`     | the sound output, `""` for the default one |
 | `s_originalpanning` | `0`, `1`               | left and right as in the original game, for stereo |

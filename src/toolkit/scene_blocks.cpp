@@ -305,6 +305,26 @@ std::unordered_map<std::uint32_t, std::int32_t> ReadFireCounts(const formats::CC
     return counts;
 }
 
+std::optional<std::unordered_map<std::uint32_t, std::int32_t>>
+ReadLevelFireCounts(const std::filesystem::path& levelPath, const formats::CContainer& level, std::string& strError)
+{
+    const std::string strFileName = PathToUtf8(levelPath.stem()) + ".scn";
+    const auto scenePath = FindFileIgnoringCase(FolderOf(levelPath), strFileName);
+    if (!scenePath)
+    {
+        strError = "'" + strFileName + "' is not next to the level file";
+        return std::nullopt;
+    }
+    const auto container = OpenLevel(*scenePath, strError);
+    const auto scene = container ? formats::ParseScene(*container, strError) : std::nullopt;
+    const auto placements = scene ? ReadScenePlacements(level, strError) : std::nullopt;
+    if (!placements)
+    {
+        return std::nullopt;
+    }
+    return ReadFireCounts(*container, NameSceneBlocks(*container, *scene, &*placements), scene->header.uVersion);
+}
+
 const SSceneBlockInfo* SSceneIndex::FindByEntry(std::uint32_t uEntryId) const
 {
     const auto found = byEntry.find(uEntryId);

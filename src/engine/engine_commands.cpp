@@ -285,6 +285,12 @@ void CEngine::AddLevelCommands()
 
 void CEngine::AddSoundCommands()
 {
+    m_console.AddSwitch("g_triggers",
+                        "Lets the triggers of the level fire while the camera moves; switched on again, the level "
+                        "starts over for them",
+                        {.defaultValue = true,
+                         .get = [this] { return m_levelTriggers.IsEnabled(); },
+                         .set = [this](bool bOn) { m_levelTriggers.SetEnabled(bOn); }});
     m_console.AddCommand("outputs", "Lists the sound outputs for s_output",
                          [this](ConsoleArguments) { ListOutputs(); });
     m_console.AddCommand("stopsound", "Stops all sounds",

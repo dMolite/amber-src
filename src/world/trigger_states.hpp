@@ -12,12 +12,15 @@
 #pragma once
 
 #include "math/vector.hpp"
+#include "toolkit/level_structure.hpp"
 #include "toolkit/trigger_rules.hpp"
+#include "world/level.hpp"
 #include "world/trigger_volume.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
 namespace amber
@@ -47,6 +50,12 @@ struct SWatchedTrigger
     // Without one, the player is never inside.
     std::optional<STriggerVolume> volume{};
 };
+
+// The triggers of the level that ReadTriggerRule has a rule for. fireCounts are
+// those of the scene file, see toolkit::ReadFireCounts; a trigger that is not
+// among them keeps the count of its properties.
+std::vector<SWatchedTrigger> FindWatchedTriggers(const toolkit::SLevelStructure& structure, const SLevel& level,
+                                                 const std::unordered_map<std::uint32_t, std::int32_t>& fireCounts);
 
 struct STriggerState
 {
