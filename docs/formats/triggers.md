@@ -233,6 +233,11 @@ A test in the original game agrees for `@`: in `testscene`,
 `Trig_VABoxesStacked-00` has the expression `!@Trig_VAPlayerNotNear-00`. The
 player has to enter the volume of that trigger to stack the boxes, which fires
 it, and the gold bar was still released.
+A test in `be` agrees for a name without `@`: `TrigVH005-00` has the expression
+`TrigVA006-00` and a `FireCount` of 1. A player who entered it first heard nothing.
+After `TrigVA006-00`, 260 m away, had fired, entering `TrigVH005-00` again played its
+line. So it is enough that the other trigger fired at some time, and entering too
+early does not use up the count.
 
 `RepeatPeriod` is in seconds and counts from the start of a sound. With
 `PlayerInTrigger` and a `RepeatPeriod` of 3, a sound of 1.1 s was heard 11 times in

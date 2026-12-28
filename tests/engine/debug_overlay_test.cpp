@@ -265,7 +265,7 @@ TEST_CASE("the window of the selection can be opened by the engine")
 TEST_CASE("the state of a trigger is told in words")
 {
     using amber::toolkit::ETriggerCondition;
-    amber::toolkit::STriggerRule rule{.eCondition = ETriggerCondition::PLAYER_ENTERS};
+    const amber::toolkit::STriggerRule rule{.eCondition = ETriggerCondition::PLAYER_ENTERS};
     CHECK(amber::DescribeTriggerState(rule, {}) == "Fires when the player enters");
     CHECK(amber::DescribeTriggerState(rule, {.iFiresLeft = 1, .uFired = 2, .dPause = 1.3}) ==
           "Fires when the player enters, fired 2 times, 1 left, again in 1.3 s at the earliest");
@@ -273,7 +273,10 @@ TEST_CASE("the state of a trigger is told in words")
           "Fires when the player enters, fired once, not again");
     CHECK(amber::DescribeTriggerState(rule, {.iFiresLeft = 0}) ==
           "Fires when the player enters, but its count is used up");
-    rule.bExpression = true;
-    CHECK(amber::DescribeTriggerState(rule, {.iFiresLeft = 1}) ==
-          "Fires when the player enters and its FireExpression holds, which is not checked yet");
+    CHECK(amber::DescribeTriggerState(rule, {.eExpression = amber::EExpression::HOLDS, .iFiresLeft = 1}) ==
+          "Fires when the player enters and its FireExpression holds, as it does now, 1 left");
+    CHECK(amber::DescribeTriggerState(rule, {.eExpression = amber::EExpression::FAILS, .iFiresLeft = 1}) ==
+          "Fires when the player enters and its FireExpression holds, which it does not now, 1 left");
+    CHECK(amber::DescribeTriggerState(rule, {.eExpression = amber::EExpression::UNKNOWN, .iFiresLeft = 1}) ==
+          "Fires when the player enters and its FireExpression holds, which asks for triggers that do not fire yet");
 }

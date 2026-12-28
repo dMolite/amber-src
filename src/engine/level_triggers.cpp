@@ -39,8 +39,9 @@ void CLevelTriggers::Open(const CWorldViewer& world, const std::string& strLevel
     {
         LogWarning("How often triggers fire comes from the level file: {}", strError);
     }
-    std::vector<SWatchedTrigger> vecTriggers = FindWatchedTriggers(
-        *pStructure, world.GetWorld().GetLevel(), fireCounts.value_or(decltype(fireCounts)::value_type{}));
+    std::vector<SWatchedTrigger> vecTriggers =
+        FindWatchedTriggers(*pStructure, world.GetTriggers(), world.GetWorld().GetLevel(),
+                            fireCounts.value_or(decltype(fireCounts)::value_type{}));
     LogInfo("{} triggers wait for the player or the start of the level", vecTriggers.size());
     m_states = CTriggerStates(std::move(vecTriggers));
 }

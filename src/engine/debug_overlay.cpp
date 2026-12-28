@@ -268,6 +268,12 @@ std::vector<std::size_t> SortTriggers(const std::vector<STriggerState>& vecState
     return vecShown;
 }
 
+// Its FireExpression keeps it from firing.
+bool Waits(const STriggerState& state)
+{
+    return state.eExpression == EExpression::FAILS || state.eExpression == EExpression::UNKNOWN;
+}
+
 // The cells behind the name.
 void DrawTriggerCells(const toolkit::STriggerRule& rule, const STriggerState& state)
 {
@@ -276,7 +282,7 @@ void DrawTriggerCells(const toolkit::STriggerRule& rule, const STriggerState& st
     ImGui::TableNextColumn();
     ImGui::Text("%u", state.uFired);
     ImGui::TableNextColumn();
-    if (rule.bExpression)
+    if (state.iFiresLeft != 0 && Waits(state))
     {
         ImGui::TextColored(ui::palette::TEXT_DISABLED, "waits");
     }
@@ -343,10 +349,18 @@ std::string DescribeDrawCounts(const SDrawCounts& counts)
 std::string DescribeTriggerState(const toolkit::STriggerRule& rule, const STriggerState& state)
 {
     std::string strText = DescribeCondition(rule.eCondition);
-    if (rule.bExpression)
+    switch (state.eExpression)
     {
-        // CTriggerStates never lets it fire yet.
-        return strText + " and its FireExpression holds, which is not checked yet";
+        case EExpression::NONE:
+            break;
+        case EExpression::HOLDS:
+            strText += " and its FireExpression holds, as it does now";
+            break;
+        case EExpression::FAILS:
+            strText += " and its FireExpression holds, which it does not now";
+            break;
+        case EExpression::UNKNOWN:
+            return strText + " and its FireExpression holds, which asks for triggers that do not fire yet";
     }
     if (state.uFired > 0)
     {
