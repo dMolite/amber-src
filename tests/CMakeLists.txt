@@ -81,6 +81,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   # Not in a library, only the program uses them.
   ${PROJECT_SOURCE_DIR}/src/engine/debug_overlay.cpp
   ${PROJECT_SOURCE_DIR}/src/engine/level_sounds.cpp
+  ${PROJECT_SOURCE_DIR}/src/engine/level_triggers.cpp
   ${PROJECT_SOURCE_DIR}/src/engine/trigger_sounds.cpp)
 
 target_include_directories(amber_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

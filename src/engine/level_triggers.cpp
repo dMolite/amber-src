@@ -75,12 +75,18 @@ void CLevelTriggers::SetEnabled(bool bEnabled)
     m_bEnabled = bEnabled;
     if (bEnabled)
     {
-        m_states.Reset();
+        Reset();
     }
     else
     {
         m_triggerSounds.StopAll();
     }
+}
+
+void CLevelTriggers::Reset()
+{
+    m_triggerSounds.StopAll();
+    m_states.Reset();
 }
 
 } // namespace amber

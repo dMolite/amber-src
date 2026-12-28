@@ -11,6 +11,7 @@
 
 #include "math/matrix.hpp"
 #include "math/placement.hpp"
+#include "world/player_start.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -92,6 +93,11 @@ SMesh BuildSphere()
 
 } // namespace
 
+STriggerPlayer GetTriggerPlayer(const SVector3& eyes)
+{
+    return {.position = eyes - SVector3{0.0F, 0.0F, EYES_ABOVE_PLAYER}};
+}
+
 float GetEdgeShare(const STriggerVolume& volume, const SVector3& point)
 {
     if (volume.flScale <= 0.0F)
@@ -129,6 +135,16 @@ bool Contains(const STriggerVolume& volume, const SVector3& point)
     return GetEdgeShare(volume, point) <= 1.0F;
 }
 
+bool IsInside(const STriggerVolume& volume, const STriggerPlayer& player)
+{
+    return volume.bWholeBody ? GetPlayerDistance(volume, player) <= 0.0F : Contains(volume, player.position);
+}
+
+float GetPlayerDistance(const STriggerVolume& volume, const STriggerPlayer& player)
+{
+    return GetEdgeDistance(volume, player.position) - (volume.bWholeBody ? player.flRadius : 0.0F);
+}
+
 std::optional<STriggerVolume> GetTriggerVolume(const SLevelPlacement& placement, const SLevelModel& model)
 {
     if (!placement.volume)
@@ -139,7 +155,8 @@ std::optional<STriggerVolume> GetTriggerVolume(const SLevelPlacement& placement,
                           .position = placement.position,
                           .rotation = placement.rotation,
                           .flScale = placement.flScale,
-                          .box = ComputeBox(model.mesh.vecVertices)};
+                          .box = ComputeBox(model.mesh.vecVertices),
+                          .bWholeBody = placement.bWholeBody};
 }
 
 void UseSphereModels(SLevel& level)

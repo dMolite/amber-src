@@ -11,7 +11,6 @@
 
 #pragma once
 
-#include "math/vector.hpp"
 #include "toolkit/level_structure.hpp"
 #include "toolkit/trigger_rules.hpp"
 #include "world/level.hpp"
@@ -25,22 +24,6 @@
 
 namespace amber
 {
-
-// The player as location triggers see it.
-struct STriggerPlayer
-{
-    // Below the eyes, about 0.85 above the ground.
-    SVector3 position{};
-    // How far the body reaches from there: the scale of the placement of the
-    // player, the same in all levels. That it is a sphere is an assumption.
-    float flRadius = 1.035F;
-};
-
-STriggerPlayer GetTriggerPlayer(const SVector3& eyes);
-
-// Whether the point of the player is inside, or with bWholeBody a part of the
-// body.
-bool IsInside(const STriggerVolume& volume, const STriggerPlayer& player, bool bWholeBody);
 
 struct SWatchedTrigger
 {
@@ -65,6 +48,8 @@ struct STriggerState
     std::uint32_t uFired = 0;
     // Until it may fire again; not above 0 if it may.
     double dPause = 0.0;
+    // Since it fired last; only counted once it has.
+    double dSinceFired = 0.0;
 };
 
 class CTriggerStates
@@ -80,6 +65,17 @@ public:
 
     // Back to the start of the level.
     void Reset();
+
+    const std::vector<SWatchedTrigger>& GetTriggers() const
+    {
+        return m_vecTriggers;
+    }
+
+    // One for each of GetTriggers.
+    const std::vector<STriggerState>& GetStates() const
+    {
+        return m_vecStates;
+    }
 
     // nullptr if the trigger at uPlacement is not in the list.
     const STriggerState* Find(std::size_t uPlacement) const;

@@ -48,9 +48,17 @@ public:
         return m_bEnabled;
     }
 
-    // Switching off stops the sounds of the triggers; switching on starts over,
-    // as if the level had just begun.
+    // Switching off stops the sounds of the triggers; switching on starts over.
     void SetEnabled(bool bEnabled);
+
+    // Stops the sounds of the triggers and starts over, as if the level had
+    // just begun.
+    void Reset();
+
+    const CTriggerStates& GetStates() const
+    {
+        return m_states;
+    }
 
 private:
     const CLevelSounds& m_levelSounds;

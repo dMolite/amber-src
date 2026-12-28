@@ -78,6 +78,8 @@ struct SLevelPlacement
     bool bTerrainObject = false;
     // Where a location trigger reacts; nothing for all others.
     std::optional<toolkit::ETriggerVolume> volume{};
+    // The size of what comes into the volume counts, not only a point.
+    bool bWholeBody = false;
 };
 
 // Fog as a start trigger of the level sets it.

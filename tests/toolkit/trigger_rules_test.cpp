@@ -54,7 +54,6 @@ TEST_CASE("a location trigger fires by the condition it has for the player")
     const auto enter = Read("CLocationTrigger", {{"PlayerEnterTrigger", true}});
     REQUIRE(enter.has_value());
     CHECK(enter->eCondition == ETriggerCondition::PLAYER_ENTERS);
-    CHECK_FALSE(enter->bWholeBody);
     CHECK_FALSE(enter->bExpression);
     CHECK(enter->iFireCount == -1);
     CHECK(enter->flRepeatPeriod == 0.0F);
@@ -62,20 +61,17 @@ TEST_CASE("a location trigger fires by the condition it has for the player")
     const auto inside = Read("CLocationTrigger", {{"PlayerInTrigger", true},
                                                   {"FireCount", std::int32_t{3}},
                                                   {"RepeatPeriod", 1.5F},
-                                                  {"PointTrigger", false},
                                                   {"FireExpression", std::string("Other")}});
     REQUIRE(inside.has_value());
     CHECK(inside->eCondition == ETriggerCondition::PLAYER_INSIDE);
-    CHECK(inside->bWholeBody);
     CHECK(inside->bExpression);
     CHECK(inside->iFireCount == 3);
     CHECK(inside->flRepeatPeriod == 1.5F);
 
     // The value false does not switch a condition off.
-    const auto leave = Read("CLocationTrigger", {{"PlayerLeaveTrigger", false}, {"PointTrigger", true}});
+    const auto leave = Read("CLocationTrigger", {{"PlayerLeaveTrigger", false}});
     REQUIRE(leave.has_value());
     CHECK(leave->eCondition == ETriggerCondition::PLAYER_LEAVES);
-    CHECK_FALSE(leave->bWholeBody);
 }
 
 TEST_CASE("only a start trigger and the conditions for the player give a rule")

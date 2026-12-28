@@ -299,6 +299,8 @@ void CEngine::AddSoundCommands()
                              m_triggerSounds.StopAll();
                              m_sounds.StopAll();
                          });
+    AddLevelCommand("resettriggers", "Lets the triggers fire as if the level had just begun",
+                    [this](CWorldViewer&, ConsoleArguments) { m_levelTriggers.Reset(); });
     AddLevelCommand("playtrigger", "Plays the sounds of the selected trigger as if it fired",
                     [this](CWorldViewer& world, ConsoleArguments) { m_triggerSounds.PlaySelected(world); });
     const CConsole::Suggest suggestSounds = [this]

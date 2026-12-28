@@ -32,8 +32,6 @@ enum class ETriggerCondition
 struct STriggerRule
 {
     ETriggerCondition eCondition = ETriggerCondition::START;
-    // PointTrigger is false: the size of the player counts, not only a point.
-    bool bWholeBody = false;
     // A FireExpression has to hold too.
     bool bExpression = false;
     // How often it fires, negative for always. The game takes the number from

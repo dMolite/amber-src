@@ -223,8 +223,10 @@ std::optional<CWorldViewer::SEdge> CWorldViewer::GetSelectedEdge() const
     {
         return std::nullopt;
     }
-    return SEdge{.bInside = Contains(*pVolume, m_camera.position),
-                 .flDistance = std::abs(GetEdgeDistance(*pVolume, m_camera.position))};
+    const STriggerPlayer player = GetTriggerPlayer(m_camera.position);
+    return SEdge{.bInside = IsInside(*pVolume, player),
+                 .flDistance = std::abs(GetPlayerDistance(*pVolume, player)),
+                 .bWholeBody = pVolume->bWholeBody};
 }
 
 std::vector<SViewLine> CWorldViewer::GetTriggerLines(float flAspect) const
@@ -453,8 +455,9 @@ void CWorldViewer::MoveCamera(const CInput& input, float flSeconds)
 SDrawCounts CWorldViewer::Render(int iWidth, int iHeight, double dAlpha)
 {
     ApplySettings();
-    m_worldRenderer.SetEntered(m_viewSettings.bTriggers ? GetWorld().FindVolumesAround(m_camera.position)
-                                                        : std::vector<std::size_t>());
+    m_worldRenderer.SetEntered(m_viewSettings.bTriggers
+                                   ? GetWorld().FindVolumesAround(GetTriggerPlayer(m_camera.position))
+                                   : std::vector<std::size_t>());
     // Between the last two steps, so that the movement is smooth.
     const auto flAlpha = static_cast<float>(dAlpha);
     SFlyCamera camera = m_camera;

@@ -57,7 +57,8 @@ constexpr float CLICK_DISTANCE = 4.0F;
 CEngine::CEngine(CApplication& application, std::string strVersion, SViewOptions viewOptions)
     : m_config(application.GetConfig()), m_strLayoutFile(application.GetConfigDirectory() + "amber_render.ini"),
       m_strVersion(std::move(strVersion)), m_viewOptions(std::move(viewOptions)),
-      m_debugOverlay(m_renderContext, m_platform.GetAudio(), m_triggerSounds, m_viewSettings, m_report, m_strVersion),
+      m_debugOverlay(m_renderContext, m_platform.GetAudio(), m_triggerSounds, m_levelTriggers, m_viewSettings, m_report,
+                     m_strVersion),
       m_consoleView(m_console, *application.GetLogHistory())
 {
     AddConsoleCommands();

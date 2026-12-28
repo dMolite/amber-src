@@ -55,8 +55,6 @@ std::optional<STriggerRule> ReadTriggerRule(const formats::SValueTable& table, s
     }
     STriggerRule rule;
     rule.eCondition = *condition;
-    const bool* pPoint = formats::FindMemberAs<bool>(table, uSet, "PointTrigger");
-    rule.bWholeBody = pPoint != nullptr && !*pPoint;
     rule.bExpression = formats::FindMember(table, uSet, "FireExpression") != nullptr;
     if (const auto* pCount = formats::FindMemberAs<std::int32_t>(table, uSet, "FireCount"))
     {

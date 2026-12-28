@@ -25,12 +25,21 @@ window:
 |---------------|-------------------------------------------------------------|
 | `Performance` | the frame rate, the times of the frames and V-Sync          |
 | `Placements`  | searches the objects of the level by name or class          |
+| `Triggers`    | the triggers that fire by themselves, see below             |
 | `Selected`    | the object selected, opens by itself with a new selection   |
 | `Hardware`    | the graphics card and the computer                          |
 | `Help`        | the keys and the version                                    |
 
 `F1` brings back the windows that were open. They can be moved by their title,
 and `cfg/amber_render.ini` keeps their places for the next start.
+
+`Triggers` lists the triggers that fired, the last one first, and those that
+notice the player now, in green; `Show All` adds the rest that wait for the
+player or the start of the level. `Fired` counts how often each did, `Left` how
+often it still can: `always` without a limit, `waits` if it also waits for other
+triggers, which is not checked yet. A click selects the trigger and leaves the
+camera where it is. `Fire` is `g_triggers`, and `Start Over` is `resettriggers`,
+see [Console](#console).
 
 At the top right, below the bar, stand the frame rate and the average time of a
 frame in milliseconds, both of the last second. `cl_showfps 1` in the console
@@ -79,6 +88,7 @@ These commands open levels and move through them:
 | `play <sound>`                    | plays a sound of the archives by its name               |
 | `playat <sound>`                  | plays it at the selected placement                      |
 | `playtrigger`                     | plays the sounds of the selected trigger                |
+| `resettriggers`                   | lets the triggers fire as if the level had just begun   |
 | `stopsound`                       | stops the sounds that play now                          |
 | `outputs`                         | lists the sound outputs                                 |
 | `stats`                           | shows the frame rate and the times of the last second   |
@@ -102,7 +112,7 @@ themselves and play their sounds, with the camera as the eyes of the player,
 also while it flies. How often each fires comes from the scene file (`.scn`)
 beside the level. `g_triggers 0` turns this off and stops the sounds of the
 triggers; with `g_triggers 1` the level starts over for them, so that each can
-fire again. With `developer 1` the log names each trigger that fires. Triggers
+fire again, as with `resettriggers`. With `developer 1` the log names each trigger that fires. Triggers
 that wait for creatures, objects or other triggers do not fire yet, and actions
 other than sounds are left out.
 
@@ -192,9 +202,11 @@ The result of `I` is shown in the window title and written to the log.
 invisible bodies for collisions and hidden surfaces. They appear as translucent
 blue shapes, whatever their material says. `K` shows the volumes of the
 triggers in translucent magenta, as the sphere or box in which they react, and
-in green those the camera is in. The window of the selection tells how far the
-camera is from the edge of the volume. Grey surfaces are those
-whose texture is missing in the files.
+in green those that notice the player, with the camera as the eyes. The window
+of the selection tells how far the player is from the edge of the volume. What
+counts is a point 0.6 below the eyes or, for some triggers, the whole body, see
+[triggers.md](formats/triggers.md). Grey surfaces are those whose texture is
+missing in the files.
 
 `T` switches between the textures and their colors: every texture is then shown
 as one color, and what is transparent in it stays so. It is the color the game

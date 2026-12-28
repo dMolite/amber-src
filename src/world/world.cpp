@@ -409,12 +409,12 @@ const STriggerVolume* CWorld::FindVolume(std::size_t uPlacement) const
     return it != m_vecVolumes.end() && it->first == uPlacement ? &it->second : nullptr;
 }
 
-std::vector<std::size_t> CWorld::FindVolumesAround(const SVector3& point) const
+std::vector<std::size_t> CWorld::FindVolumesAround(const STriggerPlayer& player) const
 {
     std::vector<std::size_t> vecFound;
     for (const auto& [uPlacement, volume] : m_vecVolumes)
     {
-        if (Contains(volume, point))
+        if (IsInside(volume, player))
         {
             vecFound.push_back(uPlacement);
         }

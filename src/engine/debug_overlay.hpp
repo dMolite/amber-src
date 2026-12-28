@@ -26,11 +26,18 @@ namespace amber
 
 class CModelViewer;
 class CAudioDevice;
+class CLevelTriggers;
 class CRenderContext;
 class CTexture;
 class CTriggerSounds;
 class CWorldViewer;
 struct SViewSettings;
+struct STriggerState;
+
+namespace toolkit
+{
+struct STriggerRule;
+}
 
 // What the engine measured, in the times of the last whole second.
 struct SFrameReport
@@ -57,16 +64,21 @@ std::array<STimeRow, 5> GetTimeRows(const SFrameReport& report);
 
 std::string DescribeDrawCounts(const SDrawCounts& counts);
 
+// When the trigger fires, how often it already did and whether it still can.
+std::string DescribeTriggerState(const toolkit::STriggerRule& rule, const STriggerState& state);
+
 // Draws into the frame of Dear ImGui that has begun. Whether the overlay is
 // open and who gets the mouse is up to the engine. It starts with the bar
 // alone and keeps the windows open that were chosen, also while it is closed.
 class CDebugOverlay
 {
 public:
-    // The first five must outlive the overlay; it switches V-Sync, changes the
-    // settings of the view and plays the sounds of triggers.
+    // The first six must outlive the overlay; it switches V-Sync, changes the
+    // settings of the view, plays the sounds of triggers and lets them start
+    // over.
     CDebugOverlay(CRenderContext& renderContext, const CAudioDevice& audio, CTriggerSounds& triggerSounds,
-                  SViewSettings& viewSettings, const SFrameReport& report, std::string strVersion);
+                  CLevelTriggers& levelTriggers, SViewSettings& viewSettings, const SFrameReport& report,
+                  std::string strVersion);
 
     // Forgets what it knows of the level; call it before another one opens.
     void Reset();
@@ -127,8 +139,15 @@ private:
     void DrawPlacements(CWorldViewer* pWorld);
     // Searches the placements by name or class.
     void DrawPlacementList(CWorldViewer& world);
+    void DrawTriggers(CWorldViewer* pWorld);
+    // The triggers that wait for the player or the start of the level, those
+    // that fired last first.
+    void DrawTriggerList(CWorldViewer& world);
     // The placement selected in the level.
     void DrawSelection(CWorldViewer* pWorld);
+    // Whether the selected trigger notices the player and how often it fired;
+    // nothing for a placement that is no trigger.
+    void DrawTriggerState(const CWorldViewer& world);
     // The button that plays the sounds of the selected trigger; nothing for a
     // placement without sounds.
     void DrawTriggerSounds(const CWorldViewer& world);
@@ -139,6 +158,7 @@ private:
     CRenderContext& m_renderContext;
     const CAudioDevice& m_audio;
     CTriggerSounds& m_triggerSounds;
+    CLevelTriggers& m_levelTriggers;
     SViewSettings& m_viewSettings;
     const SFrameReport& m_report;
     std::string m_strVersion;
@@ -148,6 +168,7 @@ private:
     // The windows that are open.
     bool m_bPerformance = false;
     bool m_bPlacements = false;
+    bool m_bTriggers = false;
     bool m_bSelection = false;
     bool m_bHardware = false;
     bool m_bHelp = false;
@@ -164,6 +185,9 @@ private:
     bool m_bFoundTriggersOnly = false;
     std::vector<std::size_t> m_vecFound;
     bool m_bFoundValid = false;
+    // The Triggers window lists all, not only those that fired or notice the
+    // player.
+    bool m_bAllTriggers = false;
 };
 
 } // namespace amber

@@ -10,11 +10,13 @@
 #include "engine/debug_overlay.hpp"
 
 #include "core/log.hpp"
+#include "engine/level_triggers.hpp"
 #include "engine/trigger_sounds.hpp"
 #include "formats/text.hpp"
 #include "render/render_context.hpp"
 #include "render/view_settings.hpp"
 #include "toolkit/level_triggers.hpp"
+#include "toolkit/trigger_rules.hpp"
 #include "ui/hardware_view.hpp"
 #include "ui/sound_triggers.hpp"
 #include "ui/theme.hpp"
@@ -23,10 +25,12 @@
 #include "ui/view_marker.hpp"
 #include "viewer/model_viewer.hpp"
 #include "viewer/world_viewer.hpp"
+#include "world/trigger_states.hpp"
 
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <span>
@@ -42,6 +46,7 @@ namespace
 // of text, the height in parts of the picture.
 constexpr float SELECTION_WIDTH = 28.0F;
 constexpr float PLACEMENTS_WIDTH = 24.0F;
+constexpr float TRIGGERS_WIDTH = 30.0F;
 constexpr float LIST_HEIGHT = 0.5F;
 constexpr float FRAME_RATE_ALPHA = 0.6F;
 // Where the options of a choice begin in the menu, times the size of the font.
@@ -199,6 +204,97 @@ void DrawTimes(const SFrameReport& report)
     ImGui::EndTable();
 }
 
+// For a column of a table.
+const char* GetConditionName(toolkit::ETriggerCondition eCondition)
+{
+    switch (eCondition)
+    {
+        case toolkit::ETriggerCondition::START:
+            return "Start";
+        case toolkit::ETriggerCondition::PLAYER_ENTERS:
+            return "Enter";
+        case toolkit::ETriggerCondition::PLAYER_INSIDE:
+            return "Inside";
+        case toolkit::ETriggerCondition::PLAYER_LEAVES:
+            return "Leave";
+    }
+    return "";
+}
+
+const char* DescribeCondition(toolkit::ETriggerCondition eCondition)
+{
+    switch (eCondition)
+    {
+        case toolkit::ETriggerCondition::START:
+            return "Fires when the level starts";
+        case toolkit::ETriggerCondition::PLAYER_ENTERS:
+            return "Fires when the player enters";
+        case toolkit::ETriggerCondition::PLAYER_INSIDE:
+            return "Fires while the player is inside";
+        case toolkit::ETriggerCondition::PLAYER_LEAVES:
+            return "Fires when the player leaves";
+    }
+    return "";
+}
+
+// Positions in the list of triggers, in the order to show them: those that
+// fired, the last one first, then the others that notice the player, then the
+// rest if bAll.
+std::vector<std::size_t> SortTriggers(const std::vector<STriggerState>& vecStates, bool bAll)
+{
+    std::vector<std::size_t> vecShown;
+    for (std::size_t i = 0; i < vecStates.size(); ++i)
+    {
+        if (bAll || vecStates[i].bInside || vecStates[i].uFired > 0)
+        {
+            vecShown.push_back(i);
+        }
+    }
+    std::ranges::stable_sort(vecShown,
+                             [&vecStates](std::size_t uLeft, std::size_t uRight)
+                             {
+                                 const STriggerState& left = vecStates[uLeft];
+                                 const STriggerState& right = vecStates[uRight];
+                                 if (left.uFired > 0 && right.uFired > 0)
+                                 {
+                                     return left.dSinceFired < right.dSinceFired;
+                                 }
+                                 if ((left.uFired > 0) != (right.uFired > 0))
+                                 {
+                                     return left.uFired > 0;
+                                 }
+                                 return left.bInside && !right.bInside;
+                             });
+    return vecShown;
+}
+
+// The cells behind the name.
+void DrawTriggerCells(const toolkit::STriggerRule& rule, const STriggerState& state)
+{
+    ImGui::TableNextColumn();
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "%s", GetConditionName(rule.eCondition));
+    ImGui::TableNextColumn();
+    ImGui::Text("%u", state.uFired);
+    ImGui::TableNextColumn();
+    if (rule.bExpression)
+    {
+        ImGui::TextColored(ui::palette::TEXT_DISABLED, "waits");
+    }
+    else if (state.iFiresLeft < 0)
+    {
+        ImGui::TextColored(ui::palette::TEXT_MUTED, "always");
+    }
+    else
+    {
+        ImGui::Text("%d", state.iFiresLeft);
+    }
+    ImGui::TableNextColumn();
+    if (state.uFired > 0)
+    {
+        ImGui::Text("%.0f s ago", state.dSinceFired);
+    }
+}
+
 // A ring around the selection, or an arrow to it while it is out of view, and
 // the lines between triggers and what they name.
 void DrawSelectionMarker(const CWorldViewer& world)
@@ -244,10 +340,39 @@ std::string DescribeDrawCounts(const SDrawCounts& counts)
                        counts.uCopies, counts.uTriangles);
 }
 
+std::string DescribeTriggerState(const toolkit::STriggerRule& rule, const STriggerState& state)
+{
+    std::string strText = DescribeCondition(rule.eCondition);
+    if (rule.bExpression)
+    {
+        // CTriggerStates never lets it fire yet.
+        return strText + " and its FireExpression holds, which is not checked yet";
+    }
+    if (state.uFired > 0)
+    {
+        strText += state.uFired == 1 ? ", fired once" : std::format(", fired {} times", state.uFired);
+    }
+    if (state.iFiresLeft == 0)
+    {
+        // The scene file may say so from the start.
+        return strText + (state.uFired > 0 ? ", not again" : ", but its count is used up");
+    }
+    if (state.iFiresLeft > 0)
+    {
+        strText += std::format(", {} left", state.iFiresLeft);
+    }
+    if (state.uFired > 0 && state.dPause > 0.0)
+    {
+        strText += std::format(", again in {:.1f} s at the earliest", state.dPause);
+    }
+    return strText;
+}
+
 CDebugOverlay::CDebugOverlay(CRenderContext& renderContext, const CAudioDevice& audio, CTriggerSounds& triggerSounds,
-                             SViewSettings& viewSettings, const SFrameReport& report, std::string strVersion)
-    : m_renderContext(renderContext), m_audio(audio), m_triggerSounds(triggerSounds), m_viewSettings(viewSettings),
-      m_report(report), m_strVersion(std::move(strVersion))
+                             CLevelTriggers& levelTriggers, SViewSettings& viewSettings, const SFrameReport& report,
+                             std::string strVersion)
+    : m_renderContext(renderContext), m_audio(audio), m_triggerSounds(triggerSounds), m_levelTriggers(levelTriggers),
+      m_viewSettings(viewSettings), m_report(report), m_strVersion(std::move(strVersion))
 {
 }
 
@@ -292,6 +417,10 @@ void CDebugOverlay::Draw(CWorldViewer* pWorld, const CModelViewer* pViewer)
     {
         DrawPlacements(pWorld);
     }
+    if (m_bTriggers)
+    {
+        DrawTriggers(pWorld);
+    }
     if (m_bSelection)
     {
         DrawSelection(pWorld);
@@ -320,9 +449,10 @@ void CDebugOverlay::DrawBar(const CWorldViewer* pWorld, const CModelViewer* pVie
         bool* pOpen;
         const char* szTooltip;
     };
-    const std::array<SButton, 5> buttons{{
+    const std::array<SButton, 6> buttons{{
         {"Performance", &m_bPerformance, "The frame rate and the times of the frames"},
         {"Placements", &m_bPlacements, "Searches the objects of the level"},
+        {"Triggers", &m_bTriggers, "The triggers that fire by themselves, and how often they did"},
         {"Selected", &m_bSelection, "The object selected in the level"},
         {"Hardware", &m_bHardware, "The graphics card and the computer"},
         {"Help", &m_bHelp, "The keys and the version of the program"},
@@ -560,6 +690,125 @@ void CDebugOverlay::DrawPlacementList(CWorldViewer& world)
     }
 }
 
+void CDebugOverlay::DrawTriggers(CWorldViewer* pWorld)
+{
+    PlaceNextWindow(0.0F, 0.0F);
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * TRIGGERS_WIDTH, ImGui::GetIO().DisplaySize.y * LIST_HEIGHT),
+                             ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Triggers", &m_bTriggers))
+    {
+        if (pWorld != nullptr)
+        {
+            DrawTriggerList(*pWorld);
+        }
+        else
+        {
+            DrawNoLevel();
+        }
+    }
+    ImGui::End();
+}
+
+void CDebugOverlay::DrawTriggerList(CWorldViewer& world)
+{
+    bool bFire = m_levelTriggers.IsEnabled();
+    if (ImGui::Checkbox("Fire", &bFire))
+    {
+        m_levelTriggers.SetEnabled(bFire);
+    }
+    ImGui::SetItemTooltip("Triggers fire by themselves, as g_triggers in the console");
+    ImGui::SameLine();
+    ImGui::Checkbox("Show All", &m_bAllTriggers);
+    ImGui::SetItemTooltip("Also those that did not fire and do not notice the player");
+    ImGui::SameLine();
+    if (ImGui::Button("Start Over"))
+    {
+        m_levelTriggers.Reset();
+    }
+    ImGui::SetItemTooltip("As if the level had just begun, as resettriggers in the console");
+
+    const std::vector<SWatchedTrigger>& vecTriggers = m_levelTriggers.GetStates().GetTriggers();
+    const std::vector<STriggerState>& vecStates = m_levelTriggers.GetStates().GetStates();
+    const std::vector<SPlacementRow>& vecRows = world.GetPlacementRows();
+    const std::vector<std::size_t> vecShown = SortTriggers(vecStates, m_bAllTriggers);
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "%zu of %zu triggers, green notices the player", vecShown.size(),
+                       vecTriggers.size());
+    constexpr ImGuiTableFlags TABLE_FLAGS =
+        ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable | ImGuiTableFlags_NoSavedSettings;
+    if (!ImGui::BeginTable("triggers", 5, TABLE_FLAGS))
+    {
+        return;
+    }
+    ImGui::TableSetupScrollFreeze(0, 1);
+    ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 3.0F);
+    for (const char* szColumn : {"Fires On", "Fired", "Left", "Last"})
+    {
+        ImGui::TableSetupColumn(szColumn, ImGuiTableColumnFlags_WidthStretch, 1.0F);
+    }
+    ImGui::TableHeadersRow();
+    const std::optional<std::size_t> selected = world.GetSelectedPlacement();
+    ImGuiListClipper clipper;
+    clipper.Begin(static_cast<int>(vecShown.size()));
+    while (clipper.Step())
+    {
+        for (int iRow = clipper.DisplayStart; iRow < clipper.DisplayEnd; ++iRow)
+        {
+            const std::size_t uTrigger = vecShown[static_cast<std::size_t>(iRow)];
+            const SWatchedTrigger& trigger = vecTriggers[uTrigger];
+            const STriggerState& state = vecStates[uTrigger];
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            // Of the trigger and not of the row, as the order changes.
+            ImGui::PushID(static_cast<int>(uTrigger));
+            ImGui::PushStyleColor(ImGuiCol_Text, state.bInside ? ui::palette::SOUND : ui::palette::TEXT);
+            const bool bChosen = ImGui::Selectable(vecRows[trigger.uPlacement].strName.c_str(),
+                                                   selected == trigger.uPlacement, ImGuiSelectableFlags_SpanAllColumns);
+            ImGui::PopStyleColor();
+            ImGui::SetItemTooltip("%s", DescribeTriggerState(trigger.rule, state).c_str());
+            ImGui::PopID();
+            if (bChosen)
+            {
+                // Flying there would let other triggers fire.
+                world.SelectPlacement(trigger.uPlacement);
+                m_bSelection = true;
+            }
+            DrawTriggerCells(trigger.rule, state);
+        }
+    }
+    ImGui::EndTable();
+}
+
+void CDebugOverlay::DrawTriggerState(const CWorldViewer& world)
+{
+    const std::size_t uSelected = world.GetSelectedPlacement().value_or(0);
+    const std::vector<SPlacementRow>& vecRows = world.GetPlacementRows();
+    if (uSelected >= vecRows.size() || !toolkit::IsTriggerClass(vecRows[uSelected].strClass))
+    {
+        return;
+    }
+    if (const std::optional<CWorldViewer::SEdge> edge = world.GetSelectedEdge())
+    {
+        ImGui::TextColored(edge->bInside ? ui::palette::SOUND : ui::palette::TEXT_MUTED,
+                           "%s is %s, %.2f m from the edge", edge->bWholeBody ? "The body of the player" : "The player",
+                           edge->bInside ? "inside" : "outside", edge->flDistance);
+    }
+    ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::TEXT_MUTED);
+    const std::vector<SWatchedTrigger>& vecTriggers = m_levelTriggers.GetStates().GetTriggers();
+    const auto trigger = std::ranges::find(vecTriggers, uSelected, &SWatchedTrigger::uPlacement);
+    if (trigger == vecTriggers.end())
+    {
+        ImGui::TextWrapped("Waits for something that is not checked yet");
+    }
+    else
+    {
+        const auto uTrigger = static_cast<std::size_t>(std::distance(vecTriggers.begin(), trigger));
+        const STriggerState& state = m_levelTriggers.GetStates().GetStates()[uTrigger];
+        ImGui::TextWrapped("%s%s", DescribeTriggerState(trigger->rule, state).c_str(),
+                           m_levelTriggers.IsEnabled() ? "" : " (triggers are switched off)");
+    }
+    ImGui::PopStyleColor();
+}
+
 void CDebugOverlay::DrawTriggerSounds(const CWorldViewer& world)
 {
     const std::size_t uSelected = world.GetSelectedPlacement().value_or(0);
@@ -615,12 +864,7 @@ void CDebugOverlay::DrawSelection(CWorldViewer* pWorld)
         ImGui::PushStyleColor(ImGuiCol_Text, ui::palette::AMBER);
         ImGui::TextWrapped("%s", pWorld->GetSelectedLine().c_str());
         ImGui::PopStyleColor();
-        if (const std::optional<CWorldViewer::SEdge> edge = pWorld->GetSelectedEdge())
-        {
-            ImGui::TextColored(edge->bInside ? ui::palette::SOUND : ui::palette::TEXT_MUTED,
-                               "The camera is %s, %.2f m from the edge", edge->bInside ? "inside" : "outside",
-                               edge->flDistance);
-        }
+        DrawTriggerState(*pWorld);
         if (ImGui::SmallButton("Fly There"))
         {
             pWorld->FlyToSelection();

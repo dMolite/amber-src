@@ -10,7 +10,6 @@
 #include "world/trigger_states.hpp"
 
 #include "formats/crc32.hpp"
-#include "world/player_start.hpp"
 
 #include <algorithm>
 #include <iterator>
@@ -25,16 +24,6 @@ namespace
 using toolkit::ETriggerCondition;
 
 } // namespace
-
-STriggerPlayer GetTriggerPlayer(const SVector3& eyes)
-{
-    return {.position = eyes - SVector3{0.0F, 0.0F, EYES_ABOVE_PLAYER}};
-}
-
-bool IsInside(const STriggerVolume& volume, const STriggerPlayer& player, bool bWholeBody)
-{
-    return bWholeBody ? GetEdgeDistance(volume, player.position) <= player.flRadius : Contains(volume, player.position);
-}
 
 std::vector<SWatchedTrigger> FindWatchedTriggers(const toolkit::SLevelStructure& structure, const SLevel& level,
                                                  const std::unordered_map<std::uint32_t, std::int32_t>& fireCounts)
@@ -95,9 +84,12 @@ std::vector<std::size_t> CTriggerStates::Update(const STriggerPlayer& player, do
         const SWatchedTrigger& trigger = m_vecTriggers[i];
         const toolkit::STriggerRule& rule = trigger.rule;
         STriggerState& state = m_vecStates[i];
-        const bool bWasInside =
-            std::exchange(state.bInside, trigger.volume && IsInside(*trigger.volume, player, rule.bWholeBody));
+        const bool bWasInside = std::exchange(state.bInside, trigger.volume && IsInside(*trigger.volume, player));
         state.dPause -= dSeconds;
+        if (state.uFired > 0)
+        {
+            state.dSinceFired += dSeconds;
+        }
 
         // The player was inside before and stays there.
         const bool bStays = bWasInside && state.bInside;
@@ -131,6 +123,7 @@ std::vector<std::size_t> CTriggerStates::Update(const STriggerPlayer& player, do
             --state.iFiresLeft;
         }
         ++state.uFired;
+        state.dSinceFired = 0.0;
         // While the player stays, the steps must not add up to a longer period.
         state.dPause = bStays ? std::max(state.dPause + rule.flRepeatPeriod, 0.0) : rule.flRepeatPeriod;
         vecFired.push_back(trigger.uPlacement);

@@ -155,12 +155,14 @@ public:
     // selected.
     const STriggerVolume* GetSelectedVolume() const;
 
-    // Whether the camera is in the volume of the selected trigger, and the
-    // meters to its edge.
+    // Whether the selected trigger notices the player, with the camera as the
+    // eyes, and the meters until that changes.
     struct SEdge
     {
         bool bInside = false;
         float flDistance = 0.0F;
+        // Measured from the body of the player, not from a point of it.
+        bool bWholeBody = false;
     };
 
     // Nothing unless a location trigger is selected.

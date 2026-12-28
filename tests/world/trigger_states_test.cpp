@@ -51,7 +51,7 @@ TEST_CASE("the player enters where the game was measured to notice it")
 {
     // Trig_VA031-00 of testscene; the places are those of the eyes, from the
     // outside to the inside, see docs/formats/triggers.md.
-    const amber::STriggerVolume volume{ETriggerVolume::SPHERE, {49.851F, 28.445F, 8.16F}, {}, 7.842F, {}};
+    const amber::STriggerVolume point{ETriggerVolume::SPHERE, {49.851F, 28.445F, 8.16F}, {}, 7.842F, {}};
     struct SPlace
     {
         amber::SVector3 eyes;
@@ -68,8 +68,12 @@ TEST_CASE("the player enters where the game was measured to notice it")
     {
         CAPTURE(place.eyes.flX);
         const amber::STriggerPlayer player = amber::GetTriggerPlayer(place.eyes);
-        CHECK(amber::IsInside(volume, player, false) == place.bPoint);
-        CHECK(amber::IsInside(volume, player, true) == place.bBody);
+        amber::STriggerVolume volume = point;
+        CHECK(amber::IsInside(volume, player) == place.bPoint);
+        CHECK((amber::GetPlayerDistance(volume, player) <= 0.0F) == place.bPoint);
+        volume.bWholeBody = true;
+        CHECK(amber::IsInside(volume, player) == place.bBody);
+        CHECK((amber::GetPlayerDistance(volume, player) <= 0.0F) == place.bBody);
     }
 }
 
@@ -83,6 +87,7 @@ TEST_CASE("an enter trigger fires once for each visit, also when the level start
     REQUIRE(states.Find(PLACEMENT) != nullptr);
     CHECK(states.Find(PLACEMENT)->bInside);
     CHECK(states.Find(PLACEMENT)->uFired == 2);
+    CHECK(states.Find(PLACEMENT)->dSinceFired == 0.0);
     CHECK(states.Find(PLACEMENT)->iFiresLeft == -1);
     CHECK(states.Find(PLACEMENT + 1) == nullptr);
 }
@@ -103,6 +108,7 @@ TEST_CASE("the fire count limits a trigger until the level starts again")
     CHECK_FALSE(Fires(states, OUTSIDE));
     CHECK_FALSE(Fires(states, INSIDE));
     CHECK(states.Find(PLACEMENT)->iFiresLeft == 0);
+    CHECK(states.Find(PLACEMENT)->dSinceFired == doctest::Approx(2.0 * STEP));
     states.Reset();
     CHECK(states.Find(PLACEMENT)->uFired == 0);
     CHECK(Fires(states, INSIDE));
