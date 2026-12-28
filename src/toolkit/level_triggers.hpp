@@ -119,6 +119,11 @@ enum class ETriggerVolume
 std::optional<ETriggerVolume> ReadTriggerVolume(const formats::SValueTable& table, std::uint32_t uSet,
                                                 std::string_view strClass);
 
+// Whether the size of the player or of the object counts for the location
+// trigger with the property set at uSet, not only a point: PointTrigger is
+// false.
+bool ReactsToWholeBody(const formats::SValueTable& table, std::uint32_t uSet);
+
 struct SLevelTrigger
 {
     // Position in SLevelStructure::vecPlacements.

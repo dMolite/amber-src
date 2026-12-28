@@ -133,8 +133,9 @@ TEST_CASE("a level shows its sphere triggers as spheres and finds those around a
     CHECK(world.FindVolume(0) == nullptr);
     REQUIRE(world.FindVolume(2) != nullptr);
     CHECK(world.FindVolume(2)->eShape == ETriggerVolume::BOX);
-    CHECK(world.FindVolumesAround({4.0F, 0.0F, 0.0F}) == std::vector<std::size_t>{1, 2});
-    CHECK(world.FindVolumesAround({4.5F, 1.5F, 1.5F}) == std::vector<std::size_t>{1, 2});
-    CHECK(world.FindVolumesAround({-4.5F, 0.0F, 0.0F}) == std::vector<std::size_t>{1});
-    CHECK(world.FindVolumesAround({4.8F, 1.9F, 1.9F}) == std::vector<std::size_t>{2});
+    using Found = std::vector<std::size_t>;
+    CHECK(world.FindVolumesAround({.position = {4.0F, 0.0F, 0.0F}}) == Found{1, 2});
+    CHECK(world.FindVolumesAround({.position = {4.5F, 1.5F, 1.5F}}) == Found{1, 2});
+    CHECK(world.FindVolumesAround({.position = {-4.5F, 0.0F, 0.0F}}) == Found{1});
+    CHECK(world.FindVolumesAround({.position = {4.8F, 1.9F, 1.9F}}) == Found{2});
 }

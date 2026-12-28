@@ -16,6 +16,7 @@
 #include "core/frame_timer.hpp"
 #include "engine/debug_overlay.hpp"
 #include "engine/level_sounds.hpp"
+#include "engine/level_triggers.hpp"
 #include "engine/trigger_sounds.hpp"
 #include "input/input.hpp"
 #include "platform/platform.hpp"
@@ -76,7 +77,8 @@ private:
     bool OpenLevel(const std::string& strFile, const std::string& strObject);
     bool Initialize();
     void ProcessEvents();
-    // Once per frame: the listener goes with the camera of the level.
+    // Once per frame: the listener goes with the camera of the level, and the
+    // triggers around it fire.
     void UpdateSound(double dFrameSeconds);
     void Update();
     void Render(double dAlpha);
@@ -149,6 +151,7 @@ private:
     // output.
     CLevelSounds m_sounds{m_platform.GetAudio()};
     CTriggerSounds m_triggerSounds{m_sounds};
+    CLevelTriggers m_levelTriggers{m_sounds, m_triggerSounds};
     // Closes the gamepads before SDL stops.
     CInput m_input;
     CFrameTimer m_frameTimer;

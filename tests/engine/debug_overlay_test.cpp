@@ -11,12 +11,15 @@
 #include "audio/audio_device.hpp"
 #include "engine/debug_overlay.hpp"
 #include "engine/level_sounds.hpp"
+#include "engine/level_triggers.hpp"
 #include "engine/trigger_sounds.hpp"
 
 #include "render/render_context.hpp"
 #include "render/view_settings.hpp"
 #include "support/imgui_frames.hpp"
+#include "toolkit/trigger_rules.hpp"
 #include "ui/toggle_button.hpp"
+#include "world/trigger_states.hpp"
 
 #include <doctest/doctest.h>
 #include <imgui.h>
@@ -29,7 +32,7 @@ namespace
 {
 
 // Behind the button of the menu.
-constexpr std::array<const char*, 5> WINDOWS{"Performance", "Placements", "Selected", "Hardware", "Help"};
+constexpr std::array<const char*, 6> WINDOWS{"Performance", "Placements", "Triggers", "Selected", "Hardware", "Help"};
 
 class COverlayFixture
 {
@@ -110,10 +113,12 @@ public:
     amber::CAudioDevice m_audio;
     amber::CLevelSounds m_sounds{m_audio};
     amber::CTriggerSounds m_triggerSounds{m_sounds};
+    amber::CLevelTriggers m_levelTriggers{m_sounds, m_triggerSounds};
     amber::SViewSettings m_viewSettings;
     amber::SFrameReport m_report;
     bool m_bFrameRateAlone = false;
-    amber::CDebugOverlay m_overlay{m_renderContext, m_audio, m_triggerSounds, m_viewSettings, m_report, "1.2.3"};
+    amber::CDebugOverlay m_overlay{m_renderContext, m_audio,  m_triggerSounds, m_levelTriggers,
+                                   m_viewSettings,  m_report, "1.2.3"};
 };
 
 } // namespace
@@ -255,4 +260,20 @@ TEST_CASE("the window of the selection can be opened by the engine")
     fixture.m_overlay.ShowSelection();
     fixture.Frames(2);
     CHECK(fixture.IsShown("Selected"));
+}
+
+TEST_CASE("the state of a trigger is told in words")
+{
+    using amber::toolkit::ETriggerCondition;
+    amber::toolkit::STriggerRule rule{.eCondition = ETriggerCondition::PLAYER_ENTERS};
+    CHECK(amber::DescribeTriggerState(rule, {}) == "Fires when the player enters");
+    CHECK(amber::DescribeTriggerState(rule, {.iFiresLeft = 1, .uFired = 2, .dPause = 1.3}) ==
+          "Fires when the player enters, fired 2 times, 1 left, again in 1.3 s at the earliest");
+    CHECK(amber::DescribeTriggerState(rule, {.iFiresLeft = 0, .uFired = 1}) ==
+          "Fires when the player enters, fired once, not again");
+    CHECK(amber::DescribeTriggerState(rule, {.iFiresLeft = 0}) ==
+          "Fires when the player enters, but its count is used up");
+    rule.bExpression = true;
+    CHECK(amber::DescribeTriggerState(rule, {.iFiresLeft = 1}) ==
+          "Fires when the player enters and its FireExpression holds, which is not checked yet");
 }

@@ -20,6 +20,7 @@
 #include "toolkit/level.hpp"
 #include "toolkit/placement_details.hpp"
 #include "world/picking.hpp"
+#include "world/player_start.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -94,7 +95,9 @@ bool CWorldViewer::Load(const std::string& strPath, const std::string& strObject
         LogWarning("Cannot read the placements of the level: {}", strError);
     }
     BuildPlacementRows();
-    m_camera = m_worldRenderer.GetWorld().GetStartCamera(strObject);
+    const std::optional<SFlyCamera> playerStart =
+        strObject.empty() && m_structure ? GetPlayerStart(*m_structure) : std::nullopt;
+    m_camera = playerStart ? *playerStart : m_worldRenderer.GetWorld().GetStartCamera(strObject);
     m_previousPosition = m_camera.position;
     m_bWalking = false;
     ApplySettings();
@@ -220,8 +223,10 @@ std::optional<CWorldViewer::SEdge> CWorldViewer::GetSelectedEdge() const
     {
         return std::nullopt;
     }
-    return SEdge{.bInside = Contains(*pVolume, m_camera.position),
-                 .flDistance = std::abs(GetEdgeDistance(*pVolume, m_camera.position))};
+    const STriggerPlayer player = GetTriggerPlayer(m_camera.position);
+    return SEdge{.bInside = IsInside(*pVolume, player),
+                 .flDistance = std::abs(GetPlayerDistance(*pVolume, player)),
+                 .bWholeBody = pVolume->bWholeBody};
 }
 
 std::vector<SViewLine> CWorldViewer::GetTriggerLines(float flAspect) const
@@ -450,8 +455,9 @@ void CWorldViewer::MoveCamera(const CInput& input, float flSeconds)
 SDrawCounts CWorldViewer::Render(int iWidth, int iHeight, double dAlpha)
 {
     ApplySettings();
-    m_worldRenderer.SetEntered(m_viewSettings.bTriggers ? GetWorld().FindVolumesAround(m_camera.position)
-                                                        : std::vector<std::size_t>());
+    m_worldRenderer.SetEntered(m_viewSettings.bTriggers
+                                   ? GetWorld().FindVolumesAround(GetTriggerPlayer(m_camera.position))
+                                   : std::vector<std::size_t>());
     // Between the last two steps, so that the movement is smooth.
     const auto flAlpha = static_cast<float>(dAlpha);
     SFlyCamera camera = m_camera;

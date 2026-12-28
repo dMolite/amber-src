@@ -72,7 +72,8 @@ public:
 
     // Reads a .grf file (UTF-8 path) and the textures beside it. If strObject is
     // not empty, the camera starts at the first placement of a model whose name
-    // contains it (ignoring case). Returns false and logs the reason.
+    // contains it (ignoring case), else where the player begins the level.
+    // Returns false and logs the reason.
     bool Load(const std::string& strPath, const std::string& strObject);
 
     // One simulation step. The mouse turns the camera while it is captured.
@@ -154,12 +155,14 @@ public:
     // selected.
     const STriggerVolume* GetSelectedVolume() const;
 
-    // Whether the camera is in the volume of the selected trigger, and the
-    // meters to its edge.
+    // Whether the selected trigger notices the player, with the camera as the
+    // eyes, and the meters until that changes.
     struct SEdge
     {
         bool bInside = false;
         float flDistance = 0.0F;
+        // Measured from the body of the player, not from a point of it.
+        bool bWholeBody = false;
     };
 
     // Nothing unless a location trigger is selected.
@@ -173,6 +176,12 @@ public:
     const toolkit::SLevelTriggers& GetTriggers() const
     {
         return m_triggers;
+    }
+
+    // The open level file, nullptr before Load.
+    const formats::CContainer* GetContainer() const
+    {
+        return m_container ? &*m_container : nullptr;
     }
 
     // nullptr if it could not be read.

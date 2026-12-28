@@ -345,6 +345,20 @@ TEST_CASE("location triggers are spheres, or boxes with BoundVol")
     CHECK_FALSE(triggers.vecTriggers[3].volume.has_value());
 }
 
+TEST_CASE("only PointTrigger set to false lets the whole body count")
+{
+    formats::SValueTable table;
+    table.vecStrings = {{"Set", 1}, {"PointTrigger", 1}};
+    table.vecValues = {{1, 0, false},
+                       {1, 0, true},
+                       {0, 0, formats::ValueGroup{0}},
+                       {0, 0, formats::ValueGroup{1}},
+                       {0, 0, formats::ValueGroup{}}};
+    CHECK(toolkit::ReactsToWholeBody(table, 2));
+    CHECK_FALSE(toolkit::ReactsToWholeBody(table, 3));
+    CHECK_FALSE(toolkit::ReactsToWholeBody(table, 4));
+}
+
 TEST_CASE("an element of a collision trigger can name a sound material")
 {
     toolkit::SLevelStructure structure;

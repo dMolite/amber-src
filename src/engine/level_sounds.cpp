@@ -103,6 +103,11 @@ void CLevelSounds::Update()
             m_loadTime.GetMilliseconds());
 }
 
+bool CLevelSounds::HasOutput() const
+{
+    return m_audio.HasOutput();
+}
+
 bool CLevelSounds::CanPlay() const
 {
     if (!m_audio.HasOutput())
@@ -169,10 +174,19 @@ CLevelSounds::SoundId CLevelSounds::Play(const std::string& strName, const SSoun
         m_playing.pop_back();
         return 0;
     }
-    LogInfo("Playing '{}' from {}, {:.2f} s, {}{}", strName, toolkit::GetArchiveName(archive),
-            playing.buffer.GetLength(), toolkit::DescribeSoundFormat(sound),
-            position ? std::format(", at {:.2f} {:.2f} {:.2f}", position->flX, position->flY, position->flZ) : "");
-    if (places.size() > 1)
+    const std::string strPlaying = std::format(
+        "Playing '{}' from {}, {:.2f} s, {}{}", strName, toolkit::GetArchiveName(archive), playing.buffer.GetLength(),
+        toolkit::DescribeSoundFormat(sound),
+        position ? std::format(", at {:.2f} {:.2f} {:.2f}", position->flX, position->flY, position->flZ) : "");
+    if (options.bByLevel)
+    {
+        LogDebug("{}", strPlaying);
+    }
+    else
+    {
+        LogInfo("{}", strPlaying);
+    }
+    if (places.size() > 1 && !options.bByLevel)
     {
         LogInfo("  {} archives have a sound of this name", places.size());
     }

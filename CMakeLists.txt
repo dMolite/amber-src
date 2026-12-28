@@ -188,7 +188,8 @@ add_library(amber_toolkit STATIC
   src/toolkit/sound_list.cpp
   src/toolkit/sound_names.cpp
   src/toolkit/texture_list.cpp
-  src/toolkit/textures.cpp)
+  src/toolkit/textures.cpp
+  src/toolkit/trigger_rules.cpp)
 
 target_link_libraries(amber_toolkit PUBLIC amber_formats PRIVATE stb)
 amber_set_warnings(amber_toolkit)
@@ -249,7 +250,9 @@ add_library(amber_engine STATIC
   src/world/level.cpp
   src/world/mesh_data.cpp
   src/world/picking.cpp
+  src/world/player_start.cpp
   src/world/terrain_surface.cpp
+  src/world/trigger_states.cpp
   src/world/trigger_volume.cpp
   src/world/world.cpp)
 
@@ -297,6 +300,7 @@ add_executable(amber_render
   src/engine/engine.cpp
   src/engine/engine_commands.cpp
   src/engine/level_sounds.cpp
+  src/engine/level_triggers.cpp
   src/engine/trigger_sounds.cpp)
 target_link_libraries(amber_render PRIVATE amber_engine)
 amber_use_git_version(amber_render)

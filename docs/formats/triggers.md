@@ -54,12 +54,12 @@ The numbers 3, 4, 8, 12, 14, 15, 19, 26, 30, 32 and 33 do not occur.
 |--------------------------------------------------|------------------------------------------|
 | `FireCount`                                      | how often it fires, -1 for always        |
 | `MaxVolDistance`                                 | for ambient sounds, see below            |
-| `PlayerEnterTrigger`, `PlayerInTrigger`, `PlayerLeaveTrigger`; the same for `Creature` and `Object`, but no `CreatureLeaveTrigger` | what fires a location trigger |
+| `PlayerEnterTrigger`, `PlayerInTrigger`, `PlayerLeaveTrigger`; the same for `Creature` and `Object` | what fires a location trigger; `CreatureLeaveTrigger` is in no file, but the game knows it |
 | `TriggerActivate`                                | the object that fires it, for the conditions with `Object` |
 | `PickUpObject`, `PutDownObject`, `UseObject`     | what fires an object trigger             |
 | `CreatureDie`                                    | fires a creature trigger                 |
 | `BoundVol`                                       | 1 for a box instead of a sphere, see below |
-| `PointTrigger`                                   | always false; not known                  |
+| `PointTrigger`                                   | always false; then the size of the object counts, not only a point, see below |
 | `Element1`, `Element2`                           | objects of a collision trigger           |
 | `SoundMaterial1`, `SoundMaterial2`               | true if `Element1` or `Element2` names a sound material instead of an object |
 | `MinHighTime`, `MaxHighTime`, `MinLowTime`, `MaxLowTime` | times of a timer trigger         |
@@ -75,14 +75,41 @@ in `testscene` and `testscnnght`:
 - Without `BoundVol`, the volume is a sphere around the position of the
   placement. Its radius is the scale of the placement, which is also the distance
   of the farthest corner of the model. The shape of the model does not count.
-- The point that is tested is the position the game displays for the player,
-  about 1.445 above the ground, not the feet.
+- Without `PointTrigger`, a single point of the player is tested. With `PointTrigger`
+  set to false, the size of the player counts, see below.
+- `PlayerLeaveTrigger` fires when the player leaves the volume, not before.
+- `CreatureEnterTrigger` and `CreatureLeaveTrigger` fire when a raptor enters and
+  leaves a sphere.
 - `PlayerEnterTrigger` also fires when the player starts inside the volume.
 - With a `FireCount` of 1 the trigger stays silent when the player enters again.
 
 A trigger with a radius of 47.36 could still be heard, very quietly, at a
 distance of 47.43, and no longer at 47.64. The position is displayed with one
-decimal place.
+decimal place. This is an ambient sound, whose volume follows the distance of the
+displayed position, see below.
+
+The point and the size were measured with changed copies of `Trig_VA031-00` in
+`testscene`, a sphere with a radius of 7.84. The player was put at six places near
+its edge:
+
+| Point to the edge | Eyes to the edge | Without `PointTrigger` | `PointTrigger` = false |
+|-------------------|------------------|------------------------|------------------------|
+| 1.27 outside      | 1.55 outside     | silent                 | silent                 |
+| 0.81 outside      | 1.10 outside     | silent                 | fires                  |
+| 0.45 outside      | 0.75 outside     | silent                 | fires                  |
+| 0.27 outside      | 0.58 outside     | silent                 | fires                  |
+| 0.09 outside      | 0.40 outside     | silent                 | fires                  |
+| 0.09 inside       | 0.23 outside     | fires                  | fires                  |
+
+- The point lies between 0.66 and 1.02 above the ground. The table takes 0.845, the
+  position of the player in the [scene file](scene.md), which is 0.6 below the eyes.
+- With `PointTrigger` set to false the player reaches between 0.81 and 1.27 from this
+  point. Interpretation: it counts as a sphere with the scale of its placement as the
+  radius, which is 1.035 in all 10 files. Only one direction was measured, so another
+  shape is possible.
+
+Interpretation: the same holds for other objects. Of the 166 location triggers with
+`PointTrigger`, 130 react to a hand or a foot of the player, and most of them are small.
 
 These triggers have no `BoundVol`. Of the 741 location triggers, 316 have
 `BoundVol` with the value 1, and their models differ from the others:

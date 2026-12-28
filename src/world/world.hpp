@@ -139,9 +139,9 @@ public:
     // SLevel::vecPlacements; nullptr for all others.
     const STriggerVolume* FindVolume(std::size_t uPlacement) const;
 
-    // The location triggers in whose volume the point lies, as positions in
+    // The location triggers in whose volume the player is, as positions in
     // SLevel::vecPlacements in rising order.
-    std::vector<std::size_t> FindVolumesAround(const SVector3& point) const;
+    std::vector<std::size_t> FindVolumesAround(const STriggerPlayer& player) const;
 
     // The position in SLevel::vecPlacements of the placement at uPlacement of
     // the region (toolkit::SLevelStructure::vecPlacements); nothing if it has

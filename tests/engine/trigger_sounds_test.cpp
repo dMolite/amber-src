@@ -107,6 +107,11 @@ public:
         return m_player.Play(m_structure, m_triggers, 0, &m_volume);
     }
 
+    void Fire(std::size_t uPlacement = 0)
+    {
+        m_player.Fire(m_structure, m_triggers, uPlacement, &m_volume);
+    }
+
     // The loudest sample of each side after so many seconds in small steps.
     std::pair<int, int> Hear(double dSeconds, const amber::SVector3& listener = CENTER)
     {
@@ -333,4 +338,52 @@ TEST_CASE("triggers without sounds, sounds that are missing and playing again")
     twice.m_player.StopAll();
     CHECK(twice.m_sounds.GetPlayingCount() == 0);
     CHECK_FALSE(twice.m_player.IsPlaying(0));
+}
+
+TEST_CASE("an ambient sound that goes on by itself does not start over when its trigger fires again")
+{
+    CTriggerFixture ambient({{{"ActionType", std::int32_t{1}}, {"Sample", std::string("One")}, {"Looped", true}}});
+    ambient.Fire();
+    ambient.Hear(0.1);
+    const std::size_t uPlaying = ambient.m_sounds.GetPlayingCount();
+    CHECK(uPlaying == 1);
+    ambient.Fire();
+    // Started over, it would wait for the next step.
+    CHECK(ambient.m_sounds.GetPlayingCount() == 1);
+}
+
+TEST_CASE("a trigger that fires again starts its speech over")
+{
+    CTriggerFixture speech({Speech("One")});
+    speech.Fire();
+    speech.Hear(0.8);
+    speech.Fire();
+    CHECK(speech.Hear(0.8).first > 1000);
+    CHECK(speech.m_sounds.GetPlayingCount() == 1);
+}
+
+TEST_CASE("a trigger without sounds fires unheard")
+{
+    CTriggerFixture silent({{{"ActionType", std::int32_t{22}}}});
+    silent.Fire();
+    silent.m_player.Fire(silent.m_structure, silent.m_triggers, 1, nullptr);
+    CHECK_FALSE(silent.m_player.IsPlaying(0));
+    CHECK_FALSE(silent.m_player.IsPlaying(1));
+}
+
+TEST_CASE("new music ends the music before it")
+{
+    const Properties music = {{"ActionType", std::int32_t{2}}, {"Sample", std::string("One")}};
+    CTriggerFixture fixture({music});
+    // The same trigger at a second placement.
+    fixture.m_structure.vecPlacements.push_back(fixture.m_structure.vecPlacements[0]);
+    fixture.m_triggers = toolkit::ReadLevelTriggers(fixture.m_structure);
+    fixture.Fire(0);
+    fixture.Hear(0.2);
+    REQUIRE(fixture.m_sounds.GetPlayingCount() == 1);
+    fixture.Fire(2);
+    fixture.Hear(0.2);
+    CHECK(fixture.m_sounds.GetPlayingCount() == 1);
+    CHECK_FALSE(fixture.m_player.IsPlaying(0));
+    CHECK(fixture.m_player.IsPlaying(2));
 }

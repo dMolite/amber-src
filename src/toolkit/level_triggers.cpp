@@ -334,6 +334,12 @@ std::optional<ETriggerVolume> ReadTriggerVolume(const formats::SValueTable& tabl
     return pBox != nullptr && *pBox != 0 ? ETriggerVolume::BOX : ETriggerVolume::SPHERE;
 }
 
+bool ReactsToWholeBody(const formats::SValueTable& table, std::uint32_t uSet)
+{
+    const bool* pPoint = formats::FindMemberAs<bool>(table, uSet, "PointTrigger");
+    return pPoint != nullptr && !*pPoint;
+}
+
 std::vector<SSoundAction> FindSoundActions(const formats::SValueTable& table, const SLevelTrigger& trigger)
 {
     // The files hold the groups in any order; their names number them.

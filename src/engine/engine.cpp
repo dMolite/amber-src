@@ -57,7 +57,8 @@ constexpr float CLICK_DISTANCE = 4.0F;
 CEngine::CEngine(CApplication& application, std::string strVersion, SViewOptions viewOptions)
     : m_config(application.GetConfig()), m_strLayoutFile(application.GetConfigDirectory() + "amber_render.ini"),
       m_strVersion(std::move(strVersion)), m_viewOptions(std::move(viewOptions)),
-      m_debugOverlay(m_renderContext, m_platform.GetAudio(), m_triggerSounds, m_viewSettings, m_report, m_strVersion),
+      m_debugOverlay(m_renderContext, m_platform.GetAudio(), m_triggerSounds, m_levelTriggers, m_viewSettings, m_report,
+                     m_strVersion),
       m_consoleView(m_console, *application.GetLogHistory())
 {
     AddConsoleCommands();
@@ -182,6 +183,7 @@ bool CEngine::OpenLevel(const std::string& strFile, const std::string& strObject
     // The old one goes first, so that two never fill the memory at once.
     m_upViewer.reset();
     m_upWorld.reset();
+    m_levelTriggers.Close();
     m_triggerSounds.StopAll();
     m_sounds.Close();
     m_debugOverlay.Reset();
@@ -194,6 +196,7 @@ bool CEngine::OpenLevel(const std::string& strFile, const std::string& strObject
     if (!m_upMeasure)
     {
         m_sounds.Open(strFile);
+        m_levelTriggers.Open(*m_upWorld, strFile);
     }
     return true;
 }
@@ -210,6 +213,7 @@ void CEngine::UpdateSound(double dFrameSeconds)
     m_sounds.Update();
     if (m_upWorld)
     {
+        m_levelTriggers.Update(*m_upWorld, dFrameSeconds);
         m_triggerSounds.Update(m_upWorld->GetCamera().position, dFrameSeconds);
     }
 }
@@ -462,6 +466,9 @@ bool CEngine::StepMeasuring(double dFrameSeconds, const SWorkTimes& work)
         {
             // As the game shows it.
             m_viewSettings.eTerrainView = m_upWorld->HasSurface() ? ETerrainView::SURFACE : ETerrainView::OFF;
+            // From above, so that the times stay comparable with earlier runs.
+            const SFlyCamera overview = m_upWorld->GetWorld().GetStartCamera({});
+            m_upWorld->PlaceCamera(overview.position, overview.flYaw, overview.flPitch);
             m_flMeasureStartYaw = m_upWorld->GetCameraYaw();
             break;
         }
@@ -501,7 +508,7 @@ void CEngine::WriteMeasureTable() const
     strText += std::format("Version {}, measured {}{}.\n\n", m_strVersion, FormatDateTime(now),
                            m_upMeasure->IsDone() ? "" : ", stopped early");
     strText += std::format("Window {} x {} pixels. Each level waits {:.0f} s after loading and after switching "
-                           "V-Sync, then the camera turns once around in {:.0f} s from where the level starts it, with "
+                           "V-Sync, then the camera turns once around in {:.0f} s above the middle of the level, with "
                            "the surface of the terrain shown where the level has one. "
                            "Times in milliseconds as average / 99 % / maximum over that turn; draw calls and "
                            "triangles are the most of one frame.\n\n",

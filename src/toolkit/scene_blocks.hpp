@@ -128,6 +128,19 @@ using SceneBlockContent = std::variant<std::monostate, formats::STransform, form
 std::optional<SceneBlockContent> ParseSceneBlock(std::span<const std::uint8_t> data, std::uint32_t uVersion,
                                                  const SSceneBlockInfo& info, std::string& strError);
 
+// How often the triggers fire, negative for always, by the CRC32 of the name of
+// the placement. In the game these numbers count, not the FireCount of the
+// level file. Blocks that cannot be read are left out.
+std::unordered_map<std::uint32_t, std::int32_t> ReadFireCounts(const formats::CContainer& container,
+                                                               const std::vector<SSceneBlockInfo>& vecBlocks,
+                                                               std::uint32_t uVersion);
+
+// The same from the scene file beside the level file at levelPath, which has the
+// same name; level is the open level. Returns nothing and a reason in strError if
+// it is missing or cannot be read.
+std::optional<std::unordered_map<std::uint32_t, std::int32_t>>
+ReadLevelFireCounts(const std::filesystem::path& levelPath, const formats::CContainer& level, std::string& strError);
+
 // A scene file with the names of its blocks, as the explorer shows it.
 struct SSceneIndex
 {

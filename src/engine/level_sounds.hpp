@@ -44,6 +44,9 @@ struct SSoundOptions
     float flVolume = 1.0F;
     // It starts over at its end until it is stopped.
     bool bLooped = false;
+    // The level plays it, nobody asked for it: the log names it only among the
+    // debug messages.
+    bool bByLevel = false;
 };
 
 class CLevelSounds
@@ -76,6 +79,8 @@ public:
     // takes over the archives once they are read, lets go of the sounds that are
     // over and pans the others.
     void Update();
+
+    bool HasOutput() const;
 
     // Whether there is an output and the archives are read; logs the reason if
     // not.

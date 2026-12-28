@@ -54,6 +54,8 @@ struct SProperties
     std::vector<bool> vecTrigger;
     // Per placement: the shape in which a location trigger reacts.
     std::vector<std::optional<toolkit::ETriggerVolume>> vecVolumes;
+    // Per placement: a location trigger that reacts to the whole body.
+    std::vector<bool> vecWholeBody;
     // Per placement: its class is CTerrainObj.
     std::vector<bool> vecTerrainObject;
     // Values of the property "Diffuse" by the block ID of the object. They take
@@ -129,6 +131,8 @@ void ReadPropertyValues(const formats::SValueTable& table, const std::vector<for
         {
             properties.vecVolumes[i] = toolkit::ReadTriggerVolume(table, placement.uPropertySet, *pClassName);
         }
+        properties.vecWholeBody[i] =
+            properties.vecVolumes[i] && toolkit::ReactsToWholeBody(table, placement.uPropertySet);
         properties.vecNotDrawn[i] = (pValue != nullptr && !*pValue) || properties.vecTrigger[i];
         properties.vecTerrainObject[i] = pClassName != nullptr && *pClassName == "CTerrainObj";
         // The sky object only names the texture of the sky.
@@ -323,6 +327,7 @@ std::optional<SLevel> BuildLevel(const formats::CContainer& container,
     properties.vecNotDrawn.assign(vecPlacements.size(), false);
     properties.vecTrigger.assign(vecPlacements.size(), false);
     properties.vecVolumes.assign(vecPlacements.size(), std::nullopt);
+    properties.vecWholeBody.assign(vecPlacements.size(), false);
     properties.vecTerrainObject.assign(vecPlacements.size(), false);
     if (pTable != nullptr)
     {
@@ -375,7 +380,7 @@ std::optional<SLevel> BuildLevel(const formats::CContainer& container,
         const bool bHidden = !model.bHasMapping || model.bOccluder || properties.vecNotDrawn[i];
         level.vecPlacements.push_back({it->second, placement.position, placement.rotation, placement.flScale, bHidden,
                                        i, properties.vecTrigger[i], properties.vecTerrainObject[i],
-                                       properties.vecVolumes[i]});
+                                       properties.vecVolumes[i], properties.vecWholeBody[i]});
     }
     level.fog = properties.fog;
     level.sky = properties.sky;

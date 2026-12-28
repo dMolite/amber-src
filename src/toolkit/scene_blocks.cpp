@@ -282,6 +282,49 @@ std::optional<SceneBlockContent> ParseSceneBlock(std::span<const std::uint8_t> d
     return SceneBlockContent();
 }
 
+std::unordered_map<std::uint32_t, std::int32_t> ReadFireCounts(const formats::CContainer& container,
+                                                               const std::vector<SSceneBlockInfo>& vecBlocks,
+                                                               std::uint32_t uVersion)
+{
+    std::unordered_map<std::uint32_t, std::int32_t> counts;
+    for (const SSceneBlockInfo& info : vecBlocks)
+    {
+        const formats::SContainerEntry* pEntry = container.FindById(info.block.uEntryId);
+        if (info.kind != ESceneBlockKind::TRIGGER || pEntry == nullptr)
+        {
+            continue;
+        }
+        std::string strError;
+        const auto parsed = ParseSceneBlock(container.GetData(*pEntry), uVersion, info, strError);
+        const auto* pTrigger = parsed ? std::get_if<formats::STriggerBlock>(&*parsed) : nullptr;
+        if (pTrigger != nullptr)
+        {
+            counts.emplace(info.block.uNumber, pTrigger->iFireCount);
+        }
+    }
+    return counts;
+}
+
+std::optional<std::unordered_map<std::uint32_t, std::int32_t>>
+ReadLevelFireCounts(const std::filesystem::path& levelPath, const formats::CContainer& level, std::string& strError)
+{
+    const std::string strFileName = PathToUtf8(levelPath.stem()) + ".scn";
+    const auto scenePath = FindFileIgnoringCase(FolderOf(levelPath), strFileName);
+    if (!scenePath)
+    {
+        strError = "'" + strFileName + "' is not next to the level file";
+        return std::nullopt;
+    }
+    const auto container = OpenLevel(*scenePath, strError);
+    const auto scene = container ? formats::ParseScene(*container, strError) : std::nullopt;
+    const auto placements = scene ? ReadScenePlacements(level, strError) : std::nullopt;
+    if (!placements)
+    {
+        return std::nullopt;
+    }
+    return ReadFireCounts(*container, NameSceneBlocks(*container, *scene, &*placements), scene->header.uVersion);
+}
+
 const SSceneBlockInfo* SSceneIndex::FindByEntry(std::uint32_t uEntryId) const
 {
     const auto found = byEntry.find(uEntryId);
