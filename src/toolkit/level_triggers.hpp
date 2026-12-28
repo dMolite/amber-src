@@ -101,8 +101,8 @@ struct SExpressionTerm
     // "@": the condition of the trigger holds now, without "@" the trigger
     // has fired; our reading, see docs/formats/triggers.md.
     bool bNow = false;
-    std::string strName;
-    std::optional<std::size_t> placement;
+    std::string strName{};
+    std::optional<std::size_t> placement{};
 };
 
 // The shape in which a location trigger reacts.
@@ -129,13 +129,13 @@ struct SLevelTrigger
     // Position in SLevelStructure::vecPlacements.
     std::size_t uPlacement = 0;
     // Only for the class CLocationTrigger.
-    std::optional<ETriggerVolume> volume;
-    std::vector<STriggerAction> vecActions;
+    std::optional<ETriggerVolume> volume{};
+    std::vector<STriggerAction> vecActions{};
     // In the order of the properties, the terms of the FireExpression too.
-    std::vector<STriggerReference> vecReferences;
-    std::vector<SExpressionTerm> vecExpression;
+    std::vector<STriggerReference> vecReferences{};
+    std::vector<SExpressionTerm> vecExpression{};
     // In the order of the properties.
-    std::vector<STriggerSound> vecSounds;
+    std::vector<STriggerSound> vecSounds{};
 };
 
 // An action of a trigger that plays sounds, with what the properties say about

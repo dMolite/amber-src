@@ -25,7 +25,8 @@ using toolkit::ETriggerCondition;
 
 } // namespace
 
-std::vector<SWatchedTrigger> FindWatchedTriggers(const toolkit::SLevelStructure& structure, const SLevel& level,
+std::vector<SWatchedTrigger> FindWatchedTriggers(const toolkit::SLevelStructure& structure,
+                                                 const toolkit::SLevelTriggers& triggers, const SLevel& level,
                                                  const std::unordered_map<std::uint32_t, std::int32_t>& fireCounts)
 {
     std::unordered_map<std::size_t, STriggerVolume> volumes;
@@ -57,6 +58,10 @@ std::vector<SWatchedTrigger> FindWatchedTriggers(const toolkit::SLevelStructure&
         {
             trigger.volume = volume->second;
         }
+        if (const auto read = triggers.byPlacement.find(i); read != triggers.byPlacement.end())
+        {
+            trigger.vecExpression = triggers.vecTriggers[read->second].vecExpression;
+        }
     }
     return vecTriggers;
 }
@@ -74,25 +79,69 @@ void CTriggerStates::Reset()
     {
         m_vecStates.push_back({.iFiresLeft = trigger.rule.iFireCount});
     }
+    for (std::size_t i = 0; i < m_vecTriggers.size(); ++i)
+    {
+        m_vecStates[i].eExpression = CheckExpression(m_vecTriggers[i]);
+    }
+}
+
+EExpression CTriggerStates::CheckExpression(const SWatchedTrigger& trigger) const
+{
+    if (!trigger.rule.bExpression)
+    {
+        return EExpression::NONE;
+    }
+    if (trigger.vecExpression.empty())
+    {
+        return EExpression::UNKNOWN;
+    }
+    bool bHolds = false;
+    for (const toolkit::SExpressionTerm& term : trigger.vecExpression)
+    {
+        const STriggerState* pState = term.placement ? Find(*term.placement) : nullptr;
+        if (pState == nullptr)
+        {
+            return EExpression::UNKNOWN;
+        }
+        const bool bTerm = (term.bNow ? pState->bInside : pState->uFired > 0) != term.bNot;
+        // From left to right; no level mixes the two operators.
+        if (term.cOperator == '&')
+        {
+            bHolds = bHolds && bTerm;
+        }
+        else
+        {
+            bHolds = bHolds || bTerm;
+        }
+    }
+    return bHolds ? EExpression::HOLDS : EExpression::FAILS;
 }
 
 std::vector<std::size_t> CTriggerStates::Update(const STriggerPlayer& player, double dSeconds)
 {
+    // First where the player is, as expressions ask for that of any trigger.
+    std::vector<bool> vecWasInside(m_vecTriggers.size());
+    for (std::size_t i = 0; i < m_vecTriggers.size(); ++i)
+    {
+        const std::optional<STriggerVolume>& volume = m_vecTriggers[i].volume;
+        STriggerState& state = m_vecStates[i];
+        vecWasInside[i] = std::exchange(state.bInside, volume && IsInside(*volume, player));
+        state.bFiredInside = state.bFiredInside && state.bInside;
+        state.dPause -= dSeconds;
+        if (state.uFired > 0)
+        {
+            state.dSinceFired += dSeconds;
+        }
+    }
+
     std::vector<std::size_t> vecFired;
     for (std::size_t i = 0; i < m_vecTriggers.size(); ++i)
     {
         const SWatchedTrigger& trigger = m_vecTriggers[i];
         const toolkit::STriggerRule& rule = trigger.rule;
         STriggerState& state = m_vecStates[i];
-        const bool bWasInside = std::exchange(state.bInside, trigger.volume && IsInside(*trigger.volume, player));
-        state.dPause -= dSeconds;
-        if (state.uFired > 0)
-        {
-            state.dSinceFired += dSeconds;
-        }
-
-        // The player was inside before and stays there.
-        const bool bStays = bWasInside && state.bInside;
+        const bool bWasInside = vecWasInside[i];
+        state.eExpression = CheckExpression(trigger);
         bool bDue = false;
         switch (rule.eCondition)
         {
@@ -106,7 +155,7 @@ std::vector<std::size_t> CTriggerStates::Update(const STriggerPlayer& player, do
                 // That it fires once per visit without a RepeatPeriod is an
                 // assumption: in the levels such a trigger has a count of 1 or
                 // is only asked for its state.
-                bDue = state.bInside && (!bWasInside || rule.flRepeatPeriod > 0.0F);
+                bDue = state.bInside && (!state.bFiredInside || rule.flRepeatPeriod > 0.0F);
                 break;
             case ETriggerCondition::PLAYER_LEAVES:
                 bDue = bWasInside && !state.bInside;
@@ -114,7 +163,8 @@ std::vector<std::size_t> CTriggerStates::Update(const STriggerPlayer& player, do
         }
         // That the period also holds back a trigger the player enters again is
         // an assumption.
-        if (!bDue || rule.bExpression || state.iFiresLeft == 0 || state.dPause > 0.0)
+        const bool bAllowed = state.eExpression == EExpression::NONE || state.eExpression == EExpression::HOLDS;
+        if (!bDue || !bAllowed || state.iFiresLeft == 0 || state.dPause > 0.0)
         {
             continue;
         }
@@ -124,8 +174,11 @@ std::vector<std::size_t> CTriggerStates::Update(const STriggerPlayer& player, do
         }
         ++state.uFired;
         state.dSinceFired = 0.0;
-        // While the player stays, the steps must not add up to a longer period.
-        state.dPause = bStays ? std::max(state.dPause + rule.flRepeatPeriod, 0.0) : rule.flRepeatPeriod;
+        // If the last period ended within this step, the rest of the step belongs
+        // to the next one, else the steps would add up to a longer period.
+        const double dRest = state.dPause > -dSeconds ? state.dPause : 0.0;
+        state.dPause = std::max(dRest + rule.flRepeatPeriod, 0.0);
+        state.bFiredInside = state.bInside;
         vecFired.push_back(trigger.uPlacement);
     }
     m_bStarted = true;

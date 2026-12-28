@@ -12,6 +12,7 @@
 #pragma once
 
 #include "toolkit/level_structure.hpp"
+#include "toolkit/level_triggers.hpp"
 #include "toolkit/trigger_rules.hpp"
 #include "world/level.hpp"
 #include "world/trigger_volume.hpp"
@@ -32,17 +33,37 @@ struct SWatchedTrigger
     toolkit::STriggerRule rule{};
     // Without one, the player is never inside.
     std::optional<STriggerVolume> volume{};
+    // Of the FireExpression, for a rule that has one.
+    std::vector<toolkit::SExpressionTerm> vecExpression{};
 };
 
-// The triggers of the level that ReadTriggerRule has a rule for. fireCounts are
+// The triggers of the level that ReadTriggerRule has a rule for. triggers are
+// those of the structure, for their expressions. fireCounts are
 // those of the scene file, see toolkit::ReadFireCounts; a trigger that is not
 // among them keeps the count of its properties.
-std::vector<SWatchedTrigger> FindWatchedTriggers(const toolkit::SLevelStructure& structure, const SLevel& level,
+std::vector<SWatchedTrigger> FindWatchedTriggers(const toolkit::SLevelStructure& structure,
+                                                 const toolkit::SLevelTriggers& triggers, const SLevel& level,
                                                  const std::unordered_map<std::uint32_t, std::int32_t>& fireCounts);
+
+// What the FireExpression of a trigger says.
+enum class EExpression
+{
+    // It has none.
+    NONE,
+    HOLDS,
+    FAILS,
+    // It asks for a trigger that is not in the list, or cannot be read.
+    UNKNOWN
+};
 
 struct STriggerState
 {
     bool bInside = false;
+    // Since the player came in.
+    bool bFiredInside = false;
+    // When it was last asked for. The trigger does not fire if it fails or is
+    // unknown.
+    EExpression eExpression = EExpression::NONE;
     // Negative for no limit.
     std::int32_t iFiresLeft = -1;
     std::uint32_t uFired = 0;
@@ -60,7 +81,8 @@ public:
 
     // To be called once per step. Returns the placements of the triggers that
     // fire now, in the order of the list. The first call is the start of the
-    // level. Triggers with a FireExpression never fire yet.
+    // level. A trigger the player enters while its FireExpression fails does
+    // not fire later, but keeps its count for the next time, as in the game.
     std::vector<std::size_t> Update(const STriggerPlayer& player, double dSeconds);
 
     // Back to the start of the level.
@@ -81,6 +103,8 @@ public:
     const STriggerState* Find(std::size_t uPlacement) const;
 
 private:
+    EExpression CheckExpression(const SWatchedTrigger& trigger) const;
+
     std::vector<SWatchedTrigger> m_vecTriggers;
     // One for each trigger.
     std::vector<STriggerState> m_vecStates;

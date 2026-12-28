@@ -36,10 +36,10 @@ and `cfg/amber_render.ini` keeps their places for the next start.
 `Triggers` lists the triggers that fired, the last one first, and those that
 notice the player now, in green; `Show All` adds the rest that wait for the
 player or the start of the level. `Fired` counts how often each did, `Left` how
-often it still can: `always` without a limit, `waits` if it also waits for other
-triggers, which is not checked yet. A click selects the trigger and leaves the
-camera where it is. `Fire` is `g_triggers`, and `Start Over` is `resettriggers`,
-see [Console](#console).
+often it still can: `always` without a limit, `waits` while other triggers have
+to fire first. A click selects the trigger and leaves the camera where it is.
+`Fire` is `g_triggers`, and `Start Over` is `resettriggers`, see
+[Console](#console).
 
 At the top right, below the bar, stand the frame rate and the average time of a
 frame in milliseconds, both of the last second. `cl_showfps 1` in the console
@@ -102,8 +102,8 @@ If several placements fit the name, typing the line again goes to the next one.
 
 The sound archives (`.tpa`) beside the level are read in the background once it
 is open. `play` plays a sound the same everywhere, as the game does with speech.
-`playat` lets it come from the placement and get quieter with the distance; how
-fast is an estimate, not measured in the game. Several sounds can play at once.
+`playat` lets it come from the placement and get quieter with the distance as
+measured in the game. Several sounds can play at once.
 While a line is typed, the sounds of the triggers are suggested; others work
 too.
 
@@ -112,9 +112,10 @@ themselves and play their sounds, with the camera as the eyes of the player,
 also while it flies. How often each fires comes from the scene file (`.scn`)
 beside the level. `g_triggers 0` turns this off and stops the sounds of the
 triggers; with `g_triggers 1` the level starts over for them, so that each can
-fire again, as with `resettriggers`. With `developer 1` the log names each trigger that fires. Triggers
-that wait for creatures, objects or other triggers do not fire yet, and actions
-other than sounds are left out.
+fire again, as with `resettriggers`. With `developer 1` the log names each
+trigger that fires. A trigger can also ask whether others have fired. Those that
+wait for creatures or objects, or only for other triggers, do not fire yet, and
+actions other than sounds are left out.
 
 `Play` in the window of the selection, or `playtrigger`, plays the sounds of a
 trigger as if it fired, whatever it waits for and however often it already did.
@@ -129,8 +130,8 @@ sound like follows our tests of the game, see
   other. Music plays the same way.
 - A sound at an object comes from there, as with `playat`.
 
-What was not tested is an estimate, for example the course of the fading. The
-volumes in the properties of the trigger do not count yet.
+The volumes in the properties of the trigger count. What was not tested is an
+estimate, for example the order of the sounds in a sequence.
 
 These variables change the view. They hold for all levels until the program
 ends. `saveconfig` keeps `r_vsync`, the `cl_` and `s_` variables and
