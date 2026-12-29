@@ -139,19 +139,40 @@ evenly in decibels, by 40 dB up to the edge:
 where s is the distance from the center as a part of the radius. Measured in a
 recording with a radius of 7.84 and an m of 0.5 while walking out of the sphere. A
 looped sound without `MaxVolDistance` has its full volume up to the edge and stops
-there at once.
+there at once. So does a sound that plays once: in a recording with
+`Trig_Amb_Monorail03` in `be` it kept its volume and was gone within 0.03 s at the
+edge, after 1.8 of its 4.4 s. It did not go on when the player came back at once.
+
+An ambient action with `A00`, `A01` and so on plays them as a sequence. Measured in
+recordings at the start of `jr` (27 sounds) and `be` (24 sounds):
+
+- With a `ProcessStyle` of 5 they play in the order of their numbers and then start
+  over. Only the five triggers named `Trig_Amb_Straight` in `be` and `jr` have it.
+- With 6 the next one is chosen by chance and can be the same again.
+- The first sound comes at once. The pause between `SequenceDelayMin` and
+  `SequenceDelayMax` begins at the end of a sound.
+
+Speech waits for speech: the lines of a trigger follow each other with 0.12 to
+0.21 s between them, whether it has a `ProcessStyle` or not. The line of another
+trigger that fires meanwhile comes after them. A wait (action 25) of 1 s after a
+line of 7 s did not add to the pause, so it does not count from the end of the line.
+
+Music does not wait. When a trigger with music fires while other music plays, it
+stays silent, and its `FireCount` is used up: in `lab`, the music of
+`Trig_Music_GeoCntrl` did not come later either.
 
 The volumes are in decibels: speech with a `Volume` of -20 was 20.0 dB quieter than
 without it, an ambient sound with a `MasterVolumeMin` and `MasterVolumeMax` of -20
-was 19.9 dB quieter. Interpretation: when the two differ, the game chooses a value
-between them.
+was 19.9 dB quieter. When the two differ, the game chooses a value between them for
+each sound: the sequences above used 7.7 dB of a range of 8 and 12.8 dB of 13.
 
 The game looks for the sound of an action in one archive only: for ambient sounds
 in `ambient.tpa`, for speech in `Stream.tpa` and for sounds at an object in
 `Effects.tpa`. A sound that is only in another archive stays silent.
 
 Neither ambient sounds nor the speech of Anne and Hammond (action 0, several
-triggers in `be`) have a direction: they do not change when the player turns.
+triggers in `be`) nor music have a direction: they do not change when the player
+turns.
 
 A sound at an object (action 23) does. It was tested with `TrigVTourGuide-00` in
 `be`, which has an `Attenuation` of 2 and the button it belongs to as its

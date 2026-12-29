@@ -217,6 +217,17 @@ void CEngine::AddSoundVariables()
                              m_soundSettings.bOriginalPanning = bOriginal;
                              audio.SetOriginalPanning(bOriginal);
                          }});
+    m_console.AddSwitch("s_originalcutoff",
+                        "Ends ambient sounds that play once where their trigger ends, as the original game does; "
+                        "without it, they play to their end",
+                        {.defaultValue = m_soundSettings.bOriginalCutoff,
+                         .get = [this] { return m_soundSettings.bOriginalCutoff; },
+                         .set =
+                             [this](bool bOriginal)
+                         {
+                             m_soundSettings.bOriginalCutoff = bOriginal;
+                             m_triggerSounds.SetOriginalCutoff(bOriginal);
+                         }});
 }
 
 void CEngine::AddLevelCommand(std::string strUsage, std::string strHelp,
@@ -330,6 +341,7 @@ void CEngine::ApplySettings()
     m_platform.GetAudio().SetVolume(m_soundSettings.flVolume);
     m_platform.GetAudio().SetOutput(m_soundSettings.strOutput);
     m_platform.GetAudio().SetOriginalPanning(m_soundSettings.bOriginalPanning);
+    m_triggerSounds.SetOriginalCutoff(m_soundSettings.bOriginalCutoff);
     const SViewerSettings& settings = m_config.GetViewer();
     m_cameraSettings = settings.camera;
     m_bShowFps = settings.bShowFps;

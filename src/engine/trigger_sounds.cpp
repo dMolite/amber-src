@@ -32,6 +32,8 @@ using EKind = toolkit::SSoundAction::EKind;
 constexpr float EDGE_FALL = 40.0F;
 // In decibels. A sound at an object is quieter than speech, even close by.
 constexpr float OBJECT_VOLUME = -4.9F;
+// In seconds. The pause between two lines of speech, 0.12 to 0.21 in the game.
+constexpr double LINE_PAUSE = 0.15;
 
 float FromDecibels(float flDecibels)
 {
@@ -74,8 +76,7 @@ std::optional<SVector3> FindPosition(const toolkit::SLevelStructure& structure, 
         // Without an emitter it comes from the trigger, also in the game.
         return structure.vecPlacements[uTrigger].placement.position;
     }
-    // Speech and ambient sounds have no direction in the game. For music that
-    // is an assumption.
+    // Speech, music and ambient sounds have no direction in the game.
     return std::nullopt;
 }
 
@@ -134,6 +135,15 @@ void CTriggerSounds::Fire(const toolkit::SLevelStructure& structure, const toolk
     {
         return;
     }
+    if (HasMusic())
+    {
+        // It does not come later either.
+        std::erase_if(vecActions, [](const toolkit::SSoundAction& action) { return action.eKind == EKind::MUSIC; });
+        if (vecActions.empty())
+        {
+            return;
+        }
+    }
     Start(structure, std::move(vecActions), uPlacement, pVolume, true);
 }
 
@@ -143,7 +153,7 @@ void CTriggerSounds::Start(const toolkit::SLevelStructure& structure, std::vecto
     Stop(uPlacement);
     if (std::ranges::find(vecActions, EKind::MUSIC, &toolkit::SSoundAction::eKind) != vecActions.end())
     {
-        // That new music ends the music before it is an assumption.
+        // Only on request: a trigger that fires leaves its music out instead.
         StopMusic();
     }
     STrigger& trigger = m_vecTriggers.emplace_back();
@@ -159,6 +169,17 @@ void CTriggerSounds::Start(const toolkit::SLevelStructure& structure, std::vecto
         const std::optional<SVector3> position = FindPosition(structure, action, uPlacement);
         trigger.vecParts.push_back({.action = std::move(action), .position = position, .dWait = dDelay});
     }
+}
+
+bool CTriggerSounds::HasMusic() const
+{
+    return std::ranges::any_of(m_vecTriggers,
+                               [](const STrigger& trigger)
+                               {
+                                   return std::ranges::any_of(
+                                       trigger.vecParts, [](const SPart& part)
+                                       { return part.action.eKind == EKind::MUSIC && !part.bDone; });
+                               });
 }
 
 void CTriggerSounds::StopMusic()
@@ -190,49 +211,78 @@ bool CTriggerSounds::PlaySelected(const CWorldViewer& world)
 
 void CTriggerSounds::Update(const SVector3& listener, double dSeconds)
 {
+    // The speech of all triggers in the level waits in one queue, in the order
+    // in which they fired. What plays on request does not wait for others.
+    SSpeechQueue level;
     for (STrigger& trigger : m_vecTriggers)
     {
-        // Several lines of speech in a trigger are a conversation, most of them
-        // without a wait between them. That each waits for the one before is an
-        // assumption.
-        bool bSpeaking = false;
+        SSpeechQueue own;
         for (SPart& part : trigger.vecParts)
         {
-            if (part.bDone)
+            if (!part.bDone)
             {
-                continue;
+                UpdatePart(trigger, part, listener, dSeconds, trigger.bByLevel ? level : own);
             }
-            if (Fades(trigger, part))
-            {
-                part.flVolume = GetAmbientVolume(GetEdgeShare(*trigger.volume, listener),
-                                                 part.action.fullVolumeShare.value_or(1.0F));
-                m_sounds.SetVolume(part.uSound, part.flVolume * part.flLoudness);
-            }
-            if (part.uSound != 0 && !m_sounds.IsPlaying(part.uSound))
-            {
-                EndSound(part);
-            }
-            else if (part.uSound == 0)
-            {
-                part.dWait -= dSeconds;
-            }
-            const bool bSpeech = part.action.eKind == EKind::SPEECH;
-            if (!part.bDone && part.uSound == 0 && part.dWait <= 0.0 && !(bSpeech && bSpeaking))
-            {
-                StartSound(part, trigger.bByLevel);
-            }
-            bSpeaking = bSpeaking || (bSpeech && !part.bDone);
         }
     }
     std::erase_if(m_vecTriggers,
                   [](const STrigger& trigger) { return std::ranges::all_of(trigger.vecParts, &SPart::bDone); });
 }
 
+void CTriggerSounds::UpdatePart(const STrigger& trigger, SPart& part, const SVector3& listener, double dSeconds,
+                                SSpeechQueue& speech)
+{
+    const bool bSpeech = part.action.eKind == EKind::SPEECH;
+    if (Fades(trigger, part))
+    {
+        part.flVolume =
+            GetAmbientVolume(GetEdgeShare(*trigger.volume, listener), part.action.fullVolumeShare.value_or(1.0F));
+        m_sounds.SetVolume(part.uSound, part.flVolume * part.flLoudness);
+    }
+    if (part.uSound != 0 && IsCutOff(trigger, part, listener))
+    {
+        m_sounds.Stop(part.uSound);
+        EndSound(part);
+    }
+    else if (part.uSound != 0 && !m_sounds.IsPlaying(part.uSound))
+    {
+        EndSound(part);
+        speech.bEnded = speech.bEnded || bSpeech;
+    }
+    else if (part.uSound == 0)
+    {
+        part.dWait -= dSeconds;
+        if (bSpeech && speech.bEnded)
+        {
+            part.dWait = std::max(part.dWait, LINE_PAUSE);
+            speech.bEnded = false;
+        }
+    }
+    if (!part.bDone && part.uSound == 0 && part.dWait <= 0.0 && !(bSpeech && speech.bBusy))
+    {
+        StartSound(part, trigger.bByLevel);
+    }
+    speech.bBusy = speech.bBusy || (bSpeech && !part.bDone);
+}
+
+bool CTriggerSounds::IsCutOff(const STrigger& trigger, SPart& part, const SVector3& listener) const
+{
+    if (part.action.eKind != EKind::AMBIENT || part.action.bLooped || part.action.bSequence || !trigger.volume)
+    {
+        return false;
+    }
+    const bool bInside = GetEdgeShare(*trigger.volume, listener) < 1.0F;
+    part.bEntered = part.bEntered || bInside;
+    // The trigger fires by a point below the ears, so these may still be outside
+    // when the sound begins. That it plays on until they were inside is an
+    // assumption.
+    return m_bOriginalCutoff && part.bEntered && !bInside;
+}
+
 bool CTriggerSounds::Fades(const STrigger& trigger, const SPart& part)
 {
     // Without MaxVolDistance a looped sound keeps its volume up to the edge and
-    // is silent outside. The others mostly play once in a volume of a few meters;
-    // that they go on outside is an assumption.
+    // is silent outside. For those that play once see IsCutOff.
     return part.action.eKind == EKind::AMBIENT && trigger.volume &&
            (part.action.fullVolumeShare || part.action.bLooped);
 }
@@ -240,7 +290,6 @@ bool CTriggerSounds::Fades(const STrigger& trigger, const SPart& part)
 void CTriggerSounds::StartSound(SPart& part, bool bByLevel)
 {
     std::vector<std::string>& vecSounds = part.action.vecSounds;
-    // That the game chooses between the two by chance is an assumption.
     const float flShare = std::uniform_real_distribution<float>(0.0F, 1.0F)(m_random);
     float flDecibels = std::lerp(part.action.flMinVolume, part.action.flMaxVolume, flShare);
     if (part.action.eKind == EKind::AT_OBJECT)
@@ -250,10 +299,10 @@ void CTriggerSounds::StartSound(SPart& part, bool bByLevel)
     part.flLoudness = FromDecibels(flDecibels);
     while (!vecSounds.empty())
     {
-        // By chance: whether the game goes through a sequence in its order is
-        // not known.
-        std::uniform_int_distribution<std::size_t> choice(0, vecSounds.size() - 1);
-        const auto sound = vecSounds.begin() + static_cast<std::ptrdiff_t>(choice(m_random));
+        const std::size_t uChosen = part.action.bInOrder
+                                        ? part.uNext % vecSounds.size()
+                                        : std::uniform_int_distribution<std::size_t>(0, vecSounds.size() - 1)(m_random);
+        const auto sound = vecSounds.begin() + static_cast<std::ptrdiff_t>(uChosen);
         part.uSound = m_sounds.Play(*sound, {.position = part.position,
                                              .flAttenuation = part.action.flAttenuation,
                                              .strArchive = FindArchive(part.action.eKind),
@@ -262,9 +311,11 @@ void CTriggerSounds::StartSound(SPart& part, bool bByLevel)
                                              .bByLevel = bByLevel});
         if (part.uSound != 0)
         {
+            part.uNext = uChosen + 1;
             return;
         }
         // It would fail again.
+        part.uNext = uChosen;
         vecSounds.erase(sound);
     }
     part.bDone = true;
@@ -276,7 +327,7 @@ void CTriggerSounds::EndSound(SPart& part)
     part.bDone = !part.action.bSequence;
     if (!part.bDone)
     {
-        // That the pause begins at the end of the sound is an assumption.
+        // The pause begins at the end of the sound.
         const float flShare = std::uniform_real_distribution<float>(0.0F, 1.0F)(m_random);
         part.dWait = std::lerp(part.action.flMinPause, part.action.flMaxPause, flShare);
     }

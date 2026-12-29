@@ -40,6 +40,8 @@ constexpr std::uint32_t SAMPLE_RATE = 48000;
 constexpr amber::SVector3 CENTER{0.0F, 0.0F, 0.0F};
 constexpr amber::SVector3 OUTSIDE{20.0F, 0.0F, 0.0F};
 constexpr float RADIUS = 10.0F;
+// Both bytes of the samples of the sounds One and Two; Quiet has half of it.
+constexpr std::uint8_t LEVEL = 0x10;
 
 using Content = decltype(formats::SValue::content);
 using Properties = std::vector<std::pair<std::string, Content>>;
@@ -64,9 +66,11 @@ public:
     // The groups Action00 and so on, in the wrong order as in the files.
     explicit CTriggerFixture(const std::vector<Properties>& vecActions)
     {
-        std::vector<std::uint8_t> vecData = audio::MakeArchive({MakeSecond(), MakeSecond()});
+        std::vector<std::uint8_t> vecData =
+            audio::MakeArchive({MakeSecond(LEVEL), MakeSecond(LEVEL), MakeSecond(LEVEL / 2)});
         SetId(vecData, 0, "One");
         SetId(vecData, 1, "Two");
+        SetId(vecData, 2, "Quiet");
         std::string strError;
         for (const char* pArchive : {"ambient.tpa", "Effects.tpa", "Stream.tpa"})
         {
@@ -102,9 +106,17 @@ public:
         m_triggers = toolkit::ReadLevelTriggers(m_structure);
     }
 
-    bool Play()
+    bool Play(std::size_t uPlacement = 0)
     {
-        return m_player.Play(m_structure, m_triggers, 0, &m_volume);
+        return m_player.Play(m_structure, m_triggers, uPlacement, &m_volume);
+    }
+
+    // The same trigger once more; returns its placement.
+    std::size_t AddCopy()
+    {
+        m_structure.vecPlacements.push_back(m_structure.vecPlacements[0]);
+        m_triggers = toolkit::ReadLevelTriggers(m_structure);
+        return m_structure.vecPlacements.size() - 1;
     }
 
     void Fire(std::size_t uPlacement = 0)
@@ -142,10 +154,13 @@ public:
 
 private:
     // One second of a constant level.
-    static std::vector<std::uint8_t> MakeSecond()
+    static std::vector<std::uint8_t> MakeSecond(std::uint8_t uLevel)
     {
         constexpr std::uint32_t RATE = 22050;
-        return audio::MakeBlock({.uSampleRate = RATE, .uStoredSize = RATE * 2, .uUnpackedSize = RATE * 2});
+        return audio::MakeBlock({.uSampleRate = RATE,
+                                 .uStoredSize = RATE * 2,
+                                 .uUnpackedSize = RATE * 2,
+                                 .vecSoundData = std::vector<std::uint8_t>(RATE * std::size_t{2}, uLevel)});
     }
 
     static void SetId(std::vector<std::uint8_t>& vecData, std::size_t uEntry, const std::string& strName)
@@ -157,6 +172,11 @@ private:
 Properties Speech(const std::string& strSound)
 {
     return {{"ActionType", std::int32_t{0}}, {"Sample", strSound}};
+}
+
+Properties Music(const std::string& strSound)
+{
+    return {{"ActionType", std::int32_t{2}}, {"Sample", strSound}};
 }
 
 } // namespace
@@ -371,19 +391,136 @@ TEST_CASE("a trigger without sounds fires unheard")
     CHECK_FALSE(silent.m_player.IsPlaying(1));
 }
 
-TEST_CASE("new music ends the music before it")
+TEST_CASE("music that fires while other music plays is left out")
 {
-    const Properties music = {{"ActionType", std::int32_t{2}}, {"Sample", std::string("One")}};
-    CTriggerFixture fixture({music});
-    // The same trigger at a second placement.
-    fixture.m_structure.vecPlacements.push_back(fixture.m_structure.vecPlacements[0]);
-    fixture.m_triggers = toolkit::ReadLevelTriggers(fixture.m_structure);
-    fixture.Fire(0);
+    CTriggerFixture fixture({Music("One")});
+    const std::size_t uSecond = fixture.AddCopy();
+    fixture.Fire();
     fixture.Hear(0.2);
     REQUIRE(fixture.m_sounds.GetPlayingCount() == 1);
-    fixture.Fire(2);
+    fixture.Fire(uSecond);
+    fixture.Hear(0.2);
+    CHECK(fixture.m_player.IsPlaying(0));
+    CHECK_FALSE(fixture.m_player.IsPlaying(uSecond));
+    // It does not follow later.
+    fixture.Hear(1.0);
+    CHECK(fixture.m_sounds.GetPlayingCount() == 0);
+    fixture.Fire(uSecond);
+    CHECK(fixture.Hear(0.2).first > 1000);
+}
+
+TEST_CASE("music played on request ends the music before it")
+{
+    CTriggerFixture fixture({Music("One")});
+    const std::size_t uSecond = fixture.AddCopy();
+    fixture.Fire();
+    fixture.Hear(0.2);
+    REQUIRE(fixture.Play(uSecond));
     fixture.Hear(0.2);
     CHECK(fixture.m_sounds.GetPlayingCount() == 1);
     CHECK_FALSE(fixture.m_player.IsPlaying(0));
-    CHECK(fixture.m_player.IsPlaying(2));
+    CHECK(fixture.m_player.IsPlaying(uSecond));
+}
+
+TEST_CASE("the speech of a trigger waits for that of the triggers before it")
+{
+    CTriggerFixture fixture({Speech("One"), Speech("Two")});
+    const std::size_t uSecond = fixture.AddCopy();
+    fixture.Fire();
+    fixture.Hear(0.2);
+    fixture.Fire(uSecond);
+    // Both lines of the first trigger come before it.
+    for (int i = 0; i < 3; ++i)
+    {
+        fixture.Hear(0.5);
+        CHECK(fixture.m_sounds.GetPlayingCount() == 1);
+        CHECK(fixture.m_player.IsPlaying(0));
+    }
+    fixture.Hear(1.0);
+    CHECK_FALSE(fixture.m_player.IsPlaying(0));
+    CHECK(fixture.m_player.IsPlaying(uSecond));
+    CHECK(fixture.m_sounds.GetPlayingCount() == 1);
+}
+
+TEST_CASE("speech played on request does not wait for the level")
+{
+    CTriggerFixture fixture({Speech("One")});
+    const std::size_t uSecond = fixture.AddCopy();
+    fixture.Fire();
+    fixture.Hear(0.2);
+    REQUIRE(fixture.Play(uSecond));
+    fixture.Hear(0.1);
+    CHECK(fixture.m_sounds.GetPlayingCount() == 2);
+}
+
+TEST_CASE("there is a short pause between two lines of speech")
+{
+    CTriggerFixture fixture({Speech("One"), Speech("Two")});
+    fixture.Fire();
+    CHECK(fixture.Hear(0.9).first > 1000);
+    CHECK(fixture.Hear(0.2).first <= 1);
+    CHECK(fixture.Hear(0.2).first > 1000);
+}
+
+TEST_CASE("an ambient sound that plays once ends at the edge")
+{
+    CTriggerFixture fixture({{{"ActionType", std::int32_t{1}}, {"Sample", std::string("One")}}});
+    SUBCASE("as in the game")
+    {
+        fixture.Fire();
+        CHECK(fixture.Hear(0.3, {9.9F, 0.0F, 0.0F}).first > 1000);
+        CHECK(fixture.Hear(0.1, OUTSIDE).first <= 1);
+        // For good, also for a player who comes back at once.
+        CHECK(fixture.Hear(0.1).first <= 1);
+        CHECK_FALSE(fixture.m_player.IsPlaying(0));
+    }
+    SUBCASE("or goes on")
+    {
+        fixture.m_player.SetOriginalCutoff(false);
+        fixture.Fire();
+        fixture.Hear(0.3);
+        CHECK(fixture.Hear(0.3, OUTSIDE).first > 1000);
+    }
+    SUBCASE("but not before the listener was inside")
+    {
+        fixture.Fire();
+        CHECK(fixture.Hear(0.3, OUTSIDE).first > 1000);
+    }
+}
+
+TEST_CASE("the ProcessStyle says whether a sequence keeps its order")
+{
+    const auto Find = [](std::int32_t iStyle)
+    {
+        // In the wrong order, as in the files.
+        CTriggerFixture fixture({{{"ActionType", std::int32_t{1}},
+                                  {"ProcessStyle", iStyle},
+                                  {"A01", std::string("Two")},
+                                  {"A02", std::string("missing")},
+                                  {"A00", std::string("One")}}});
+        return toolkit::FindSoundActions(fixture.m_structure.table, fixture.m_triggers.vecTriggers.at(0)).at(0);
+    };
+    CHECK(Find(5).bInOrder);
+    CHECK(Find(5).vecSounds == std::vector<std::string>{"One", "Two", "missing"});
+    CHECK_FALSE(Find(6).bInOrder);
+}
+
+TEST_CASE("a sequence in order starts over at its end")
+{
+    CTriggerFixture fixture({{{"ActionType", std::int32_t{1}},
+                              {"ProcessStyle", std::int32_t{5}},
+                              {"A02", std::string("Quiet")},
+                              {"A01", std::string("missing")},
+                              {"A00", std::string("One")}}});
+    fixture.Fire();
+    std::vector<int> vecPeaks;
+    for (int i = 0; i < 4; ++i)
+    {
+        vecPeaks.push_back(fixture.Hear(0.5).first);
+        fixture.Hear(0.55);
+    }
+    CHECK(vecPeaks[0] > 1000);
+    CHECK(vecPeaks[1] == doctest::Approx(vecPeaks[0] / 2.0).epsilon(0.02));
+    CHECK(vecPeaks[2] == vecPeaks[0]);
+    CHECK(vecPeaks[3] == vecPeaks[1]);
 }

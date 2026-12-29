@@ -124,14 +124,17 @@ sound like follows our tests of the game, see
 [triggers.md](formats/triggers.md):
 
 - Ambient sounds have no direction. They fade towards the edge of the volume and
-  are silent outside; the window tells how loud they are at the camera. A
-  sequence goes on with a random sound after each pause until it is stopped.
-- Speech is equally loud everywhere, and the lines of one trigger follow each
-  other. Music plays the same way.
+  are silent outside; the window tells how loud they are at the camera. One that
+  plays only once ends there, unless `s_originalcutoff` is off. A sequence goes on
+  after each pause until it is stopped, in its order or by chance.
+- Speech and music are equally loud everywhere. Lines of speech follow each other,
+  also those of several triggers that fire by themselves.
+- Music that fires while other music plays is left out. On request it ends the
+  other.
 - A sound at an object comes from there, as with `playat`.
 
 The volumes in the properties of the trigger count. What was not tested is an
-estimate, for example the order of the sounds in a sequence.
+estimate, for example whether a trigger that fires again starts its speech over.
 
 These variables change the view. They hold for all levels until the program
 ends. `saveconfig` keeps `r_vsync`, the `cl_` and `s_` variables and
@@ -159,6 +162,7 @@ picture:
 | `s_volume`       | 0 to 1                    | volume of everything that plays            |
 | `s_output`       | a name from `outputs`     | the sound output, `""` for the default one |
 | `s_originalpanning` | `0`, `1`               | left and right as in the original game, for stereo |
+| `s_originalcutoff` | `0`, `1`                | ambient sounds that play once end where their trigger ends |
 
 While a line is typed, the names that fit are shown below it. Without any,
 the arrow keys bring back earlier lines; an empty line has none.
