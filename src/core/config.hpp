@@ -75,6 +75,8 @@ struct SSoundSettings
     float flVolume = 1.0F;
     // See CAudioDevice::SetOriginalPanning.
     bool bOriginalPanning = true;
+    // See CTriggerSounds::SetOriginalCutoff.
+    bool bOriginalCutoff = true;
 
     bool operator==(const SSoundSettings&) const = default;
 };

@@ -80,6 +80,8 @@ constexpr std::string_view FIRE_EXPRESSION = "FireExpression";
 constexpr std::string_view SAMPLE = "Sample";
 // The numbers of actions, see ACTION_MEANINGS.
 constexpr std::int32_t ACTION_WAIT = 25;
+// The ProcessStyle of a sequence of sounds; the others have 6, by chance.
+constexpr std::int32_t STYLE_IN_ORDER = 5;
 constexpr std::array<std::pair<std::int32_t, SSoundAction::EKind>, 4> SOUND_ACTIONS = {
     {{0, SSoundAction::EKind::SPEECH},
      {1, SSoundAction::EKind::AMBIENT},
@@ -361,15 +363,22 @@ std::vector<SSoundAction> FindSoundActions(const formats::SValueTable& table, co
         SSoundAction found;
         found.eKind = kind->second;
         found.flDelay = flDelay;
+        std::vector<const STriggerSound*> vecNamed;
         for (const STriggerSound& sound : trigger.vecSounds)
         {
             // In other actions A00 names an object.
             const bool bSample = sound.strProperty == SAMPLE;
             if (sound.uGroup == action.uGroup && (bSample || found.eKind == SSoundAction::EKind::AMBIENT))
             {
-                found.vecSounds.push_back(sound.strName);
+                vecNamed.push_back(&sound);
                 found.bSequence = found.bSequence || !bSample;
             }
+        }
+        // The files hold A00 and so on in any order as well.
+        std::ranges::stable_sort(vecNamed, {}, &STriggerSound::strProperty);
+        for (const STriggerSound* pSound : vecNamed)
+        {
+            found.vecSounds.push_back(pSound->strName);
         }
         if (found.vecSounds.empty())
         {
@@ -377,6 +386,8 @@ std::vector<SSoundAction> FindSoundActions(const formats::SValueTable& table, co
         }
         const bool* pLooped = formats::FindMemberAs<bool>(table, action.uGroup, "Looped");
         found.bLooped = pLooped != nullptr && *pLooped && !found.bSequence;
+        const auto* pStyle = formats::FindMemberAs<std::int32_t>(table, action.uGroup, "ProcessStyle");
+        found.bInOrder = found.bSequence && pStyle != nullptr && *pStyle == STYLE_IN_ORDER;
         found.flMinPause = ReadSeconds(table, action.uGroup, "SequenceDelayMin");
         found.flMaxPause = std::max(ReadSeconds(table, action.uGroup, "SequenceDelayMax"), found.flMinPause);
         if (const float* pShare = formats::FindMemberAs<float>(table, action.uGroup, "MaxVolDistance"))

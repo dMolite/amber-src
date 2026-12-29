@@ -48,10 +48,19 @@ public:
               std::size_t uPlacement, const STriggerVolume* pVolume);
 
     // The same for a trigger that fires in the level: one without sounds is no
-    // failure, and nothing plays without an output. Ambient sounds that go on
-    // until they are stopped do not start over; that is an assumption.
+    // failure, and nothing plays without an output. Its speech waits until that
+    // of the triggers before it is over. Its music is left out while other music
+    // plays. Ambient sounds that go on until they are stopped do not start over;
+    // that is an assumption.
     void Fire(const toolkit::SLevelStructure& structure, const toolkit::SLevelTriggers& triggers,
               std::size_t uPlacement, const STriggerVolume* pVolume);
+
+    // Whether an ambient sound that plays once ends when the listener leaves the
+    // volume of its trigger, as in the game, or plays to its end.
+    void SetOriginalCutoff(bool bOriginalCutoff)
+    {
+        m_bOriginalCutoff = bOriginalCutoff;
+    }
 
     // The same as Play for the trigger selected in the level.
     bool PlaySelected(const CWorldViewer& world);
@@ -84,6 +93,10 @@ private:
         float flVolume = 1.0F;
         // Of the sound that plays, by the properties of the action.
         float flLoudness = 1.0F;
+        // The next one of a sequence that keeps its order.
+        std::size_t uNext = 0;
+        // The listener was in the volume since the sound began.
+        bool bEntered = false;
         bool bDone = false;
     };
 
@@ -96,10 +109,27 @@ private:
         bool bByLevel = false;
     };
 
+    // Lines of speech that follow each other.
+    struct SSpeechQueue
+    {
+        // One before this plays or waits.
+        bool bBusy = false;
+        // One before this has just ended.
+        bool bEnded = false;
+    };
+
     void Start(const toolkit::SLevelStructure& structure, std::vector<toolkit::SSoundAction> vecActions,
                std::size_t uPlacement, const STriggerVolume* pVolume, bool bByLevel);
+    // Music that plays or waits.
+    bool HasMusic() const;
     // Ends the music of all triggers.
     void StopMusic();
+
+    void UpdatePart(const STrigger& trigger, SPart& part, const SVector3& listener, double dSeconds,
+                    SSpeechQueue& speech);
+    // Whether the listener has left the volume and the sound of the part ends
+    // with it.
+    bool IsCutOff(const STrigger& trigger, SPart& part, const SVector3& listener) const;
 
     static bool Fades(const STrigger& trigger, const SPart& part);
     // Starts the next sound of the part.
@@ -108,7 +138,9 @@ private:
     void EndSound(SPart& part);
 
     CLevelSounds& m_sounds;
+    // In the order in which they started.
     std::vector<STrigger> m_vecTriggers;
+    bool m_bOriginalCutoff = true;
     std::mt19937 m_random{std::random_device{}()};
 };
 

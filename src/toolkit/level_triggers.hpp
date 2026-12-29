@@ -155,7 +155,7 @@ struct SSoundAction
     };
 
     EKind eKind = EKind::SPEECH;
-    // One, or for a sequence of ambient sounds several to choose from.
+    // One, or for a sequence of ambient sounds several by their number.
     std::vector<std::string> vecSounds;
     // The seconds that the actions before it wait, together.
     float flDelay = 0.0F;
@@ -163,6 +163,9 @@ struct SSoundAction
     bool bLooped = false;
     // The next sound follows after a pause of so many seconds.
     bool bSequence = false;
+    // The sequence plays its sounds in their order and then starts over;
+    // without it, the next one is chosen by chance.
+    bool bInOrder = false;
     float flMinPause = 0.0F;
     float flMaxPause = 0.0F;
     // The part of the way from the center of the volume to its edge up to which

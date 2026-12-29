@@ -50,3 +50,7 @@ volume = 1
 # sounds behind are quieter than in front. Only for stereo: with more speakers,
 # the sounds come from all of them. In the console s_originalpanning.
 original_panning = true
+# Ends ambient sounds that play only once where their trigger ends, as the
+# original game does. Without it, they play to their end. In the console
+# s_originalcutoff.
+original_cutoff = true
