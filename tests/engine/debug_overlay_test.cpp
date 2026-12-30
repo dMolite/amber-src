@@ -32,7 +32,8 @@ namespace
 {
 
 // Behind the button of the menu.
-constexpr std::array<const char*, 6> WINDOWS{"Performance", "Placements", "Triggers", "Selected", "Hardware", "Help"};
+constexpr std::array<const char*, 7> WINDOWS{"Performance", "Placements", "Triggers", "Sounds",
+                                             "Selected",    "Hardware",   "Help"};
 
 class COverlayFixture
 {
@@ -117,8 +118,8 @@ public:
     amber::SViewSettings m_viewSettings;
     amber::SFrameReport m_report;
     bool m_bFrameRateAlone = false;
-    amber::CDebugOverlay m_overlay{m_renderContext, m_audio,  m_triggerSounds, m_levelTriggers,
-                                   m_viewSettings,  m_report, "1.2.3"};
+    amber::CDebugOverlay m_overlay{m_renderContext, m_audio,        m_sounds, m_triggerSounds,
+                                   m_levelTriggers, m_viewSettings, m_report, "1.2.3"};
 };
 
 } // namespace

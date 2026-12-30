@@ -65,7 +65,14 @@ public:
     // Seconds from the start of the sound, 0 if nothing plays.
     double GetPosition() const;
 
+    // How loud it arrives at the listener of CAudioDevice, from 0 to 1: its
+    // volume and, for a sound in space, the distance. Neither the share between
+    // the sides nor the volume of the device counts.
+    float GetHeardVolume() const;
+
 private:
+    // The part of its volume that the distance leaves, from 0 to 1.
+    float GetDistanceVolume(float flDistance) const;
     // Creates the source if there is none yet.
     bool Create();
     // What Play and PlayAt share, for a buffer of the right kind.

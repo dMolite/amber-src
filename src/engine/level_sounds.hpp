@@ -24,6 +24,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace amber
 {
@@ -47,6 +48,19 @@ struct SSoundOptions
     // The level plays it, nobody asked for it: the log names it only among the
     // debug messages.
     bool bByLevel = false;
+};
+
+// A sound that plays, for a list.
+struct SPlayingSound
+{
+    std::uint64_t uId = 0;
+    std::string strName;
+    // In seconds from its start.
+    double dPosition = 0.0;
+    double dLength = 0.0;
+    bool bLooped = false;
+    // See CSoundSource::GetHeardVolume.
+    float flVolume = 1.0F;
 };
 
 class CLevelSounds
@@ -101,6 +115,9 @@ public:
 
     void StopAll();
 
+    // In the order in which they started.
+    std::vector<SPlayingSound> GetPlaying() const;
+
     std::size_t GetPlayingCount() const
     {
         return m_playing.size();
@@ -120,6 +137,8 @@ private:
     struct SPlaying
     {
         SoundId uId = 0;
+        std::string strName;
+        bool bLooped = false;
         // Before the source, so that it goes it, which holds the buffer.
         CSoundBuffer buffer;
         CSoundSource source;

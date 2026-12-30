@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <optional>
 #include <random>
+#include <string>
 #include <vector>
 
 namespace amber
@@ -31,6 +32,31 @@ class CWorldViewer;
 // center of the volume to its edge, see GetEdgeShare: full up to flFullShare,
 // silent from the edge on.
 float GetAmbientVolume(float flShare, float flFullShare);
+
+// What an action of a trigger plays or waits for.
+struct STriggerSoundState
+{
+    // The trigger, as a position in the level structure.
+    std::size_t uPlacement = 0;
+    toolkit::SSoundAction::EKind eKind = toolkit::SSoundAction::EKind::SPEECH;
+    // The sound that plays, 0 while it waits.
+    CLevelSounds::SoundId uSound = 0;
+    // The sound that comes next; empty if chance decides.
+    std::string strNext;
+    // While it waits, the seconds until it starts, unless it waits for speech.
+    double dWait = 0.0;
+    // So many lines of speech come before it.
+    std::size_t uLinesBefore = 0;
+};
+
+// Music that did not start, as other music played.
+struct SLeftOutMusic
+{
+    std::size_t uPlacement = 0;
+    std::string strName;
+    // In seconds.
+    double dSince = 0.0;
+};
 
 // When a trigger fires is not decided here, see CLevelTriggers.
 class CTriggerSounds
@@ -75,6 +101,15 @@ public:
     // How loud its ambient sound is at the listener, from 0 to 1; nothing if it
     // does not play one that fades.
     std::optional<float> GetVolume(std::size_t uPlacement) const;
+
+    // What all triggers play and wait for, in the order in which they started.
+    std::vector<STriggerSoundState> GetStates() const;
+
+    // The last one, nothing if there was none since StopAll.
+    const std::optional<SLeftOutMusic>& GetLeftOutMusic() const
+    {
+        return m_leftOutMusic;
+    }
 
     void Stop(std::size_t uPlacement);
     void StopAll();
@@ -122,6 +157,9 @@ private:
                std::size_t uPlacement, const STriggerVolume* pVolume, bool bByLevel);
     // Music that plays or waits.
     bool HasMusic() const;
+    // Takes the music out of the actions of a trigger that fires while other
+    // music plays. It does not come later either.
+    void LeaveOutMusic(std::vector<toolkit::SSoundAction>& vecActions, std::size_t uPlacement);
     // Ends the music of all triggers.
     void StopMusic();
 
@@ -140,6 +178,7 @@ private:
     CLevelSounds& m_sounds;
     // In the order in which they started.
     std::vector<STrigger> m_vecTriggers;
+    std::optional<SLeftOutMusic> m_leftOutMusic;
     bool m_bOriginalCutoff = true;
     std::mt19937 m_random{std::random_device{}()};
 };

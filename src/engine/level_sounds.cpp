@@ -190,6 +190,8 @@ CLevelSounds::SoundId CLevelSounds::Play(const std::string& strName, const SSoun
     {
         LogInfo("  {} archives have a sound of this name", places.size());
     }
+    playing.strName = strName;
+    playing.bLooped = options.bLooped;
     playing.uId = ++m_uLastId;
     return playing.uId;
 }
@@ -198,6 +200,24 @@ bool CLevelSounds::IsPlaying(SoundId uId) const
 {
     const auto it = std::ranges::find(m_playing, uId, &SPlaying::uId);
     return it != m_playing.end() && it->source.IsPlaying();
+}
+
+std::vector<SPlayingSound> CLevelSounds::GetPlaying() const
+{
+    std::vector<SPlayingSound> vecPlaying;
+    for (const SPlaying& playing : m_playing)
+    {
+        if (playing.source.IsPlaying())
+        {
+            vecPlaying.push_back({.uId = playing.uId,
+                                  .strName = playing.strName,
+                                  .dPosition = playing.source.GetPosition(),
+                                  .dLength = playing.buffer.GetLength(),
+                                  .bLooped = playing.bLooped,
+                                  .flVolume = playing.source.GetHeardVolume()});
+        }
+    }
+    return vecPlaying;
 }
 
 void CLevelSounds::SetVolume(SoundId uId, float flVolume)

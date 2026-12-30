@@ -26,6 +26,7 @@ namespace amber
 
 class CModelViewer;
 class CAudioDevice;
+class CLevelSounds;
 class CLevelTriggers;
 class CRenderContext;
 class CTexture;
@@ -73,12 +74,12 @@ std::string DescribeTriggerState(const toolkit::STriggerRule& rule, const STrigg
 class CDebugOverlay
 {
 public:
-    // The first six must outlive the overlay; it switches V-Sync, changes the
-    // settings of the view, plays the sounds of triggers and lets them start
-    // over.
-    CDebugOverlay(CRenderContext& renderContext, const CAudioDevice& audio, CTriggerSounds& triggerSounds,
-                  CLevelTriggers& levelTriggers, SViewSettings& viewSettings, const SFrameReport& report,
-                  std::string strVersion);
+    // The first seven must outlive the overlay; it switches V-Sync, changes the
+    // settings of the view, stops sounds, plays those of triggers and lets the
+    // triggers start over.
+    CDebugOverlay(CRenderContext& renderContext, const CAudioDevice& audio, CLevelSounds& sounds,
+                  CTriggerSounds& triggerSounds, CLevelTriggers& levelTriggers, SViewSettings& viewSettings,
+                  const SFrameReport& report, std::string strVersion);
 
     // Forgets what it knows of the level; call it before another one opens.
     void Reset();
@@ -143,6 +144,9 @@ private:
     // The triggers that wait for the player or the start of the level, those
     // that fired last first.
     void DrawTriggerList(CWorldViewer& world);
+    // What plays and what waits.
+    void DrawSoundWindow(CWorldViewer* pWorld);
+    void DrawSoundList(CWorldViewer& world);
     // The placement selected in the level.
     void DrawSelection(CWorldViewer* pWorld);
     // Whether the selected trigger notices the player and how often it fired;
@@ -157,6 +161,7 @@ private:
 
     CRenderContext& m_renderContext;
     const CAudioDevice& m_audio;
+    CLevelSounds& m_sounds;
     CTriggerSounds& m_triggerSounds;
     CLevelTriggers& m_levelTriggers;
     SViewSettings& m_viewSettings;
@@ -169,6 +174,7 @@ private:
     bool m_bPerformance = false;
     bool m_bPlacements = false;
     bool m_bTriggers = false;
+    bool m_bSounds = false;
     bool m_bSelection = false;
     bool m_bHardware = false;
     bool m_bHelp = false;

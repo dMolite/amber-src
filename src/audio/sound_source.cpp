@@ -61,6 +61,13 @@ SPanning PanLikeOriginal(const SVector3& way)
     return {std::copysign(1.0F - (flQuiet / flLoud), flSide), flLoud};
 }
 
+SVector3 GetListenerPosition()
+{
+    SVector3 listener{};
+    alGetListener3f(AL_POSITION, &listener.flX, &listener.flY, &listener.flZ);
+    return listener;
+}
+
 } // namespace
 
 void DeleteAlSource(std::uint32_t uName)
@@ -126,13 +133,11 @@ void CSoundSource::UpdatePanning(bool bOriginalPanning)
         ResetPanning();
         return;
     }
-    SVector3 listener{};
-    alGetListener3f(AL_POSITION, &listener.flX, &listener.flY, &listener.flZ);
-    const SVector3 way = *m_position - listener;
+    const SVector3 way = *m_position - GetListenerPosition();
     const SPanning panning = PanLikeOriginal(way);
     alSourcef(m_name.Get(), AL_PAN_SOFT, panning.flPan);
     // OpenAL leaves out the distance of a sound with this panning.
-    m_flPlaceVolume = panning.flVolume * std::min(m_flFullDistance / Length(way), 1.0F);
+    m_flPlaceVolume = panning.flVolume * GetDistanceVolume(Length(way));
     ApplyVolume();
     if (!m_bOriginalPanning)
     {
@@ -153,6 +158,16 @@ void CSoundSource::ResetPanning()
     m_flPlaceVolume = 1.0F;
     ApplyVolume();
     LogAlError("reset the panning of the sound");
+}
+
+float CSoundSource::GetDistanceVolume(float flDistance) const
+{
+    return std::min(m_flFullDistance / flDistance, 1.0F);
+}
+
+float CSoundSource::GetHeardVolume() const
+{
+    return m_position ? m_flVolume * GetDistanceVolume(Length(*m_position - GetListenerPosition())) : m_flVolume;
 }
 
 void CSoundSource::ApplyVolume()
