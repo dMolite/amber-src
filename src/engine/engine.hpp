@@ -182,7 +182,7 @@ private:
     ui::CImGuiLayer m_imgui;
     // The loudspeaker at the triggers with sounds.
     CTexture m_soundPicture;
-    // Switched with F1.
+    // Switched with F12.
     CDebugOverlay m_debugOverlay;
     bool m_bOverlay = false;
     // The frame rate is shown without the overlay too, but not while measuring.

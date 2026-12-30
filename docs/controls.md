@@ -12,7 +12,7 @@ these is left, it quits. A gamepad can be used as well.
 
 ## Debug bar
 
-`F1` shows and hides a bar at the top. While it is there the mouse is free:
+`F12` shows and hides a bar at the top. While it is there the mouse is free:
 dragging in the scene turns the camera, and a click selects the object below the
 mouse.
 
@@ -31,7 +31,7 @@ window:
 | `Hardware`    | the graphics card and the computer                          |
 | `Help`        | the keys and the version                                    |
 
-`F1` brings back the windows that were open. They can be moved by their title,
+`F12` brings back the windows that were open. They can be moved by their title,
 and `cfg/amber_render.ini` keeps their places for the next start.
 
 `Triggers` lists the triggers that fired, the last one first, and those that

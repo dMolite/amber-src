@@ -66,7 +66,7 @@ struct SKey
 
 // See docs/controls.md.
 constexpr std::array<SKey, 6> COMMON_KEYS{{
-    {"F1", "shows and hides the bar and its windows"},
+    {"F12", "shows and hides the bar and its windows"},
     {"F2", "opens and closes the console, as does the key left of the 1"},
     {"Esc", "closes the menu, clears the selection, then hides the bar"},
     {"Drag", "turns the camera or the model"},

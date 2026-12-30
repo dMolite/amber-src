@@ -233,7 +233,7 @@ TEST_CASE("F2 and the key left of the 1 belong to the console")
     CHECK(amber::CInput::IsConsoleKeyDown(KeyEvent(SDL_SCANCODE_GRAVE, true)));
     CHECK(amber::CInput::IsConsoleKeyDown(KeyEvent(SDL_SCANCODE_GRAVE, true, true)));
     CHECK_FALSE(amber::CInput::IsConsoleKeyDown(KeyEvent(SDL_SCANCODE_GRAVE, false)));
-    CHECK_FALSE(amber::CInput::IsConsoleKeyDown(KeyEvent(SDL_SCANCODE_F1, true)));
+    CHECK_FALSE(amber::CInput::IsConsoleKeyDown(KeyEvent(SDL_SCANCODE_F12, true)));
     CHECK_FALSE(amber::CInput::IsConsoleKeyDown(MouseButtonEvent(SDL_BUTTON_LEFT, true)));
 }
 
