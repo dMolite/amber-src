@@ -10,6 +10,7 @@
 #include "audio/sound_source.hpp"
 
 #include "audio/openal.hpp"
+#include "audio/reverb.hpp"
 #include "audio/sound_buffer.hpp"
 #include "core/log.hpp"
 
@@ -61,6 +62,20 @@ SPanning PanLikeOriginal(const SVector3& way)
     return {std::copysign(1.0F - (flQuiet / flLoud), flSide), flLoud};
 }
 
+// How much of a sound at flDistance becomes reverb, from 0 to 1, as OpenAL does
+// it for sounds without the original panning: reverb gets less with the
+// distance only as it does on its way through the room. flVolume is what the
+// distance leaves of the sound itself.
+float GetReverbVolume(float flDistance, float flFullDistance, float flVolume, float flDecay)
+{
+    if (flDistance <= flFullDistance || flDecay <= 0.0F)
+    {
+        return 1.0F;
+    }
+    const float flWay = std::pow(REVERB_FALL, (flDistance - flFullDistance) / (flDecay * REVERB_SPEED_OF_SOUND));
+    return (flWay * (1.0F - flVolume)) + flVolume;
+}
+
 SVector3 GetListenerPosition()
 {
     SVector3 listener{};
@@ -76,6 +91,12 @@ void DeleteAlSource(std::uint32_t uName)
     LogAlError("release a sound source");
 }
 
+void DeleteAlFilter(std::uint32_t uName)
+{
+    alDeleteFilters(1, &uName);
+    LogAlError("release the filter of a sound source");
+}
+
 bool CSoundSource::Play(const CSoundBuffer& buffer)
 {
     Stop();
@@ -89,12 +110,13 @@ bool CSoundSource::Play(const CSoundBuffer& buffer)
         return false;
     }
     m_position.reset();
+    ConnectReverb(0);
     ResetPanning();
     return Start(buffer);
 }
 
 bool CSoundSource::PlayAt(const CSoundBuffer& buffer, const SVector3& position, float flAttenuation,
-                          bool bOriginalPanning)
+                          const SSoundSpace& space)
 {
     Stop();
     if (buffer.GetName() != 0 && buffer.GetUse() != ESoundUse::IN_SPACE)
@@ -118,17 +140,18 @@ bool CSoundSource::PlayAt(const CSoundBuffer& buffer, const SVector3& position, 
     alSourcef(m_name.Get(), AL_SOURCE_RADIUS, SOUND_RADIUS);
     m_position = position;
     // First, so that the sound does not start on the wrong side.
-    UpdatePanning(bOriginalPanning);
+    UpdateSpace(space);
     return LogAlError("place the sound") && Start(buffer);
 }
 
-void CSoundSource::UpdatePanning(bool bOriginalPanning)
+void CSoundSource::UpdateSpace(const SSoundSpace& space)
 {
     if (!m_position || m_name.Get() == 0)
     {
         return;
     }
-    if (!bOriginalPanning)
+    ConnectReverb(space.uReverbSlot);
+    if (!space.bOriginalPanning)
     {
         ResetPanning();
         return;
@@ -136,14 +159,18 @@ void CSoundSource::UpdatePanning(bool bOriginalPanning)
     const SVector3 way = *m_position - GetListenerPosition();
     const SPanning panning = PanLikeOriginal(way);
     alSourcef(m_name.Get(), AL_PAN_SOFT, panning.flPan);
-    // OpenAL leaves out the distance of a sound with this panning.
-    m_flPlaceVolume = panning.flVolume * GetDistanceVolume(Length(way));
-    ApplyVolume();
+    // OpenAL leaves out the distance of a sound with this panning, also for the
+    // reverb.
+    const float flDistance = Length(way);
+    const float flDistanceVolume = GetDistanceVolume(flDistance);
+    m_flPlaceVolume = panning.flVolume * flDistanceVolume;
+    m_flReverbVolume = GetReverbVolume(flDistance, m_flFullDistance, flDistanceVolume, space.flReverbDecay);
     if (!m_bOriginalPanning)
     {
         alSourcei(m_name.Get(), AL_PANNING_ENABLED_SOFT, AL_TRUE);
         m_bOriginalPanning = true;
     }
+    ApplyVolume();
     LogAlError("pan the sound");
 }
 
@@ -156,6 +183,7 @@ void CSoundSource::ResetPanning()
     alSourcei(m_name.Get(), AL_PANNING_ENABLED_SOFT, AL_FALSE);
     m_bOriginalPanning = false;
     m_flPlaceVolume = 1.0F;
+    m_flReverbVolume = 1.0F;
     ApplyVolume();
     LogAlError("reset the panning of the sound");
 }
@@ -170,9 +198,32 @@ float CSoundSource::GetHeardVolume() const
     return m_position ? m_flVolume * GetDistanceVolume(Length(*m_position - GetListenerPosition())) : m_flVolume;
 }
 
+void CSoundSource::ConnectReverb(std::uint32_t uSlot)
+{
+    if (uSlot == m_uReverbSlot)
+    {
+        return;
+    }
+    alSource3i(m_name.Get(), AL_AUXILIARY_SEND_FILTER, static_cast<ALint>(uSlot), 0, AL_FILTER_NULL);
+    m_uReverbSlot = uSlot;
+    ApplyVolume();
+    LogAlError("connect the sound to the reverb");
+}
+
 void CSoundSource::ApplyVolume()
 {
-    alSourcef(m_name.Get(), AL_GAIN, m_flVolume * m_flPlaceVolume);
+    if (m_uReverbSlot == 0 || !m_bOriginalPanning)
+    {
+        alSourcef(m_name.Get(), AL_GAIN, m_flVolume * m_flPlaceVolume);
+        alSourcei(m_name.Get(), AL_DIRECT_FILTER, AL_FILTER_NULL);
+        return;
+    }
+    // The source is as loud as its reverb needs it, and the filter takes the
+    // rest away from the sound itself.
+    alSourcef(m_name.Get(), AL_GAIN, m_flVolume * m_flReverbVolume);
+    alFilterf(m_filter.Get(), AL_LOWPASS_GAIN, m_flPlaceVolume / m_flReverbVolume);
+    // The source takes a copy of the filter.
+    alSourcei(m_name.Get(), AL_DIRECT_FILTER, static_cast<ALint>(m_filter.Get()));
 }
 
 bool CSoundSource::SetVolume(float flVolume)
@@ -209,6 +260,15 @@ bool CSoundSource::Create()
         return false;
     }
     m_name = CObjectName<&DeleteAlSource>(uName);
+    ALuint uFilter = 0;
+    alGenFilters(1, &uFilter);
+    alFilteri(uFilter, AL_FILTER_TYPE, AL_FILTER_LOWPASS);
+    if (!LogAlError("create the filter of a sound source"))
+    {
+        m_name.Reset();
+        return false;
+    }
+    m_filter = CObjectName<&DeleteAlFilter>(uFilter);
     return true;
 }
 

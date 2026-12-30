@@ -223,6 +223,37 @@ the files, did not change a sound at an object.
 Two triggers can play the same sound at the same time; the second does not replace
 the first.
 
+## Reverb
+
+Action 29 sets the reverb of the room. The game leaves the reverb to the sound card
+(EAX 1), which Windows no longer allows since Vista, so none is heard there today. For
+the tests, [DSOAL](https://github.com/kcat/dsoal) stood in for the sound card and
+logged what the game sets:
+
+| Property           | Property of EAX 1 | Values in the files       |
+|--------------------|-------------------|---------------------------|
+| `AudioEnvironment` | 1, environment    | a room of EAX by its number, for example 10 for a hangar |
+| `ReverbVolume`     | 2, volume         | 0.15 to 1                 |
+| `ReverbDecay`      | 3, decay time     | 0.4 to 10.05 seconds      |
+| `ReverbDamping`    | 4, damping        | 0 to 0.79                 |
+
+The values go to the sound card unchanged and all at once, without a transition.
+Before the first such trigger they are 0, 0 and 0.1 without a damping, which is no
+reverb. `Trig_EAX_Lab`, `Trig_EAX_WareHouse002_Enter` and `Trig_EAX_WareHouse002_Leave`
+in `lab` were tested.
+
+Only sounds in space have reverb: weapons, footsteps, creatures and sounds at an
+object (action 23). Ambient sounds, speech and music have none, and neither have the
+remarks of Anne about her ammunition. The game never sets how much a single sound
+gets, so the default of EAX 1 counts, which depends on the distance.
+
+A damping below 0.1, as outdoors in `lab` (0) and in its warehouses (0.03), matters: with
+0.1 instead, notes from 1000 to 3000 Hz ring on for seconds in the warehouse and sound
+metallic. In DSOAL they are gone after about 2 seconds.
+
+The names of all 120 such triggers contain `EAX`. In `as2` the volume of the only one
+is called `Reverb` instead of `ReverbVolume`; what the game does then was not tested.
+
 ## Names of placements
 
 These properties name other placements by their name, without regard to case:
@@ -266,10 +297,6 @@ the first 30 s inside the volume, the first one at once.
 
 A condition with the value `false` still worked: ambient sounds with
 `PlayerEnterTrigger` set to `false` were heard as before. No file has that value.
-
-No reverb (action 29) was heard with an `AudioEnvironment` of 8. Interpretation: the
-game leaves it to the sound card (EAX), which Windows no longer allows since Vista.
-The names of all 120 such triggers contain `EAX`.
 
 The `FireCount` that counts is the one in the scene file, see
 [scene.md](scene.md). With -1 in the property set and 1 there, a sound came only

@@ -57,3 +57,6 @@ original_panning = true
 # original game does. Without it, they play to their end. In the console
 # s_originalcutoff.
 original_cutoff = true
+# The reverb of the rooms, for sounds that come from a place. In the console
+# s_reverb.
+reverb = true

@@ -80,6 +80,7 @@ constexpr std::string_view FIRE_EXPRESSION = "FireExpression";
 constexpr std::string_view SAMPLE = "Sample";
 // The numbers of actions, see ACTION_MEANINGS.
 constexpr std::int32_t ACTION_WAIT = 25;
+constexpr std::int32_t ACTION_REVERB = 29;
 // The ProcessStyle of a sequence of sounds; the others have 6, by chance.
 constexpr std::int32_t STYLE_IN_ORDER = 5;
 constexpr std::array<std::pair<std::int32_t, SSoundAction::EKind>, 4> SOUND_ACTIONS = {
@@ -91,6 +92,16 @@ constexpr std::array<std::pair<std::int32_t, SSoundAction::EKind>, 4> SOUND_ACTI
 // A00 to A15: the sounds of a sequence of ambient sounds.
 constexpr int SEQUENCE_SOUNDS = 16;
 constexpr int DECIMAL = 10;
+
+// Leaves flValue as it is if the group has no such property.
+void ReadFloatInto(const formats::SValueTable& table, std::uint32_t uGroup, std::string_view strName, float& flValue)
+{
+    const float* pValue = formats::FindMemberAs<float>(table, uGroup, strName);
+    if (pValue != nullptr && std::isfinite(*pValue))
+    {
+        flValue = *pValue;
+    }
+}
 
 float ReadSeconds(const formats::SValueTable& table, std::uint32_t uGroup, std::string_view strName)
 {
@@ -396,13 +407,7 @@ std::vector<SSoundAction> FindSoundActions(const formats::SValueTable& table, co
         }
         // Without these properties the defaults count, also in the game.
         const auto ReadInto = [&table, &action](std::string_view strName, float& flValue)
-        {
-            const float* pValue = formats::FindMemberAs<float>(table, action.uGroup, strName);
-            if (pValue != nullptr && std::isfinite(*pValue))
-            {
-                flValue = *pValue;
-            }
-        };
+        { ReadFloatInto(table, action.uGroup, strName, flValue); };
         ReadInto("Attenuation", found.flAttenuation);
         if (found.eKind == SSoundAction::EKind::SPEECH)
         {
@@ -425,6 +430,24 @@ std::vector<SSoundAction> FindSoundActions(const formats::SValueTable& table, co
         vecFound.push_back(std::move(found));
     }
     return vecFound;
+}
+
+std::optional<SReverbAction> FindReverbAction(const formats::SValueTable& table, const SLevelTrigger& trigger)
+{
+    const auto action = std::ranges::find(trigger.vecActions, ACTION_REVERB, &STriggerAction::iType);
+    if (action == trigger.vecActions.end())
+    {
+        return std::nullopt;
+    }
+    SReverbAction found;
+    if (const auto* pRoom = formats::FindMemberAs<std::int32_t>(table, action->uGroup, "AudioEnvironment"))
+    {
+        found.iEnvironment = *pRoom;
+    }
+    ReadFloatInto(table, action->uGroup, "ReverbVolume", found.flVolume);
+    ReadFloatInto(table, action->uGroup, "ReverbDecay", found.flDecay);
+    ReadFloatInto(table, action->uGroup, "ReverbDamping", found.flDamping);
+    return found;
 }
 
 std::string_view DescribeTriggerAction(std::int32_t iType)

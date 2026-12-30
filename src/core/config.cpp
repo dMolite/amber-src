@@ -292,9 +292,10 @@ output = {}
 volume = {}
 original_panning = {}
 original_cutoff = {}
+reverb = {}
 )",
                                  TomlString(m_sound.strOutput), m_sound.flVolume, BoolText(m_sound.bOriginalPanning),
-                                 BoolText(m_sound.bOriginalCutoff));
+                                 BoolText(m_sound.bOriginalCutoff), BoolText(m_sound.bReverb));
 }
 
 bool CConfig::Save() const
@@ -373,6 +374,7 @@ bool CConfig::Read(const std::string& strPath, bool bGameFolderOnly)
             ReadFloat(table, "sound.volume", 0.0F, 1.0F, m_sound.flVolume);
             ReadBool(table, "sound.original_panning", m_sound.bOriginalPanning);
             ReadBool(table, "sound.original_cutoff", m_sound.bOriginalCutoff);
+            ReadBool(table, "sound.reverb", m_sound.bReverb);
             return true;
         }
         SExplorerSettings& explorer = m_explorer;

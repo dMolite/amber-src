@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include "audio/reverb.hpp"
+#include "audio/sound_space.hpp"
 #include "math/vector.hpp"
 
 #include <atomic>
@@ -87,9 +89,16 @@ public:
         m_bOriginalPanning = bOriginalPanning;
     }
 
-    // Whether that is chosen and the output can do it, for CSoundSource. Only
-    // stereo can: with more speakers, OpenAL places the sounds better.
-    bool HasOriginalPanning() const;
+    // The reverb of all sounds in space; it changes at once. Kept while closed.
+    void SetReverb(const SReverb& reverb);
+
+    // Whether the reverb is heard. Kept while closed.
+    void SetReverbEnabled(bool bEnabled);
+
+    // How the sounds in space are to be played now, for CSoundSource. Only
+    // stereo has the original panning: with more speakers, OpenAL places the
+    // sounds better.
+    SSoundSpace GetSpace() const;
 
     // Where the sounds in space are heard from, in the world of the game with z
     // up. forward must not point straight up or down. To be called once per
@@ -109,6 +118,8 @@ private:
     bool OpenOutput(const std::vector<std::string>& vecNames);
     // Creates the context of m_pDevice, or closes it again.
     bool CreateContext(std::span<const int> attributes);
+    bool HasOriginalPanning() const;
+    void ApplyReverb();
     // Lets the system report changes of its outputs in m_bOutputsChanged.
     void WatchOutputs();
     // Moves to the output with this name of OpenAL, empty for the default one.
@@ -121,6 +132,9 @@ private:
     std::string m_strOutput;
     float m_flVolume = 1.0F;
     bool m_bOriginalPanning = true;
+    SReverb m_reverb;
+    bool m_bReverbEnabled = true;
+    CReverb m_reverbEffect;
 
     // Set by a thread of OpenAL.
     std::atomic<bool> m_bOutputsChanged = false;

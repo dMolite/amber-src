@@ -256,14 +256,18 @@ TEST_CASE("the settings of the sound are read, and wrong ones fall back to the d
     const CTemporaryFolder folder("config_sound");
     amber::CConfig config;
     CHECK(LoadText(folder,
-                   "[sound]\noutput = 'Speakers'\nvolume = 0.5\noriginal_panning = false\noriginal_cutoff = false\n",
+                   "[sound]\noutput = 'Speakers'\nvolume = 0.5\noriginal_panning = false\noriginal_cutoff = false\n"
+                   "reverb = false\n",
                    config));
-    CHECK(config.GetSound() ==
-          amber::SSoundSettings{
-              .strOutput = "Speakers", .flVolume = 0.5F, .bOriginalPanning = false, .bOriginalCutoff = false});
+    CHECK(config.GetSound() == amber::SSoundSettings{.strOutput = "Speakers",
+                                                     .flVolume = 0.5F,
+                                                     .bOriginalPanning = false,
+                                                     .bOriginalCutoff = false,
+                                                     .bReverb = false});
 
     amber::CConfig wrong;
-    CHECK(LoadText(folder, "[sound]\noutput = 3\nvolume = 1.5\noriginal_panning = 1\noriginal_cutoff = 1\n", wrong));
+    CHECK(LoadText(folder, "[sound]\noutput = 3\nvolume = 1.5\noriginal_panning = 1\noriginal_cutoff = 1\nreverb = 1\n",
+                   wrong));
     CheckDefaults(wrong);
 }
 
@@ -278,8 +282,11 @@ TEST_CASE("saved settings of the viewer and the sound load again unchanged")
         .bShowLocation = true,
         .camera = {.flMouseFactor = 0.7F, .bInvertMouseY = true, .flFlySpeed = 33.3F, .flFieldOfView = 75.5F}};
     config.SetViewer(viewer);
-    const amber::SSoundSettings sound{
-        .strOutput = "Tom's \"USB\" headset", .flVolume = 0.25F, .bOriginalPanning = false, .bOriginalCutoff = false};
+    const amber::SSoundSettings sound{.strOutput = "Tom's \"USB\" headset",
+                                      .flVolume = 0.25F,
+                                      .bOriginalPanning = false,
+                                      .bOriginalCutoff = false,
+                                      .bReverb = false};
     config.SetSound(sound);
     config.SetVSync(false);
     REQUIRE(config.Save());
@@ -379,7 +386,7 @@ TEST_CASE("the example files explain every setting with its default")
         amber::CConfig created(eProgram);
         REQUIRE(created.Load(PathToUtf8(path)));
         const std::string strWritten = ReadText(path);
-        CHECK(SettingNames(strWritten).size() == (eProgram == amber::EProgram::EXPLORER ? 19 : 16));
+        CHECK(SettingNames(strWritten).size() == (eProgram == amber::EProgram::EXPLORER ? 19 : 17));
         CHECK(SettingNames(ReadText(example)) == SettingNames(strWritten));
         CHECK(strWritten.find(strExample) != std::string::npos);
     }
