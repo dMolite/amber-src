@@ -26,7 +26,16 @@ enum class ETriggerCondition
     // The player comes into the volume, also by starting inside.
     PLAYER_ENTERS,
     PLAYER_INSIDE,
-    PLAYER_LEAVES
+    PLAYER_LEAVES,
+    // Again and again after a time: the class CTimerTrigger.
+    TIMER
+};
+
+// A time between two limits, which chance decides, in seconds.
+struct STimeRange
+{
+    float flMin = 0.0F;
+    float flMax = 0.0F;
 };
 
 struct STriggerRule
@@ -39,7 +48,15 @@ struct STriggerRule
     std::int32_t iFireCount = -1;
     // The least seconds from one firing to the next, 0 without RepeatPeriod.
     float flRepeatPeriod = 0.0F;
+    // Of a timer. It fires after the low time and starts over after the high
+    // one. Which comes first is an assumption: in the only level where it can be
+    // seen, both have the same limits.
+    STimeRange lowTime{};
+    STimeRange highTime{};
 };
+
+// A property that is a time; 0 without it.
+float ReadSeconds(const formats::SValueTable& table, std::uint32_t uGroup, std::string_view strName);
 
 // The rule of the trigger of the class strClass with the property set at uSet
 // of the table; nothing for one that waits for something else, such as an

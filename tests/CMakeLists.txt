@@ -25,6 +25,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   engine/level_sounds_test.cpp
   engine/sound_list_test.cpp
   engine/trigger_sounds_test.cpp
+  engine/trigger_texts_test.cpp
   formats/audio_test.cpp
   formats/container_test.cpp
   formats/geometry_test.cpp
@@ -69,6 +70,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   toolkit/texture_list_test.cpp
   toolkit/trigger_rules_test.cpp
   ui/console_view_test.cpp
+  ui/overlay_text_test.cpp
   viewer/world_viewer_test.cpp
   world/camera_test.cpp
   world/level_test.cpp
@@ -84,7 +86,8 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   ${PROJECT_SOURCE_DIR}/src/engine/level_sounds.cpp
   ${PROJECT_SOURCE_DIR}/src/engine/level_triggers.cpp
   ${PROJECT_SOURCE_DIR}/src/engine/sound_list.cpp
-  ${PROJECT_SOURCE_DIR}/src/engine/trigger_sounds.cpp)
+  ${PROJECT_SOURCE_DIR}/src/engine/trigger_sounds.cpp
+  ${PROJECT_SOURCE_DIR}/src/engine/trigger_texts.cpp)
 
 target_include_directories(amber_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # The example settings are checked against what the config writes.

@@ -74,7 +74,25 @@ TEST_CASE("a location trigger fires by the condition it has for the player")
     CHECK(leave->eCondition == ETriggerCondition::PLAYER_LEAVES);
 }
 
-TEST_CASE("only a start trigger and the conditions for the player give a rule")
+TEST_CASE("a timer trigger has two times between limits")
+{
+    const auto timer = Read("CTimerTrigger", {{"MaxLowTime", 4.0F},
+                                              {"MinLowTime", 3.5F},
+                                              {"MinHighTime", 2.0F},
+                                              {"FireExpression", std::string("!One")},
+                                              {"FireCount", std::int32_t{4}}});
+    REQUIRE(timer.has_value());
+    CHECK(timer->eCondition == ETriggerCondition::TIMER);
+    CHECK(timer->bExpression);
+    CHECK(timer->iFireCount == 4);
+    CHECK(timer->lowTime.flMin == 3.5F);
+    CHECK(timer->lowTime.flMax == 4.0F);
+    // Without the other limit there is no choice.
+    CHECK(timer->highTime.flMin == 2.0F);
+    CHECK(timer->highTime.flMax == 2.0F);
+}
+
+TEST_CASE("only timers, start triggers and the conditions for the player give a rule")
 {
     const auto start = Read("CStartTrigger", {{"FireCount", std::int32_t{1}}});
     REQUIRE(start.has_value());

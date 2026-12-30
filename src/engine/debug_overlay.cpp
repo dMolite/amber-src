@@ -223,6 +223,8 @@ const char* GetConditionName(toolkit::ETriggerCondition eCondition)
             return "Inside";
         case toolkit::ETriggerCondition::PLAYER_LEAVES:
             return "Leave";
+        case toolkit::ETriggerCondition::TIMER:
+            return "Timer";
     }
     return "";
 }
@@ -239,6 +241,8 @@ const char* DescribeCondition(toolkit::ETriggerCondition eCondition)
             return "Fires while the player is inside";
         case toolkit::ETriggerCondition::PLAYER_LEAVES:
             return "Fires when the player leaves";
+        case toolkit::ETriggerCondition::TIMER:
+            return "Fires again and again after some time";
     }
     return "";
 }

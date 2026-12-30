@@ -11,6 +11,7 @@
 
 #include "formats/audio.hpp"
 #include "formats/text.hpp"
+#include "toolkit/trigger_rules.hpp"
 
 #include <algorithm>
 #include <array>
@@ -81,6 +82,9 @@ constexpr std::string_view SAMPLE = "Sample";
 // The numbers of actions, see ACTION_MEANINGS.
 constexpr std::int32_t ACTION_WAIT = 25;
 constexpr std::int32_t ACTION_REVERB = 29;
+constexpr std::int32_t ACTION_TEXT = 34;
+// The ProcessStyle of a trigger whose actions take turns, one each time it fires.
+constexpr std::int32_t STYLE_IN_TURN = 1;
 // The ProcessStyle of a sequence of sounds; the others have 6, by chance.
 constexpr std::int32_t STYLE_IN_ORDER = 5;
 constexpr std::array<std::pair<std::int32_t, SSoundAction::EKind>, 4> SOUND_ACTIONS = {
@@ -103,10 +107,26 @@ void ReadFloatInto(const formats::SValueTable& table, std::uint32_t uGroup, std:
     }
 }
 
-float ReadSeconds(const formats::SValueTable& table, std::uint32_t uGroup, std::string_view strName)
+// The files hold the groups in any order; their names number them.
+std::vector<STriggerAction> SortActions(const SLevelTrigger& trigger)
 {
-    const float* pSeconds = formats::FindMemberAs<float>(table, uGroup, strName);
-    return pSeconds != nullptr && std::isfinite(*pSeconds) ? std::max(*pSeconds, 0.0F) : 0.0F;
+    std::vector<STriggerAction> vecActions = trigger.vecActions;
+    std::ranges::stable_sort(vecActions, {}, &STriggerAction::strGroup);
+    return vecActions;
+}
+
+// So long the action holds up those after it. Sounds do not.
+float GetActionSeconds(const formats::SValueTable& table, const STriggerAction& action)
+{
+    switch (action.iType)
+    {
+        case ACTION_WAIT:
+            return ReadSeconds(table, action.uGroup, "Delay");
+        case ACTION_TEXT:
+            return TEXT_SECONDS;
+        default:
+            return 0.0F;
+    }
 }
 
 bool IsActionGroup(const formats::SValueTable& table, const formats::SValue& value)
@@ -355,17 +375,13 @@ bool ReactsToWholeBody(const formats::SValueTable& table, std::uint32_t uSet)
 
 std::vector<SSoundAction> FindSoundActions(const formats::SValueTable& table, const SLevelTrigger& trigger)
 {
-    // The files hold the groups in any order; their names number them.
-    std::vector<STriggerAction> vecActions = trigger.vecActions;
-    std::ranges::stable_sort(vecActions, {}, &STriggerAction::strGroup);
+    const std::vector<STriggerAction> vecActions = SortActions(trigger);
     std::vector<SSoundAction> vecFound;
     float flDelay = 0.0F;
     for (const STriggerAction& action : vecActions)
     {
-        if (action.iType == ACTION_WAIT)
-        {
-            flDelay += ReadSeconds(table, action.uGroup, "Delay");
-        }
+        const float flStart = flDelay;
+        flDelay += GetActionSeconds(table, action);
         const auto kind = std::ranges::find(SOUND_ACTIONS, action.iType, [](const auto& entry) { return entry.first; });
         if (kind == SOUND_ACTIONS.end())
         {
@@ -373,7 +389,7 @@ std::vector<SSoundAction> FindSoundActions(const formats::SValueTable& table, co
         }
         SSoundAction found;
         found.eKind = kind->second;
-        found.flDelay = flDelay;
+        found.flDelay = flStart;
         std::vector<const STriggerSound*> vecNamed;
         for (const STriggerSound& sound : trigger.vecSounds)
         {
@@ -428,6 +444,31 @@ std::vector<SSoundAction> FindSoundActions(const formats::SValueTable& table, co
             found.bFromPlayer = emitter->bPlayer;
         }
         vecFound.push_back(std::move(found));
+    }
+    return vecFound;
+}
+
+std::vector<STextAction> FindTextActions(const formats::SValueTable& table, const SLevelTrigger& trigger,
+                                         std::uint32_t uFiredBefore)
+{
+    std::vector<STriggerAction> vecActions = SortActions(trigger);
+    const auto* pStyle = formats::FindMemberAs<std::int32_t>(table, trigger.uPropertySet, "ProcessStyle");
+    if (pStyle != nullptr && *pStyle == STYLE_IN_TURN && !vecActions.empty())
+    {
+        vecActions = {vecActions[uFiredBefore % vecActions.size()]};
+    }
+    std::vector<STextAction> vecFound;
+    float flDelay = 0.0F;
+    for (const STriggerAction& action : vecActions)
+    {
+        const auto* pText = action.iType == ACTION_TEXT
+                                ? formats::FindMemberAs<std::string>(table, action.uGroup, "OverlayText")
+                                : nullptr;
+        if (pText != nullptr && !pText->empty())
+        {
+            vecFound.push_back({.strText = formats::Windows1252ToUtf8(*pText), .flDelay = flDelay});
+        }
+        flDelay += GetActionSeconds(table, action);
     }
     return vecFound;
 }
@@ -515,6 +556,7 @@ SLevelTriggers ReadLevelTriggers(const SLevelStructure& structure)
         SLevelTrigger trigger;
         trigger.uPlacement = i;
         trigger.volume = ReadTriggerVolume(structure.table, uSet, placement.strClass);
+        trigger.uPropertySet = uSet;
         trigger.vecActions = FindTriggerActions(structure.table, uSet);
         CReferenceReader(structure.table, names, trigger).Read(uSet, {});
 

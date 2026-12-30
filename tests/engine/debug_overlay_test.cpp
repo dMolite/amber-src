@@ -13,6 +13,7 @@
 #include "engine/level_sounds.hpp"
 #include "engine/level_triggers.hpp"
 #include "engine/trigger_sounds.hpp"
+#include "engine/trigger_texts.hpp"
 #include "math/vector.hpp"
 #include "render/render_context.hpp"
 #include "render/view_settings.hpp"
@@ -115,7 +116,8 @@ public:
     amber::CAudioDevice m_audio;
     amber::CLevelSounds m_sounds{m_audio};
     amber::CTriggerSounds m_triggerSounds{m_sounds};
-    amber::CLevelTriggers m_levelTriggers{m_audio, m_sounds, m_triggerSounds};
+    amber::CTriggerTexts m_triggerTexts;
+    amber::CLevelTriggers m_levelTriggers{m_audio, m_sounds, m_triggerSounds, m_triggerTexts};
     amber::SViewSettings m_viewSettings;
     amber::SFrameReport m_report;
     // Without the bar.

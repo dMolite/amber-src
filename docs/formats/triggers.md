@@ -223,6 +223,26 @@ the files, did not change a sound at an object.
 Two triggers can play the same sound at the same time; the second does not replace
 the first.
 
+## Texts
+
+Action 34 shows `OverlayText` at the top of the picture, white and in the middle, without
+fading. Only 13 triggers have it, all in `be`. Measured in recordings:
+
+- Each text stays for 3.0 s; a long one takes two lines.
+- The actions of a trigger wait for its text: three texts without a wait follow each other
+  without a gap, and a wait (action 25) begins at the end of the text before it.
+- Only one text is shown at a time. One of another trigger that fires meanwhile waits until
+  the first had its 3 s. The other trigger goes on as if its text were shown at once: a text
+  that came 3 s of text and 3 s of wait later was shown 6 s after the trigger fired. This was
+  measured once.
+
+`TrigTutorMove-00` is a timer trigger (`CTimerTrigger`) with four texts. Its `ProcessStyle`
+of 1 means that its actions take turns, one each time it fires. The texts came 7.5 to 7.7 s
+apart, which is the sum of a time between `MinHighTime` and `MaxHighTime` and one between
+`MinLowTime` and `MaxLowTime`, all 3.5 to 4 s. The first came 3.7 s after the level appeared,
+so after one of the two. That it is the low time is an interpretation: the scene file stores
+a time between its limits, see [scene.md](scene.md).
+
 ## Reverb
 
 Action 29 sets the reverb of the room. The game leaves the reverb to the sound card

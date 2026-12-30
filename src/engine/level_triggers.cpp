@@ -13,6 +13,7 @@
 #include "core/log.hpp"
 #include "engine/level_sounds.hpp"
 #include "engine/trigger_sounds.hpp"
+#include "engine/trigger_texts.hpp"
 #include "toolkit/files.hpp"
 #include "toolkit/scene_blocks.hpp"
 #include "viewer/world_viewer.hpp"
@@ -77,6 +78,7 @@ void CLevelTriggers::Open(const CWorldViewer& world, const std::string& strLevel
 void CLevelTriggers::Close()
 {
     m_states = {};
+    m_triggerTexts.Clear();
     m_audio.SetReverb({});
 }
 
@@ -95,6 +97,8 @@ void CLevelTriggers::Update(const CWorldViewer& world, double dSeconds)
         const std::optional<std::size_t> drawn = world.GetWorld().FindPlacement(uPlacement);
         m_triggerSounds.Fire(*pStructure, world.GetTriggers(), uPlacement,
                              drawn ? world.GetWorld().FindVolume(*drawn) : nullptr);
+        // This time counts already.
+        m_triggerTexts.Fire(*pStructure, world.GetTriggers(), uPlacement, m_states.Find(uPlacement)->uFired - 1);
     }
 }
 
@@ -124,6 +128,7 @@ void CLevelTriggers::Reset()
 void CLevelTriggers::Stop()
 {
     m_triggerSounds.StopAll();
+    m_triggerTexts.Clear();
     m_audio.SetReverb({});
 }
 

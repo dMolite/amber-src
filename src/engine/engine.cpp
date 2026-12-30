@@ -19,6 +19,7 @@
 #include "render/render_state.hpp"
 #include "toolkit/files.hpp"
 #include "ui/hardware_view.hpp"
+#include "ui/overlay_text.hpp"
 #include "ui/sound_triggers.hpp"
 #include "ui/theme.hpp"
 #include "viewer/model_viewer.hpp"
@@ -92,7 +93,7 @@ int CEngine::Run()
             Update();
             m_input.ConsumePresses();
         }
-        UpdateSound(dFrameSeconds);
+        UpdateLevel(dFrameSeconds);
         const Uint64 uUpdated = SDL_GetTicksNS();
 
         if (m_platform.GetWindow().IsMinimized())
@@ -201,7 +202,7 @@ bool CEngine::OpenLevel(const std::string& strFile, const std::string& strObject
     return true;
 }
 
-void CEngine::UpdateSound(double dFrameSeconds)
+void CEngine::UpdateLevel(double dFrameSeconds)
 {
     CAudioDevice& audio = m_platform.GetAudio();
     audio.Update();
@@ -215,6 +216,7 @@ void CEngine::UpdateSound(double dFrameSeconds)
     {
         m_levelTriggers.Update(*m_upWorld, dFrameSeconds);
         m_triggerSounds.Update(m_upWorld->GetCamera().position, dFrameSeconds);
+        m_triggerTexts.Update(dFrameSeconds);
     }
 }
 
@@ -366,9 +368,17 @@ void CEngine::Render(double dAlpha)
     {
         m_debugOverlay.ForgetPointedSound();
     }
-    if (m_bOverlay || bCornerAlone || bSounds || m_consoleView.IsVisible())
+    const std::string& strText = m_triggerTexts.GetText();
+    const bool bText = !strText.empty() && !m_upMeasure && m_imgui.IsStarted();
+    if (m_bOverlay || bCornerAlone || bSounds || bText || m_consoleView.IsVisible())
     {
         m_imgui.BeginFrame();
+        if (bText)
+        {
+            // Below the bar while that is open.
+            const ImGuiViewport& viewport = *ImGui::GetMainViewport();
+            ui::DrawOverlayText(*ImGui::GetBackgroundDrawList(), viewport.WorkPos, viewport.WorkSize, strText);
+        }
         if (bSounds)
         {
             m_debugOverlay.DrawSounds(*m_upWorld, m_soundPicture, m_bOverlay);

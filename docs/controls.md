@@ -118,15 +118,15 @@ measured in the game. Several sounds can play at once.
 While a line is typed, the sounds of the triggers are suggested; others work
 too.
 
-Triggers that wait for the player or for the start of the level fire by
-themselves and play their sounds, with the camera as the eyes of the player,
+Triggers that wait for the player, for the start of the level or for some time fire
+by themselves and play their sounds, with the camera as the eyes of the player,
 also while it flies. How often each fires comes from the scene file (`.scn`)
-beside the level. `g_triggers 0` turns this off and stops the sounds of the
-triggers and their reverb; with `g_triggers 1` the level starts over for them, so that each can
-fire again, as with `resettriggers`. With `developer 1` the log names each
+beside the level. `g_triggers 0` turns this off and stops the sounds, the texts and
+the reverb of the triggers; with `g_triggers 1` the level starts over for them, so
+that each can fire again, as with `resettriggers`. With `developer 1` the log names each
 trigger that fires. A trigger can also ask whether others have fired. Those that
 wait for creatures or objects, or only for other triggers, do not fire yet, and
-actions other than sounds and the reverb are left out.
+actions other than sounds, the reverb and texts are left out.
 
 `Play` in the window of the selection, or `playtrigger`, plays the sounds of a
 trigger as if it fired, whatever it waits for and however often it already did.
@@ -147,6 +147,9 @@ sound like follows our tests of the game, see
 Triggers that fire by themselves also set the reverb of the room, at once and with
 the values that the game gives to the sound card. Only sounds that come from a place
 have it, as in the game, also those of `playat`. `s_reverb 0` turns it off.
+
+Their texts stand at the top of the picture, one after the other for 3 seconds each.
+Only the level `be` has some; they name the keys of the original game, not ours.
 
 The volumes in the properties of the trigger count. What was not tested is an
 estimate, for example whether a trigger that fires again starts its speech over.
