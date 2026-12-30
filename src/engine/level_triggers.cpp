@@ -18,6 +18,7 @@
 #include "viewer/world_viewer.hpp"
 
 #include <cstddef>
+#include <format>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -39,8 +40,9 @@ void FireReverb(CAudioDevice& audio, const toolkit::SLevelStructure& structure, 
     }
     if (const auto action = toolkit::FindReverbAction(structure.table, triggers.vecTriggers[it->second]))
     {
-        LogDebug("Reverb: environment {}, volume {:.2f}, decay {:.2f} s, damping {:.2f}", action->iEnvironment,
-                 action->flVolume, action->flDecay, action->flDamping);
+        LogDebug("Reverb: environment {}, volume {}, decay {:.2f} s, damping {:.2f}", action->iEnvironment,
+                 action->flVolume ? std::format("{:.2f}", *action->flVolume) : "of the room", action->flDecay,
+                 action->flDamping);
         audio.SetReverb({.iEnvironment = action->iEnvironment,
                          .flVolume = action->flVolume,
                          .flDecay = action->flDecay,

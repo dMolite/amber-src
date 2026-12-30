@@ -237,7 +237,7 @@ logged what the game sets:
 | `ReverbDecay`      | 3, decay time     | 0.4 to 10.05 seconds      |
 | `ReverbDamping`    | 4, damping        | 0 to 0.79                 |
 
-The values go to the sound card unchanged and all at once, without a transition.
+The values that a trigger has go to the sound card unchanged and all at once, without a transition.
 Before the first such trigger they are 0, 0 and 0.1 without a damping, which is no
 reverb. `Trig_EAX_Lab`, `Trig_EAX_WareHouse002_Enter` and `Trig_EAX_WareHouse002_Leave`
 in `lab` were tested.
@@ -252,7 +252,12 @@ A damping below 0.1, as outdoors in `lab` (0) and in its warehouses (0.03), matt
 metallic. In DSOAL they are gone after about 2 seconds.
 
 The names of all 120 such triggers contain `EAX`. In `as2` the volume of the only one
-is called `Reverb` instead of `ReverbVolume`; what the game does then was not tested.
+is called `Reverb` instead of `ReverbVolume`. The game does not know that name: it sets
+the environment 17, the decay 2 and the damping 0.2, but no volume (tested with DSOAL).
+On a sound card with EAX, choosing an environment also set the other values to its
+defaults, [as a review of that time says](https://assets.hardwarezone.com/2009/reviews/sound/roundup/sound2.htm).
+So the volume was that of the mountains, about 0.19, and not the 0.45 in the file. DSOAL
+keeps the volume that was set before instead.
 
 ## Names of placements
 

@@ -444,7 +444,11 @@ std::optional<SReverbAction> FindReverbAction(const formats::SValueTable& table,
     {
         found.iEnvironment = *pRoom;
     }
-    ReadFloatInto(table, action->uGroup, "ReverbVolume", found.flVolume);
+    const auto* pVolume = formats::FindMemberAs<float>(table, action->uGroup, "ReverbVolume");
+    if (pVolume != nullptr && std::isfinite(*pVolume))
+    {
+        found.flVolume = *pVolume;
+    }
     ReadFloatInto(table, action->uGroup, "ReverbDecay", found.flDecay);
     ReadFloatInto(table, action->uGroup, "ReverbDamping", found.flDamping);
     return found;

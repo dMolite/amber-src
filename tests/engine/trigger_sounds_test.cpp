@@ -366,9 +366,9 @@ TEST_CASE("the reverb of a trigger is read from its action")
     CHECK(all->flDecay == 10.05F);
     CHECK(all->flDamping == 0.03F);
     // As in the level as2, whose volume has another name.
-    const auto silent = Find({{"ActionType", std::int32_t{29}}, {"Reverb", 0.45F}});
-    REQUIRE(silent.has_value());
-    CHECK(silent->flVolume == 0.0F);
+    const auto unnamed = Find({{"ActionType", std::int32_t{29}}, {"Reverb", 0.45F}});
+    REQUIRE(unnamed.has_value());
+    CHECK_FALSE(unnamed->flVolume.has_value());
 }
 
 TEST_CASE("the ProcessStyle says whether a sequence keeps its order")

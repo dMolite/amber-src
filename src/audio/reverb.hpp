@@ -12,6 +12,7 @@
 #include "core/object_name.hpp"
 
 #include <cstdint>
+#include <optional>
 
 namespace amber
 {
@@ -22,8 +23,9 @@ struct SReverb
     // The number of a room of EAX, from 0 to 25, which stands for everything
     // that the other values do not say.
     std::int32_t iEnvironment = 0;
-    // From 0 to 1; there is no reverb with 0.
-    float flVolume = 0.0F;
+    // From 0 to 1; there is no reverb with 0. Without a value the volume of the
+    // room itself counts.
+    std::optional<float> flVolume = 0.0F;
     // The seconds in which the reverb falls by 60 dB.
     float flDecay = 0.1F;
     // The decay of high notes as a part of flDecay, up to 2.

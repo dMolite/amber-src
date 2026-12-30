@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <optional>
 #include <random>
 #include <vector>
 
@@ -504,6 +505,19 @@ TEST_CASE("CAudioDevice has no reverb without a volume or for an unknown room")
         device.SetReverb({.iEnvironment = iRoom, .flVolume = 2.0F, .flDecay = 100.0F, .flDamping = 9.0F});
         CHECK(device.GetSpace().uReverbSlot != 0);
     }
+}
+
+TEST_CASE("Reverb without a volume has the volume of its room")
+{
+    const auto RingInMountains = [](std::optional<float> flVolume)
+    {
+        amber::CAudioDevice device;
+        device.SetReverb({.iEnvironment = 17, .flVolume = flVolume, .flDecay = 2.0F, .flDamping = 0.2F});
+        REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+        return Ring(device, 2.0F);
+    };
+    CHECK(RingInMountains(std::nullopt) == doctest::Approx(RingInMountains(0.194F)).epsilon(0.1));
+    CHECK(RingInMountains(std::nullopt) < 0.7 * RingInMountains(0.45F));
 }
 
 TEST_CASE("High notes end sooner than OpenAL allows by its limit for the damping")

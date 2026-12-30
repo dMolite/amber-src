@@ -40,7 +40,7 @@ constexpr std::array<EFXEAXREVERBPROPERTIES, 26> ROOMS{{
 
 bool IsAudible(const SReverb& reverb)
 {
-    return reverb.flVolume > 0.0F && std::cmp_greater_equal(reverb.iEnvironment, 0) &&
+    return reverb.flVolume.value_or(1.0F) > 0.0F && std::cmp_greater_equal(reverb.iEnvironment, 0) &&
            std::cmp_less(reverb.iEnvironment, ROOMS.size());
 }
 
@@ -49,7 +49,7 @@ bool IsAudible(const SReverb& reverb)
 EFXEAXREVERBPROPERTIES DescribeRoom(const SReverb& reverb)
 {
     EFXEAXREVERBPROPERTIES room = ROOMS.at(static_cast<std::size_t>(reverb.iEnvironment));
-    room.flLateReverbGain = std::min(reverb.flVolume, 1.0F);
+    room.flLateReverbGain = std::min(reverb.flVolume.value_or(room.flLateReverbGain), 1.0F);
     room.flDecayTime = std::clamp(reverb.flDecay, AL_EAXREVERB_MIN_DECAY_TIME, AL_EAXREVERB_MAX_DECAY_TIME);
     room.flDecayHFRatio = std::clamp(reverb.flDamping, AL_EAXREVERB_MIN_DECAY_HFRATIO, AL_EAXREVERB_MAX_DECAY_HFRATIO);
     if (reverb.flDamping < AL_EAXREVERB_MIN_DECAY_HFRATIO)

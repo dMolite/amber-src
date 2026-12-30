@@ -188,13 +188,14 @@ struct SSoundAction
 // The actions of the trigger that play sounds, in the order of their numbers.
 std::vector<SSoundAction> FindSoundActions(const formats::SValueTable& table, const SLevelTrigger& trigger);
 
-// What an action 29 sets, with the values that count before the first one.
+// What an action 29 sets.
 struct SReverbAction
 {
     // The property AudioEnvironment, the number of a room of EAX.
     std::int32_t iEnvironment = 0;
-    // ReverbVolume, from 0 to 1.
-    float flVolume = 0.0F;
+    // ReverbVolume, from 0 to 1. The level as2 has none; then the game leaves
+    // the volume to the room.
+    std::optional<float> flVolume;
     // ReverbDecay, in seconds.
     float flDecay = 0.1F;
     // ReverbDamping.
