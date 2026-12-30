@@ -26,6 +26,7 @@ window:
 | `Performance` | the frame rate, the times of the frames and V-Sync          |
 | `Placements`  | searches the objects of the level by name or class          |
 | `Triggers`    | the triggers that fire by themselves, see below             |
+| `Sounds`      | what plays in the level and what waits, see below           |
 | `Selected`    | the object selected, opens by itself with a new selection   |
 | `Hardware`    | the graphics card and the computer                          |
 | `Help`        | the keys and the version                                    |
@@ -41,9 +42,19 @@ to fire first. A click selects the trigger and leaves the camera where it is.
 `Fire` is `g_triggers`, and `Start Over` is `resettriggers`, see
 [Console](#console).
 
+`Sounds` lists what the triggers play and wait for, speech first, in the order of
+its queue. `Time` says where a sound is or when it comes, `Level` how loud it
+arrives at the camera, in decibels below its full volume and without `s_volume`;
+what waits or is silent here is grey. `by chance` stands for the next sound of a
+sequence that is not chosen yet, and `Console` for sounds of `play` and `playat`.
+A click selects the trigger. `Stop` ends one sound, and a sequence or conversation
+goes on with the next one; `Stop All` is `stopsound`. For 10 seconds the window
+also names music that was left out, as other music played.
+
 At the top right, below the bar, stand the frame rate and the average time of a
 frame in milliseconds, both of the last second. `cl_showfps 1` in the console
-shows them without the bar too.
+shows them without the bar too. `cl_showloc 1` adds where the camera is below
+them, as `x y z` in meters; `getpos` tells it more exactly.
 
 ## Console
 
@@ -154,6 +165,7 @@ picture:
 | `r_triggers`     | `0`, `1`                  | volumes of the triggers                    |
 | `r_vsync`        | `0`, `1`                  | waits for the screen for each picture      |
 | `cl_showfps`     | `0`, `1`                  | the frame rate, also without the debug bar |
+| `cl_showloc`     | `0`, `1`                  | where the camera is, below the frame rate  |
 | `cl_fov`         | 20 to 120                 | vertical field of view in degrees          |
 | `cl_speed`       | 1 to 500                  | flying speed in meters per second          |
 | `cl_sensitivity` | 0.1 to 10                 | speed of the mouse, times the usual one    |

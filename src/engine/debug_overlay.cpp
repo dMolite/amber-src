@@ -10,7 +10,9 @@
 #include "engine/debug_overlay.hpp"
 
 #include "core/log.hpp"
+#include "engine/level_sounds.hpp"
 #include "engine/level_triggers.hpp"
+#include "engine/sound_list.hpp"
 #include "engine/trigger_sounds.hpp"
 #include "formats/text.hpp"
 #include "render/render_context.hpp"
@@ -47,6 +49,10 @@ namespace
 constexpr float SELECTION_WIDTH = 28.0F;
 constexpr float PLACEMENTS_WIDTH = 24.0F;
 constexpr float TRIGGERS_WIDTH = 30.0F;
+constexpr float SOUNDS_WIDTH = 42.0F;
+constexpr float SOUNDS_HEIGHT = 0.4F;
+// In seconds. So long the list of sounds tells of music that was left out.
+constexpr double LEFT_OUT_TIME = 10.0;
 constexpr float LIST_HEIGHT = 0.5F;
 constexpr float FRAME_RATE_ALPHA = 0.6F;
 // Where the options of a choice begin in the menu, times the size of the font.
@@ -97,8 +103,8 @@ void DrawKeys(std::span<const SKey> keys)
     }
 }
 
-// The free space around the text of the frame rate.
-ImVec2 GetFrameRatePadding()
+// The free space around the text at the top right.
+ImVec2 GetCornerPadding()
 {
     const float flFontSize = ImGui::GetFontSize();
     return {flFontSize * 0.5F, flFontSize * 0.2F};
@@ -382,11 +388,12 @@ std::string DescribeTriggerState(const toolkit::STriggerRule& rule, const STrigg
     return strText;
 }
 
-CDebugOverlay::CDebugOverlay(CRenderContext& renderContext, const CAudioDevice& audio, CTriggerSounds& triggerSounds,
-                             CLevelTriggers& levelTriggers, SViewSettings& viewSettings, const SFrameReport& report,
-                             std::string strVersion)
-    : m_renderContext(renderContext), m_audio(audio), m_triggerSounds(triggerSounds), m_levelTriggers(levelTriggers),
-      m_viewSettings(viewSettings), m_report(report), m_strVersion(std::move(strVersion))
+CDebugOverlay::CDebugOverlay(CRenderContext& renderContext, const CAudioDevice& audio, CLevelSounds& sounds,
+                             CTriggerSounds& triggerSounds, CLevelTriggers& levelTriggers, SViewSettings& viewSettings,
+                             const SFrameReport& report, std::string strVersion)
+    : m_renderContext(renderContext), m_audio(audio), m_sounds(sounds), m_triggerSounds(triggerSounds),
+      m_levelTriggers(levelTriggers), m_viewSettings(viewSettings), m_report(report),
+      m_strVersion(std::move(strVersion))
 {
 }
 
@@ -414,11 +421,11 @@ void CDebugOverlay::DrawSounds(const CWorldViewer& world, const CTexture& pictur
                                            ui::palette::SOUND, picture, bPoint && !io.WantCaptureMouse);
 }
 
-void CDebugOverlay::Draw(CWorldViewer* pWorld, const CModelViewer* pViewer)
+void CDebugOverlay::Draw(CWorldViewer* pWorld, const CModelViewer* pViewer, bool bLocation)
 {
     FollowSelection(pWorld);
     DrawBar(pWorld, pViewer);
-    DrawFrameRate();
+    DrawCorner(true, bLocation && pWorld != nullptr ? std::optional(pWorld->GetCamera().position) : std::nullopt);
     if (pWorld != nullptr)
     {
         DrawSelectionMarker(*pWorld);
@@ -434,6 +441,10 @@ void CDebugOverlay::Draw(CWorldViewer* pWorld, const CModelViewer* pViewer)
     if (m_bTriggers)
     {
         DrawTriggers(pWorld);
+    }
+    if (m_bSounds)
+    {
+        DrawSoundWindow(pWorld);
     }
     if (m_bSelection)
     {
@@ -463,10 +474,11 @@ void CDebugOverlay::DrawBar(const CWorldViewer* pWorld, const CModelViewer* pVie
         bool* pOpen;
         const char* szTooltip;
     };
-    const std::array<SButton, 6> buttons{{
+    const std::array<SButton, 7> buttons{{
         {"Performance", &m_bPerformance, "The frame rate and the times of the frames"},
         {"Placements", &m_bPlacements, "Searches the objects of the level"},
         {"Triggers", &m_bTriggers, "The triggers that fire by themselves, and how often they did"},
+        {"Sounds", &m_bSounds, "What plays in the level and what waits"},
         {"Selected", &m_bSelection, "The object selected in the level"},
         {"Hardware", &m_bHardware, "The graphics card and the computer"},
         {"Help", &m_bHelp, "The keys and the version of the program"},
@@ -526,18 +538,20 @@ void CDebugOverlay::DrawRenderMenu(const CWorldViewer* pWorld, const CModelViewe
     ImGui::EndPopup();
 }
 
-void CDebugOverlay::DrawFrameRate() const
+void CDebugOverlay::DrawCorner(bool bFrameRate, const std::optional<SVector3>& location)
 {
-    if (m_report.dFramesPerSecond <= 0.0)
+    m_iCornerLines = location ? 2 : 1;
+    // Not before the first second is over.
+    bFrameRate = bFrameRate && m_report.dFramesPerSecond > 0.0;
+    if (!bFrameRate && !location)
     {
-        // The first second is not over.
         return;
     }
     const ImGuiViewport& viewport = *ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(ImVec2(viewport.WorkPos.x + viewport.WorkSize.x, viewport.WorkPos.y), ImGuiCond_Always,
                             ImVec2(1.0F, 0.0F));
     ImGui::SetNextWindowBgAlpha(FRAME_RATE_ALPHA);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, GetFrameRatePadding());
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, GetCornerPadding());
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0F, 1.0F));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0F);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0F);
@@ -545,11 +559,19 @@ void CDebugOverlay::DrawFrameRate() const
                                               ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
                                               ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
                                               ImGuiWindowFlags_NoBringToFrontOnFocus;
-    if (ImGui::Begin("##frame_rate", nullptr, WINDOW_FLAGS))
+    if (ImGui::Begin("##corner", nullptr, WINDOW_FLAGS))
     {
-        ImGui::TextColored(ui::palette::AMBER, "%.0f FPS", m_report.dFramesPerSecond);
-        ImGui::SameLine();
-        ImGui::Text("%.2f ms", m_report.frame.dAverage);
+        if (bFrameRate)
+        {
+            ImGui::TextColored(ui::palette::AMBER, "%.0f FPS", m_report.dFramesPerSecond);
+            ImGui::SameLine();
+            ImGui::Text("%.2f ms", m_report.frame.dAverage);
+        }
+        if (location)
+        {
+            // As exact as the original game shows it.
+            ImGui::Text("%.1f %.1f %.1f", location->flX, location->flY, location->flZ);
+        }
     }
     ImGui::End();
     ImGui::PopStyleVar(4);
@@ -570,9 +592,10 @@ void CDebugOverlay::PlaceNextWindow(float flX, float flY) const
 {
     const ImVec2 picture = ImGui::GetIO().DisplaySize;
     const float flMargin = ImGui::GetFontSize();
-    const float flFrameRate = ImGui::GetTextLineHeight() + (2.0F * GetFrameRatePadding().y);
+    const float flCorner = (static_cast<float>(m_iCornerLines) * ImGui::GetTextLineHeightWithSpacing()) -
+                           ImGui::GetStyle().ItemSpacing.y + (2.0F * GetCornerPadding().y);
     const ImVec2 position(std::lerp(flMargin, picture.x - flMargin, flX),
-                          std::lerp(m_flBarHeight + flFrameRate + flMargin, picture.y - flMargin, flY));
+                          std::lerp(m_flBarHeight + flCorner + flMargin, picture.y - flMargin, flY));
     ImGui::SetNextWindowPos(position, ImGuiCond_FirstUseEver, ImVec2(flX, flY));
 }
 
@@ -788,6 +811,98 @@ void CDebugOverlay::DrawTriggerList(CWorldViewer& world)
             }
             DrawTriggerCells(trigger.rule, state);
         }
+    }
+    ImGui::EndTable();
+}
+
+void CDebugOverlay::DrawSoundWindow(CWorldViewer* pWorld)
+{
+    PlaceNextWindow(0.0F, 1.0F);
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * SOUNDS_WIDTH, ImGui::GetIO().DisplaySize.y * SOUNDS_HEIGHT),
+                             ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Sounds", &m_bSounds))
+    {
+        if (pWorld != nullptr)
+        {
+            DrawSoundList(*pWorld);
+        }
+        else
+        {
+            DrawNoLevel();
+        }
+    }
+    ImGui::End();
+}
+
+void CDebugOverlay::DrawSoundList(CWorldViewer& world)
+{
+    const std::vector<SPlacementRow>& vecPlacements = world.GetPlacementRows();
+    if (ImGui::Button("Stop All"))
+    {
+        m_triggerSounds.StopAll();
+        m_sounds.StopAll();
+    }
+    ImGui::SetItemTooltip("As stopsound in the console");
+    const std::vector<SSoundRow> vecRows = GetSoundRows(m_sounds, m_triggerSounds);
+    const auto iPlaying = std::ranges::count_if(vecRows, [](const SSoundRow& row) { return row.uSound != 0; });
+    ImGui::SameLine();
+    ImGui::TextColored(ui::palette::TEXT_MUTED, "%d playing, %d waiting", static_cast<int>(iPlaying),
+                       static_cast<int>(std::ssize(vecRows) - iPlaying));
+    if (const std::optional<SLeftOutMusic>& music = m_triggerSounds.GetLeftOutMusic();
+        music && music->dSince < LEFT_OUT_TIME)
+    {
+        ImGui::SameLine();
+        ImGui::TextColored(ui::palette::AMBER, "Left out, as other music plays: %s", music->strName.c_str());
+        ImGui::SetItemTooltip("%s", vecPlacements[music->uPlacement].strName.c_str());
+    }
+    constexpr ImGuiTableFlags TABLE_FLAGS =
+        ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable | ImGuiTableFlags_NoSavedSettings;
+    if (!ImGui::BeginTable("sounds", 6, TABLE_FLAGS))
+    {
+        return;
+    }
+    ImGui::TableSetupScrollFreeze(0, 1);
+    ImGui::TableSetupColumn("Kind", ImGuiTableColumnFlags_WidthStretch, 1.1F);
+    ImGui::TableSetupColumn("Sound", ImGuiTableColumnFlags_WidthStretch, 3.0F);
+    ImGui::TableSetupColumn("Trigger", ImGuiTableColumnFlags_WidthStretch, 3.0F);
+    ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthStretch, 2.0F);
+    ImGui::TableSetupColumn("Level", ImGuiTableColumnFlags_WidthStretch, 1.0F);
+    ImGui::TableSetupColumn("##stop", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableHeadersRow();
+    for (std::size_t i = 0; i < vecRows.size(); ++i)
+    {
+        const SSoundRow& row = vecRows[i];
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        const bool bHeard = row.uSound != 0 && !row.bSilent;
+        ImGui::PushStyleColor(ImGuiCol_Text, bHeard ? ui::palette::TEXT : ui::palette::TEXT_DISABLED);
+        constexpr ImGuiSelectableFlags ROW_FLAGS =
+            ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap;
+        const bool bSelected = row.placement && world.GetSelectedPlacement() == row.placement;
+        if (ImGui::Selectable(row.szKind, bSelected, ROW_FLAGS) && row.placement)
+        {
+            world.SelectPlacement(*row.placement);
+            m_bSelection = true;
+        }
+        for (const char* szCell : {row.strSound.empty() ? "by chance" : row.strSound.c_str(),
+                                   row.placement ? vecPlacements[*row.placement].strName.c_str() : "",
+                                   row.strTime.c_str(), row.strLevel.c_str()})
+        {
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(szCell);
+        }
+        ImGui::PopStyleColor();
+        ImGui::TableNextColumn();
+        if (row.uSound != 0)
+        {
+            if (ImGui::SmallButton("Stop"))
+            {
+                m_sounds.Stop(row.uSound);
+            }
+            ImGui::SetItemTooltip("Ends this sound; a sequence or conversation goes on with the next one");
+        }
+        ImGui::PopID();
     }
     ImGui::EndTable();
 }

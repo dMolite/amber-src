@@ -80,6 +80,17 @@ std::optional<SVector3> FindPosition(const toolkit::SLevelStructure& structure, 
     return std::nullopt;
 }
 
+// Empty if chance decides.
+std::string GetNextSound(const toolkit::SSoundAction& action, std::size_t uNext)
+{
+    const std::vector<std::string>& vecSounds = action.vecSounds;
+    if (vecSounds.empty() || (vecSounds.size() > 1 && !action.bInOrder))
+    {
+        return {};
+    }
+    return vecSounds[uNext % vecSounds.size()];
+}
+
 } // namespace
 
 float GetAmbientVolume(float flShare, float flFullShare)
@@ -137,8 +148,7 @@ void CTriggerSounds::Fire(const toolkit::SLevelStructure& structure, const toolk
     }
     if (HasMusic())
     {
-        // It does not come later either.
-        std::erase_if(vecActions, [](const toolkit::SSoundAction& action) { return action.eKind == EKind::MUSIC; });
+        LeaveOutMusic(vecActions, uPlacement);
         if (vecActions.empty())
         {
             return;
@@ -182,6 +192,17 @@ bool CTriggerSounds::HasMusic() const
                                });
 }
 
+void CTriggerSounds::LeaveOutMusic(std::vector<toolkit::SSoundAction>& vecActions, std::size_t uPlacement)
+{
+    const auto music = std::ranges::find(vecActions, EKind::MUSIC, &toolkit::SSoundAction::eKind);
+    if (music == vecActions.end())
+    {
+        return;
+    }
+    m_leftOutMusic = {.uPlacement = uPlacement, .strName = GetNextSound(*music, 0)};
+    std::erase_if(vecActions, [](const toolkit::SSoundAction& action) { return action.eKind == EKind::MUSIC; });
+}
+
 void CTriggerSounds::StopMusic()
 {
     for (STrigger& trigger : m_vecTriggers)
@@ -211,6 +232,10 @@ bool CTriggerSounds::PlaySelected(const CWorldViewer& world)
 
 void CTriggerSounds::Update(const SVector3& listener, double dSeconds)
 {
+    if (m_leftOutMusic)
+    {
+        m_leftOutMusic->dSince += dSeconds;
+    }
     // The speech of all triggers in the level waits in one queue, in the order
     // in which they fired. What plays on request does not wait for others.
     SSpeechQueue level;
@@ -350,6 +375,34 @@ std::optional<float> CTriggerSounds::GetVolume(std::size_t uPlacement) const
     return part != trigger->vecParts.end() ? std::optional(part->flVolume) : std::nullopt;
 }
 
+std::vector<STriggerSoundState> CTriggerSounds::GetStates() const
+{
+    std::vector<STriggerSoundState> vecStates;
+    // As the queues in Update.
+    std::size_t uLinesInLevel = 0;
+    for (const STrigger& trigger : m_vecTriggers)
+    {
+        std::size_t uOwnLines = 0;
+        std::size_t& uLines = trigger.bByLevel ? uLinesInLevel : uOwnLines;
+        for (const SPart& part : trigger.vecParts)
+        {
+            if (part.bDone)
+            {
+                continue;
+            }
+            const bool bSpeech = part.action.eKind == EKind::SPEECH;
+            vecStates.push_back({.uPlacement = trigger.uPlacement,
+                                 .eKind = part.action.eKind,
+                                 .uSound = part.uSound,
+                                 .strNext = GetNextSound(part.action, part.uNext),
+                                 .dWait = std::max(part.dWait, 0.0),
+                                 .uLinesBefore = bSpeech ? uLines : 0});
+            uLines += bSpeech ? 1 : 0;
+        }
+    }
+    return vecStates;
+}
+
 void CTriggerSounds::Stop(std::size_t uPlacement)
 {
     const auto trigger = std::ranges::find(m_vecTriggers, uPlacement, &STrigger::uPlacement);
@@ -370,6 +423,7 @@ void CTriggerSounds::StopAll()
     {
         Stop(m_vecTriggers.back().uPlacement);
     }
+    m_leftOutMusic.reset();
 }
 
 } // namespace amber

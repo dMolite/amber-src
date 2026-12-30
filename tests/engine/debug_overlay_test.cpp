@@ -13,7 +13,7 @@
 #include "engine/level_sounds.hpp"
 #include "engine/level_triggers.hpp"
 #include "engine/trigger_sounds.hpp"
-
+#include "math/vector.hpp"
 #include "render/render_context.hpp"
 #include "render/view_settings.hpp"
 #include "support/imgui_frames.hpp"
@@ -26,13 +26,15 @@
 #include <imgui_internal.h>
 
 #include <array>
+#include <optional>
 #include <string>
 
 namespace
 {
 
 // Behind the button of the menu.
-constexpr std::array<const char*, 6> WINDOWS{"Performance", "Placements", "Triggers", "Selected", "Hardware", "Help"};
+constexpr std::array<const char*, 7> WINDOWS{"Performance", "Placements", "Triggers", "Sounds",
+                                             "Selected",    "Hardware",   "Help"};
 
 class COverlayFixture
 {
@@ -46,9 +48,9 @@ public:
             {
                 m_overlay.Draw(nullptr, nullptr);
             }
-            else if (m_bFrameRateAlone)
+            else
             {
-                m_overlay.DrawFrameRate();
+                m_overlay.DrawCorner(m_bFrameRate, m_location);
             }
             ImGui::Render();
         }
@@ -116,9 +118,11 @@ public:
     amber::CLevelTriggers m_levelTriggers{m_sounds, m_triggerSounds};
     amber::SViewSettings m_viewSettings;
     amber::SFrameReport m_report;
-    bool m_bFrameRateAlone = false;
-    amber::CDebugOverlay m_overlay{m_renderContext, m_audio,  m_triggerSounds, m_levelTriggers,
-                                   m_viewSettings,  m_report, "1.2.3"};
+    // Without the bar.
+    bool m_bFrameRate = false;
+    std::optional<amber::SVector3> m_location;
+    amber::CDebugOverlay m_overlay{m_renderContext, m_audio,        m_sounds, m_triggerSounds,
+                                   m_levelTriggers, m_viewSettings, m_report, "1.2.3"};
 };
 
 } // namespace
@@ -225,13 +229,13 @@ TEST_CASE("the frame rate stands at the top right")
     COverlayFixture fixture;
     fixture.Frames(3);
     // Nothing is measured yet.
-    CHECK_FALSE(fixture.IsShown("##frame_rate"));
+    CHECK_FALSE(fixture.IsShown("##corner"));
 
     fixture.m_report.dFramesPerSecond = 144.0;
     fixture.m_report.frame.dAverage = 6.94;
     fixture.Click("Selected");
-    REQUIRE(fixture.IsShown("##frame_rate"));
-    ImGuiWindow* pRate = ImGui::FindWindowByName("##frame_rate");
+    REQUIRE(fixture.IsShown("##corner"));
+    ImGuiWindow* pRate = ImGui::FindWindowByName("##corner");
     CHECK(pRate->Pos.y == ImGui::FindWindowByName("##bar")->Size.y);
     CHECK(pRate->Pos.x + pRate->Size.x == ImGui::GetIO().DisplaySize.x);
     // The windows start below it and lie over it once they are moved there.
@@ -246,11 +250,21 @@ TEST_CASE("the frame rate stands at the top right")
 
     // Without the bar it moves to the edge of the picture.
     fixture.Frames(3, false);
-    CHECK_FALSE(fixture.IsShown("##frame_rate"));
-    fixture.m_bFrameRateAlone = true;
+    CHECK_FALSE(fixture.IsShown("##corner"));
+    fixture.m_bFrameRate = true;
     fixture.Frames(3, false);
-    REQUIRE(fixture.IsShown("##frame_rate"));
+    REQUIRE(fixture.IsShown("##corner"));
     CHECK(pRate->Pos.y == 0.0F);
+
+    // A location stands below it, or alone.
+    const float flOneLine = pRate->Size.y;
+    fixture.m_location = {-1761.2F, -751.8F, 31.1F};
+    fixture.Frames(3, false);
+    CHECK(pRate->Size.y > flOneLine * 1.5F);
+    fixture.m_bFrameRate = false;
+    fixture.Frames(3, false);
+    REQUIRE(fixture.IsShown("##corner"));
+    CHECK(pRate->Size.y == flOneLine);
 }
 
 TEST_CASE("the window of the selection can be opened by the engine")
