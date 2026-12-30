@@ -115,7 +115,7 @@ public:
     amber::CAudioDevice m_audio;
     amber::CLevelSounds m_sounds{m_audio};
     amber::CTriggerSounds m_triggerSounds{m_sounds};
-    amber::CLevelTriggers m_levelTriggers{m_sounds, m_triggerSounds};
+    amber::CLevelTriggers m_levelTriggers{m_audio, m_sounds, m_triggerSounds};
     amber::SViewSettings m_viewSettings;
     amber::SFrameReport m_report;
     // Without the bar.

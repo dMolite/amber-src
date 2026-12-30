@@ -19,6 +19,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <optional>
+#include <random>
 #include <vector>
 
 namespace
@@ -200,6 +202,8 @@ namespace
 
 constexpr std::int16_t SPACE_LEVEL = 8000;
 
+constexpr amber::SSoundSpace ORIGINAL_PANNING{.bOriginalPanning = true};
+
 struct SPeaks
 {
     int iLeft;
@@ -280,11 +284,11 @@ TEST_CASE("CSoundSource shares a sound between the sides as the original game do
 {
     amber::CAudioDevice device;
     device.SetOriginalPanning(false);
-    CHECK_FALSE(device.HasOriginalPanning());
+    CHECK_FALSE(device.GetSpace().bOriginalPanning);
     REQUIRE(device.OpenLoopback(SAMPLE_RATE));
-    CHECK_FALSE(device.HasOriginalPanning());
+    CHECK_FALSE(device.GetSpace().bOriginalPanning);
     device.SetOriginalPanning(true);
-    REQUIRE(device.HasOriginalPanning());
+    REQUIRE(device.GetSpace().bOriginalPanning);
     device.SetListener({100.0F, 20.0F, 3.0F}, {0.0F, 1.0F, 0.0F});
     amber::CSoundBuffer buffer;
     REQUIRE(buffer.Load(SquareWave(1, SPACE_LEVEL), SAMPLE_RATE, 1, amber::ESoundUse::IN_SPACE));
@@ -299,7 +303,7 @@ TEST_CASE("CSoundSource shares a sound between the sides as the original game do
         const float flAngle = flDegrees * amber::RADIANS_PER_DEGREE;
         const amber::SVector3 position{100.0F + (flDistance * std::sin(flAngle)),
                                        20.0F + (flDistance * std::cos(flAngle)), 3.0F};
-        REQUIRE(source.PlayAt(buffer, position, 1.0F, true));
+        REQUIRE(source.PlayAt(buffer, position, 1.0F, ORIGINAL_PANNING));
         const std::vector<std::int16_t> vecSamples = device.Render(PART);
         const double dFull = SPACE_LEVEL * static_cast<double>(flVolume);
         CHECK(std::abs(Peak(vecSamples, 0) - (dFull * std::sqrt(1.0 - flShare))) < dFull * 0.02);
@@ -329,20 +333,20 @@ TEST_CASE("CSoundSource follows the listener and the choice of the panning while
     REQUIRE(flat.Load(SquareWave(1, SPACE_LEVEL), SAMPLE_RATE, 1));
     amber::CSoundSource source;
     REQUIRE(source.SetVolume(0.5F));
-    source.UpdatePanning(true);
-    REQUIRE(source.PlayAt(buffer, {2.0F, 0.0F, 0.0F}, 1.0F, true));
+    source.UpdateSpace(ORIGINAL_PANNING);
+    REQUIRE(source.PlayAt(buffer, {2.0F, 0.0F, 0.0F}, 1.0F, ORIGINAL_PANNING));
     std::vector<std::int16_t> vecSamples = device.Render(PART);
     CHECK(Peak(vecSamples, 0) <= NOISE);
     CHECK(Peak(vecSamples, 1) == doctest::Approx(SPACE_LEVEL / 2).epsilon(0.02));
 
     device.SetListener({0.0F, 0.0F, 0.0F}, {0.0F, -1.0F, 0.0F});
-    source.UpdatePanning(true);
+    source.UpdateSpace(ORIGINAL_PANNING);
     vecSamples = device.Render(PART);
     CHECK(Peak(vecSamples, 0) == doctest::Approx(SPACE_LEVEL / 2).epsilon(0.02));
     CHECK(Peak(vecSamples, 1) <= NOISE);
 
     // As if it had been OpenAL from the start.
-    source.UpdatePanning(false);
+    source.UpdateSpace({});
     vecSamples = device.Render(PART);
     amber::CSoundSource other;
     source.Stop();
@@ -354,10 +358,10 @@ TEST_CASE("CSoundSource follows the listener and the choice of the panning while
     other.Stop();
 
     // A flat sound after it has both sides again.
-    REQUIRE(source.PlayAt(buffer, {2.0F, 0.0F, 0.0F}, 1.0F, true));
+    REQUIRE(source.PlayAt(buffer, {2.0F, 0.0F, 0.0F}, 1.0F, ORIGINAL_PANNING));
     device.Render(PART);
     REQUIRE(source.Play(flat));
-    source.UpdatePanning(true);
+    source.UpdateSpace(ORIGINAL_PANNING);
     device.Render(PART);
     vecSamples = device.Render(PART);
     CHECK(Peak(vecSamples, 0) == doctest::Approx(SPACE_LEVEL / 2).epsilon(0.02));
@@ -393,4 +397,180 @@ TEST_CASE("CSoundSource plays flat sounds and sounds in space in turn")
     const std::vector<std::int16_t> vecSamples = device.Render(PART);
     CHECK(Peak(vecSamples, 0) == doctest::Approx(SPACE_LEVEL).epsilon(0.02));
     CHECK(Peak(vecSamples, 1) == doctest::Approx(SPACE_LEVEL).epsilon(0.02));
+}
+
+namespace
+{
+
+// The room of a warehouse in the level lab.
+constexpr amber::SReverb WAREHOUSE{.iEnvironment = 10, .flVolume = 0.5F, .flDecay = 10.05F, .flDamping = 0.03F};
+
+// One second of noise. A reverb is stronger for some notes than for others, so
+// a single one tells little about it.
+std::vector<std::int16_t> Noise(std::int16_t nLevel)
+{
+    // The same in every test.
+    std::minstd_rand random; // NOLINT(cert-msc32-c,cert-msc51-cpp)
+    std::vector<std::int16_t> vecSamples(SAMPLE_RATE);
+    for (std::int16_t& nSample : vecSamples)
+    {
+        nSample =
+            static_cast<std::int16_t>(static_cast<int>(random() % (2U * static_cast<unsigned int>(nLevel))) - nLevel);
+    }
+    return vecSamples;
+}
+
+// What still rings, in the power of the left side, half a second after a sound
+// at this distance in front has stopped.
+double Ring(amber::CAudioDevice& device, float flDistance, float flAttenuation = 1.0F)
+{
+    amber::CSoundBuffer buffer;
+    REQUIRE(buffer.Load(Noise(SPACE_LEVEL), SAMPLE_RATE, 1, amber::ESoundUse::IN_SPACE));
+    amber::CSoundSource source;
+    REQUIRE(source.PlayAt(buffer, {0.0F, flDistance, 0.0F}, flAttenuation, device.GetSpace()));
+    device.Render(5 * PART);
+    source.Stop();
+    device.Render(5 * PART);
+    const std::vector<std::int16_t> vecSamples = device.Render(5 * PART);
+    double dPower = 0.0;
+    for (std::size_t i = 0; i < vecSamples.size(); i += 2)
+    {
+        dPower += std::pow(static_cast<double>(vecSamples[i]), 2.0);
+    }
+    return dPower / static_cast<double>(vecSamples.size() / 2);
+}
+
+// The same for a new device, so that nothing from before rings.
+double RingInWarehouse(bool bOriginalPanning, float flDistance, float flAttenuation = 1.0F)
+{
+    amber::CAudioDevice device;
+    device.SetOriginalPanning(bOriginalPanning);
+    // Kept until it opens.
+    device.SetReverb(WAREHOUSE);
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    device.SetListener({0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F});
+    return Ring(device, flDistance, flAttenuation);
+}
+
+} // namespace
+
+TEST_CASE("Only sounds in space have reverb")
+{
+    amber::CAudioDevice device;
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    CHECK(device.GetSpace().uReverbSlot == 0);
+    CHECK(Ring(device, 2.0F) <= NOISE);
+
+    device.SetReverb(WAREHOUSE);
+    CHECK(device.GetSpace().uReverbSlot != 0);
+    CHECK(Ring(device, 2.0F) > 1000.0);
+
+    // It ends at once, also what still rings.
+    device.SetReverbEnabled(false);
+    CHECK(device.GetSpace().uReverbSlot == 0);
+    device.Render(PART);
+    CHECK(Peak(device.Render(PART), 0) <= NOISE);
+    device.SetReverbEnabled(true);
+    CHECK(device.GetSpace().uReverbSlot != 0);
+
+    amber::CSoundBuffer flat;
+    REQUIRE(flat.Load(SquareWave(1, SPACE_LEVEL), SAMPLE_RATE, 1));
+    amber::CSoundBuffer inSpace;
+    REQUIRE(inSpace.Load(SquareWave(1, SPACE_LEVEL), SAMPLE_RATE, 1, amber::ESoundUse::IN_SPACE));
+    amber::CSoundSource source;
+    // The source was connected before.
+    REQUIRE(source.PlayAt(inSpace, {0.0F, 2.0F, 0.0F}, 1.0F, device.GetSpace()));
+    REQUIRE(source.Play(flat));
+    source.UpdateSpace(device.GetSpace());
+    device.Render(5 * PART);
+    source.Stop();
+    device.Render(PART);
+    CHECK(Peak(device.Render(PART), 0) <= NOISE);
+}
+
+TEST_CASE("CAudioDevice has no reverb without a volume or for an unknown room")
+{
+    amber::CAudioDevice device;
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    device.SetReverb({.iEnvironment = 10, .flVolume = 0.0F, .flDecay = 2.0F});
+    CHECK(device.GetSpace().uReverbSlot == 0);
+    for (const std::int32_t iUnknown : {-1, 26})
+    {
+        device.SetReverb({.iEnvironment = iUnknown, .flVolume = 0.5F, .flDecay = 2.0F});
+        CHECK(device.GetSpace().uReverbSlot == 0);
+    }
+    // Every room is taken by OpenAL, also with values beyond its limits.
+    for (std::int32_t iRoom = 0; iRoom < 26; ++iRoom)
+    {
+        device.SetReverb({.iEnvironment = iRoom, .flVolume = 2.0F, .flDecay = 100.0F, .flDamping = 9.0F});
+        CHECK(device.GetSpace().uReverbSlot != 0);
+    }
+}
+
+TEST_CASE("Reverb without a volume has the volume of its room")
+{
+    const auto RingInMountains = [](std::optional<float> flVolume)
+    {
+        amber::CAudioDevice device;
+        device.SetReverb({.iEnvironment = 17, .flVolume = flVolume, .flDecay = 2.0F, .flDamping = 0.2F});
+        REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+        return Ring(device, 2.0F);
+    };
+    CHECK(RingInMountains(std::nullopt) == doctest::Approx(RingInMountains(0.194F)).epsilon(0.1));
+    CHECK(RingInMountains(std::nullopt) < 0.7 * RingInMountains(0.45F));
+}
+
+TEST_CASE("High notes end sooner than OpenAL allows by its limit for the damping")
+{
+    const auto RingHigh = [](float flDamping)
+    {
+        amber::CAudioDevice device;
+        device.SetReverb({.iEnvironment = 10, .flVolume = 0.5F, .flDecay = 10.0F, .flDamping = flDamping});
+        REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+        device.SetListener({0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F});
+        // 3000 Hz.
+        std::vector<std::int16_t> vecTone(SAMPLE_RATE);
+        for (std::size_t i = 0; i < vecTone.size(); ++i)
+        {
+            vecTone[i] = (i / 8) % 2 == 0 ? SPACE_LEVEL : static_cast<std::int16_t>(-SPACE_LEVEL);
+        }
+        amber::CSoundBuffer buffer;
+        REQUIRE(buffer.Load(vecTone, SAMPLE_RATE, 1, amber::ESoundUse::IN_SPACE));
+        amber::CSoundSource source;
+        REQUIRE(source.PlayAt(buffer, {0.0F, 2.0F, 0.0F}, 1.0F, device.GetSpace()));
+        device.Render(5 * PART);
+        source.Stop();
+        device.Render(5 * PART);
+        return Peak(device.Render(PART), 0);
+    };
+    const int iAtLimit = RingHigh(0.1F);
+    CHECK(iAtLimit > 100);
+    CHECK(RingHigh(0.03F) < iAtLimit / 2);
+    CHECK(RingHigh(0.0F) < iAtLimit / 2);
+}
+
+TEST_CASE("The reverb of a sound is the same with both ways of panning")
+{
+    for (const float flDistance : {2.0F, 12.0F, 100.0F})
+    {
+        CAPTURE(flDistance);
+        CHECK(RingInWarehouse(true, flDistance) == doctest::Approx(RingInWarehouse(false, flDistance)).epsilon(0.2));
+    }
+    CHECK(RingInWarehouse(true, 100.0F, 0.0F) == doctest::Approx(RingInWarehouse(false, 100.0F, 0.0F)).epsilon(0.2));
+}
+
+TEST_CASE("The original panning stays as it is with reverb")
+{
+    amber::CAudioDevice device;
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    // Almost only what comes directly from the sound.
+    device.SetReverb({.iEnvironment = 1, .flVolume = 0.001F});
+    device.SetListener({0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F});
+    amber::CSoundBuffer buffer;
+    REQUIRE(buffer.Load(SquareWave(1, SPACE_LEVEL), SAMPLE_RATE, 1, amber::ESoundUse::IN_SPACE));
+    amber::CSoundSource source;
+    REQUIRE(source.PlayAt(buffer, {12.0F, 0.0F, 0.0F}, 1.0F, device.GetSpace()));
+    const std::vector<std::int16_t> vecSamples = device.Render(PART);
+    CHECK(Peak(vecSamples, 0) < SPACE_LEVEL / 20);
+    CHECK(Peak(vecSamples, 1) == doctest::Approx(SPACE_LEVEL / 4).epsilon(0.2));
 }

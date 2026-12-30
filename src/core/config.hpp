@@ -79,6 +79,8 @@ struct SSoundSettings
     bool bOriginalPanning = true;
     // See CTriggerSounds::SetOriginalCutoff.
     bool bOriginalCutoff = true;
+    // See CAudioDevice::SetReverbEnabled.
+    bool bReverb = true;
 
     bool operator==(const SSoundSettings&) const = default;
 };

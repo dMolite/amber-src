@@ -151,7 +151,7 @@ private:
     // output.
     CLevelSounds m_sounds{m_platform.GetAudio()};
     CTriggerSounds m_triggerSounds{m_sounds};
-    CLevelTriggers m_levelTriggers{m_sounds, m_triggerSounds};
+    CLevelTriggers m_levelTriggers{m_platform.GetAudio(), m_sounds, m_triggerSounds};
     // Closes the gamepads before SDL stops.
     CInput m_input;
     CFrameTimer m_frameTimer;

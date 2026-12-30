@@ -198,6 +198,7 @@ amber_set_warnings(amber_toolkit)
 add_library(amber_engine STATIC
   src/audio/audio_device.cpp
   src/audio/openal.cpp
+  src/audio/reverb.cpp
   src/audio/sound_buffer.cpp
   src/audio/sound_source.cpp
   src/core/config.cpp

@@ -9,6 +9,7 @@
 
 #include "engine/level_triggers.hpp"
 
+#include "audio/audio_device.hpp"
 #include "core/log.hpp"
 #include "engine/level_sounds.hpp"
 #include "engine/trigger_sounds.hpp"
@@ -17,12 +18,39 @@
 #include "viewer/world_viewer.hpp"
 
 #include <cstddef>
+#include <format>
 #include <optional>
 #include <utility>
 #include <vector>
 
 namespace amber
 {
+
+namespace
+{
+
+// Changes the reverb if the trigger at uPlacement does so.
+void FireReverb(CAudioDevice& audio, const toolkit::SLevelStructure& structure, const toolkit::SLevelTriggers& triggers,
+                std::size_t uPlacement)
+{
+    const auto it = triggers.byPlacement.find(uPlacement);
+    if (it == triggers.byPlacement.end())
+    {
+        return;
+    }
+    if (const auto action = toolkit::FindReverbAction(structure.table, triggers.vecTriggers[it->second]))
+    {
+        LogDebug("Reverb: environment {}, volume {}, decay {:.2f} s, damping {:.2f}", action->iEnvironment,
+                 action->flVolume ? std::format("{:.2f}", *action->flVolume) : "of the room", action->flDecay,
+                 action->flDamping);
+        audio.SetReverb({.iEnvironment = action->iEnvironment,
+                         .flVolume = action->flVolume,
+                         .flDecay = action->flDecay,
+                         .flDamping = action->flDamping});
+    }
+}
+
+} // namespace
 
 void CLevelTriggers::Open(const CWorldViewer& world, const std::string& strLevelPath)
 {
@@ -49,6 +77,7 @@ void CLevelTriggers::Open(const CWorldViewer& world, const std::string& strLevel
 void CLevelTriggers::Close()
 {
     m_states = {};
+    m_audio.SetReverb({});
 }
 
 void CLevelTriggers::Update(const CWorldViewer& world, double dSeconds)
@@ -61,6 +90,8 @@ void CLevelTriggers::Update(const CWorldViewer& world, double dSeconds)
     for (const std::size_t uPlacement : m_states.Update(GetTriggerPlayer(world.GetCamera().position), dSeconds))
     {
         LogDebug("Trigger '{}' fires", pStructure->vecPlacements[uPlacement].strName);
+        // First, so that it counts for the sounds of the same trigger.
+        FireReverb(m_audio, *pStructure, world.GetTriggers(), uPlacement);
         const std::optional<std::size_t> drawn = world.GetWorld().FindPlacement(uPlacement);
         m_triggerSounds.Fire(*pStructure, world.GetTriggers(), uPlacement,
                              drawn ? world.GetWorld().FindVolume(*drawn) : nullptr);
@@ -80,14 +111,20 @@ void CLevelTriggers::SetEnabled(bool bEnabled)
     }
     else
     {
-        m_triggerSounds.StopAll();
+        Stop();
     }
 }
 
 void CLevelTriggers::Reset()
 {
-    m_triggerSounds.StopAll();
+    Stop();
     m_states.Reset();
+}
+
+void CLevelTriggers::Stop()
+{
+    m_triggerSounds.StopAll();
+    m_audio.SetReverb({});
 }
 
 } // namespace amber

@@ -122,11 +122,11 @@ Triggers that wait for the player or for the start of the level fire by
 themselves and play their sounds, with the camera as the eyes of the player,
 also while it flies. How often each fires comes from the scene file (`.scn`)
 beside the level. `g_triggers 0` turns this off and stops the sounds of the
-triggers; with `g_triggers 1` the level starts over for them, so that each can
+triggers and their reverb; with `g_triggers 1` the level starts over for them, so that each can
 fire again, as with `resettriggers`. With `developer 1` the log names each
 trigger that fires. A trigger can also ask whether others have fired. Those that
 wait for creatures or objects, or only for other triggers, do not fire yet, and
-actions other than sounds are left out.
+actions other than sounds and the reverb are left out.
 
 `Play` in the window of the selection, or `playtrigger`, plays the sounds of a
 trigger as if it fired, whatever it waits for and however often it already did.
@@ -143,6 +143,10 @@ sound like follows our tests of the game, see
 - Music that fires while other music plays is left out. On request it ends the
   other.
 - A sound at an object comes from there, as with `playat`.
+
+Triggers that fire by themselves also set the reverb of the room, at once and with
+the values that the game gives to the sound card. Only sounds that come from a place
+have it, as in the game, also those of `playat`. `s_reverb 0` turns it off.
 
 The volumes in the properties of the trigger count. What was not tested is an
 estimate, for example whether a trigger that fires again starts its speech over.
@@ -175,6 +179,7 @@ picture:
 | `s_output`       | a name from `outputs`     | the sound output, `""` for the default one |
 | `s_originalpanning` | `0`, `1`               | left and right as in the original game, for stereo |
 | `s_originalcutoff` | `0`, `1`                | ambient sounds that play once end where their trigger ends |
+| `s_reverb`       | `0`, `1`                  | reverb of the rooms, for sounds that come from a place |
 
 While a line is typed, the names that fit are shown below it. Without any,
 the arrow keys bring back earlier lines; an empty line has none.

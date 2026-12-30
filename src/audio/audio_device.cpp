@@ -188,6 +188,9 @@ bool CAudioDevice::CreateContext(std::span<const int> attributes)
         return false;
     }
     SetVolume(m_flVolume);
+    // Without it, the sounds still play.
+    m_reverbEffect.Create();
+    ApplyReverb();
     return true;
 }
 
@@ -222,6 +225,9 @@ void CAudioDevice::Close()
     m_vecFailedNames.clear();
     if (m_pContext != nullptr)
     {
+        // The names of the reverb belong to this context.
+        alcMakeContextCurrent(m_pContext);
+        m_reverbEffect.Release();
         alcMakeContextCurrent(nullptr);
         alcDestroyContext(m_pContext);
         m_pContext = nullptr;
@@ -336,6 +342,36 @@ void CAudioDevice::SetVolume(float flVolume)
         alListenerf(AL_GAIN, m_flVolume);
         LogAlError("set the volume");
     }
+}
+
+void CAudioDevice::SetReverb(const SReverb& reverb)
+{
+    if (reverb != m_reverb)
+    {
+        m_reverb = reverb;
+        ApplyReverb();
+    }
+}
+
+void CAudioDevice::SetReverbEnabled(bool bEnabled)
+{
+    if (bEnabled != m_bReverbEnabled)
+    {
+        m_bReverbEnabled = bEnabled;
+        ApplyReverb();
+    }
+}
+
+void CAudioDevice::ApplyReverb()
+{
+    m_reverbEffect.Set(m_bReverbEnabled ? m_reverb : SReverb{});
+}
+
+SSoundSpace CAudioDevice::GetSpace() const
+{
+    return {.bOriginalPanning = HasOriginalPanning(),
+            .uReverbSlot = m_reverbEffect.GetSlot(),
+            .flReverbDecay = m_reverb.flDecay};
 }
 
 bool CAudioDevice::HasOriginalPanning() const

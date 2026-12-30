@@ -229,6 +229,15 @@ void CEngine::AddSoundVariables()
                              m_soundSettings.bOriginalCutoff = bOriginal;
                              m_triggerSounds.SetOriginalCutoff(bOriginal);
                          }});
+    m_console.AddSwitch("s_reverb", "The reverb of the rooms, for sounds that come from a place",
+                        {.defaultValue = m_soundSettings.bReverb,
+                         .get = [this] { return m_soundSettings.bReverb; },
+                         .set =
+                             [this, &audio](bool bReverb)
+                         {
+                             m_soundSettings.bReverb = bReverb;
+                             audio.SetReverbEnabled(bReverb);
+                         }});
 }
 
 void CEngine::AddLevelCommand(std::string strUsage, std::string strHelp,
@@ -343,6 +352,7 @@ void CEngine::ApplySettings()
     m_platform.GetAudio().SetOutput(m_soundSettings.strOutput);
     m_platform.GetAudio().SetOriginalPanning(m_soundSettings.bOriginalPanning);
     m_triggerSounds.SetOriginalCutoff(m_soundSettings.bOriginalCutoff);
+    m_platform.GetAudio().SetReverbEnabled(m_soundSettings.bReverb);
     const SViewerSettings& settings = m_config.GetViewer();
     m_cameraSettings = settings.camera;
     m_bShowFps = settings.bShowFps;

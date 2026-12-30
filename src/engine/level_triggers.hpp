@@ -17,17 +17,19 @@
 namespace amber
 {
 
+class CAudioDevice;
 class CLevelSounds;
 class CTriggerSounds;
 class CWorldViewer;
 
-// Of the actions of the triggers only the sounds are done so far.
+// Of the actions of the triggers only the sounds and the reverb are done
+// so far.
 class CLevelTriggers
 {
 public:
-    // Both must outlive this object.
-    CLevelTriggers(const CLevelSounds& levelSounds, CTriggerSounds& triggerSounds)
-        : m_levelSounds(levelSounds), m_triggerSounds(triggerSounds)
+    // All must outlive this object.
+    CLevelTriggers(CAudioDevice& audio, const CLevelSounds& levelSounds, CTriggerSounds& triggerSounds)
+        : m_audio(audio), m_levelSounds(levelSounds), m_triggerSounds(triggerSounds)
     {
     }
 
@@ -35,7 +37,7 @@ public:
     // reads how often the triggers fire from the scene file beside it.
     void Open(const CWorldViewer& world, const std::string& strLevelPath);
 
-    // Forgets the triggers of the level.
+    // Forgets the triggers of the level and ends its reverb.
     void Close();
 
     // To be called once per frame with the level given to Open. The camera
@@ -48,10 +50,11 @@ public:
         return m_bEnabled;
     }
 
-    // Switching off stops the sounds of the triggers; switching on starts over.
+    // Switching off stops the sounds of the triggers and the reverb; switching
+    // on starts over.
     void SetEnabled(bool bEnabled);
 
-    // Stops the sounds of the triggers and starts over, as if the level had
+    // Stops the sounds of the triggers and the reverb and starts over, as if the level had
     // just begun.
     void Reset();
 
@@ -61,6 +64,10 @@ public:
     }
 
 private:
+    // Ends what the triggers have done.
+    void Stop();
+
+    CAudioDevice& m_audio;
     const CLevelSounds& m_levelSounds;
     CTriggerSounds& m_triggerSounds;
     CTriggerStates m_states;

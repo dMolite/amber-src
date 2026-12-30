@@ -347,6 +347,30 @@ TEST_CASE("an ambient sound that plays once ends at the edge")
     }
 }
 
+TEST_CASE("the reverb of a trigger is read from its action")
+{
+    const auto Find = [](const Properties& properties)
+    {
+        const CTriggerFixture fixture({Speech("One"), properties});
+        return toolkit::FindReverbAction(fixture.m_structure.table, fixture.m_triggers.vecTriggers.at(0));
+    };
+    CHECK_FALSE(Find(Speech("Two")).has_value());
+    const auto all = Find({{"ActionType", std::int32_t{29}},
+                           {"ReverbDamping", 0.03F},
+                           {"ReverbDecay", 10.05F},
+                           {"ReverbVolume", 0.5F},
+                           {"AudioEnvironment", std::int32_t{10}}});
+    REQUIRE(all.has_value());
+    CHECK(all->iEnvironment == 10);
+    CHECK(all->flVolume == 0.5F);
+    CHECK(all->flDecay == 10.05F);
+    CHECK(all->flDamping == 0.03F);
+    // As in the level as2, whose volume has another name.
+    const auto unnamed = Find({{"ActionType", std::int32_t{29}}, {"Reverb", 0.45F}});
+    REQUIRE(unnamed.has_value());
+    CHECK_FALSE(unnamed->flVolume.has_value());
+}
+
 TEST_CASE("the ProcessStyle says whether a sequence keeps its order")
 {
     const auto Find = [](std::int32_t iStyle)
