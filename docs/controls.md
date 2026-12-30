@@ -53,7 +53,8 @@ also names music that was left out, as other music played.
 
 At the top right, below the bar, stand the frame rate and the average time of a
 frame in milliseconds, both of the last second. `cl_showfps 1` in the console
-shows them without the bar too.
+shows them without the bar too. `cl_showloc 1` adds where the camera is below
+them, as `x y z` in meters; `getpos` tells it more exactly.
 
 ## Console
 
@@ -164,6 +165,7 @@ picture:
 | `r_triggers`     | `0`, `1`                  | volumes of the triggers                    |
 | `r_vsync`        | `0`, `1`                  | waits for the screen for each picture      |
 | `cl_showfps`     | `0`, `1`                  | the frame rate, also without the debug bar |
+| `cl_showloc`     | `0`, `1`                  | where the camera is, below the frame rate  |
 | `cl_fov`         | 20 to 120                 | vertical field of view in degrees          |
 | `cl_speed`       | 1 to 500                  | flying speed in meters per second          |
 | `cl_sensitivity` | 0.1 to 10                 | speed of the mouse, times the usual one    |

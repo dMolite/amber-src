@@ -359,13 +359,14 @@ void CEngine::Render(double dAlpha)
     }
     m_worldGpuTimer.End();
     UpdateTitle();
-    const bool bFrameRateAlone = m_bShowFps && !m_bOverlay && !m_upMeasure && m_imgui.IsStarted();
+    const bool bLocation = m_bShowLocation && m_upWorld;
+    const bool bCornerAlone = (m_bShowFps || bLocation) && !m_bOverlay && !m_upMeasure && m_imgui.IsStarted();
     const bool bSounds = AreSoundsShown();
     if (!bSounds)
     {
         m_debugOverlay.ForgetPointedSound();
     }
-    if (m_bOverlay || bFrameRateAlone || bSounds || m_consoleView.IsVisible())
+    if (m_bOverlay || bCornerAlone || bSounds || m_consoleView.IsVisible())
     {
         m_imgui.BeginFrame();
         if (bSounds)
@@ -374,11 +375,12 @@ void CEngine::Render(double dAlpha)
         }
         if (m_bOverlay)
         {
-            m_debugOverlay.Draw(m_upWorld.get(), m_upViewer.get());
+            m_debugOverlay.Draw(m_upWorld.get(), m_upViewer.get(), bLocation);
         }
-        else if (bFrameRateAlone)
+        else if (bCornerAlone)
         {
-            m_debugOverlay.DrawFrameRate();
+            m_debugOverlay.DrawCorner(m_bShowFps,
+                                      bLocation ? std::optional(m_upWorld->GetCamera().position) : std::nullopt);
         }
         if (m_consoleView.IsVisible())
         {

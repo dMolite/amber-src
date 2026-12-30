@@ -175,6 +175,7 @@ void CEngine::AddViewVariables()
                          .set = [this](bool bOn) { m_renderContext.SetVSync(bOn); }});
 
     m_console.AddSwitch("cl_showfps", "Shows the frame rate at the top right, also without the debug bar", m_bShowFps);
+    m_console.AddSwitch("cl_showloc", "Shows where the camera is, below the frame rate", m_bShowLocation);
     m_console.AddNumber("cl_fov", "Vertical field of view in levels, in degrees", m_cameraSettings.flFieldOfView,
                         SCameraSettings::MIN_FIELD_OF_VIEW, SCameraSettings::MAX_FIELD_OF_VIEW);
     m_console.AddNumber("cl_speed", "Speed of the flying camera in meters per second", m_cameraSettings.flFlySpeed,
@@ -345,6 +346,7 @@ void CEngine::ApplySettings()
     const SViewerSettings& settings = m_config.GetViewer();
     m_cameraSettings = settings.camera;
     m_bShowFps = settings.bShowFps;
+    m_bShowLocation = settings.bShowLocation;
     // Debug builds show them anyway.
     if (settings.bDebugMessages)
     {
@@ -357,6 +359,7 @@ void CEngine::SaveSettings()
     SViewerSettings settings = m_config.GetViewer();
     settings.camera = m_cameraSettings;
     settings.bShowFps = m_bShowFps;
+    settings.bShowLocation = m_bShowLocation;
     // A debug build starts with debug messages whatever the file says, so
     // that it leaves the setting as it is.
     if constexpr (!DEBUG_BUILD)

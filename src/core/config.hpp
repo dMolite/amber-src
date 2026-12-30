@@ -59,6 +59,8 @@ struct SViewerSettings
     bool bDebugMessages = false;
     // The frame rate is shown at the top right, also without the debug bar.
     bool bShowFps = false;
+    // Below it, where the camera is in the level.
+    bool bShowLocation = false;
     SCameraSettings camera;
 
     bool operator==(const SViewerSettings&) const = default;

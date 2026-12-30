@@ -180,13 +180,15 @@ TEST_CASE("a file in a folder which does not exist cannot be created")
 TEST_CASE("the settings of the viewer are read")
 {
     const CTemporaryFolder folder("config_viewer");
-    const std::string strText = "[viewer]\ndebug_messages = true\nshow_fps = true\nmouse_factor = 2\n"
-                                "invert_mouse_y = true\nfly_speed = 40.5\nfield_of_view = 90\n";
+    const std::string strText =
+        "[viewer]\ndebug_messages = true\nshow_fps = true\nshow_location = true\nmouse_factor = 2\n"
+        "invert_mouse_y = true\nfly_speed = 40.5\nfield_of_view = 90\n";
     amber::CConfig config;
     CHECK(LoadText(folder, strText, config));
     const amber::SViewerSettings& viewer = config.GetViewer();
     CHECK(viewer.bDebugMessages);
     CHECK(viewer.bShowFps);
+    CHECK(viewer.bShowLocation);
     CHECK(viewer.camera.flMouseFactor == doctest::Approx(2.0F));
     CHECK(viewer.camera.bInvertMouseY);
     CHECK(viewer.camera.flFlySpeed == doctest::Approx(40.5F));
@@ -198,11 +200,11 @@ TEST_CASE("the settings of the viewer are read")
     CheckDefaults(explorer);
 
     amber::CConfig invalid;
-    CHECK(LoadText(
-        folder,
-        "[viewer]\ndebug_messages = 1\nshow_fps = 60\nmouse_factor = 0\ninvert_mouse_y = 'no'\nfly_speed = 501\n"
-        "field_of_view = 'wide'\n",
-        invalid));
+    CHECK(LoadText(folder,
+                   "[viewer]\ndebug_messages = 1\nshow_fps = 60\nshow_location = 1\nmouse_factor = 0\ninvert_mouse_y = "
+                   "'no'\nfly_speed = 501\n"
+                   "field_of_view = 'wide'\n",
+                   invalid));
     CheckDefaults(invalid);
 }
 
@@ -273,6 +275,7 @@ TEST_CASE("saved settings of the viewer and the sound load again unchanged")
     const amber::SViewerSettings viewer{
         .bDebugMessages = true,
         .bShowFps = true,
+        .bShowLocation = true,
         .camera = {.flMouseFactor = 0.7F, .bInvertMouseY = true, .flFlySpeed = 33.3F, .flFieldOfView = 75.5F}};
     config.SetViewer(viewer);
     const amber::SSoundSettings sound{
@@ -376,7 +379,7 @@ TEST_CASE("the example files explain every setting with its default")
         amber::CConfig created(eProgram);
         REQUIRE(created.Load(PathToUtf8(path)));
         const std::string strWritten = ReadText(path);
-        CHECK(SettingNames(strWritten).size() == (eProgram == amber::EProgram::EXPLORER ? 19 : 15));
+        CHECK(SettingNames(strWritten).size() == (eProgram == amber::EProgram::EXPLORER ? 19 : 16));
         CHECK(SettingNames(ReadText(example)) == SettingNames(strWritten));
         CHECK(strWritten.find(strExample) != std::string::npos);
     }

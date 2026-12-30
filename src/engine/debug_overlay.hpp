@@ -12,6 +12,7 @@
 #pragma once
 
 #include "core/frame_statistics.hpp"
+#include "math/vector.hpp"
 #include "render/scene_renderer.hpp"
 #include "ui/details_view.hpp"
 
@@ -85,8 +86,9 @@ public:
     void Reset();
 
     // With the level or the model shown, nullptr for none. Choosing a placement
-    // selects it in the level and flies there.
-    void Draw(CWorldViewer* pWorld, const CModelViewer* pViewer);
+    // selects it in the level and flies there. bLocation shows where the camera
+    // is in the level, see DrawCorner.
+    void Draw(CWorldViewer* pWorld, const CModelViewer* pViewer, bool bLocation = false);
 
     // A loudspeaker at each trigger with sounds, behind all windows; picture
     // may be empty. With bPoint the mouse can point at them.
@@ -105,9 +107,9 @@ public:
         m_pointedSound.reset();
     }
 
-    // The frame rate at the top right, behind all windows. Draw shows it too;
-    // this is for a closed overlay.
-    void DrawFrameRate() const;
+    // The frame rate and below it a location, if given, at the top right,
+    // behind all windows. Draw shows them too; this is for a closed overlay.
+    void DrawCorner(bool bFrameRate, const std::optional<SVector3>& location);
 
     // Closes the menu of the bar before the next frame is drawn. Returns false
     // if it was not open.
@@ -175,6 +177,8 @@ private:
     bool m_bPlacements = false;
     bool m_bTriggers = false;
     bool m_bSounds = false;
+    // Lines of text at the top right that windows leave free.
+    int m_iCornerLines = 1;
     bool m_bSelection = false;
     bool m_bHardware = false;
     bool m_bHelp = false;

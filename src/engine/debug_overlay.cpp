@@ -103,8 +103,8 @@ void DrawKeys(std::span<const SKey> keys)
     }
 }
 
-// The free space around the text of the frame rate.
-ImVec2 GetFrameRatePadding()
+// The free space around the text at the top right.
+ImVec2 GetCornerPadding()
 {
     const float flFontSize = ImGui::GetFontSize();
     return {flFontSize * 0.5F, flFontSize * 0.2F};
@@ -421,11 +421,11 @@ void CDebugOverlay::DrawSounds(const CWorldViewer& world, const CTexture& pictur
                                            ui::palette::SOUND, picture, bPoint && !io.WantCaptureMouse);
 }
 
-void CDebugOverlay::Draw(CWorldViewer* pWorld, const CModelViewer* pViewer)
+void CDebugOverlay::Draw(CWorldViewer* pWorld, const CModelViewer* pViewer, bool bLocation)
 {
     FollowSelection(pWorld);
     DrawBar(pWorld, pViewer);
-    DrawFrameRate();
+    DrawCorner(true, bLocation && pWorld != nullptr ? std::optional(pWorld->GetCamera().position) : std::nullopt);
     if (pWorld != nullptr)
     {
         DrawSelectionMarker(*pWorld);
@@ -538,18 +538,20 @@ void CDebugOverlay::DrawRenderMenu(const CWorldViewer* pWorld, const CModelViewe
     ImGui::EndPopup();
 }
 
-void CDebugOverlay::DrawFrameRate() const
+void CDebugOverlay::DrawCorner(bool bFrameRate, const std::optional<SVector3>& location)
 {
-    if (m_report.dFramesPerSecond <= 0.0)
+    m_iCornerLines = location ? 2 : 1;
+    // Not before the first second is over.
+    bFrameRate = bFrameRate && m_report.dFramesPerSecond > 0.0;
+    if (!bFrameRate && !location)
     {
-        // The first second is not over.
         return;
     }
     const ImGuiViewport& viewport = *ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(ImVec2(viewport.WorkPos.x + viewport.WorkSize.x, viewport.WorkPos.y), ImGuiCond_Always,
                             ImVec2(1.0F, 0.0F));
     ImGui::SetNextWindowBgAlpha(FRAME_RATE_ALPHA);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, GetFrameRatePadding());
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, GetCornerPadding());
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0F, 1.0F));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0F);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0F);
@@ -557,11 +559,19 @@ void CDebugOverlay::DrawFrameRate() const
                                               ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
                                               ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
                                               ImGuiWindowFlags_NoBringToFrontOnFocus;
-    if (ImGui::Begin("##frame_rate", nullptr, WINDOW_FLAGS))
+    if (ImGui::Begin("##corner", nullptr, WINDOW_FLAGS))
     {
-        ImGui::TextColored(ui::palette::AMBER, "%.0f FPS", m_report.dFramesPerSecond);
-        ImGui::SameLine();
-        ImGui::Text("%.2f ms", m_report.frame.dAverage);
+        if (bFrameRate)
+        {
+            ImGui::TextColored(ui::palette::AMBER, "%.0f FPS", m_report.dFramesPerSecond);
+            ImGui::SameLine();
+            ImGui::Text("%.2f ms", m_report.frame.dAverage);
+        }
+        if (location)
+        {
+            // As exact as the original game shows it.
+            ImGui::Text("%.1f %.1f %.1f", location->flX, location->flY, location->flZ);
+        }
     }
     ImGui::End();
     ImGui::PopStyleVar(4);
@@ -582,9 +592,10 @@ void CDebugOverlay::PlaceNextWindow(float flX, float flY) const
 {
     const ImVec2 picture = ImGui::GetIO().DisplaySize;
     const float flMargin = ImGui::GetFontSize();
-    const float flFrameRate = ImGui::GetTextLineHeight() + (2.0F * GetFrameRatePadding().y);
+    const float flCorner = (static_cast<float>(m_iCornerLines) * ImGui::GetTextLineHeightWithSpacing()) -
+                           ImGui::GetStyle().ItemSpacing.y + (2.0F * GetCornerPadding().y);
     const ImVec2 position(std::lerp(flMargin, picture.x - flMargin, flX),
-                          std::lerp(m_flBarHeight + flFrameRate + flMargin, picture.y - flMargin, flY));
+                          std::lerp(m_flBarHeight + flCorner + flMargin, picture.y - flMargin, flY));
     ImGui::SetNextWindowPos(position, ImGuiCond_FirstUseEver, ImVec2(flX, flY));
 }
 

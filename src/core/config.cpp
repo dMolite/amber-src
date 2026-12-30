@@ -277,12 +277,14 @@ sound_color = {}
                                ColorText(explorer.uTriggerLinkColor), ColorText(explorer.uSoundColor));
         return strText + CameraText(explorer.camera);
     }
-    strText += std::format(R"(
+    strText +=
+        std::format(R"(
 [viewer]
 debug_messages = {}
 show_fps = {}
+show_location = {}
 )",
-                           BoolText(m_viewer.bDebugMessages), BoolText(m_viewer.bShowFps));
+                    BoolText(m_viewer.bDebugMessages), BoolText(m_viewer.bShowFps), BoolText(m_viewer.bShowLocation));
     strText += CameraText(m_viewer.camera);
     return strText + std::format(R"(
 [sound]
@@ -365,6 +367,7 @@ bool CConfig::Read(const std::string& strPath, bool bGameFolderOnly)
         {
             ReadBool(table, "viewer.debug_messages", m_viewer.bDebugMessages);
             ReadBool(table, "viewer.show_fps", m_viewer.bShowFps);
+            ReadBool(table, "viewer.show_location", m_viewer.bShowLocation);
             ReadCamera(table, "viewer", m_viewer.camera);
             ReadString(table, "sound.output", m_sound.strOutput);
             ReadFloat(table, "sound.volume", 0.0F, 1.0F, m_sound.flVolume);
