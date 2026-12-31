@@ -17,42 +17,116 @@ namespace amber::ui
 namespace
 {
 
-// As parts of the height of the picture, measured in recordings of the game.
-constexpr float LINE_HEIGHT = 1.0F / 15.0F;
-constexpr float TOP = 0.017F;
-constexpr float SHADOW = 1.0F / 360.0F;
-// The most that a line takes of the width of a picture of 4:3.
-constexpr float LINE_WIDTH = 0.9F;
-constexpr float ASPECT = 4.0F / 3.0F;
-
-constexpr ImU32 COLOR = IM_COL32(255, 255, 255, 255);
-constexpr ImU32 SHADOW_COLOR = IM_COL32(0, 0, 0, 160);
-
-} // namespace
-
-void DrawOverlayText(ImDrawList& drawList, const ImVec2& position, const ImVec2& size, std::string_view strText)
+// The look of a text; the lengths are parts of the height of the picture,
+// measured in recordings of the game.
+struct STextStyle
 {
-    ImFont* pFont = ImGui::GetFont();
-    const float flFontSize = size.y * LINE_HEIGHT;
+    float flFontSize = 0.0F;
+    // From one line to the next.
+    float flLineHeight = 0.0F;
+    float flTop = 0.0F;
+    // The most that a line takes of the width of a picture of 4:3.
+    float flLineWidth = 0.0F;
+};
+
+constexpr STextStyle TEXT{
+    .flFontSize = 1.0F / 15.0F, .flLineHeight = 1.0F / 15.0F, .flTop = 0.017F, .flLineWidth = 0.9F};
+// Our font is narrower than that of the game, so it is larger than the lines.
+constexpr STextStyle HINT{
+    .flFontSize = 1.0F / 24.0F, .flLineHeight = 1.0F / 30.0F, .flTop = 0.307F, .flLineWidth = 0.45F};
+constexpr float ASPECT = 4.0F / 3.0F;
+constexpr float EDGE = 1.0F / 360.0F;
+
+// The button of a hint: its middle, from the middle and the top of the picture.
+constexpr ImVec2 BUTTON_MIDDLE(0.253F, 0.692F);
+constexpr ImVec2 BUTTON_SIZE(0.128F, 0.086F);
+
+constexpr ImU32 WHITE = IM_COL32(255, 255, 255, 255);
+constexpr ImU32 SHADOW = IM_COL32(0, 0, 0, 160);
+constexpr ImU32 GREEN = IM_COL32(40, 170, 60, 110);
+// Halves the brightness.
+constexpr ImU32 DIM = IM_COL32(0, 0, 0, 128);
+
+// Calls draw(position, line, end) for each line of the text.
+template <typename TDraw>
+void LayOut(const STextStyle& style, const ImVec2& position, const ImVec2& size, std::string_view strText,
+            const TDraw& draw)
+{
+    const float flFontSize = size.y * style.flFontSize;
     if (flFontSize < 1.0F)
     {
         return;
     }
-    const float flMaxWidth = LINE_WIDTH * std::min(size.x, size.y * ASPECT);
-    const float flShadow = std::max(size.y * SHADOW, 1.0F);
-    float flY = position.y + (size.y * TOP);
+    ImFont* pFont = ImGui::GetFont();
+    const float flMaxWidth = style.flLineWidth * std::min(size.x, size.y * ASPECT);
+    float flY = position.y + (size.y * style.flTop);
     const char* pLine = strText.data();
     const char* pEnd = pLine + strText.size();
     while (pLine < pEnd)
     {
         const char* pLineEnd = std::max(pFont->CalcWordWrapPosition(flFontSize, pLine, pEnd, flMaxWidth), pLine + 1);
         const float flWidth = pFont->CalcTextSizeA(flFontSize, size.x, 0.0F, pLine, pLineEnd).x;
-        const float flX = position.x + ((size.x - flWidth) / 2.0F);
-        drawList.AddText(pFont, flFontSize, ImVec2(flX + flShadow, flY + flShadow), SHADOW_COLOR, pLine, pLineEnd);
-        drawList.AddText(pFont, flFontSize, ImVec2(flX, flY), COLOR, pLine, pLineEnd);
-        flY += flFontSize;
+        draw(ImVec2(position.x + ((size.x - flWidth) / 2.0F), flY), pLine, pLineEnd);
+        flY += size.y * style.flLineHeight;
         pLine = std::find_if(pLineEnd, pEnd, [](char cCharacter) { return cCharacter != ' ' && cCharacter != '\n'; });
     }
+}
+
+} // namespace
+
+void DrawOverlayText(ImDrawList& drawList, const ImVec2& position, const ImVec2& size, std::string_view strText)
+{
+    const float flFontSize = size.y * TEXT.flFontSize;
+    const float flShadow = std::max(size.y * EDGE, 1.0F);
+    LayOut(TEXT, position, size, strText,
+           [&](const ImVec2& place, const char* pLine, const char* pEnd)
+           {
+               drawList.AddText(nullptr, flFontSize, ImVec2(place.x + flShadow, place.y + flShadow), SHADOW, pLine,
+                                pEnd);
+               drawList.AddText(nullptr, flFontSize, place, WHITE, pLine, pEnd);
+           });
+}
+
+bool DrawHint(const ImVec2& position, const ImVec2& size, std::string_view strText)
+{
+    ImGui::SetNextWindowPos(position);
+    ImGui::SetNextWindowSize(size);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, 0.0F));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0F);
+    ImGui::Begin("##hint", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
+    ImGui::PopStyleVar(2);
+    ImDrawList& drawList = *ImGui::GetWindowDrawList();
+    drawList.AddRectFilled(position, ImVec2(position.x + size.x, position.y + size.y), DIM);
+
+    const float flFontSize = size.y * HINT.flFontSize;
+    const float flEdge = std::max(size.y * EDGE, 1.0F);
+    LayOut(HINT, position, size, strText,
+           [&](const ImVec2& place, const char* pLine, const char* pEnd)
+           {
+               // The green edge goes around the letters.
+               for (const float flX : {-flEdge, 0.0F, flEdge})
+               {
+                   for (const float flY : {-flEdge, 0.0F, flEdge})
+                   {
+                       drawList.AddText(nullptr, flFontSize, ImVec2(place.x + flX, place.y + flY), GREEN, pLine, pEnd);
+                   }
+               }
+               drawList.AddText(nullptr, flFontSize, place, WHITE, pLine, pEnd);
+           });
+
+    const ImVec2 buttonSize(BUTTON_SIZE.x * size.y, BUTTON_SIZE.y * size.y);
+    ImGui::SetCursorPos(ImVec2((size.x / 2.0F) + (BUTTON_MIDDLE.x * size.y) - (buttonSize.x / 2.0F),
+                               (BUTTON_MIDDLE.y * size.y) - (buttonSize.y / 2.0F)));
+    ImGui::PushFont(nullptr, std::max(size.y / 25.0F, 1.0F));
+    bool bPressed = ImGui::Button("OK", buttonSize);
+    ImGui::PopFont();
+    ImGui::End();
+    // Not while someone types into the console.
+    bPressed = bPressed || (!ImGui::GetIO().WantTextInput && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
+                                                              ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)));
+    return bPressed;
 }
 
 } // namespace amber::ui

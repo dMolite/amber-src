@@ -100,6 +100,8 @@ TEST_CASE("CLevelSounds plays the sounds of the archives beside the level")
     CHECK(sounds.Play("Hello"));
     sounds.StopAll();
     CHECK(sounds.GetPlayingCount() == 0);
+    CHECK(sounds.PlayById(amber::formats::SoundNameId("hello")));
+    CHECK_FALSE(sounds.PlayById(1));
 }
 
 TEST_CASE("CLevelSounds looks only in the wanted archive")

@@ -73,7 +73,8 @@ constexpr std::array<SKey, 6> COMMON_KEYS{{
     {"T", "textures or their colors"},
     {"B", "relief"},
 }};
-constexpr std::array<SKey, 9> LEVEL_KEYS{{
+constexpr std::array<SKey, 10> LEVEL_KEYS{{
+    {"F1", "shows the hint of the game"},
     {"W A S D", "move, with Shift faster"},
     {"Space, Ctrl", "up and down"},
     {"V", "switches between flying and walking"},

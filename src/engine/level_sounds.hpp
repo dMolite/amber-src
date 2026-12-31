@@ -104,6 +104,9 @@ public:
     // and logs the reason if it cannot.
     SoundId Play(const std::string& strName, const SSoundOptions& options = {});
 
+    // The same for a sound whose name is not known, by its ID in the archives.
+    SoundId PlayById(std::uint32_t uSoundId, const SSoundOptions& options = {});
+
     // False once the sound is over.
     bool IsPlaying(SoundId uId) const;
 
@@ -144,6 +147,7 @@ private:
         CSoundSource source;
     };
 
+    SoundId PlaySound(std::uint32_t uSoundId, const std::string& strName, const SSoundOptions& options);
     void StopLoading();
 
     const CAudioDevice& m_audio;

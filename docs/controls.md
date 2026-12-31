@@ -126,7 +126,7 @@ the reverb of the triggers; with `g_triggers 1` the level starts over for them, 
 that each can fire again, as with `resettriggers`. With `developer 1` the log names each
 trigger that fires. A trigger can also ask whether others have fired. Those that
 wait for creatures or objects, or only for other triggers, do not fire yet, and
-actions other than sounds, the reverb and texts are left out.
+actions other than sounds, the reverb, texts and hints are left out.
 
 `Play` in the window of the selection, or `playtrigger`, plays the sounds of a
 trigger as if it fired, whatever it waits for and however often it already did.
@@ -150,6 +150,13 @@ have it, as in the game, also those of `playat`. `s_reverb 0` turns it off.
 
 Their texts stand at the top of the picture, one after the other for 3 seconds each.
 Only the level `be` has some; they name the keys of the original game, not ours.
+
+`F1` shows the hint that a trigger set last. Until it is closed, with `OK`, `Enter`,
+`F1` or `Esc`, the level and all sound stand still; then comes the click of the
+buttons in the menus. The texts of the hints are in the
+program of the game, `trespass.exe`. It is looked for beside the level, in the folder
+of `data_path` and in the folders above both; `program_path` in `cfg/amber.toml` names
+another one. Only the texts are read, the program is not run.
 
 The volumes in the properties of the trigger count. What was not tested is an
 estimate, for example whether a trigger that fires again starts its speech over.

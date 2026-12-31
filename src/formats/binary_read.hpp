@@ -18,6 +18,12 @@
 namespace amber::formats
 {
 
+// The caller has to make sure that uOffset + 2 does not exceed the data.
+inline std::uint32_t ReadU16(std::span<const std::uint8_t> data, std::size_t uOffset)
+{
+    return static_cast<std::uint32_t>(data[uOffset]) | static_cast<std::uint32_t>(data[uOffset + 1]) << 8U;
+}
+
 // The caller has to make sure that uOffset + 4 does not exceed the data.
 inline std::uint32_t ReadU32(std::span<const std::uint8_t> data, std::size_t uOffset)
 {

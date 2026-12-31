@@ -32,6 +32,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -101,10 +102,10 @@ private:
     // False for an event the open overlay or console takes for itself, so that
     // typing or clicking in their windows does not move the camera.
     bool IsForGame(const SDL_Event& event) const;
-    // Whether the overlay or the console is open and gets the events.
+    // Whether the overlay, the console or a hint is open and gets the events.
     bool IsUiOpen() const
     {
-        return m_bOverlay || m_consoleView.IsOpen();
+        return m_bOverlay || m_consoleView.IsOpen() || m_strHint;
     }
     // The commands and variables of the console that belong to the engine, see
     // engine_commands.cpp.
@@ -133,6 +134,12 @@ private:
     void SetConsole(bool bOpen);
     // Opens or closes the debug overlay; while it is open the mouse is free.
     void SetOverlay(bool bOpen);
+    // Shows the hint that the triggers of the level set last. Until it is closed
+    // the level and all sound stand still, and the mouse is free.
+    void OpenHint();
+    void CloseHint();
+    // The same with the click of the menus, for when the user closes it.
+    void ConfirmHint();
     // Whether the loudspeakers at the triggers are drawn: with the triggers,
     // for developers.
     bool AreSoundsShown();
@@ -194,6 +201,10 @@ private:
     ui::CConsoleView m_consoleView;
     // The mouse was captured when the console opened.
     bool m_bCaptureAfterConsole = false;
+    // The text of the hint shown.
+    std::optional<std::string> m_strHint;
+    std::string m_strLevelPath;
+    bool m_bCaptureAfterHint = false;
     // While the overlay is open, dragging in the scene turns the camera; a
     // press that hardly moves selects instead.
     bool m_bDragging = false;

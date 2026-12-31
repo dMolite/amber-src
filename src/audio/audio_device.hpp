@@ -78,6 +78,10 @@ public:
     // is connected later.
     void Update();
 
+    // While paused nothing is heard, and all that plays goes on afterwards where
+    // it was. Kept while closed; a loopback device plays on.
+    void SetPaused(bool bPaused);
+
     // From 0 to 1, for everything that plays. Kept while closed.
     void SetVolume(float flVolume);
 
@@ -120,6 +124,7 @@ private:
     bool CreateContext(std::span<const int> attributes);
     bool HasOriginalPanning() const;
     void ApplyReverb();
+    void ApplyPause();
     // Lets the system report changes of its outputs in m_bOutputsChanged.
     void WatchOutputs();
     // Moves to the output with this name of OpenAL, empty for the default one.
@@ -131,6 +136,7 @@ private:
     ALCcontext* m_pContext = nullptr;
     std::string m_strOutput;
     float m_flVolume = 1.0F;
+    bool m_bPaused = false;
     bool m_bOriginalPanning = true;
     SReverb m_reverb;
     bool m_bReverbEnabled = true;

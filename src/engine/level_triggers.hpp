@@ -12,6 +12,8 @@
 
 #include "world/trigger_states.hpp"
 
+#include <cstdint>
+#include <optional>
 #include <string>
 
 namespace amber
@@ -23,8 +25,8 @@ class CTriggerSounds;
 class CTriggerTexts;
 class CWorldViewer;
 
-// Of the actions of the triggers only the sounds, the reverb and the texts are
-// done so far.
+// Of the actions of the triggers only the sounds, the reverb, the texts and the
+// hints are done so far.
 class CLevelTriggers
 {
 public:
@@ -60,6 +62,12 @@ public:
     // as if the level had just begun.
     void Reset();
 
+    // The HintID of the trigger that set one last, nothing before the first.
+    std::optional<std::int32_t> GetHint() const
+    {
+        return m_hint;
+    }
+
     const CTriggerStates& GetStates() const
     {
         return m_states;
@@ -74,6 +82,7 @@ private:
     CTriggerSounds& m_triggerSounds;
     CTriggerTexts& m_triggerTexts;
     CTriggerStates m_states;
+    std::optional<std::int32_t> m_hint;
     bool m_bEnabled = true;
 };
 

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -107,6 +108,61 @@ template <typename T> bool ParseNumber(std::string_view strText, T& value, int i
     return true;
 }
 
+// Adds the character with the number uCode, up to 0x10FFFF, in UTF-8.
+inline void AppendUtf8(std::string& strText, std::uint32_t uCode)
+{
+    if (uCode < 0x80)
+    {
+        strText += static_cast<char>(uCode);
+        return;
+    }
+    if (uCode < 0x800)
+    {
+        strText += static_cast<char>(0xC0U | (uCode >> 6U));
+    }
+    else
+    {
+        if (uCode < 0x10000)
+        {
+            strText += static_cast<char>(0xE0U | (uCode >> 12U));
+        }
+        else
+        {
+            strText += static_cast<char>(0xF0U | (uCode >> 18U));
+            strText += static_cast<char>(0x80U | ((uCode >> 12U) & 0x3FU));
+        }
+        strText += static_cast<char>(0x80U | ((uCode >> 6U) & 0x3FU));
+    }
+    strText += static_cast<char>(0x80U | (uCode & 0x3FU));
+}
+
+// Halves of a pair that stand alone become U+FFFD.
+inline std::string Utf16ToUtf8(std::u16string_view strText)
+{
+    constexpr std::uint32_t REPLACEMENT = 0xFFFD;
+    std::string strResult;
+    strResult.reserve(strText.size());
+    for (std::size_t i = 0; i < strText.size(); ++i)
+    {
+        std::uint32_t uCode = strText[i];
+        if (uCode >= 0xD800 && uCode < 0xE000)
+        {
+            const std::uint32_t uNext = i + 1 < strText.size() ? strText[i + 1] : 0U;
+            if (uCode < 0xDC00 && uNext >= 0xDC00 && uNext < 0xE000)
+            {
+                uCode = 0x10000 + ((uCode - 0xD800) << 10U) + (uNext - 0xDC00);
+                ++i;
+            }
+            else
+            {
+                uCode = REPLACEMENT;
+            }
+        }
+        AppendUtf8(strResult, uCode);
+    }
+    return strResult;
+}
+
 // The texts of the game files use the Windows code page 1252, which differs
 // from Latin-1 in 0x80 to 0x9F. Bytes that code page leaves unused keep their
 // value as a code point.
@@ -122,25 +178,11 @@ inline std::string Windows1252ToUtf8(std::string_view strText)
     for (const char cCharacter : strText)
     {
         std::uint32_t uCode = static_cast<unsigned char>(cCharacter);
-        if (uCode < FIRST_CONTROL)
-        {
-            strResult += cCharacter;
-            continue;
-        }
-        if (uCode < FIRST_CONTROL + HIGH_CONTROLS.size())
+        if (uCode >= FIRST_CONTROL && uCode < FIRST_CONTROL + HIGH_CONTROLS.size())
         {
             uCode = HIGH_CONTROLS[uCode - FIRST_CONTROL];
         }
-        if (uCode < 0x800)
-        {
-            strResult += static_cast<char>(0xC0U | (uCode >> 6U));
-        }
-        else
-        {
-            strResult += static_cast<char>(0xE0U | (uCode >> 12U));
-            strResult += static_cast<char>(0x80U | ((uCode >> 6U) & 0x3FU));
-        }
-        strResult += static_cast<char>(0x80U | (uCode & 0x3FU));
+        AppendUtf8(strResult, uCode);
     }
     return strResult;
 }

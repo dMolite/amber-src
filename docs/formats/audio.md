@@ -129,6 +129,9 @@ The ID `F0A07BD9` is silent in `Effects.tpa`, `Stream.tpa` and `ambient.tpa`
 (0.75 s, 11025 Hz, mono, all samples 0) and the sound of 1 s with two channels
 in `Menu.tpa`. Its name is not known.
 
+The ID `15E936B2` in `Menu.tpa` is the click of the buttons in the menus (1.25 s), found
+by listening. Its name is not known either.
+
 Interpretation, not confirmed: `v` stands for voice, `a` for Anne, the player
 figure, and `h` for John Hammond, followed by a number. In samples of the texts
 those of `va` fit Anne, who is addressed by this name, and those of `vh` fit

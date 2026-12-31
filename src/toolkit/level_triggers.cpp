@@ -81,6 +81,7 @@ constexpr std::string_view FIRE_EXPRESSION = "FireExpression";
 constexpr std::string_view SAMPLE = "Sample";
 // The numbers of actions, see ACTION_MEANINGS.
 constexpr std::int32_t ACTION_WAIT = 25;
+constexpr std::int32_t ACTION_HINT = 28;
 constexpr std::int32_t ACTION_REVERB = 29;
 constexpr std::int32_t ACTION_TEXT = 34;
 // The ProcessStyle of a trigger whose actions take turns, one each time it fires.
@@ -471,6 +472,21 @@ std::vector<STextAction> FindTextActions(const formats::SValueTable& table, cons
         flDelay += GetActionSeconds(table, action);
     }
     return vecFound;
+}
+
+std::optional<std::int32_t> FindHintAction(const formats::SValueTable& table, const SLevelTrigger& trigger)
+{
+    std::optional<std::int32_t> hint;
+    for (const STriggerAction& action : SortActions(trigger))
+    {
+        const auto* pHint =
+            action.iType == ACTION_HINT ? formats::FindMemberAs<std::int32_t>(table, action.uGroup, "HintID") : nullptr;
+        if (pHint != nullptr)
+        {
+            hint = *pHint;
+        }
+    }
+    return hint;
 }
 
 std::optional<SReverbAction> FindReverbAction(const formats::SValueTable& table, const SLevelTrigger& trigger)

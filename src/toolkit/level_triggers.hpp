@@ -208,6 +208,9 @@ struct STextAction
 std::vector<STextAction> FindTextActions(const formats::SValueTable& table, const SLevelTrigger& trigger,
                                          std::uint32_t uFiredBefore);
 
+// The HintID of the last action 28 of the trigger, nothing without one.
+std::optional<std::int32_t> FindHintAction(const formats::SValueTable& table, const SLevelTrigger& trigger);
+
 // What an action 29 sets.
 struct SReverbAction
 {

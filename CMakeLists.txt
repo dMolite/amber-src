@@ -149,6 +149,7 @@ add_library(amber_formats STATIC
   src/formats/mapping.cpp
   src/formats/material.cpp
   src/formats/obj_export.cpp
+  src/formats/program_text.cpp
   src/formats/progress.cpp
   src/formats/object.cpp
   src/formats/region.cpp
@@ -174,6 +175,7 @@ add_library(amber_toolkit STATIC
   src/toolkit/file_names.cpp
   src/toolkit/files.cpp
   src/toolkit/hex_dump.cpp
+  src/toolkit/hint_text.cpp
   src/toolkit/level.cpp
   src/toolkit/level_structure.cpp
   src/toolkit/level_triggers.cpp

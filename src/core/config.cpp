@@ -245,7 +245,7 @@ std::string CConfig::ToText() const
 
 [game]
 data_path = {}
-
+{}
 [window]
 width = {}
 height = {}
@@ -253,7 +253,9 @@ fullscreen = {}
 vsync = {}
 )",
         bExplorer ? "Amber Explorer" : "Amber Render", bExplorer ? "amber_explorer.example.toml" : "amber.example.toml",
-        TomlString(m_strGameDataPath), m_iWindowWidth, m_iWindowHeight, BoolText(m_bFullscreen), BoolText(m_bVSync));
+        TomlString(m_strGameDataPath),
+        bExplorer ? std::string() : std::format("program_path = {}\n", TomlString(m_strGameProgramPath)),
+        m_iWindowWidth, m_iWindowHeight, BoolText(m_bFullscreen), BoolText(m_bVSync));
     if (bExplorer)
     {
         const SExplorerSettings& explorer = m_explorer;
@@ -355,6 +357,7 @@ bool CConfig::Read(const std::string& strPath, bool bGameFolderOnly)
         const toml::table table = toml::parse(strContent, strPath);
 
         ReadString(table, "game.data_path", m_strGameDataPath);
+        ReadString(table, "game.program_path", m_strGameProgramPath);
         if (bGameFolderOnly)
         {
             return true;

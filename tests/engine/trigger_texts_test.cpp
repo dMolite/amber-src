@@ -109,6 +109,16 @@ TEST_CASE("the actions of a trigger with a ProcessStyle of 1 take turns")
     CHECK(Find(3).size() == 1);
 }
 
+TEST_CASE("the last hint of a trigger counts")
+{
+    const auto Hint = [](std::int32_t iHint)
+    { return Properties{{"ActionType", std::int32_t{28}}, {"HintID", iHint}}; };
+    const CTriggerFixture hints({Hint(100), Text("One"), Hint(101)});
+    CHECK(toolkit::FindHintAction(hints.m_structure.table, hints.m_triggers.vecTriggers.at(0)) == 101);
+    const CTriggerFixture none({Text("One")});
+    CHECK_FALSE(toolkit::FindHintAction(none.m_structure.table, none.m_triggers.vecTriggers.at(0)).has_value());
+}
+
 TEST_CASE("a text holds up the sounds after it")
 {
     const CTriggerFixture fixture({Speech("One"), Text("F\xFCr"), Wait(1.0F), Speech("Two")});

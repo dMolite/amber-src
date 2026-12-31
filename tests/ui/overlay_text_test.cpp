@@ -60,6 +60,38 @@ TEST_CASE("the text stands at the top in the middle and takes several lines if i
     CHECK(lines.max.x - lines.min.x < 1100.0F);
 }
 
+TEST_CASE("a hint darkens the picture and goes with its button or Enter")
+{
+    const ImVec2 size(1600.0F, 900.0F);
+    const amber::tests::CImGuiFrames frames(size);
+    ImGuiIO& io = ImGui::GetIO();
+    const auto draw = [&size]
+    {
+        ImGui::NewFrame();
+        const bool bPressed = amber::ui::DrawHint(ImVec2(0.0F, 0.0F), size, "Where am I?");
+        ImGui::Render();
+        return bPressed;
+    };
+    CHECK_FALSE(draw());
+    // Beside the button nothing happens.
+    const auto click = [&](const ImVec2& place)
+    {
+        io.AddMousePosEvent(place.x, place.y);
+        bool bPressed = draw();
+        for (const bool bDown : {true, false})
+        {
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, bDown);
+            bPressed = draw() || bPressed;
+        }
+        return bPressed;
+    };
+    CHECK_FALSE(click(ImVec2(800.0F, 300.0F)));
+    CHECK(click(ImVec2(1027.0F, 623.0F)));
+    io.AddKeyEvent(ImGuiKey_Enter, true);
+    CHECK(draw());
+    CHECK_FALSE(draw());
+}
+
 TEST_CASE("without a text or a picture nothing is drawn")
 {
     CHECK(Draw(ImVec2(1600.0F, 900.0F), "").max.y == 0.0F);

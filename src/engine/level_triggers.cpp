@@ -19,6 +19,7 @@
 #include "viewer/world_viewer.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <format>
 #include <optional>
 #include <utility>
@@ -29,6 +30,16 @@ namespace amber
 
 namespace
 {
+
+// The hint that the trigger at uPlacement sets, if it does.
+std::optional<std::int32_t> FindHint(const toolkit::SLevelStructure& structure, const toolkit::SLevelTriggers& triggers,
+                                     std::size_t uPlacement)
+{
+    const auto it = triggers.byPlacement.find(uPlacement);
+    return it == triggers.byPlacement.end()
+               ? std::nullopt
+               : toolkit::FindHintAction(structure.table, triggers.vecTriggers[it->second]);
+}
 
 // Changes the reverb if the trigger at uPlacement does so.
 void FireReverb(CAudioDevice& audio, const toolkit::SLevelStructure& structure, const toolkit::SLevelTriggers& triggers,
@@ -78,6 +89,7 @@ void CLevelTriggers::Open(const CWorldViewer& world, const std::string& strLevel
 void CLevelTriggers::Close()
 {
     m_states = {};
+    m_hint.reset();
     m_triggerTexts.Clear();
     m_audio.SetReverb({});
 }
@@ -99,6 +111,11 @@ void CLevelTriggers::Update(const CWorldViewer& world, double dSeconds)
                              drawn ? world.GetWorld().FindVolume(*drawn) : nullptr);
         // This time counts already.
         m_triggerTexts.Fire(*pStructure, world.GetTriggers(), uPlacement, m_states.Find(uPlacement)->uFired - 1);
+        if (const auto hint = FindHint(*pStructure, world.GetTriggers(), uPlacement))
+        {
+            LogDebug("Hint {}", *hint);
+            m_hint = hint;
+        }
     }
 }
 
@@ -128,6 +145,7 @@ void CLevelTriggers::Reset()
 void CLevelTriggers::Stop()
 {
     m_triggerSounds.StopAll();
+    m_hint.reset();
     m_triggerTexts.Clear();
     m_audio.SetReverb({});
 }

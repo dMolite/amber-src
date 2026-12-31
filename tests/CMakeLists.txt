@@ -32,6 +32,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   formats/mapping_test.cpp
   formats/material_test.cpp
   formats/obj_export_test.cpp
+  formats/program_text_test.cpp
   formats/progress_test.cpp
   formats/object_test.cpp
   formats/region_test.cpp
@@ -54,6 +55,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   toolkit/file_names_test.cpp
   toolkit/files_test.cpp
   toolkit/hex_dump_test.cpp
+  toolkit/hint_text_test.cpp
   toolkit/level_structure_test.cpp
   toolkit/level_triggers_test.cpp
   toolkit/level_test.cpp

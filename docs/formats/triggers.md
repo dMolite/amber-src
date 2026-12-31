@@ -243,6 +243,25 @@ apart, which is the sum of a time between `MinHighTime` and `MaxHighTime` and on
 so after one of the two. That it is the low time is an interpretation: the scene file stores
 a time between its limits, see [scene.md](scene.md).
 
+## Hints
+
+Action 28 sets the hint that F1 shows; `HintID` is its number. The texts are not in the
+level files but in the program, `trespass.exe`, in an ordinary string table of its
+resources. The text of a hint has the number 18000 + `HintID`; that holds for all 27
+numbers of the level files, and there are no other texts from 18100 on. Where the ranges of
+`TrigHint101-00` and `TrigHint102-00` in `be` overlap, F1 showed the text of 101. It comes
+later in the file, so if both fire at once the last one counts.
+
+Seen in recordings, in parts of the height of the picture: everything stands still and the
+sound stops, the picture has half its brightness, and the text stands in the middle, white
+with a green edge, in lines of 1/30 from 0.31 on. The button `OK` to the right below it
+ends the hint with the click of the menus, the sound with the ID `15E936B2` in `Menu.tpa`,
+found by listening; shown again, it is the same. The layout is in the dialog `hint.ddf`,
+see [ddf.md](ddf.md).
+
+29 actions set a hint. Those that wait for a collision or only for other triggers do not
+fire yet.
+
 ## Reverb
 
 Action 29 sets the reverb of the room. The game leaves the reverb to the sound card

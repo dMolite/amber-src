@@ -125,12 +125,23 @@ bool CLevelSounds::CanPlay() const
 
 CLevelSounds::SoundId CLevelSounds::Play(const std::string& strName, const SSoundOptions& options)
 {
+    return PlaySound(formats::SoundNameId(strName), strName, options);
+}
+
+CLevelSounds::SoundId CLevelSounds::PlayById(std::uint32_t uSoundId, const SSoundOptions& options)
+{
+    return PlaySound(uSoundId, std::format("{:08X}", uSoundId), options);
+}
+
+CLevelSounds::SoundId CLevelSounds::PlaySound(std::uint32_t uSoundId, const std::string& strName,
+                                              const SSoundOptions& options)
+{
     if (!CanPlay())
     {
         return 0;
     }
     std::vector<toolkit::SSoundPlace> places;
-    std::ranges::copy_if(m_sounds.Find(formats::SoundNameId(strName)), std::back_inserter(places),
+    std::ranges::copy_if(m_sounds.Find(uSoundId), std::back_inserter(places),
                          [&](const toolkit::SSoundPlace& candidate)
                          {
                              return options.strArchive.empty() ||
