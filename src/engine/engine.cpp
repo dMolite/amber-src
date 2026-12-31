@@ -54,8 +54,8 @@ constexpr Uint32 MINIMIZED_DELAY_MS = 10;
 // A press with the overlay open that moves the mouse less than this many
 // pixels is a click, which selects, not a drag.
 constexpr float CLICK_DISTANCE = 4.0F;
-// The sound of the buttons in the menus of the game, found by listening. Its
-// name is not known.
+// The sound of the buttons in the menus of the game, found by listening: the
+// CRC32 of "dino - trex foot".
 constexpr std::uint32_t MENU_CLICK = 0x15E936B2;
 
 } // namespace

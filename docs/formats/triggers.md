@@ -17,7 +17,7 @@ action instead has groups named `Action00`, `Action01` and so on, each with an
 ## Actions
 
 The meanings below are read from the names of the parameters and their values in
-the 10 files. Only 0, 1 and 23 were tested in the game, see below.
+the 10 files. Only 0, 1, 23, 24 and 31 were tested in the game, see below.
 
 | Number | Parameters                                          | Meaning                              |
 |--------|-----------------------------------------------------|--------------------------------------|
@@ -38,12 +38,12 @@ the 10 files. Only 0, 1 and 23 were tested in the game, see below.
 | 21     | `Target`, `Frame`, `Interval`                       | set or run the animation frame of an object |
 | 22     | `ObjectName`, `Visible`                             | show or hide an object               |
 | 23     | `Sample`, `Emitter`, `Attach`, `RepeatPeriod`       | play a sound at an object            |
-| 24     | none                                                | not known                            |
+| 24     | none                                                | wake the creatures in the volume     |
 | 25     | `Delay`                                             | wait, only in action groups          |
 | 27     | `TriggerName`, `Value`                              | set another trigger or variable      |
 | 28     | `HintID`                                            | show a hint (F1)                     |
 | 29     | `AudioEnvironment`, `ReverbVolume`, `ReverbDecay`, `ReverbDamping` | set the reverb of the room |
-| 31     | none                                                | not known                            |
+| 31     | none                                                | end the game, see below              |
 | 34     | `OverlayText`, `ProcessStyle`                       | show a text on the screen            |
 
 The numbers 3, 4, 8, 12, 14, 15, 19, 26, 30, 32 and 33 do not occur.
@@ -255,8 +255,8 @@ later in the file, so if both fire at once the last one counts.
 Seen in recordings, in parts of the height of the picture: everything stands still and the
 sound stops, the picture has half its brightness, and the text stands in the middle, white
 with a green edge, in lines of 1/30 from 0.31 on. The button `OK` to the right below it
-ends the hint with the click of the menus, the sound with the ID `15E936B2` in `Menu.tpa`,
-found by listening; shown again, it is the same. The layout is in the dialog `hint.ddf`,
+ends the hint with the click of the menus, the sound `dino - trex foot` (`15E936B2`) in
+`Menu.tpa`, found by listening; shown again, it is the same. The layout is in the dialog `hint.ddf`,
 see [ddf.md](ddf.md).
 
 29 actions set a hint. Those that wait for a collision or only for other triggers do not
@@ -346,10 +346,30 @@ The `FireCount` that counts is the one in the scene file, see
 [scene.md](scene.md). With -1 in the property set and 1 there, a sound came only
 once; with -1 in both it came each time.
 
+### Waking creatures and the end of the game
+
+Tested in `sum` of the original game; both numbers have no parameters.
+
+`TrigWakeupA-00` has only the action 24. Its sphere of radius 51.4 encloses the start
+of the player and 3 of the 19 raptors. The game was saved about 2 s after the start and
+again about 60 s later, with the player 3 m from the start. In the first saved game the
+blocks of just these 3 raptors had another length than in the scene file, and in the
+second one they had moved 38, 46 and 64 m, to the player. The other 16 had not moved. Distance alone does not
+explain it: of the 3, one started 73 m from the player, more than its `WakeUp` of 27, while
+`RaptorC00-06` with a `WakeUp` of 50 stayed asleep at 67 m. The program has a class named
+`CWakeAIAction`.
+
+`TrigEndGame-00` has the action 25 with a `Delay` of 15 and then the action 31. About
+15 s after the player was moved into its volume the screen turned black and the video
+`win.smk` started, recognized by watching the file. It is in `data\menu` of the CD, a
+Smacker file of 640 x 348 with 606 frames at 15 per second (40 s). The program has a
+class named `CEndGameAction`. The other trigger with 31 is `TrigOzySecret2-00`, also in
+`sum`.
+
 ## Open questions
 
-- Except for 0, 1 and 23, the meanings are interpreted from the names of the parameters only. A game test would confirm them, for example 22 (visibility) or 18 (teleport).
-- The numbers 24 and 31 have no parameters.
+- Except for 0, 1, 23, 24 and 31, the meanings are interpreted from the names of the parameters only. A game test would confirm them, for example 22 (visibility) or 18 (teleport).
+- Whether 24 wakes exactly the creatures whose center is in the volume; it occurs only once, and a test without the trigger was not made.
 - Whether `&` binds more strongly than `|`; no expression of the 10 files mixes them.
 - Whether the 5 triggers with `BoundVol` and a model of 6 corners, all in `jr`, use the model or a box around it.
 - The meaning of `AlphaChannel` (0, 1 or 8, almost only at triggers), `AI`, `MaxVelocity`, `EvaluateAll` and `OutsideVolume`.

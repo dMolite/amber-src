@@ -68,24 +68,30 @@ The level files give volumes of sounds in the same range, in properties such as
 
 ## Sound ID
 
-Many IDs are the CRC32 (as in zlib) of a name in lower case. Names for 1012 of the
+Many IDs are the CRC32 (as in zlib) of a name in lower case. Names for 1052 of the
 1248 different IDs are known:
 
 | Archive       | IDs with a name |
 |---------------|-----------------|
-| `ambient.tpa` | 137 of 159      |
-| `Effects.tpa` | 446 of 628      |
-| `Menu.tpa`    | 0 of 16         |
-| `Stream.tpa`  | 433 of 455      |
+| `ambient.tpa` | 141 of 159      |
+| `Effects.tpa` | 457 of 628      |
+| `Menu.tpa`    | 16 of 16        |
+| `Stream.tpa`  | 445 of 455      |
 
 687 of these names stand in the game files, nearly all as text values of the value
-table, see [valuetable.md](valuetable.md). The other 325 were found by completing
+table, see [valuetable.md](valuetable.md). 17 stand as plain text in the program,
+`trespass.exe`, see below. The other 348 were found by completing
 the patterns of the known names and comparing the CRC32. By the number of names
-tried, single ones of them may be chance matches. A name found this way for a
+tried, single ones of them may be chance matches. The order of the directory helps to
+tell: sounds of one kind mostly stand together, often sorted by their names. A name found this way for a
 contact sound belonged to a spoken line; it was recognized by listening and
 replaced by the name `vc h98 - a180`. Two of the names, `plastic crate metal` and
 `wood hard metal`, are supported by the sound material table: the records which
-use these sounds are pairs of such materials with metal. The names of the
+use these sounds are pairs of such materials with metal. In the same way `plastic crate cement`
+is only used by pairs with a plastic crate, and `water hand01` by the hand, a keycard or a
+soda can with water. `silence` has the same samples as `missing`. Five names fit what is
+heard: `trex-foot-watr` (a splash), `amb-ph-btrap01 dopl` (a bird), `spec-crane start` (an
+engine starts), `gun - shotgun load` (a shotgun is loaded) and `spec-generator` (a hum). The names of the
 speech and tutorial sounds below are supported by their texts.
 
 8 of the 1248 IDs occur in more than one archive. For 6 of them the sound blocks
@@ -119,18 +125,35 @@ the lines of the `vc` sound are exactly those of `vh<n>` followed by those of
 known.
 
 The kinds of `anne<kind><n>` are `caution`, `dinoflee`, `dinokill`, `dinoshoot`,
-`fear`, `general`, `idle`, `effort` and a few more. Sounds with the same kind
-have numbered lines of the same sort: those of `annecaution` are `Listen` and
+`endgame`, `fear`, `general`, `idle`, `tire`, `effort` and a few more. Sounds with the
+same kind have numbered lines of the same sort: those of `annecaution` are `Listen` and
 `Watch the corners`, those of `annedinoflee` are `Gone` and `Scared it off.` The
 10 names `tutorial-<action>` belong to sounds which are silent (0.5 s, all samples
 0) and only carry a text such as `To pick up an item...`.
 
 The ID `F0A07BD9` is silent in `Effects.tpa`, `Stream.tpa` and `ambient.tpa`
 (0.75 s, 11025 Hz, mono, all samples 0) and the sound of 1 s with two channels
-in `Menu.tpa`. Its name is not known.
+in `Menu.tpa`. Its name is `missing`. Interpretation: it stands in for a sound that is
+not there.
 
-The ID `15E936B2` in `Menu.tpa` is the click of the buttons in the menus (1.25 s), found
-by listening. Its name is not known either.
+The names of all sounds of `Menu.tpa` stand in the program:
+
+| ID         | Name                  | ID         | Name                    |
+|------------|-----------------------|------------|-------------------------|
+| `58382169` | `options - main loop` | `C65EDAC7` | `bird 07`               |
+| `2F3D7FF2` | `bird 01`             | `BA32758C` | `dino - rapt dist a`    |
+| `B6342E48` | `bird 02`             | `233B2436` | `dino - rapt dist b`    |
+| `C1331EDE` | `bird 03`             | `543C14A0` | `dino - rapt dist c`    |
+| `5F578B7D` | `bird 04`             | `2FE69755` | `dino - trex dist a`    |
+| `2850BBEB` | `bird 05`             | `B6EFC6EF` | `dino - trex dist b`    |
+| `B159EA51` | `bird 06`             | `3F263B36` | `dino - trex dist misc` |
+| `F0A07BD9` | `missing`             | `15E936B2` | `dino - trex foot`      |
+
+Two of them are supported by the sound itself: `dino - trex foot` has the same samples
+as `trex-foot-dirt` in `Effects.tpa`, and `dino - rapt dist b` the same as
+`rapt-dist-02`. `dino - trex foot` (1.25 s) is also the click of the buttons in the
+menus, found by listening. The 17th name is `placeholder vocal` (`8F4FEA56`) in
+`Effects.tpa`.
 
 Interpretation, not confirmed: `v` stands for voice, `a` for Anne, the player
 figure, and `h` for John Hammond, followed by a number. In samples of the texts
@@ -449,6 +472,6 @@ All 2598 table records have the flags, the zero and the slot IDs as described.
 ## Open questions
 
 - Meaning of the first float of a directory entry.
-- Names of the other 236 sound IDs, among them all 16 of `Menu.tpa`, and of the
+- Names of the other 196 sound IDs, and of the
   two sound materials without a name.
 - Meaning of the values of the table.
