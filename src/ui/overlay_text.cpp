@@ -10,6 +10,8 @@
 #include "ui/overlay_text.hpp"
 
 #include <algorithm>
+#include <string_view>
+#include <vector>
 
 namespace amber::ui
 {
@@ -27,10 +29,17 @@ struct STextStyle
     float flTop = 0.0F;
     // The most that a line takes of the width of a picture of 4:3.
     float flLineWidth = 0.0F;
+    // flTop is the distance of the last line from the bottom instead.
+    bool bAtBottom = false;
 };
 
 constexpr STextStyle TEXT{
     .flFontSize = 1.0F / 15.0F, .flLineHeight = 1.0F / 15.0F, .flTop = 0.017F, .flLineWidth = 0.9F};
+constexpr STextStyle SUBTITLE{.flFontSize = TEXT.flFontSize,
+                              .flLineHeight = TEXT.flLineHeight,
+                              .flTop = TEXT.flTop,
+                              .flLineWidth = TEXT.flLineWidth,
+                              .bAtBottom = true};
 // Our font is narrower than that of the game, so it is larger than the lines.
 constexpr STextStyle HINT{
     .flFontSize = 1.0F / 24.0F, .flLineHeight = 1.0F / 30.0F, .flTop = 0.307F, .flLineWidth = 0.45F};
@@ -59,32 +68,58 @@ void LayOut(const STextStyle& style, const ImVec2& position, const ImVec2& size,
     }
     ImFont* pFont = ImGui::GetFont();
     const float flMaxWidth = style.flLineWidth * std::min(size.x, size.y * ASPECT);
-    float flY = position.y + (size.y * style.flTop);
+    std::vector<std::string_view> vecLines;
     const char* pLine = strText.data();
     const char* pEnd = pLine + strText.size();
     while (pLine < pEnd)
     {
         const char* pLineEnd = std::max(pFont->CalcWordWrapPosition(flFontSize, pLine, pEnd, flMaxWidth), pLine + 1);
-        const float flWidth = pFont->CalcTextSizeA(flFontSize, size.x, 0.0F, pLine, pLineEnd).x;
-        draw(ImVec2(position.x + ((size.x - flWidth) / 2.0F), flY), pLine, pLineEnd);
-        flY += size.y * style.flLineHeight;
+        vecLines.emplace_back(pLine, pLineEnd);
         pLine = std::find_if(pLineEnd, pEnd, [](char cCharacter) { return cCharacter != ' ' && cCharacter != '\n'; });
+    }
+
+    const float flLineHeight = size.y * style.flLineHeight;
+    const float flMargin = size.y * style.flTop;
+    float flY = position.y + flMargin;
+    if (style.bAtBottom)
+    {
+        flY = position.y + size.y - flMargin - (static_cast<float>(vecLines.size()) * flLineHeight);
+    }
+    for (const std::string_view strLine : vecLines)
+    {
+        const char* pStart = strLine.data();
+        const char* pStop = pStart + strLine.size();
+        const float flWidth = pFont->CalcTextSizeA(flFontSize, size.x, 0.0F, pStart, pStop).x;
+        draw(ImVec2(position.x + ((size.x - flWidth) / 2.0F), flY), pStart, pStop);
+        flY += flLineHeight;
     }
 }
 
-} // namespace
-
-void DrawOverlayText(ImDrawList& drawList, const ImVec2& position, const ImVec2& size, std::string_view strText)
+// White with a shadow.
+void DrawShadowed(const STextStyle& style, ImDrawList& drawList, const ImVec2& position, const ImVec2& size,
+                  std::string_view strText)
 {
-    const float flFontSize = size.y * TEXT.flFontSize;
+    const float flFontSize = size.y * style.flFontSize;
     const float flShadow = std::max(size.y * EDGE, 1.0F);
-    LayOut(TEXT, position, size, strText,
+    LayOut(style, position, size, strText,
            [&](const ImVec2& place, const char* pLine, const char* pEnd)
            {
                drawList.AddText(nullptr, flFontSize, ImVec2(place.x + flShadow, place.y + flShadow), SHADOW, pLine,
                                 pEnd);
                drawList.AddText(nullptr, flFontSize, place, WHITE, pLine, pEnd);
            });
+}
+
+} // namespace
+
+void DrawOverlayText(ImDrawList& drawList, const ImVec2& position, const ImVec2& size, std::string_view strText)
+{
+    DrawShadowed(TEXT, drawList, position, size, strText);
+}
+
+void DrawSubtitle(ImDrawList& drawList, const ImVec2& position, const ImVec2& size, std::string_view strText)
+{
+    DrawShadowed(SUBTITLE, drawList, position, size, strText);
 }
 
 bool DrawHint(const ImVec2& position, const ImVec2& size, std::string_view strText)

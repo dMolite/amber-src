@@ -25,6 +25,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   engine/level_sounds_test.cpp
   engine/sound_list_test.cpp
   engine/trigger_sounds_test.cpp
+  engine/text_queue_test.cpp
   engine/trigger_texts_test.cpp
   formats/audio_test.cpp
   formats/container_test.cpp
@@ -89,6 +90,7 @@ add_executable(amber_tests EXCLUDE_FROM_ALL
   ${PROJECT_SOURCE_DIR}/src/engine/level_triggers.cpp
   ${PROJECT_SOURCE_DIR}/src/engine/sound_list.cpp
   ${PROJECT_SOURCE_DIR}/src/engine/trigger_sounds.cpp
+  ${PROJECT_SOURCE_DIR}/src/engine/text_queue.cpp
   ${PROJECT_SOURCE_DIR}/src/engine/trigger_texts.cpp)
 
 target_include_directories(amber_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

@@ -40,32 +40,16 @@ void CTriggerTexts::Update(double dSeconds)
     std::ranges::stable_sort(m_vecLater, {}, &SLaterText::dWait);
     while (!m_vecLater.empty() && m_vecLater.front().dWait <= 0.0)
     {
-        m_queue.push_back(std::move(m_vecLater.front().strText));
+        m_queue.Add({.strText = std::move(m_vecLater.front().strText), .dSeconds = toolkit::TEXT_SECONDS});
         m_vecLater.erase(m_vecLater.begin());
     }
-
-    m_dSecondsLeft -= dSeconds;
-    if (m_dSecondsLeft > 0.0)
-    {
-        return;
-    }
-    // What a text was shown too long is taken from the one right after it.
-    const double dRest = m_strShown.empty() ? 0.0 : m_dSecondsLeft;
-    m_strShown.clear();
-    if (!m_queue.empty())
-    {
-        m_strShown = std::move(m_queue.front());
-        m_queue.pop_front();
-        m_dSecondsLeft = toolkit::TEXT_SECONDS + dRest;
-    }
+    m_queue.Update(dSeconds);
 }
 
 void CTriggerTexts::Clear()
 {
     m_vecLater.clear();
-    m_queue.clear();
-    m_strShown.clear();
-    m_dSecondsLeft = 0.0;
+    m_queue.Clear();
 }
 
 } // namespace amber

@@ -224,6 +224,7 @@ void CEngine::UpdateLevel(double dFrameSeconds)
         m_levelTriggers.Update(*m_upWorld, dFrameSeconds);
         m_triggerSounds.Update(m_upWorld->GetCamera().position, dFrameSeconds);
         m_triggerTexts.Update(dFrameSeconds);
+        m_sounds.UpdateSubtitles(dFrameSeconds);
     }
 }
 
@@ -397,7 +398,9 @@ void CEngine::Render(double dAlpha)
         m_debugOverlay.ForgetPointedSound();
     }
     const std::string& strText = m_triggerTexts.GetText();
-    const bool bText = !strText.empty() && !m_upMeasure && m_imgui.IsStarted();
+    const std::string& strSubtitle = m_sounds.GetSubtitle();
+    const bool bSubtitle = !strSubtitle.empty() && m_soundSettings.bSubtitles;
+    const bool bText = (!strText.empty() || bSubtitle) && !m_upMeasure && m_imgui.IsStarted();
     bool bCloseHint = false;
     if (m_bOverlay || bCornerAlone || bSounds || bText || m_strHint || m_consoleView.IsVisible())
     {
@@ -406,7 +409,12 @@ void CEngine::Render(double dAlpha)
         {
             // Below the bar while that is open.
             const ImGuiViewport& viewport = *ImGui::GetMainViewport();
-            ui::DrawOverlayText(*ImGui::GetBackgroundDrawList(), viewport.WorkPos, viewport.WorkSize, strText);
+            ImDrawList& drawList = *ImGui::GetBackgroundDrawList();
+            ui::DrawOverlayText(drawList, viewport.WorkPos, viewport.WorkSize, strText);
+            if (bSubtitle)
+            {
+                ui::DrawSubtitle(drawList, viewport.WorkPos, viewport.WorkSize, strSubtitle);
+            }
         }
         if (m_strHint)
         {

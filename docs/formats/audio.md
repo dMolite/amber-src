@@ -253,29 +253,24 @@ Present when the header is longer than 36 bytes.
 
 The sizes are given in bytes. The texts are spoken sentences.
 
-Interpretation: the texts are subtitles. The integer of a line (3 to 43) is the
-time from the start of the line to the start of the next one, in units of 0.21 s
-to 0.22 s. Evidence:
+The texts are the subtitles of the game. A few contain `0D`, where the game begins a new
+line. The integer of a line (3 to 43) is the time it is shown, in units of 0.2 s.
+Evidence:
 
-- the integer grows with the length of its text (correlation 0.80 over 975
-  lines) but varies much: for texts of up to 9 characters it is 3 to 28, so it is
-  not computed from the text,
-- the sum over a block grows with the length of the sound (correlation 0.93),
-- in blocks with several lines, the pauses of the speech were compared with the
-  sums of the preceding integers (289 line breaks). Speech starts again after the
-  pause at 0.211 s times this sum (median; the middle half lies between 0.197 s
-  and 0.221 s),
-- in three sounds the starts of the spoken lines were noted by listening. In 11
-  clearly audible starts, the start divided by the sum of the preceding integers
-  is 0.20 s to 0.22 s; the best common unit is 0.217 s, and no start differs from
-  it by more than 0.3 s,
-- a line fit of the ends of the pauses on the sums gives 0.208 s (offset -0.02 s;
-  168 of the 289 breaks, the others lie far off).
+- a recording of the game shows the lines of `va6`, `va7`, `vh2`, `va8` and `vh5` at the
+  bottom of the picture, white and as large as the texts of the triggers. With 0.2 s, all
+  line changes fit the pictures: three in `va8` and `vh5` were seen to 0.1 s, the others
+  in pictures 1 s apart,
+- the first line comes with the start of the sound. The last one keeps its time when the
+  sound is over: `vh5` lasts 2.8 s, its line of 16 units stayed for 3.2 s,
+- the lines of the next sound wait for that: `va8` began 0.4 s before the 6 s of the line of
+  `vh2` were over, and its first line came only after them; the line of `vh5` waited in the
+  same way,
+- the integer grows with the length of its text (correlation 0.80 over 975 lines), and
+  the sum over a block with the length of the sound (0.93).
 
-The exact unit is not known. When the game shows the lines was not observed; it
-may show them before they are spoken. The sum of all integers of a block times
-0.217 s is 1.2 times the length of the sound (median), so the last line seems to
-stay longer than it is spoken.
+The speech itself is a little slower than the lines: in 11 clearly audible starts of
+spoken lines, the start divided by the sum of the preceding integers is 0.20 s to 0.22 s.
 
 The 4 bytes after the last line are 0 in 235 of the 478 blocks. In the other 243
 they have 242 different values, 189 of them with all four bytes set, such as
@@ -457,4 +452,3 @@ All 2598 table records have the flags, the zero and the slot IDs as described.
 - Names of the other 236 sound IDs, among them all 16 of `Menu.tpa`, and of the
   two sound materials without a name.
 - Meaning of the values of the table.
-- Exact unit of the integer of a text line.

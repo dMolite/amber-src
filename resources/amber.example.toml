@@ -65,3 +65,5 @@ original_cutoff = true
 # The reverb of the rooms, for sounds that come from a place. In the console
 # s_reverb.
 reverb = true
+# Shows what is spoken at the bottom of the picture. In the console s_subtitles.
+subtitles = true

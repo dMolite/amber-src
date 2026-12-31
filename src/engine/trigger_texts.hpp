@@ -10,12 +10,12 @@
 
 #pragma once
 
+#include "engine/text_queue.hpp"
 #include "toolkit/level_structure.hpp"
 #include "toolkit/level_triggers.hpp"
 
 #include <cstddef>
 #include <cstdint>
-#include <deque>
 #include <string>
 #include <vector>
 
@@ -38,7 +38,7 @@ public:
     // In UTF-8, empty for none.
     const std::string& GetText() const
     {
-        return m_strShown;
+        return m_queue.GetText();
     }
 
     void Clear();
@@ -53,10 +53,7 @@ private:
     // Whose time has not come yet, by the waits of their triggers.
     std::vector<SLaterText> m_vecLater;
     // Whose time has come.
-    std::deque<std::string> m_queue;
-    std::string m_strShown;
-    // For the text shown.
-    double m_dSecondsLeft = 0.0;
+    CTextQueue m_queue;
 };
 
 } // namespace amber

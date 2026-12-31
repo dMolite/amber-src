@@ -204,7 +204,21 @@ CLevelSounds::SoundId CLevelSounds::PlaySound(std::uint32_t uSoundId, const std:
     playing.strName = strName;
     playing.bLooped = options.bLooped;
     playing.uId = ++m_uLastId;
+    AddSubtitles(playing.uId, sound);
     return playing.uId;
+}
+
+void CLevelSounds::AddSubtitles(SoundId uId, const formats::SSoundBlock& sound)
+{
+    for (const formats::SSubtitleLine& line : sound.vecLines)
+    {
+        std::string strText = formats::Windows1252ToUtf8(line.strText);
+        // The archives break lines this way.
+        std::ranges::replace(strText, '\r', '\n');
+        m_subtitles.Add({.strText = std::move(strText),
+                         .dSeconds = line.uDuration * formats::SUBTITLE_SECONDS_PER_UNIT,
+                         .uOwner = uId});
+    }
 }
 
 bool CLevelSounds::IsPlaying(SoundId uId) const
@@ -241,12 +255,16 @@ void CLevelSounds::SetVolume(SoundId uId, float flVolume)
 
 void CLevelSounds::Stop(SoundId uId)
 {
-    std::erase_if(m_playing, [uId](const SPlaying& playing) { return playing.uId == uId; });
+    if (std::erase_if(m_playing, [uId](const SPlaying& playing) { return playing.uId == uId; }) > 0)
+    {
+        m_subtitles.Remove(uId);
+    }
 }
 
 void CLevelSounds::StopAll()
 {
     m_playing.clear();
+    m_subtitles.Clear();
 }
 
 } // namespace amber

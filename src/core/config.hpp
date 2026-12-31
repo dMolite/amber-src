@@ -81,6 +81,8 @@ struct SSoundSettings
     bool bOriginalCutoff = true;
     // See CAudioDevice::SetReverbEnabled.
     bool bReverb = true;
+    // Speech is also shown as text.
+    bool bSubtitles = true;
 
     bool operator==(const SSoundSettings&) const = default;
 };

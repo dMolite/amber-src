@@ -151,6 +151,10 @@ have it, as in the game, also those of `playat`. `s_reverb 0` turns it off.
 Their texts stand at the top of the picture, one after the other for 3 seconds each.
 Only the level `be` has some; they name the keys of the original game, not ours.
 
+What is spoken stands at the bottom of the picture, line by line as in the game, also for
+sounds from the console. The lines are in the sound archives, so they have the language of
+the game. `s_subtitles 0` turns them off.
+
 `F1` shows the hint that a trigger set last. Until it is closed, with `OK`, `Enter`,
 `F1` or `Esc`, the level and all sound stand still; then comes the click of the
 buttons in the menus. The texts of the hints are in the
@@ -190,6 +194,7 @@ picture:
 | `s_originalpanning` | `0`, `1`               | left and right as in the original game, for stereo |
 | `s_originalcutoff` | `0`, `1`                | ambient sounds that play once end where their trigger ends |
 | `s_reverb`       | `0`, `1`                  | reverb of the rooms, for sounds that come from a place |
+| `s_subtitles`    | `0`, `1`                  | what is spoken, at the bottom of the picture |
 
 While a line is typed, the names that fit are shown below it. Without any,
 the arrow keys bring back earlier lines; an empty line has none.

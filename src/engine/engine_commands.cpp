@@ -238,6 +238,10 @@ void CEngine::AddSoundVariables()
                              m_soundSettings.bReverb = bReverb;
                              audio.SetReverbEnabled(bReverb);
                          }});
+    m_console.AddSwitch("s_subtitles", "Shows what is spoken at the bottom of the picture",
+                        {.defaultValue = m_soundSettings.bSubtitles,
+                         .get = [this] { return m_soundSettings.bSubtitles; },
+                         .set = [this](bool bSubtitles) { m_soundSettings.bSubtitles = bSubtitles; }});
 }
 
 void CEngine::AddLevelCommand(std::string strUsage, std::string strHelp,

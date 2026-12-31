@@ -295,9 +295,11 @@ volume = {}
 original_panning = {}
 original_cutoff = {}
 reverb = {}
+subtitles = {}
 )",
                                  TomlString(m_sound.strOutput), m_sound.flVolume, BoolText(m_sound.bOriginalPanning),
-                                 BoolText(m_sound.bOriginalCutoff), BoolText(m_sound.bReverb));
+                                 BoolText(m_sound.bOriginalCutoff), BoolText(m_sound.bReverb),
+                                 BoolText(m_sound.bSubtitles));
 }
 
 bool CConfig::Save() const
@@ -378,6 +380,7 @@ bool CConfig::Read(const std::string& strPath, bool bGameFolderOnly)
             ReadBool(table, "sound.original_panning", m_sound.bOriginalPanning);
             ReadBool(table, "sound.original_cutoff", m_sound.bOriginalCutoff);
             ReadBool(table, "sound.reverb", m_sound.bReverb);
+            ReadBool(table, "sound.subtitles", m_sound.bSubtitles);
             return true;
         }
         SExplorerSettings& explorer = m_explorer;

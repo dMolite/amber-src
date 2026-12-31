@@ -24,6 +24,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace audio = amber::tests::audio;
@@ -36,9 +37,10 @@ constexpr std::uint32_t SAMPLE_RATE = 48000;
 
 // An archive with one sound of this name, by default a short one.
 void WriteArchive(const amber::tests::CTemporaryFolder& folder, const std::string& strFile, const std::string& strSound,
-                  std::uint32_t uSeconds = 0)
+                  std::uint32_t uSeconds = 0, std::vector<std::pair<std::uint32_t, std::string>> vecLines = {})
 {
     audio::SBlockSpec spec;
+    spec.vecLines = std::move(vecLines);
     if (uSeconds > 0)
     {
         spec.uStoredSize = spec.uSampleRate * 2 * uSeconds;
@@ -160,6 +162,49 @@ TEST_CASE("CLevelSounds loops, fades and stops single sounds")
     sounds.Stop(uLooped);
     CHECK(sounds.GetPlayingCount() == 0);
     CHECK_FALSE(sounds.IsPlaying(uLooped));
+}
+
+TEST_CASE("CLevelSounds shows the lines of its sounds one after the other")
+{
+    const amber::tests::CTemporaryFolder folder("level_sounds_subtitles");
+    WriteArchive(folder, "First.tpa", "Long", 2, {{10, "One\rmore"}, {10, "Tw\xF6"}});
+    WriteArchive(folder, "Second.tpa", "Next", 0, {{5, "Three"}});
+    amber::CAudioDevice device;
+    REQUIRE(device.OpenLoopback(SAMPLE_RATE));
+    amber::CLevelSounds sounds(device);
+    sounds.Open(LevelIn(folder));
+    WaitUntilLoaded(sounds);
+    sounds.UpdateSubtitles(1.0);
+    CHECK(sounds.GetSubtitle().empty());
+
+    auto uLong = sounds.Play("Long");
+    sounds.UpdateSubtitles(0.0);
+    CHECK(sounds.GetSubtitle() == "One\nmore");
+    REQUIRE(sounds.Play("Next"));
+    sounds.UpdateSubtitles(2.1);
+    CHECK(sounds.GetSubtitle() == "Tw\xC3\xB6");
+    // The lines stay when their sounds are over.
+    device.Render(SAMPLE_RATE * 3);
+    sounds.Update();
+    CHECK(sounds.GetPlayingCount() == 0);
+    sounds.Stop(uLong);
+    sounds.UpdateSubtitles(1.0);
+    CHECK(sounds.GetSubtitle() == "Tw\xC3\xB6");
+    sounds.UpdateSubtitles(1.0);
+    CHECK(sounds.GetSubtitle() == "Three");
+    sounds.UpdateSubtitles(1.0);
+    CHECK(sounds.GetSubtitle().empty());
+
+    // Those of a stopped sound go.
+    uLong = sounds.Play("Long");
+    REQUIRE(sounds.Play("Next"));
+    sounds.UpdateSubtitles(0.1);
+    sounds.Stop(uLong);
+    CHECK(sounds.GetSubtitle().empty());
+    sounds.UpdateSubtitles(0.1);
+    CHECK(sounds.GetSubtitle() == "Three");
+    sounds.StopAll();
+    CHECK(sounds.GetSubtitle().empty());
 }
 
 TEST_CASE("CLevelSounds keeps the archives of the same folder and closes others")
