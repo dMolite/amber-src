@@ -95,10 +95,11 @@ Each group has a box in the `Partitions` block. The 30 other nodes are leaves of
   the group is not a placement, and the other child is a different one in every
   file.
 
-None of the 8 numbers has a block, and none is the CRC32 of a string of the
-`.grf` files, of the names in the containers or of the path in the `Header`
-block, nor of two such strings or words of general use joined by a space, `+`,
-`_`, `-` or `/`. Their names are not known.
+None of the 8 numbers has a block. Two are the CRC32 of a text in the program,
+`trespass.exe`: `28D021A3` of `RPA-Con` and `32C8CE54` of `PRS-RPA-Con`. The other 6 are
+not, and neither are they the CRC32 of a string of the `.grf` files, of the names in the
+containers or of the path in the `Header` block, nor of two such strings or words of
+general use joined by a space, `+`, `_`, `-` or `/`. Their names are not known.
 
 The box of the group of `32C8CE54` shows where this node is. In all 10 files it
 contains the box x -27.63 to -22.37, y 47.25 to 52.75, z 14.17 to 19.83 (center
@@ -223,13 +224,11 @@ hierarchy block.
 |-----------------------------|--------|
 | a placement name            | 4915   |
 | a part name, see below      | 651    |
-| a name of the whole level   | 40     |
-| not known                   | 415    |
+| a name of the whole level   | 79     |
+| not known                   | 376    |
 
-The 415 blocks with an unknown number are all described below by their size and
-content: 376 transforms of parts of animals (372 of 36 bytes, 4 of 32 bytes),
-10 camera blocks, 10 of `5DF133BB`, 10 of `4C56C6CC` and 9 of `454D9C65`. Only the
-names are not known.
+The 376 blocks with an unknown number are transforms of parts of animals (372 of 36
+bytes, 4 of 32 bytes), see below. Only the names of the 372 are not known.
 
 A **part name** is `<part>+<placement>`: the text of a property `Body`, `Head`,
 `Tail`, `Hand` or `Foot` of a placement, a `+` and the name of that placement, for
@@ -471,8 +470,9 @@ its condition holds at this moment.
 
 ### Blocks of the whole level
 
-Four blocks of every file have a name which belongs to no placement. The names
-were found by trying words of general use with the CRC32.
+Eight blocks have a name which belongs to no placement. The first four names were found
+by trying words of general use with the CRC32. The other four stand as text in the program,
+`trespass.exe`; upper and lower case count.
 
 | Name           | Size                       | What is known                |
 |----------------|----------------------------|------------------------------|
@@ -480,6 +480,10 @@ were found by trying words of general use with the CRC32.
 | `AI System`    | `64 + 4 * N`               | list of the animals          |
 | `Terrain`      | 72                         | settings of the terrain      |
 | `Audio Daemon` | 36                         | unknown                      |
+| `DefaultCon`   | 124                        | the camera, `80A9DC71`       |
+| `Render DBase` | `232 + 28 * M`             | settings, `4C56C6CC`         |
+| `Joe`          | `161 + 88 * N`             | movable objects, `5DF133BB`  |
+| `CBloodSplats` | 1280, absent in version 16 | marks of blood, `454D9C65`   |
 
 - **`Player`** is laid out like the block of an animal, with 22 records, one for
   each joint of `Anne`, see [skeleton.md](skeleton.md). 236 bytes
@@ -516,10 +520,9 @@ were found by trying words of general use with the CRC32.
   3 at 24. Only the float at offset 32 differs besides the two above: 0.2, and
   0.05 in `testscnnght`.
 
-### Camera block `80A9DC71`
+### Camera block `DefaultCon`
 
-Every file has a block of this name with 124 bytes, 31 floats; the text behind the
-number is not known. It holds the camera at the start of the level.
+Every file has this block, `80A9DC71`, with 124 bytes, 31 floats. It holds the camera at the start of the level.
 
 | Offset | Type    | Value in all files                                      |
 |--------|---------|---------------------------------------------------------|
@@ -568,9 +571,9 @@ nearest and the farthest distance that is drawn, 108 is the tangent of half the
 angle of view, 112 the ratio of width to height and 120 the focal length in
 pixels. The rest is not understood.
 
-### Block `5DF133BB`
+### Block `Joe`
 
-Every file has a block of this name; the text behind the number is not known. It
+Every file has this block, `5DF133BB`. It
 is a list of records about movable objects, with `161 + 88 * N` bytes.
 
 | Size   | Meaning                  |
@@ -618,9 +621,9 @@ flags value:
 
 This fits all 4 blocks, which are in the level `lab`.
 
-### Block `454D9C65`
+### Block `CBloodSplats`
 
-The 9 files of version 22 have a block of this name with 1280 bytes: 40 records of
+The 9 files of version 22 have this block, `454D9C65`, with 1280 bytes: 40 records of
 32 bytes, each a position (x, y, 0), the quaternion (1, 0, 0, 0) and the scale 1.
 Every record has the x and y (within 0.05) of one placement whose name starts with
 `TrnObj_BloodSplat` or `TrnObj_BloodStreak`, 20 of each. Interpretation: places
@@ -628,7 +631,7 @@ for marks of blood which the game uses while running.
 
 ### Other blocks
 
-- **Settings:** every file has a block `4C56C6CC` of `232 + 28 * M` bytes, M
+- **Settings:** every file has a block `Render DBase` (`4C56C6CC`) of `232 + 28 * M` bytes, M
   being 2 to 67. At the offsets 172 to 187 it has four floats. In `testscnnght`
   they are the values `Scale`, `FogFar`, `FogNear` and `Height` of its sky, see
   [atmosphere.md](atmosphere.md); the other files hold 0.055, 0.95, 0.75 and
@@ -636,6 +639,14 @@ for marks of blood which the game uses while running.
 - **Teleports** have 4 bytes, apparently memory which was never cleared, and the
   4 blocks of the class `CWaterDisturbance` hold 0.
 - The content of further blocks is not understood.
+
+## Saved games
+
+The files `SAVEGAME.000` and so on are containers like the `.scn` files, with the same
+kinds of blocks. Two were compared with the levels they belong to (`testscene`, `be`): the
+version in `Header` is 23, and the blocks of all animals of the level have the size and layout
+described above. In a saved game of `testscene`, 24 values of the tail differ from the level
+file for a raptor that had moved, and 7 for one that had not.
 
 ## Structures
 
@@ -688,7 +699,7 @@ struct SWeaponBlock                 // version 22
 static_assert(sizeof(SWeaponBlock) == 44);
 
 #pragma pack(push, 1)
-struct SObjectListHeader            // block 5DF133BB
+struct SObjectListHeader            // block Joe, 5DF133BB
 {
     std::uint8_t  uKind;            // 2
     std::uint32_t uRecordCount;     // N
@@ -738,7 +749,7 @@ struct SAnimalRecord
 };
 static_assert(sizeof(SAnimalRecord) == 48);
 
-struct SCameraBlock                 // block 80A9DC71
+struct SCameraBlock                 // block DefaultCon, 80A9DC71
 {
     float         flPosition[3];
     float         flRotation[4];    // quaternion w, x, y, z
@@ -772,9 +783,9 @@ every parent ID is 0 or the ID of a node of the same block (134412 pairs).
   `VClump…` models of `jr` are too small.
 - Hexadecimal blocks: the model data behind transform flag bits 12 and 16, bit 9
   and the nine rank-dependent floats of the animal tail, the blocks of other
-  classes and of most of the level blocks, and the names of the 415 blocks with
-  an unknown number.
+  classes and of most of the level blocks, and the names of the 372 parts
+  of animals.
 - The camera block: the origin of the far value, the unknown floats, and why
   `lab` has another ratio of width to height.
-- The names of the 8 hierarchy nodes without a block or placement, see above, and
+- The names of the other 6 hierarchy nodes without a block or placement, see above, and
   what `32C8CE54` is.
