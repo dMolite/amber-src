@@ -128,6 +128,7 @@ struct SLevelTrigger
 {
     // Position in SLevelStructure::vecPlacements.
     std::size_t uPlacement = 0;
+    std::uint32_t uPropertySet = 0;
     // Only for the class CLocationTrigger.
     std::optional<ETriggerVolume> volume{};
     std::vector<STriggerAction> vecActions{};
@@ -157,7 +158,8 @@ struct SSoundAction
     EKind eKind = EKind::SPEECH;
     // One, or for a sequence of ambient sounds several by their number.
     std::vector<std::string> vecSounds;
-    // The seconds that the actions before it wait, together.
+    // The seconds that the actions before it take, together. That texts count
+    // here too is an assumption: only TrigGunPickup-00 in be has both.
     float flDelay = 0.0F;
     // The sound starts over when it is at its end.
     bool bLooped = false;
@@ -187,6 +189,27 @@ struct SSoundAction
 
 // The actions of the trigger that play sounds, in the order of their numbers.
 std::vector<SSoundAction> FindSoundActions(const formats::SValueTable& table, const SLevelTrigger& trigger);
+
+// So long a text stays on the screen, in seconds. Measured in the game.
+inline constexpr float TEXT_SECONDS = 3.0F;
+
+// An action 34, which shows a text on the screen.
+struct STextAction
+{
+    // OverlayText, in UTF-8.
+    std::string strText;
+    // The seconds that the actions before it take, together: the waits, and
+    // TEXT_SECONDS for each text.
+    float flDelay = 0.0F;
+};
+
+// The texts of the trigger, in the order of their numbers, if it fires after
+// it fired uFiredBefore times. With a ProcessStyle of 1 its actions take turns.
+std::vector<STextAction> FindTextActions(const formats::SValueTable& table, const SLevelTrigger& trigger,
+                                         std::uint32_t uFiredBefore);
+
+// The HintID of the last action 28 of the trigger, nothing without one.
+std::optional<std::int32_t> FindHintAction(const formats::SValueTable& table, const SLevelTrigger& trigger);
 
 // What an action 29 sets.
 struct SReverbAction

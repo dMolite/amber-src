@@ -125,12 +125,23 @@ bool CLevelSounds::CanPlay() const
 
 CLevelSounds::SoundId CLevelSounds::Play(const std::string& strName, const SSoundOptions& options)
 {
+    return PlaySound(formats::SoundNameId(strName), strName, options);
+}
+
+CLevelSounds::SoundId CLevelSounds::PlayById(std::uint32_t uSoundId, const SSoundOptions& options)
+{
+    return PlaySound(uSoundId, std::format("{:08X}", uSoundId), options);
+}
+
+CLevelSounds::SoundId CLevelSounds::PlaySound(std::uint32_t uSoundId, const std::string& strName,
+                                              const SSoundOptions& options)
+{
     if (!CanPlay())
     {
         return 0;
     }
     std::vector<toolkit::SSoundPlace> places;
-    std::ranges::copy_if(m_sounds.Find(formats::SoundNameId(strName)), std::back_inserter(places),
+    std::ranges::copy_if(m_sounds.Find(uSoundId), std::back_inserter(places),
                          [&](const toolkit::SSoundPlace& candidate)
                          {
                              return options.strArchive.empty() ||
@@ -193,7 +204,21 @@ CLevelSounds::SoundId CLevelSounds::Play(const std::string& strName, const SSoun
     playing.strName = strName;
     playing.bLooped = options.bLooped;
     playing.uId = ++m_uLastId;
+    AddSubtitles(playing.uId, sound);
     return playing.uId;
+}
+
+void CLevelSounds::AddSubtitles(SoundId uId, const formats::SSoundBlock& sound)
+{
+    for (const formats::SSubtitleLine& line : sound.vecLines)
+    {
+        std::string strText = formats::Windows1252ToUtf8(line.strText);
+        // The archives break lines this way.
+        std::ranges::replace(strText, '\r', '\n');
+        m_subtitles.Add({.strText = std::move(strText),
+                         .dSeconds = line.uDuration * formats::SUBTITLE_SECONDS_PER_UNIT,
+                         .uOwner = uId});
+    }
 }
 
 bool CLevelSounds::IsPlaying(SoundId uId) const
@@ -230,12 +255,16 @@ void CLevelSounds::SetVolume(SoundId uId, float flVolume)
 
 void CLevelSounds::Stop(SoundId uId)
 {
-    std::erase_if(m_playing, [uId](const SPlaying& playing) { return playing.uId == uId; });
+    if (std::erase_if(m_playing, [uId](const SPlaying& playing) { return playing.uId == uId; }) > 0)
+    {
+        m_subtitles.Remove(uId);
+    }
 }
 
 void CLevelSounds::StopAll()
 {
     m_playing.clear();
+    m_subtitles.Clear();
 }
 
 } // namespace amber

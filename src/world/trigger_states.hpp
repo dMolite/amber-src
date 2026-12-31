@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <random>
 #include <unordered_map>
 #include <vector>
 
@@ -67,6 +68,8 @@ struct STriggerState
     // Negative for no limit.
     std::int32_t iFiresLeft = -1;
     std::uint32_t uFired = 0;
+    // Of a timer, until it fires next.
+    double dTimer = 0.0;
     // Until it may fire again; not above 0 if it may.
     double dPause = 0.0;
     // Since it fired last; only counted once it has.
@@ -104,11 +107,13 @@ public:
 
 private:
     EExpression CheckExpression(const SWatchedTrigger& trigger) const;
+    double Choose(const toolkit::STimeRange& range);
 
     std::vector<SWatchedTrigger> m_vecTriggers;
     // One for each trigger.
     std::vector<STriggerState> m_vecStates;
     bool m_bStarted = false;
+    std::mt19937 m_random{std::random_device{}()};
 };
 
 } // namespace amber

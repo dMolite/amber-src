@@ -149,6 +149,7 @@ add_library(amber_formats STATIC
   src/formats/mapping.cpp
   src/formats/material.cpp
   src/formats/obj_export.cpp
+  src/formats/program_text.cpp
   src/formats/progress.cpp
   src/formats/object.cpp
   src/formats/region.cpp
@@ -174,6 +175,7 @@ add_library(amber_toolkit STATIC
   src/toolkit/file_names.cpp
   src/toolkit/files.cpp
   src/toolkit/hex_dump.cpp
+  src/toolkit/hint_text.cpp
   src/toolkit/level.cpp
   src/toolkit/level_structure.cpp
   src/toolkit/level_triggers.cpp
@@ -240,6 +242,7 @@ add_library(amber_engine STATIC
   src/ui/details_view.cpp
   src/ui/hardware_view.cpp
   src/ui/imgui_layer.cpp
+  src/ui/overlay_text.cpp
   src/ui/sound_triggers.cpp
   src/ui/theme.cpp
   src/ui/toggle_button.cpp
@@ -303,7 +306,9 @@ add_executable(amber_render
   src/engine/level_sounds.cpp
   src/engine/level_triggers.cpp
   src/engine/sound_list.cpp
-  src/engine/trigger_sounds.cpp)
+  src/engine/trigger_sounds.cpp
+  src/engine/text_queue.cpp
+  src/engine/trigger_texts.cpp)
 target_link_libraries(amber_render PRIVATE amber_engine)
 amber_use_git_version(amber_render)
 target_compile_definitions(amber_render PRIVATE

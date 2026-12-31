@@ -12,6 +12,7 @@
 #include "formats/crc32.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <utility>
 
@@ -77,12 +78,17 @@ void CTriggerStates::Reset()
     m_vecStates.clear();
     for (const SWatchedTrigger& trigger : m_vecTriggers)
     {
-        m_vecStates.push_back({.iFiresLeft = trigger.rule.iFireCount});
+        m_vecStates.push_back({.iFiresLeft = trigger.rule.iFireCount, .dTimer = Choose(trigger.rule.lowTime)});
     }
     for (std::size_t i = 0; i < m_vecTriggers.size(); ++i)
     {
         m_vecStates[i].eExpression = CheckExpression(m_vecTriggers[i]);
     }
+}
+
+double CTriggerStates::Choose(const toolkit::STimeRange& range)
+{
+    return std::lerp(range.flMin, range.flMax, std::uniform_real_distribution<float>(0.0F, 1.0F)(m_random));
 }
 
 EExpression CTriggerStates::CheckExpression(const SWatchedTrigger& trigger) const
@@ -128,6 +134,7 @@ std::vector<std::size_t> CTriggerStates::Update(const STriggerPlayer& player, do
         vecWasInside[i] = std::exchange(state.bInside, volume && IsInside(*volume, player));
         state.bFiredInside = state.bFiredInside && state.bInside;
         state.dPause -= dSeconds;
+        state.dTimer -= dSeconds;
         if (state.uFired > 0)
         {
             state.dSinceFired += dSeconds;
@@ -159,6 +166,14 @@ std::vector<std::size_t> CTriggerStates::Update(const STriggerPlayer& player, do
                 break;
             case ETriggerCondition::PLAYER_LEAVES:
                 bDue = bWasInside && !state.bInside;
+                break;
+            case ETriggerCondition::TIMER:
+                bDue = state.dTimer <= 0.0;
+                if (bDue)
+                {
+                    // That it runs on while its expression fails is an assumption.
+                    state.dTimer += Choose(rule.highTime) + Choose(rule.lowTime);
+                }
                 break;
         }
         // That the period also holds back a trigger the player enters again is

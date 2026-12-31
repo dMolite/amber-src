@@ -99,6 +99,15 @@ TEST_CASE("Windows1252ToUtf8 converts the code page of the game files")
     CHECK(Windows1252ToUtf8("\x81") == "\xC2\x81");
 }
 
+TEST_CASE("Utf16ToUtf8 converts pairs and replaces halves of them")
+{
+    using amber::formats::Utf16ToUtf8;
+    CHECK(Utf16ToUtf8(u"It\u2019s gr\u00FCn \U0001F996") == "It\xE2\x80\x99s gr\xC3\xBCn \xF0\x9F\xA6\x96");
+    const std::u16string strHalves{0xD83E, u'a', 0xDD96};
+    CHECK(Utf16ToUtf8(strHalves) == "\xEF\xBF\xBD"
+                                    "a\xEF\xBF\xBD");
+}
+
 TEST_CASE("IsInsideCharacter finds the bytes a character goes on with")
 {
     const std::string_view strText = "a\xC3\xBC\xE2\x82\xAC";

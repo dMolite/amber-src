@@ -195,6 +195,37 @@ TEST_CASE("a start trigger fires in the first step only and needs no volume")
     CHECK(Fires(states, OUTSIDE));
 }
 
+TEST_CASE("a timer fires after its low time, and then after both")
+{
+    amber::CTriggerStates states({{.uPlacement = PLACEMENT,
+                                   .rule = {.eCondition = ETriggerCondition::TIMER,
+                                            .iFireCount = 3,
+                                            .lowTime = {.flMin = 1.0F, .flMax = 1.0F},
+                                            .highTime = {.flMin = 2.0F, .flMax = 2.0F}}}});
+    CHECK_FALSE(Fires(states, OUTSIDE, 0.75));
+    CHECK(Fires(states, OUTSIDE, 0.5));
+    // The rest of a step counts for the next time.
+    CHECK_FALSE(Fires(states, OUTSIDE, 2.5));
+    CHECK(Fires(states, OUTSIDE, 0.25));
+    CHECK(Fires(states, OUTSIDE, 3.0));
+    CHECK_FALSE(Fires(states, OUTSIDE, 3.0));
+    states.Reset();
+    CHECK_FALSE(Fires(states, OUTSIDE, 0.75));
+    CHECK(Fires(states, OUTSIDE, 0.5));
+}
+
+TEST_CASE("a timer chooses its times between the limits")
+{
+    for (int i = 0; i < 50; ++i)
+    {
+        amber::CTriggerStates states(
+            {{.uPlacement = PLACEMENT,
+              .rule = {.eCondition = ETriggerCondition::TIMER, .lowTime = {.flMin = 3.5F, .flMax = 4.0F}}}});
+        CHECK_FALSE(Fires(states, OUTSIDE, 3.4));
+        CHECK(Fires(states, OUTSIDE, 0.7));
+    }
+}
+
 TEST_CASE("a trigger whose expression cannot be read does not fire but knows whether the player is inside")
 {
     amber::CTriggerStates states = Watch({.eCondition = ETriggerCondition::PLAYER_ENTERS, .bExpression = true});

@@ -81,6 +81,8 @@ struct SSoundSettings
     bool bOriginalCutoff = true;
     // See CAudioDevice::SetReverbEnabled.
     bool bReverb = true;
+    // Speech is also shown as text.
+    bool bSubtitles = true;
 
     bool operator==(const SSoundSettings&) const = default;
 };
@@ -141,6 +143,13 @@ public:
     const std::string& GetGameDataPath() const
     {
         return m_strGameDataPath;
+    }
+
+    // The program of the game (.exe), whose texts are read, empty if it is to be
+    // looked for beside the levels. Only Amber Render has it.
+    const std::string& GetGameProgramPath() const
+    {
+        return m_strGameProgramPath;
     }
 
     void SetGameDataPath(std::string strPath)
@@ -213,6 +222,7 @@ private:
     EProgram m_eProgram;
     std::string m_strPath;
     std::string m_strGameDataPath;
+    std::string m_strGameProgramPath;
     int m_iWindowWidth = 1280;
     int m_iWindowHeight = 720;
     bool m_bFullscreen = false;

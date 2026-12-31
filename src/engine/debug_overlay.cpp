@@ -66,14 +66,15 @@ struct SKey
 
 // See docs/controls.md.
 constexpr std::array<SKey, 6> COMMON_KEYS{{
-    {"F1", "shows and hides the bar and its windows"},
+    {"F12", "shows and hides the bar and its windows"},
     {"F2", "opens and closes the console, as does the key left of the 1"},
     {"Esc", "closes the menu, clears the selection, then hides the bar"},
     {"Drag", "turns the camera or the model"},
     {"T", "textures or their colors"},
     {"B", "relief"},
 }};
-constexpr std::array<SKey, 9> LEVEL_KEYS{{
+constexpr std::array<SKey, 10> LEVEL_KEYS{{
+    {"F1", "shows the hint of the game"},
     {"W A S D", "move, with Shift faster"},
     {"Space, Ctrl", "up and down"},
     {"V", "switches between flying and walking"},
@@ -223,6 +224,8 @@ const char* GetConditionName(toolkit::ETriggerCondition eCondition)
             return "Inside";
         case toolkit::ETriggerCondition::PLAYER_LEAVES:
             return "Leave";
+        case toolkit::ETriggerCondition::TIMER:
+            return "Timer";
     }
     return "";
 }
@@ -239,6 +242,8 @@ const char* DescribeCondition(toolkit::ETriggerCondition eCondition)
             return "Fires while the player is inside";
         case toolkit::ETriggerCondition::PLAYER_LEAVES:
             return "Fires when the player leaves";
+        case toolkit::ETriggerCondition::TIMER:
+            return "Fires again and again after some time";
     }
     return "";
 }

@@ -18,6 +18,7 @@
 #include "engine/level_sounds.hpp"
 #include "engine/level_triggers.hpp"
 #include "engine/trigger_sounds.hpp"
+#include "engine/trigger_texts.hpp"
 #include "input/input.hpp"
 #include "platform/platform.hpp"
 #include "render/framebuffer.hpp"
@@ -31,6 +32,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -79,7 +81,7 @@ private:
     void ProcessEvents();
     // Once per frame: the listener goes with the camera of the level, and the
     // triggers around it fire.
-    void UpdateSound(double dFrameSeconds);
+    void UpdateLevel(double dFrameSeconds);
     void Update();
     void Render(double dAlpha);
     // Adds the times of the graphics card that are ready by now.
@@ -100,10 +102,10 @@ private:
     // False for an event the open overlay or console takes for itself, so that
     // typing or clicking in their windows does not move the camera.
     bool IsForGame(const SDL_Event& event) const;
-    // Whether the overlay or the console is open and gets the events.
+    // Whether the overlay, the console or a hint is open and gets the events.
     bool IsUiOpen() const
     {
-        return m_bOverlay || m_consoleView.IsOpen();
+        return m_bOverlay || m_consoleView.IsOpen() || m_strHint;
     }
     // The commands and variables of the console that belong to the engine, see
     // engine_commands.cpp.
@@ -132,6 +134,12 @@ private:
     void SetConsole(bool bOpen);
     // Opens or closes the debug overlay; while it is open the mouse is free.
     void SetOverlay(bool bOpen);
+    // Shows the hint that the triggers of the level set last. Until it is closed
+    // the level and all sound stand still, and the mouse is free.
+    void OpenHint();
+    void CloseHint();
+    // The same with the click of the menus, for when the user closes it.
+    void ConfirmHint();
     // Whether the loudspeakers at the triggers are drawn: with the triggers,
     // for developers.
     bool AreSoundsShown();
@@ -151,7 +159,8 @@ private:
     // output.
     CLevelSounds m_sounds{m_platform.GetAudio()};
     CTriggerSounds m_triggerSounds{m_sounds};
-    CLevelTriggers m_levelTriggers{m_platform.GetAudio(), m_sounds, m_triggerSounds};
+    CTriggerTexts m_triggerTexts;
+    CLevelTriggers m_levelTriggers{m_platform.GetAudio(), m_sounds, m_triggerSounds, m_triggerTexts};
     // Closes the gamepads before SDL stops.
     CInput m_input;
     CFrameTimer m_frameTimer;
@@ -182,7 +191,7 @@ private:
     ui::CImGuiLayer m_imgui;
     // The loudspeaker at the triggers with sounds.
     CTexture m_soundPicture;
-    // Switched with F1.
+    // Switched with F12.
     CDebugOverlay m_debugOverlay;
     bool m_bOverlay = false;
     // The frame rate is shown without the overlay too, but not while measuring.
@@ -192,6 +201,10 @@ private:
     ui::CConsoleView m_consoleView;
     // The mouse was captured when the console opened.
     bool m_bCaptureAfterConsole = false;
+    // The text of the hint shown.
+    std::optional<std::string> m_strHint;
+    std::string m_strLevelPath;
+    bool m_bCaptureAfterHint = false;
     // While the overlay is open, dragging in the scene turns the camera; a
     // press that hardly moves selects instead.
     bool m_bDragging = false;

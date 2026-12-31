@@ -154,6 +154,10 @@ bool CAudioDevice::OpenOutput(const std::vector<std::string>& vecNames)
     }
     KeepSourcesWithoutOutput();
     WatchOutputs();
+    if (m_bPaused)
+    {
+        ApplyPause();
+    }
     return true;
 }
 
@@ -331,6 +335,38 @@ void CAudioDevice::Update()
         {
             LogError("Cannot change the sound output: {}", strError);
         }
+    }
+}
+
+void CAudioDevice::SetPaused(bool bPaused)
+{
+    if (bPaused != m_bPaused)
+    {
+        m_bPaused = bPaused;
+        ApplyPause();
+    }
+}
+
+void CAudioDevice::ApplyPause()
+{
+    if (!IsOpen())
+    {
+        return;
+    }
+    if (m_bPaused)
+    {
+        if (const auto pPause = FindFunction<LPALCDEVICEPAUSESOFT>(m_pDevice, "alcDevicePauseSOFT"))
+        {
+            pPause(m_pDevice);
+        }
+    }
+    else if (const auto pResume = FindFunction<LPALCDEVICERESUMESOFT>(m_pDevice, "alcDeviceResumeSOFT"))
+    {
+        pResume(m_pDevice);
+    }
+    if (const ALCenum eError = alcGetError(m_pDevice); eError != ALC_NO_ERROR)
+    {
+        LogDebug("The sound output cannot pause: {}", alcGetString(m_pDevice, eError));
     }
 }
 

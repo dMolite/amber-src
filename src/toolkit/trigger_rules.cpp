@@ -26,12 +26,23 @@ constexpr std::array<std::pair<std::string_view, ETriggerCondition>, 3> PLAYER_C
      {"PlayerInTrigger", ETriggerCondition::PLAYER_INSIDE},
      {"PlayerLeaveTrigger", ETriggerCondition::PLAYER_LEAVES}}};
 
+STimeRange ReadTimeRange(const formats::SValueTable& table, std::uint32_t uSet, std::string_view strMin,
+                         std::string_view strMax)
+{
+    const float flMin = ReadSeconds(table, uSet, strMin);
+    return {.flMin = flMin, .flMax = std::max(ReadSeconds(table, uSet, strMax), flMin)};
+}
+
 std::optional<ETriggerCondition> FindCondition(const formats::SValueTable& table, std::uint32_t uSet,
                                                std::string_view strClass)
 {
     if (strClass == "CStartTrigger")
     {
         return ETriggerCondition::START;
+    }
+    if (strClass == "CTimerTrigger")
+    {
+        return ETriggerCondition::TIMER;
     }
     if (strClass != "CLocationTrigger")
     {
@@ -44,6 +55,12 @@ std::optional<ETriggerCondition> FindCondition(const formats::SValueTable& table
 }
 
 } // namespace
+
+float ReadSeconds(const formats::SValueTable& table, std::uint32_t uGroup, std::string_view strName)
+{
+    const float* pSeconds = formats::FindMemberAs<float>(table, uGroup, strName);
+    return pSeconds != nullptr && std::isfinite(*pSeconds) ? std::max(*pSeconds, 0.0F) : 0.0F;
+}
 
 std::optional<STriggerRule> ReadTriggerRule(const formats::SValueTable& table, std::uint32_t uSet,
                                             std::string_view strClass)
@@ -60,10 +77,11 @@ std::optional<STriggerRule> ReadTriggerRule(const formats::SValueTable& table, s
     {
         rule.iFireCount = *pCount;
     }
-    const float* pPeriod = formats::FindMemberAs<float>(table, uSet, "RepeatPeriod");
-    if (pPeriod != nullptr && std::isfinite(*pPeriod))
+    rule.flRepeatPeriod = ReadSeconds(table, uSet, "RepeatPeriod");
+    if (rule.eCondition == ETriggerCondition::TIMER)
     {
-        rule.flRepeatPeriod = std::max(*pPeriod, 0.0F);
+        rule.lowTime = ReadTimeRange(table, uSet, "MinLowTime", "MaxLowTime");
+        rule.highTime = ReadTimeRange(table, uSet, "MinHighTime", "MaxHighTime");
     }
     return rule;
 }

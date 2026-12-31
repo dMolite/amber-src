@@ -11,6 +11,11 @@
 # data_path = 'C:\Games\Trespasser'
 # The console finds the levels there by their name.
 data_path = ''
+# The program of the game. It holds the texts of the hints (F1); only these are
+# read, it is not run. Empty means that it is looked for beside the levels and
+# in the folder above them. For example
+# program_path = 'C:\Games\Trespasser\trespass.exe'
+program_path = ''
 
 [window]
 # Size of the window in pixels, at least 640 x 480.
@@ -60,3 +65,5 @@ original_cutoff = true
 # The reverb of the rooms, for sounds that come from a place. In the console
 # s_reverb.
 reverb = true
+# Shows what is spoken at the bottom of the picture. In the console s_subtitles.
+subtitles = true

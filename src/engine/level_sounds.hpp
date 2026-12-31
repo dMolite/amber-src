@@ -13,6 +13,8 @@
 #include "audio/sound_buffer.hpp"
 #include "audio/sound_source.hpp"
 #include "core/stopwatch.hpp"
+#include "engine/text_queue.hpp"
+#include "formats/audio.hpp"
 #include "formats/progress.hpp"
 #include "math/vector.hpp"
 #include "toolkit/sound_collection.hpp"
@@ -94,6 +96,20 @@ public:
     // over and pans the others.
     void Update();
 
+    // To be called once per frame while the sounds are not paused.
+    void UpdateSubtitles(double dSeconds)
+    {
+        m_subtitles.Update(dSeconds);
+    }
+
+    // The line of speech to show now, in UTF-8 and empty for none. The lines of
+    // a sound wait until those of the sounds before it have had their time, and
+    // they stay for theirs when the sound is over; those of a stopped one go.
+    const std::string& GetSubtitle() const
+    {
+        return m_subtitles.GetText();
+    }
+
     bool HasOutput() const;
 
     // Whether there is an output and the archives are read; logs the reason if
@@ -103,6 +119,9 @@ public:
     // Plays the sound of this name beside those that play already. Returns 0
     // and logs the reason if it cannot.
     SoundId Play(const std::string& strName, const SSoundOptions& options = {});
+
+    // The same for a sound whose name is not known, by its ID in the archives.
+    SoundId PlayById(std::uint32_t uSoundId, const SSoundOptions& options = {});
 
     // False once the sound is over.
     bool IsPlaying(SoundId uId) const;
@@ -144,6 +163,8 @@ private:
         CSoundSource source;
     };
 
+    SoundId PlaySound(std::uint32_t uSoundId, const std::string& strName, const SSoundOptions& options);
+    void AddSubtitles(SoundId uId, const formats::SSoundBlock& sound);
     void StopLoading();
 
     const CAudioDevice& m_audio;
@@ -156,6 +177,7 @@ private:
     // A list, because a sound must not move while it plays.
     std::list<SPlaying> m_playing;
     SoundId m_uLastId = 0;
+    CTextQueue m_subtitles;
 };
 
 } // namespace amber

@@ -18,7 +18,9 @@
 #include "platform/paths.hpp"
 #include "render/render_state.hpp"
 #include "toolkit/files.hpp"
+#include "toolkit/hint_text.hpp"
 #include "ui/hardware_view.hpp"
+#include "ui/overlay_text.hpp"
 #include "ui/sound_triggers.hpp"
 #include "ui/theme.hpp"
 #include "viewer/model_viewer.hpp"
@@ -31,6 +33,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <ctime>
 #include <format>
 #include <optional>
@@ -51,6 +54,9 @@ constexpr Uint32 MINIMIZED_DELAY_MS = 10;
 // A press with the overlay open that moves the mouse less than this many
 // pixels is a click, which selects, not a drag.
 constexpr float CLICK_DISTANCE = 4.0F;
+// The sound of the buttons in the menus of the game, found by listening. Its
+// name is not known.
+constexpr std::uint32_t MENU_CLICK = 0x15E936B2;
 
 } // namespace
 
@@ -92,7 +98,7 @@ int CEngine::Run()
             Update();
             m_input.ConsumePresses();
         }
-        UpdateSound(dFrameSeconds);
+        UpdateLevel(dFrameSeconds);
         const Uint64 uUpdated = SDL_GetTicksNS();
 
         if (m_platform.GetWindow().IsMinimized())
@@ -180,6 +186,7 @@ bool CEngine::Initialize()
 
 bool CEngine::OpenLevel(const std::string& strFile, const std::string& strObject)
 {
+    CloseHint();
     // The old one goes first, so that two never fill the memory at once.
     m_upViewer.reset();
     m_upWorld.reset();
@@ -193,6 +200,7 @@ bool CEngine::OpenLevel(const std::string& strFile, const std::string& strObject
         return false;
     }
     m_upWorld = std::move(upWorld);
+    m_strLevelPath = strFile;
     if (!m_upMeasure)
     {
         m_sounds.Open(strFile);
@@ -201,7 +209,7 @@ bool CEngine::OpenLevel(const std::string& strFile, const std::string& strObject
     return true;
 }
 
-void CEngine::UpdateSound(double dFrameSeconds)
+void CEngine::UpdateLevel(double dFrameSeconds)
 {
     CAudioDevice& audio = m_platform.GetAudio();
     audio.Update();
@@ -211,10 +219,12 @@ void CEngine::UpdateSound(double dFrameSeconds)
         audio.SetListener(camera.position, camera.GetForward());
     }
     m_sounds.Update();
-    if (m_upWorld)
+    if (m_upWorld && !m_strHint)
     {
         m_levelTriggers.Update(*m_upWorld, dFrameSeconds);
         m_triggerSounds.Update(m_upWorld->GetCamera().position, dFrameSeconds);
+        m_triggerTexts.Update(dFrameSeconds);
+        m_sounds.UpdateSubtitles(dFrameSeconds);
     }
 }
 
@@ -279,6 +289,10 @@ void CEngine::Update()
         {
             SetConsole(false);
         }
+        else if (m_strHint)
+        {
+            ConfirmHint();
+        }
         else if ((m_bOverlay && m_debugOverlay.CloseMenu()) || (m_upWorld && m_upWorld->ClearSelection()))
         {
             // Done with this press.
@@ -305,6 +319,22 @@ void CEngine::Update()
     float flMouseX = 0.0F;
     float flMouseY = 0.0F;
     m_input.ConsumeMouseDelta(flMouseX, flMouseY);
+
+    if (m_input.WasPressed(EAction::HINT))
+    {
+        if (m_strHint)
+        {
+            ConfirmHint();
+        }
+        else
+        {
+            OpenHint();
+        }
+    }
+    if (m_strHint)
+    {
+        return;
+    }
 
     // With the overlay open the mouse stays free and turns the camera while a
     // button is held that was pressed in the scene. A press that hardly moves
@@ -355,7 +385,8 @@ void CEngine::Render(double dAlpha)
     }
     else
     {
-        m_report.drawCounts = RenderViewers(iWidth, iHeight, dAlpha);
+        // While a hint stops the level, there is no way on to the next step.
+        m_report.drawCounts = RenderViewers(iWidth, iHeight, m_strHint ? 1.0 : dAlpha);
     }
     m_worldGpuTimer.End();
     UpdateTitle();
@@ -366,9 +397,30 @@ void CEngine::Render(double dAlpha)
     {
         m_debugOverlay.ForgetPointedSound();
     }
-    if (m_bOverlay || bCornerAlone || bSounds || m_consoleView.IsVisible())
+    const std::string& strText = m_triggerTexts.GetText();
+    const std::string& strSubtitle = m_sounds.GetSubtitle();
+    const bool bSubtitle = !strSubtitle.empty() && m_soundSettings.bSubtitles;
+    const bool bText = (!strText.empty() || bSubtitle) && !m_upMeasure && m_imgui.IsStarted();
+    bool bCloseHint = false;
+    if (m_bOverlay || bCornerAlone || bSounds || bText || m_strHint || m_consoleView.IsVisible())
     {
         m_imgui.BeginFrame();
+        if (bText)
+        {
+            // Below the bar while that is open.
+            const ImGuiViewport& viewport = *ImGui::GetMainViewport();
+            ImDrawList& drawList = *ImGui::GetBackgroundDrawList();
+            ui::DrawOverlayText(drawList, viewport.WorkPos, viewport.WorkSize, strText);
+            if (bSubtitle)
+            {
+                ui::DrawSubtitle(drawList, viewport.WorkPos, viewport.WorkSize, strSubtitle);
+            }
+        }
+        if (m_strHint)
+        {
+            const ImGuiViewport& viewport = *ImGui::GetMainViewport();
+            bCloseHint = ui::DrawHint(viewport.Pos, viewport.Size, *m_strHint);
+        }
         if (bSounds)
         {
             m_debugOverlay.DrawSounds(*m_upWorld, m_soundPicture, m_bOverlay);
@@ -389,6 +441,10 @@ void CEngine::Render(double dAlpha)
         m_overlayGpuTimer.Begin();
         m_imgui.EndFrame();
         m_overlayGpuTimer.End();
+    }
+    if (bCloseHint)
+    {
+        ConfirmHint();
     }
 }
 
@@ -579,6 +635,72 @@ void CEngine::SetConsole(bool bOpen)
     m_input.ReleaseAll();
     m_bDragging = false;
     m_consoleView.Open();
+}
+
+void CEngine::OpenHint()
+{
+    if (!m_upWorld || !m_imgui.IsStarted() || m_upMeasure)
+    {
+        return;
+    }
+    const std::optional<std::int32_t> hint = m_levelTriggers.GetHint();
+    if (!hint)
+    {
+        LogInfo("The level has set no hint yet");
+        return;
+    }
+    const auto vecPrograms = toolkit::FindGamePrograms(toolkit::PathFromUtf8(m_strLevelPath),
+                                                       toolkit::PathFromUtf8(m_config.GetGameDataPath()),
+                                                       toolkit::PathFromUtf8(m_config.GetGameProgramPath()));
+    std::optional<std::string> text = toolkit::ReadHintText(vecPrograms, *hint);
+    if (!text)
+    {
+        LogWarning("The text of hint {} was not found in a program of the game, see game.program_path in "
+                   "cfg/amber.toml",
+                   *hint);
+        text = std::format("Hint {}: its text is in the program of the game (trespass.exe), which was not found. "
+                           "Set program_path in cfg/amber.toml.",
+                           *hint);
+    }
+    if (!IsUiOpen())
+    {
+        m_imgui.ForgetInput();
+    }
+    m_strHint = std::move(text);
+    CWindow& window = m_platform.GetWindow();
+    m_bCaptureAfterHint = window.IsMouseCaptured();
+    window.SetMouseCaptured(false);
+    m_bDragging = false;
+    m_platform.GetAudio().SetPaused(true);
+}
+
+void CEngine::ConfirmHint()
+{
+    CloseHint();
+    if (m_sounds.HasOutput() && !m_sounds.IsLoading())
+    {
+        m_sounds.PlayById(MENU_CLICK, {.strArchive = "Menu", .bByLevel = true});
+    }
+}
+
+void CEngine::CloseHint()
+{
+    if (!m_strHint)
+    {
+        return;
+    }
+    m_strHint.reset();
+    m_platform.GetAudio().SetPaused(false);
+    // What was held or pressed meanwhile was not meant for the level.
+    m_input.ReleaseAll();
+    if (m_consoleView.IsOpen())
+    {
+        m_bCaptureAfterConsole = m_bCaptureAfterHint;
+    }
+    else if (m_bCaptureAfterHint && !m_bOverlay)
+    {
+        m_platform.GetWindow().SetMouseCaptured(true);
+    }
 }
 
 void CEngine::SetOverlay(bool bOpen)

@@ -101,10 +101,11 @@ TEST_CASE("valid values are taken over")
     const CTemporaryFolder folder("config_valid");
     amber::CConfig config;
     CHECK(LoadText(folder,
-                   "[game]\ndata_path = 'C:\\Games\\Trespasser'\n"
+                   "[game]\ndata_path = 'C:\\Games\\Trespasser'\nprogram_path = 'D:\\t.exe'\n"
                    "[window]\nwidth = 1920\nheight = 1080\nfullscreen = true\nvsync = false\n",
                    config));
     CHECK(config.GetGameDataPath() == "C:\\Games\\Trespasser");
+    CHECK(config.GetGameProgramPath() == "D:\\t.exe");
     CHECK(config.GetWindowWidth() == 1920);
     CHECK(config.GetWindowHeight() == 1080);
     CHECK(config.IsFullscreen());
@@ -257,16 +258,19 @@ TEST_CASE("the settings of the sound are read, and wrong ones fall back to the d
     amber::CConfig config;
     CHECK(LoadText(folder,
                    "[sound]\noutput = 'Speakers'\nvolume = 0.5\noriginal_panning = false\noriginal_cutoff = false\n"
-                   "reverb = false\n",
+                   "reverb = false\nsubtitles = false\n",
                    config));
     CHECK(config.GetSound() == amber::SSoundSettings{.strOutput = "Speakers",
                                                      .flVolume = 0.5F,
                                                      .bOriginalPanning = false,
                                                      .bOriginalCutoff = false,
-                                                     .bReverb = false});
+                                                     .bReverb = false,
+                                                     .bSubtitles = false});
 
     amber::CConfig wrong;
-    CHECK(LoadText(folder, "[sound]\noutput = 3\nvolume = 1.5\noriginal_panning = 1\noriginal_cutoff = 1\nreverb = 1\n",
+    CHECK(LoadText(folder,
+                   "[sound]\noutput = 3\nvolume = 1.5\noriginal_panning = 1\noriginal_cutoff = 1\nreverb = 1\n"
+                   "subtitles = 1\n",
                    wrong));
     CheckDefaults(wrong);
 }
@@ -286,7 +290,8 @@ TEST_CASE("saved settings of the viewer and the sound load again unchanged")
                                       .flVolume = 0.25F,
                                       .bOriginalPanning = false,
                                       .bOriginalCutoff = false,
-                                      .bReverb = false};
+                                      .bReverb = false,
+                                      .bSubtitles = false};
     config.SetSound(sound);
     config.SetVSync(false);
     REQUIRE(config.Save());
@@ -386,7 +391,7 @@ TEST_CASE("the example files explain every setting with its default")
         amber::CConfig created(eProgram);
         REQUIRE(created.Load(PathToUtf8(path)));
         const std::string strWritten = ReadText(path);
-        CHECK(SettingNames(strWritten).size() == (eProgram == amber::EProgram::EXPLORER ? 19 : 17));
+        CHECK(SettingNames(strWritten).size() == 19);
         CHECK(SettingNames(ReadText(example)) == SettingNames(strWritten));
         CHECK(strWritten.find(strExample) != std::string::npos);
     }

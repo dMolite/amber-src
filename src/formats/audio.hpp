@@ -53,8 +53,7 @@ struct SAudioArchive
 // One line of the subtitles of a sound.
 struct SSubtitleLine
 {
-    // Time from the start of this line to the start of the next one, in units
-    // of about 0.21 s (interpretation).
+    // How long it is shown, in units of SUBTITLE_SECONDS_PER_UNIT.
     std::uint32_t uDuration;
     // As stored, in the 8 bit code page of the game.
     std::string strText;
@@ -151,9 +150,9 @@ std::uint32_t GetFrameCount(const SSoundBlock& sound);
 // Length of the sound in seconds.
 double GetSeconds(const SSoundBlock& sound);
 
-// Seconds of one unit of SSubtitleLine::uDuration. Measured between 0.21 and
-// 0.22 s; interpretation, see docs/formats/audio.md.
-inline constexpr double SUBTITLE_SECONDS_PER_UNIT = 0.21;
+// Seconds of one unit of SSubtitleLine::uDuration, measured in a recording of
+// the game, see docs/formats/audio.md.
+inline constexpr double SUBTITLE_SECONDS_PER_UNIT = 0.2;
 
 // The subtitle line shown dSeconds after the start of the sound: the last one
 // that starts before. The last line stays to the end. Nothing for a sound
