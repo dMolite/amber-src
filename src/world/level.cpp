@@ -269,6 +269,61 @@ std::optional<SLevelModel> ReadModel(const formats::CContainer& container, const
     return model;
 }
 
+bool NamesTexture(const SLevelModel& model)
+{
+    return std::any_of(model.vecSlots.begin(), model.vecSlots.end(),
+                       [](const SLevelSlot& slot) { return slot.bNamesTexture; });
+}
+
+// Gives model, read from object, the textures of the object it is a copy of.
+// The copies of animals have a material without texture names. The copy keeps
+// its own points if its triangles are those of the template, else it gets the
+// whole mesh of the template. pDiffuse belongs to the template, see ReadSlots.
+// Changes nothing if the template has no textures either.
+void TakeTexturesOfTemplate(const formats::CContainer& container, const formats::SContainerEntry& object,
+                            const formats::SContainerEntry& templateObject, const toolkit::SLevelTextures* pTextures,
+                            const std::vector<float>* pDiffuse, SLevelModel& model)
+{
+    auto templateModel = ReadModel(container, templateObject, pTextures, pDiffuse);
+    if (!templateModel || !NamesTexture(*templateModel))
+    {
+        return;
+    }
+    const auto own = toolkit::ReadObjectModel(container, object);
+    const auto other = toolkit::ReadObjectModel(container, templateObject);
+    if (own && own->triangles && other && other->triangles && other->mapping &&
+        own->triangles->vecIndices == other->triangles->vecIndices)
+    {
+        model.mesh = BuildMesh(*own->triangles, &*other->mapping);
+    }
+    else
+    {
+        model.mesh = std::move(templateModel->mesh);
+        model.vecHull = std::move(templateModel->vecHull);
+    }
+    model.vecSlots = std::move(templateModel->vecSlots);
+    model.bOccluder = templateModel->bOccluder;
+    model.strTemplate = std::move(templateModel->strName);
+}
+
+// ReadModel for an object that may be a copy of the object pTemplate; nullptr
+// if it is none. pDiffuse belongs to the object, pTemplateDiffuse to the
+// template.
+std::optional<SLevelModel> ReadModelOrCopy(const formats::CContainer& container, const formats::SContainerEntry& object,
+                                           const formats::SContainerEntry* pTemplate,
+                                           const toolkit::SLevelTextures* pTextures, const std::vector<float>* pDiffuse,
+                                           const std::vector<float>* pTemplateDiffuse)
+{
+    auto model = ReadModel(container, object, pTextures, pDiffuse);
+    // Without a material the object is not drawn, and a template does not
+    // change that.
+    if (model && pTemplate != nullptr && !model->vecSlots.empty() && !NamesTexture(*model))
+    {
+        TakeTexturesOfTemplate(container, object, *pTemplate, pTextures, pTemplateDiffuse, *model);
+    }
+    return model;
+}
+
 // Returns nothing and logs the reason.
 std::optional<formats::STerrain> LoadTerrain(const std::string& strLevelPath, const std::string& strName)
 {
@@ -313,9 +368,10 @@ void ReportTextures(const toolkit::SLevelTextures* pTextures, const std::string&
 } // namespace
 
 std::optional<SLevelModel> ReadLevelModel(const formats::CContainer& container, const formats::SContainerEntry& object,
-                                          const toolkit::SLevelTextures* pTextures)
+                                          const toolkit::SLevelTextures* pTextures,
+                                          const formats::SContainerEntry* pTemplate)
 {
-    return ReadModel(container, object, pTextures, nullptr);
+    return ReadModelOrCopy(container, object, pTemplate, pTextures, nullptr, nullptr);
 }
 
 std::optional<SLevel> BuildLevel(const formats::CContainer& container,
@@ -329,10 +385,18 @@ std::optional<SLevel> BuildLevel(const formats::CContainer& container,
     properties.vecVolumes.assign(vecPlacements.size(), std::nullopt);
     properties.vecWholeBody.assign(vecPlacements.size(), false);
     properties.vecTerrainObject.assign(vecPlacements.size(), false);
+    // Block ID of an object to that of the object it is a copy of.
+    std::unordered_map<std::uint32_t, std::uint32_t> templates;
     if (pTable != nullptr)
     {
         ReadPropertyValues(*pTable, vecPlacements, properties);
+        templates = toolkit::FindModelTemplates(container, vecPlacements, *pTable);
     }
+    const auto DiffuseOf = [&properties](std::uint32_t uObjectId) -> const std::vector<float>&
+    {
+        const auto it = properties.diffuse.find(uObjectId);
+        return it != properties.diffuse.end() ? it->second : NO_DIFFUSE;
+    };
 
     SLevel level;
     // Block ID of an object to its position in the models.
@@ -343,6 +407,7 @@ std::optional<SLevel> BuildLevel(const formats::CContainer& container,
         static_cast<std::size_t>(std::count_if(container.GetEntries().begin(), container.GetEntries().end(), IsObject));
     formats::BeginPart(pProgress, "Building the models", uObjects);
     std::size_t uObject = 0;
+    std::size_t uFromTemplate = 0;
     for (const formats::SContainerEntry& entry : container.GetEntries())
     {
         if (!IsObject(entry))
@@ -354,10 +419,14 @@ std::optional<SLevel> BuildLevel(const formats::CContainer& container,
         {
             return std::nullopt;
         }
-        const auto it = properties.diffuse.find(entry.uId);
-        const std::vector<float>& vecDiffuse = it != properties.diffuse.end() ? it->second : NO_DIFFUSE;
-        if (auto model = ReadModel(container, entry, pTextures, &vecDiffuse))
+        const auto it = templates.find(entry.uId);
+        const formats::SContainerEntry* pTemplate =
+            it != templates.end() ? FindBlock(container, it->second, formats::EBlockType::OBJECT) : nullptr;
+        const std::vector<float>& vecTemplateDiffuse = pTemplate != nullptr ? DiffuseOf(pTemplate->uId) : NO_DIFFUSE;
+        if (auto model =
+                ReadModelOrCopy(container, entry, pTemplate, pTextures, &DiffuseOf(entry.uId), &vecTemplateDiffuse))
         {
+            uFromTemplate += model->strTemplate.empty() ? 0 : 1;
             modelNumbers.emplace(entry.uId, level.vecModels.size());
             level.vecModels.push_back(std::move(*model));
         }
@@ -366,6 +435,10 @@ std::optional<SLevel> BuildLevel(const formats::CContainer& container,
     {
         LogError("The level contains no models");
         return std::nullopt;
+    }
+    if (uFromTemplate != 0)
+    {
+        LogInfo("{} models take their textures from the model their property Mesh names", uFromTemplate);
     }
 
     for (std::size_t i = 0; i < vecPlacements.size(); ++i)

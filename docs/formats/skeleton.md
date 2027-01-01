@@ -24,6 +24,26 @@ A placement has a skeleton when its property set has the property `NumJoints`:
 The models are triangle models, see [geometry.md](geometry.md). `DetailShadow` names
 the shadow model of an animal. A missing `NumDoubleJoints` counts as 0.
 
+### Textures of the instances
+
+168 of the 172 animals with `Mesh` have a mapping, but their material has only empty
+texture names. The model that `Mesh` names always has textures, and it stands in the
+same level: a row of these models, one per species, lies beside each other, mostly
+outside the terrain. In 167 of the 168 the triangles are those of the named model
+(the same numbers of points in the same order), while the points and the scale
+partly differ. The exception is `Para_A301-00` in `ij`, with 175 instead of 183
+points. The other 4 animals (3 in `it`, 1 in `testscnnght`) have textures of their
+own.
+
+`Mesh` does not belong to the class: 5 crates of the class `CInstance` in `lab`
+(`PcratePrecnHugeMov-00`, `-04` to `-07`) name `PcratePrecnHuge-00`, and have the
+same textures as it.
+
+Interpretation: an animal without textures is drawn with those of the model that
+`Mesh` names. Amber Render takes the texture coordinates and the material from there
+and keeps the points of the instance; where the triangles differ, it takes the whole
+model.
+
 ## Joints
 
 A joint is a placement named `$J` followed by the name of the model and a number of
@@ -200,6 +220,8 @@ the joint placements.
 
 ## Open questions
 
+- Whether the original game draws the points of an instance or those of the model
+  that `Mesh` names, and which textures it takes where the instance has its own.
 - Where the factor of the animals comes from, and why the player has none.
 - Whether the points of a double joint really move between its two joints, and how
   the transform between them is formed.

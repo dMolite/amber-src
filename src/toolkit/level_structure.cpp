@@ -13,6 +13,7 @@
 #include "formats/geometry.hpp"
 #include "formats/mapping.hpp"
 #include "formats/object.hpp"
+#include "formats/text.hpp"
 #include "toolkit/level.hpp"
 
 #include <format>
@@ -80,6 +81,39 @@ SLevelObject ReadObjectLinks(const formats::CContainer& level, std::uint32_t uOb
 
 } // namespace
 
+std::unordered_map<std::uint32_t, std::uint32_t>
+FindModelTemplates(const formats::CContainer& level, const std::vector<formats::SPlacement>& vecPlacements,
+                   const formats::SValueTable& table)
+{
+    std::unordered_map<std::string, std::uint32_t> objectsByName;
+    for (const formats::SPlacement& placement : vecPlacements)
+    {
+        if (const std::string* pName = level.FindName(placement.uNameKey))
+        {
+            objectsByName.emplace(formats::ToLower(*pName), placement.uObjectId);
+        }
+    }
+
+    std::unordered_map<std::uint32_t, std::uint32_t> templates;
+    for (const formats::SPlacement& placement : vecPlacements)
+    {
+        // 0 means no property set.
+        const std::string* pMesh = placement.uPropertySet != 0
+                                       ? formats::FindMemberAs<std::string>(table, placement.uPropertySet, "Mesh")
+                                       : nullptr;
+        if (pMesh == nullptr)
+        {
+            continue;
+        }
+        const auto it = objectsByName.find(formats::ToLower(*pMesh));
+        if (it != objectsByName.end() && it->second != placement.uObjectId)
+        {
+            templates.emplace(placement.uObjectId, it->second);
+        }
+    }
+    return templates;
+}
+
 std::optional<SRegionWithTable> ReadRegionWithTable(const formats::CContainer& level, std::string& strError)
 {
     SRegionWithTable result;
@@ -129,6 +163,7 @@ SLevelStructure BuildLevelStructure(const formats::CContainer& level, SRegionWit
     structure.uValueTableId = regionWithTable.uValueTableId;
     structure.table = std::move(regionWithTable.table);
     const std::vector<formats::SPlacement>& vecPlacements = regionWithTable.region.vecPlacements;
+    structure.modelTemplates = FindModelTemplates(level, vecPlacements, structure.table);
     structure.vecPlacements.reserve(vecPlacements.size());
     for (std::size_t uPlacement = 0; uPlacement < vecPlacements.size(); ++uPlacement)
     {

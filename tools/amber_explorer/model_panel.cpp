@@ -42,16 +42,28 @@ void CModelPanel::SetLevel(const formats::CContainer* pContainer, const toolkit:
 {
     m_pContainer = pContainer;
     m_pTextures = pTextures;
+    ForgetModel();
+    // Without textures the models are shown flat.
+    m_eStyle = m_pTextures != nullptr && m_pTextures->finder ? ERenderStyle::TEXTURED : ERenderStyle::FLAT;
+}
+
+void CModelPanel::SetStructure(const toolkit::SLevelStructure* pStructure)
+{
+    m_pStructure = pStructure;
+    ForgetModel();
+}
+
+void CModelPanel::ForgetModel()
+{
     m_uObjectId.reset();
     m_strName.clear();
     m_strError.clear();
+    m_strTemplate.clear();
     m_uTriangles = 0;
     if (m_upRenderer)
     {
         m_upRenderer->Clear();
     }
-    // Without textures the models are shown flat.
-    m_eStyle = m_pTextures != nullptr && m_pTextures->finder ? ERenderStyle::TEXTURED : ERenderStyle::FLAT;
 }
 
 void CModelPanel::Reset()
@@ -89,12 +101,18 @@ bool CModelPanel::Show(std::size_t uEntry)
     }
 
     const CStopwatch buildTime;
+    ForgetModel();
     m_uObjectId = pObject->uId;
-    m_strName.clear();
-    m_strError.clear();
-    m_uTriangles = 0;
-    m_upRenderer->Clear();
-    const std::optional<SLevelModel> model = ReadLevelModel(*m_pContainer, *pObject, m_pTextures);
+    const formats::SContainerEntry* pTemplate = nullptr;
+    if (m_pStructure != nullptr)
+    {
+        const auto it = m_pStructure->modelTemplates.find(pObject->uId);
+        if (it != m_pStructure->modelTemplates.end())
+        {
+            pTemplate = toolkit::FindBlock(*m_pContainer, it->second, formats::EBlockType::OBJECT);
+        }
+    }
+    const std::optional<SLevelModel> model = ReadLevelModel(*m_pContainer, *pObject, m_pTextures, pTemplate);
     if (!model)
     {
         const std::string* pName = m_pContainer->FindName(pObject->uKey);
@@ -104,6 +122,7 @@ bool CModelPanel::Show(std::size_t uEntry)
         return true;
     }
     m_strName = model->strName;
+    m_strTemplate = model->strTemplate;
     m_bHasMapping = model->bHasMapping;
     m_bounds = ComputeBounds(model->mesh.vecVertices);
 
@@ -155,6 +174,12 @@ void CModelPanel::DrawHeader() const
     }
     ImGui::SameLine();
     ImGui::TextColored(ui::palette::TEXT_MUTED, "  %zu triangles, %zu textures", m_uTriangles, m_uTextures);
+    if (!m_strTemplate.empty())
+    {
+        ImGui::SameLine();
+        ImGui::TextColored(ui::palette::TEXT_MUTED, "  from %s", m_strTemplate.c_str());
+        ImGui::SetItemTooltip("The model has no textures of its own; its property Mesh names this one");
+    }
     if (!m_bHasMapping)
     {
         ImGui::SameLine();

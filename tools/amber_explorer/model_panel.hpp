@@ -13,6 +13,7 @@
 #include "formats/container.hpp"
 #include "render/framebuffer.hpp"
 #include "render/scene_renderer.hpp"
+#include "toolkit/level_structure.hpp"
 #include "toolkit/textures.hpp"
 #include "world/camera.hpp"
 #include "world/mesh_data.hpp"
@@ -33,6 +34,11 @@ public:
     // Both must stay valid until the next call; nullptr when no file is open or
     // it has no textures. Forgets the model shown.
     void SetLevel(const formats::CContainer* pContainer, const toolkit::SLevelTextures* pTextures);
+
+    // Tells which objects are copies of others and get their textures. Must stay
+    // valid until the next call; nullptr if it is not known. Forgets the model
+    // shown.
+    void SetStructure(const toolkit::SLevelStructure* pStructure);
 
     // Shows the model of the object that the entry at this position in the
     // directory belongs to, see toolkit::FindModelObject. Returns false and
@@ -58,6 +64,7 @@ public:
     }
 
 private:
+    void ForgetModel();
     void DrawHeader() const;
     void DrawToolbar();
     void DrawView();
@@ -67,6 +74,7 @@ private:
 
     const formats::CContainer* m_pContainer = nullptr;
     const toolkit::SLevelTextures* m_pTextures = nullptr;
+    const toolkit::SLevelStructure* m_pStructure = nullptr;
     // Made on the first Show, so that the panel needs no OpenGL before.
     std::unique_ptr<CSceneRenderer> m_upRenderer;
     CFramebuffer m_framebuffer;
@@ -75,6 +83,8 @@ private:
     std::optional<std::uint32_t> m_uObjectId;
     std::string m_strName;
     std::string m_strError;
+    // The model the textures come from, empty if they are its own.
+    std::string m_strTemplate;
     std::size_t m_uTriangles = 0;
     std::size_t m_uTextures = 0;
     // Textures that materials name but which could not be shown.

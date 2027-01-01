@@ -952,6 +952,7 @@ void CExplorer::ClearLevelParts()
     m_scene.reset();
     m_propertiesPanel.SetStructure(nullptr, nullptr);
     m_levelPanel.SetStructure(nullptr, nullptr);
+    m_modelPanel.SetStructure(nullptr);
     m_structure.reset();
     m_triggers = {};
 }
@@ -1005,6 +1006,8 @@ void CExplorer::ApplyStructure(SLevelLoad& load)
     m_entriesPanel.SetLevelTree(std::move(load.tree), "");
     m_propertiesPanel.SetStructure(&*m_structure, &m_triggers);
     m_levelPanel.SetStructure(&*m_structure, &m_triggers);
+    // The textures that follow show the model again.
+    m_modelPanel.SetStructure(&*m_structure);
 }
 
 void CExplorer::LoadSoundCache()
