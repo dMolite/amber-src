@@ -39,6 +39,15 @@ struct SRegionWithTable
 // or value table.
 std::optional<SRegionWithTable> ReadRegionWithTable(const formats::CContainer& level, std::string& strError);
 
+// The objects whose placements name the placement of another object in the
+// property Mesh, with the ID of that object: the template they are a copy of.
+// The case of the name does not count; a name that no placement has is left
+// out. The first placement of an object with a template decides. See
+// docs/formats/skeleton.md.
+std::unordered_map<std::uint32_t, std::uint32_t>
+FindModelTemplates(const formats::CContainer& level, const std::vector<formats::SPlacement>& vecPlacements,
+                   const formats::SValueTable& table);
+
 // What an object block refers to. An ID of 0 means none.
 struct SLevelObject
 {
@@ -77,6 +86,8 @@ struct SLevelStructure
     // In the order of their first placement.
     std::vector<SLevelObject> vecObjects;
     std::unordered_map<std::uint32_t, std::size_t> objectsById;
+    // See FindModelTemplates.
+    std::unordered_map<std::uint32_t, std::uint32_t> modelTemplates;
 };
 
 // Reads the region, the value table and every object the region places, with

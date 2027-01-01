@@ -23,6 +23,21 @@ namespace toolkit = amber::toolkit;
 using SIds = amber::tests::SObjectContainerIds;
 using SRegionIds = amber::tests::SLevelRegionIds;
 
+TEST_CASE("the structure knows which object is a copy of which")
+{
+    amber::toolkit::SRegionWithTable region = amber::tests::MakeLevelRegion();
+    // The property set of the second placement, of the missing object, names
+    // the rock.
+    region.table.vecStrings.push_back({"Mesh", 1});
+    region.table.vecValues.push_back({2, 0, std::string("rock01")});
+    region.table.vecValues.push_back({0, 0, formats::ValueGroup{4}});
+    region.region.vecPlacements[1].uPropertySet = 5;
+    const formats::CContainer level = amber::tests::MakeObjectContainer();
+    const toolkit::SLevelStructure structure = toolkit::BuildLevelStructure(level, std::move(region));
+    REQUIRE(structure.modelTemplates.size() == 1);
+    CHECK(structure.modelTemplates.at(SRegionIds::MISSING_OBJECT) == SIds::OBJECT);
+}
+
 TEST_CASE("placements are joined with their class and the parts of their object")
 {
     const formats::CContainer level = amber::tests::MakeObjectContainer();

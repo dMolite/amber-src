@@ -55,6 +55,8 @@ struct SLevelModel
     // The extra points of the model, the corners of a body around it; see
     // docs/formats/geometry.md.
     std::vector<SVector3> vecHull{};
+    // The name of the model its textures come from, empty if they are its own.
+    std::string strTemplate{};
 };
 
 struct SLevelPlacement
@@ -120,13 +122,18 @@ struct SLevel
 
 // The model of one object of an open level, for a view of it without its
 // placements: every value of "Diffuse" in the level is tried for its textures.
+// pTemplate, if given, is the object it is a copy of, see
+// toolkit::FindModelTemplates; a model without textures gets those of it.
 // pTextures may be nullptr. Returns nothing if the object has no geometry that
 // can be shown.
 std::optional<SLevelModel> ReadLevelModel(const formats::CContainer& container, const formats::SContainerEntry& object,
-                                          const toolkit::SLevelTextures* pTextures);
+                                          const toolkit::SLevelTextures* pTextures,
+                                          const formats::SContainerEntry* pTemplate = nullptr);
 
 // The models of a level and the placements of the ones that can be shown, with
-// fog, sky and the name of the terrain as far as pTable tells. pTable may be
+// fog, sky and the name of the terrain as far as pTable tells. A model without
+// textures gets those of the model that the property Mesh of its placement
+// names, as for the copies of the animals. pTable may be
 // nullptr if the value table cannot be read; pTextures may be nullptr. The
 // terrain itself is not loaded. Returns nothing and logs the reason if the
 // level has no model. pProgress, if given, gets a part counting the objects;
